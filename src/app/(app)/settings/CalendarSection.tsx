@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { useToast } from "@/components/Toast";
 import { regenerateCalendarLink } from "@/server/actions/calendar";
 import { field, Section } from "./ui";
 
-const button = "min-h-12 w-full rounded-xl bg-background font-medium text-accent disabled:opacity-50";
+const button = "min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text disabled:opacity-50";
 
 export function CalendarSection({ calendarUrl }: { calendarUrl: string | null }) {
   const toast = useToast();
@@ -35,7 +35,7 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
     <Section title="Calendar">
       {calendarUrl === null ? (
         <>
-          <p className="text-muted">Subscribe to your tasks in Apple Calendar.</p>
+          <p className="text-label-2">Subscribe to your tasks in Apple Calendar.</p>
           <button type="button" disabled={busy} onClick={generate} className={button}>
             Create calendar link
           </button>
@@ -50,20 +50,20 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
             className={`${field} w-full text-sm`}
           />
           <button type="button" onClick={copy} className={button}>Copy</button>
-          <a href={calendarUrl} className="flex min-h-12 items-center justify-center rounded-xl bg-background font-medium text-accent">
+          <a href={calendarUrl} className="flex min-h-12 items-center justify-center rounded-xl bg-bg font-medium text-accent-text">
             Open in Calendar
           </a>
-          <button type="button" disabled={busy} onClick={() => setConfirming(true)} className="min-h-12 w-full rounded-xl bg-background font-medium text-danger disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => setConfirming(true)} className="min-h-12 w-full rounded-xl bg-bg font-medium text-danger disabled:opacity-50">
             Regenerate link
           </button>
         </>
       )}
-      <p className="text-sm text-muted">Tasks with a due date appear as events. Anyone with this link can see your tasks.</p>
-      <ConfirmDialog
+      <p className="text-sm text-label-2">Tasks with a due date appear as events. Anyone with this link can see your tasks.</p>
+      <ConfirmSheet
         open={confirming}
         title="Regenerate link"
         message="The current link stops working, so you'll need to subscribe again on each device."
-        confirmLabel="Regenerate"
+        confirmLabel="Regenerate link"
         onConfirm={generate}
         onCancel={() => setConfirming(false)}
       />

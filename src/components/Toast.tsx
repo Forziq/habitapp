@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { GlassSurface } from "./GlassSurface";
 
 type ToastOptions = { action?: { label: string; onClick: () => void }; durationMs?: number };
 type ToastState = { message: string; options: ToastOptions; key: number };
@@ -38,18 +39,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-6"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 desk:bottom-6"
       >
         {current && (
-          <div
+          <GlassSurface
             key={current.key}
-            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-lg"
+            className="toast-capsule text-subhead pointer-events-auto flex max-w-md items-center gap-3 rounded-full py-1 pl-5 pr-2 text-label"
           >
-            <span>{current.message}</span>
+            <span className="py-2">{current.message}</span>
             {current.options.action && (
               <button
                 type="button"
-                className="min-h-11 rounded-lg px-2 font-semibold text-accent"
+                className="min-h-11 min-w-11 rounded-full px-3 font-semibold text-accent-text"
                 onClick={() => {
                   current.options.action?.onClick();
                   dismiss();
@@ -58,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {current.options.action.label}
               </button>
             )}
-          </div>
+          </GlassSurface>
         )}
       </div>
     </ToastContext.Provider>

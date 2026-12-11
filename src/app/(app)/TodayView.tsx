@@ -8,7 +8,7 @@ import { TaskRow } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { setHabitLog } from "@/server/actions/habits";
 import { setTaskCompleted } from "@/server/actions/tasks";
-import { TaskForm } from "./tasks/TaskForm";
+import { TaskForm, TASK_FORM_ID } from "./tasks/TaskForm";
 import type { HabitSummary, ListItem, TaskItem } from "@/server/queries";
 
 type Props = {
@@ -75,12 +75,12 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId, lists }: 
       <h1 className="text-3xl font-bold">{formatHeading(today)}</h1>
 
       <section aria-labelledby="habits-heading" className="space-y-3">
-        <h2 id="habits-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
+        <h2 id="habits-heading" className="text-sm font-semibold uppercase tracking-wide text-label-2">
           Habits
         </h2>
         {habitList.length === 0 ? (
           <EmptyState message="No habits for today">
-            <Link href="/habits" className="font-medium text-accent">Manage habits</Link>
+            <Link href="/habits" className="font-medium text-accent-text">Manage habits</Link>
           </EmptyState>
         ) : (
           <ul className="space-y-3">
@@ -92,13 +92,13 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId, lists }: 
       </section>
 
       <section aria-labelledby="tasks-heading" className="space-y-3">
-        <h2 id="tasks-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
+        <h2 id="tasks-heading" className="text-sm font-semibold uppercase tracking-wide text-label-2">
           Tasks
         </h2>
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="min-h-12 w-full rounded-xl bg-accent px-5 font-semibold text-white"
+          className="min-h-12 w-full rounded-xl bg-accent-fill px-5 font-semibold text-white"
         >
           + Add task
         </button>
@@ -117,7 +117,12 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId, lists }: 
         )}
       </section>
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="New task">
+      <Sheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="New task"
+        primaryAction={{ label: "Add task", form: TASK_FORM_ID }}
+      >
         <TaskForm lists={lists} defaults={{ listId: inboxId, dueDate: today }} onDone={() => setAdding(false)} />
       </Sheet>
     </div>
@@ -137,7 +142,7 @@ function TaskGroup({
 }) {
   return (
     <div>
-      <h3 className={`mb-1 px-1 text-sm font-medium ${title === "Overdue" ? "text-danger" : "text-muted"}`}>
+      <h3 className={`mb-1 px-1 text-sm font-medium ${title === "Overdue" ? "text-danger" : "text-label-2"}`}>
         {title}
       </h3>
       <ul className="rounded-2xl bg-surface">
@@ -150,7 +155,7 @@ function TaskGroup({
 }
 
 function HabitCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
-  const stepButton = "flex size-12 items-center justify-center rounded-full bg-background text-2xl";
+  const stepButton = "flex size-12 items-center justify-center rounded-full bg-fill text-2xl";
   return (
     <li
       className={`flex items-center gap-3 rounded-2xl bg-surface p-3 ${habit.doneToday ? "ring-2 ring-accent" : ""}`}
@@ -162,7 +167,7 @@ function HabitCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: numbe
           aria-pressed={habit.doneToday}
           onClick={() => onLog(habit.doneToday ? 0 : 1)}
           className={`flex size-12 shrink-0 items-center justify-center rounded-full border-2 ${
-            habit.doneToday ? "border-accent bg-accent text-white" : "border-muted text-transparent"
+            habit.doneToday ? "border-accent bg-accent text-white" : "border-label-3 text-transparent"
           }`}
         >
           <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
@@ -180,7 +185,7 @@ function HabitCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: numbe
           {habit.name}
         </p>
         {habit.currentStreak > 0 && (
-          <p className="text-sm text-muted">
+          <p className="text-sm text-label-2">
             <span aria-hidden>🔥 </span>
             <span className="sr-only">Streak </span>
             {habit.currentStreak}
@@ -206,7 +211,7 @@ function HabitCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: numbe
             type="button"
             aria-label={`Increase ${habit.name}`}
             onClick={() => onLog(habit.todayValue + 1)}
-            className={`${stepButton} bg-accent text-white`}
+            className={`${stepButton} bg-accent-fill text-white`}
           >
             +
           </button>

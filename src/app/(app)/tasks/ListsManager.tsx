@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { useToast } from "@/components/Toast";
 import { createList, deleteList, renameList, reorderLists } from "@/server/actions/lists";
 import type { ListItem } from "@/server/queries";
@@ -87,18 +87,18 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
           maxLength={40}
           placeholder="New list"
           onChange={(e) => setNewName(e.target.value)}
-          className="min-h-12 min-w-0 flex-1 rounded-xl border border-separator bg-background px-4"
+          className="min-h-12 min-w-0 flex-1 rounded-xl border border-separator bg-fill px-4"
         />
         <button
           type="submit"
           disabled={newName.trim() === ""}
-          className="min-h-12 rounded-xl bg-accent px-5 font-semibold text-white disabled:opacity-50"
+          className="min-h-12 rounded-xl bg-accent-fill px-5 font-semibold text-white disabled:opacity-50"
         >
           Add list
         </button>
       </form>
 
-      <p className="min-h-12 content-center rounded-xl bg-background px-4 text-muted">Inbox</p>
+      <p className="min-h-12 content-center rounded-xl bg-fill px-4 text-label-2">Inbox</p>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={ordered.map((l) => l.id)} strategy={verticalListSortingStrategy}>
@@ -110,11 +110,11 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
         </SortableContext>
       </DndContext>
 
-      <ConfirmDialog
+      <ConfirmSheet
         open={deleting !== null}
         title="Delete list"
         message={deleting ? `Delete ${deleting.name}? Its tasks move to the Inbox.` : ""}
-        confirmLabel="Delete"
+        confirmLabel="Delete list"
         onConfirm={confirmDelete}
         onCancel={() => setDeleting(null)}
       />
@@ -137,7 +137,7 @@ function SortableList({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center rounded-xl bg-background ${isDragging ? "relative z-10 shadow-lg" : ""}`}
+      className={`flex items-center rounded-xl bg-fill ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
       <button
         type="button"
@@ -145,7 +145,7 @@ function SortableList({
         aria-label={`Reorder ${list.name}`}
         {...attributes}
         {...listeners}
-        className="flex size-12 shrink-0 touch-none items-center justify-center text-muted"
+        className="flex size-12 shrink-0 touch-none items-center justify-center text-label-2"
       >
         <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
           <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />

@@ -2,8 +2,11 @@
 
 import { startTransition, useOptimistic, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { Field } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
+import { Toggle } from "@/components/Toggle";
+import { accentStyle } from "@/lib/accent";
 import { useToast } from "@/components/Toast";
 import { addedLabel, field, Section } from "./ui";
 import { CalendarSection } from "./CalendarSection";
@@ -33,6 +36,12 @@ const SWATCHES = [
   ["Teal", "#30b0c7"],
 ] as const;
 
+/** Rewrites the accent variables the app layout rendered into #accent-style. */
+function setAccentStyle(hex: string) {
+  const style = document.getElementById("accent-style");
+  if (style) style.textContent = accentStyle(hex);
+}
+
 export function SettingsView({
   settings,
   passkeys,
@@ -50,11 +59,11 @@ export function SettingsView({
   function save(change: SettingsInput) {
     startTransition(async () => {
       patch(change);
-      if (change.accent) document.documentElement.style.setProperty("--accent", change.accent);
+      if (change.accent) setAccentStyle(change.accent);
       const result = await updateSettings(change);
       if (!result.ok) {
         toast(result.error);
-        if (change.accent) document.documentElement.style.setProperty("--accent", settings.accent);
+        if (change.accent) setAccentStyle(settings.accent);
       }
     });
   }
@@ -64,20 +73,18 @@ export function SettingsView({
       <h1 className="text-3xl font-bold">Settings</h1>
 
       <Section title="Day">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="day-end" className="font-medium">Day ends at</label>
-          <select
-            id="day-end"
-            value={current.dayEndHour}
-            onChange={(e) => save({ dayEndHour: Number(e.target.value) })}
-            className={field}
-          >
-            {[0, 1, 2, 3, 4, 5, 6].map((h) => (
-              <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-            ))}
-          </select>
-        </div>
-        <p className="text-sm text-muted">Ticks before this time count for the previous day.</p>
+        <Field
+          as="select"
+          id="day-end"
+          label="Day ends at"
+          value={current.dayEndHour}
+          onChange={(e) => save({ dayEndHour: Number(e.target.value) })}
+        >
+          {[0, 1, 2, 3, 4, 5, 6].map((h) => (
+            <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+          ))}
+        </Field>
+        <p className="text-sm text-label-2">Ticks before this time count for the previous day.</p>
       </Section>
 
       <Section title="Reminders">
@@ -108,11 +115,11 @@ export function SettingsView({
               onClick={() => save({ accent: hex })}
               style={{ backgroundColor: hex }}
               className={`size-11 rounded-full ${
-                current.accent.toLowerCase() === hex ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : ""
+                current.accent.toLowerCase() === hex ? "ring-2 ring-label ring-offset-2 ring-offset-surface" : ""
               }`}
             />
           ))}
-          <label className="flex min-h-11 items-center gap-2 text-sm text-muted">
+          <label className="flex min-h-11 items-center gap-2 text-sm text-label-2">
             Custom colour
             <input
               type="color"
@@ -128,7 +135,7 @@ export function SettingsView({
       <PasswordSection />
 
       <Section title="Data">
-        <a href="/api/export" download className="flex min-h-12 items-center justify-center rounded-xl bg-background font-medium text-accent">
+        <a href="/api/export" download className="flex min-h-12 items-center justify-center rounded-xl bg-bg font-medium text-accent-text">
           Export data (JSON)
         </a>
       </Section>
@@ -155,7 +162,7 @@ function SummaryRow(props: {
   const id = props.label.toLowerCase().replace(/\W+/g, "-");
   return (
     <div className="flex items-center justify-between gap-3">
-      <span id={id} className="font-medium">{props.label}</span>
+      <span aria-hidden className="font-medium">{props.label}</span>
       <div className="flex items-center gap-3">
         <input
           type="time"
@@ -164,18 +171,7 @@ function SummaryRow(props: {
           onChange={(e) => e.target.value && props.onTime(e.target.value)}
           className={field}
         />
-        <button
-          type="button"
-          role="switch"
-          aria-checked={props.on}
-          aria-labelledby={id}
-          onClick={() => props.onToggle(!props.on)}
-          className="flex size-11 items-center justify-center"
-        >
-          <span className={`flex h-8 w-14 items-center rounded-full p-1 transition-colors ${props.on ? "bg-accent" : "bg-separator"}`}>
-            <span className={`size-6 rounded-full bg-white shadow transition-transform ${props.on ? "translate-x-6" : ""}`} />
-          </span>
-        </button>
+        <Toggle id={`${id}-toggle`} label={props.label} checked={props.on} onChange={props.onToggle} />
       </div>
     </div>
   );
@@ -222,19 +218,19 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
 
   return (
     <Section title="Passkeys">
-      {passkeys.length === 0 && <p className="text-muted">No passkeys yet.</p>}
+      {passkeys.length === 0 && <p className="text-label-2">No passkeys yet.</p>}
       <ul>
         {passkeys.map((key) => (
           <li key={key.id} className="flex items-center gap-2 border-b border-separator py-2 last:border-b-0">
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{key.name}</span>
-              <span className="block text-sm text-muted">{addedLabel(key.createdAt)}</span>
+              <span className="block text-sm text-label-2">{addedLabel(key.createdAt)}</span>
             </span>
             <button
               type="button"
               aria-label={`Rename ${key.name}`}
               onClick={() => { setName(key.name); setRenaming(key); }}
-              className="min-h-11 rounded-lg px-3 text-accent"
+              className="min-h-11 rounded-lg px-3 text-accent-text"
             >
               Rename
             </button>
@@ -252,38 +248,38 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
       <button
         type="button"
         onClick={() => { setName("iPhone"); setAdding(true); }}
-        className="min-h-12 w-full rounded-xl bg-background font-medium text-accent"
+        className="min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text"
       >
         Add a passkey
       </button>
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a passkey">
-        <form onSubmit={add} className="space-y-4">
-          <div>
-            <label htmlFor="passkey-name" className="mb-1 block text-sm text-muted">Passkey name</label>
-            <input id="passkey-name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={`${field} w-full`} />
-          </div>
-          <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-50">
-            Continue
-          </button>
+      <Sheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add a passkey"
+        primaryAction={{ label: "Continue", form: "passkey-add-form", disabled: busy }}
+      >
+        <form id="passkey-add-form" onSubmit={add}>
+          <Field id="passkey-name" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         </form>
       </Sheet>
 
-      <Sheet open={renaming !== null} onClose={() => setRenaming(null)} title="Rename passkey">
-        <form onSubmit={rename} className="space-y-4">
-          <div>
-            <label htmlFor="passkey-rename" className="mb-1 block text-sm text-muted">Passkey name</label>
-            <input id="passkey-rename" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={`${field} w-full`} />
-          </div>
-          <button type="submit" className="min-h-12 w-full rounded-xl bg-accent font-semibold text-white">Save</button>
+      <Sheet
+        open={renaming !== null}
+        onClose={() => setRenaming(null)}
+        title="Rename passkey"
+        primaryAction={{ label: "Save", form: "passkey-rename-form" }}
+      >
+        <form id="passkey-rename-form" onSubmit={rename}>
+          <Field id="passkey-rename" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         </form>
       </Sheet>
 
-      <ConfirmDialog
+      <ConfirmSheet
         open={removing !== null}
         title="Remove passkey"
         message={removing ? `Remove ${removing.name}? You won't be able to sign in with it any more.` : ""}
-        confirmLabel="Remove"
+        confirmLabel="Remove passkey"
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
       />
@@ -315,7 +311,7 @@ function PasswordSection() {
 
   const input = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string) => (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm text-muted">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-sm text-label-2">{label}</label>
       <input id={id} type="password" required autoComplete={autoComplete} value={value} onChange={(e) => set(e.target.value)} className={`${field} w-full`} />
     </div>
   );
@@ -326,7 +322,7 @@ function PasswordSection() {
         {input("password-current", "Current", currentPassword, setCurrentPassword, "current-password")}
         {input("password-new", "New", next, setNext, "new-password")}
         {input("password-confirm", "Repeat new", confirm, setConfirm, "new-password")}
-        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-50">
+        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-accent-fill font-semibold text-white disabled:opacity-50">
           Change password
         </button>
       </form>

@@ -36,7 +36,7 @@ export function LoginForm({ next }: { next: string }) {
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="next" value={next} />
         <div>
-          <label htmlFor="password" className="mb-1 block text-sm text-muted">Password</label>
+          <label htmlFor="password" className="mb-1 block text-sm text-label-2">Password</label>
           <input
             id="password"
             name="password"
@@ -44,14 +44,14 @@ export function LoginForm({ next }: { next: string }) {
             autoComplete="current-password"
             autoFocus
             required
-            className="min-h-12 w-full rounded-xl border border-separator bg-background px-4"
+            className="min-h-12 w-full rounded-xl border border-separator bg-fill px-4"
           />
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={pending}
-          className="min-h-12 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-60"
+          className="min-h-12 w-full rounded-xl bg-accent-fill font-semibold text-white disabled:opacity-60"
         >
           Sign in
         </button>
@@ -60,7 +60,7 @@ export function LoginForm({ next }: { next: string }) {
         type="button"
         onClick={usePasskey}
         disabled={passkeyBusy}
-        className="mt-3 min-h-12 w-full rounded-xl bg-background font-medium disabled:opacity-60"
+        className="mt-3 min-h-12 w-full rounded-xl bg-fill font-medium disabled:opacity-60"
       >
         Use passkey
       </button>

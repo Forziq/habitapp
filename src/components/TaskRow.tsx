@@ -28,7 +28,7 @@ function dueLabel(date: string, today: string): { text: string; overdue: boolean
   return { text: shortDate(date), overdue: false };
 }
 
-const PRIORITY_COLOURS = ["", "text-accent", "text-warning", "text-danger"];
+const PRIORITY_COLOURS = ["", "text-accent-text", "text-warning", "text-danger"];
 
 export function TaskRow({ task, today, onToggle, onOpen, showList }: TaskRowProps) {
   const due = task.dueDate ? dueLabel(task.dueDate, today) : null;
@@ -36,11 +36,11 @@ export function TaskRow({ task, today, onToggle, onOpen, showList }: TaskRowProp
 
   const body = (
     <>
-      <span className={`block text-base ${task.completed ? "text-muted line-through" : ""}`}>
+      <span className={`block text-base ${task.completed ? "text-label-2 line-through" : ""}`}>
         {task.title}
       </span>
       {hasMeta && (
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-label-2">
           {due && <span className={due.overdue ? "text-danger" : ""}>{due.text}</span>}
           {task.dueTime && <span>{task.dueTime}</span>}
           {showList && <span>{task.listName}</span>}
@@ -61,7 +61,7 @@ export function TaskRow({ task, today, onToggle, onOpen, showList }: TaskRowProp
       >
         <span
           className={`flex size-6 items-center justify-center rounded-full border-2 ${
-            task.completed ? "border-accent bg-accent text-white" : "border-muted"
+            task.completed ? "border-accent bg-accent text-white" : "border-label-3"
           }`}
         >
           {task.completed && (

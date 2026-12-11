@@ -20,9 +20,9 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
-import { HabitForm } from "@/components/HabitForm";
+import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { createHabit, deleteHabit, reorderHabits, setHabitArchived } from "@/server/actions/habits";
@@ -83,7 +83,7 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="min-h-12 rounded-xl bg-accent px-5 font-semibold text-white"
+          className="min-h-12 rounded-xl bg-accent-fill px-5 font-semibold text-white"
         >
           New habit
         </button>
@@ -110,7 +110,7 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
               type="button"
               aria-expanded={showArchived}
               onClick={() => setShowArchived(!showArchived)}
-              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-muted"
+              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-label-2"
             >
               Archived ({archived.length})
               <span aria-hidden>{showArchived ? "▾" : "▸"}</span>
@@ -122,7 +122,7 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
                 <li key={habit.id} className="flex items-center gap-2 border-b border-separator p-3 last:border-b-0">
                   <span aria-hidden className="text-2xl">{habit.emoji}</span>
                   <span className="min-w-0 flex-1 truncate">{habit.name}</span>
-                  <button type="button" onClick={() => unarchive(habit)} className="min-h-11 rounded-lg px-3 text-accent">
+                  <button type="button" onClick={() => unarchive(habit)} className="min-h-11 rounded-lg px-3 text-accent-text">
                     Unarchive
                   </button>
                   <button
@@ -140,9 +140,13 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
         </section>
       )}
 
-      <Sheet open={creating} onClose={() => setCreating(false)} title="New habit">
+      <Sheet
+        open={creating}
+        onClose={() => setCreating(false)}
+        title="New habit"
+        primaryAction={{ label: "Save", form: HABIT_FORM_ID }}
+      >
         <HabitForm
-          onCancel={() => setCreating(false)}
           onSubmit={async (input) => {
             const result = await createHabit(input);
             if (result.ok) setCreating(false);
@@ -151,11 +155,11 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
         />
       </Sheet>
 
-      <ConfirmDialog
+      <ConfirmSheet
         open={deleting !== null}
         title="Delete habit"
         message={deleting ? `Delete ${deleting.name}? This removes all its history.` : ""}
-        confirmLabel="Delete"
+        confirmLabel="Delete habit"
         onConfirm={confirmDelete}
         onCancel={() => setDeleting(null)}
       />
@@ -180,7 +184,7 @@ function SortableHabit({ habit }: { habit: HabitSummary }) {
         aria-label={`Reorder ${habit.name}`}
         {...attributes}
         {...listeners}
-        className="flex size-12 shrink-0 touch-none items-center justify-center text-muted"
+        className="flex size-12 shrink-0 touch-none items-center justify-center text-label-2"
       >
         <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
           <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
@@ -192,10 +196,10 @@ function SortableHabit({ habit }: { habit: HabitSummary }) {
         <span aria-hidden className="text-2xl">{habit.emoji}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{habit.name}</span>
-          <span className="block text-sm text-muted">{scheduleSummary(habit)}</span>
+          <span className="block text-sm text-label-2">{scheduleSummary(habit)}</span>
         </span>
         {habit.currentStreak > 0 && (
-          <span className="text-sm text-muted">
+          <span className="text-sm text-label-2">
             <span aria-hidden>🔥 </span>
             <span className="sr-only">Streak </span>
             {habit.currentStreak}

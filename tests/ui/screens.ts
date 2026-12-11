@@ -10,7 +10,8 @@ export type ScreenEntry = {
 
 async function openDialog(page: Page, name: string, trigger: () => Promise<void>) {
   await trigger();
-  await page.getByRole("dialog", { name }).waitFor({ state: "visible" });
+  // Confirmations are alert dialogs, sheets are plain dialogs.
+  await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor({ state: "visible" });
 }
 
 async function goToHabitDetail(page: Page) {

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Habit tracker and task planner",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "Habit", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Habit", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

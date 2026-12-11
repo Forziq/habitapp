@@ -10,7 +10,7 @@ import { addDays } from "@/lib/day";
 import { deleteTask, restoreTask, setTaskCompleted } from "@/server/actions/tasks";
 import type { ListItem, TaskItem } from "@/server/queries";
 import { ListsManager } from "./ListsManager";
-import { TaskForm } from "./TaskForm";
+import { TaskForm, TASK_FORM_ID } from "./TaskForm";
 
 type Props = {
   view: string;
@@ -117,7 +117,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
     <div className="space-y-5">
       <h1 className="text-3xl font-bold">{title}</h1>
 
-      <nav aria-label="Task views" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+      <nav aria-label="Task views" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 desk:mx-0 desk:flex-wrap desk:px-0">
         {[
           { key: "inbox", name: "Inbox", count: lists.find((l) => l.isInbox)?.openCount },
           { key: "today", name: "Today", count: undefined },
@@ -133,18 +133,18 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
               href={`/tasks/${item.key}`}
               aria-current={active ? "page" : undefined}
               className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium ${
-                active ? "bg-accent text-white" : "bg-surface"
+                active ? "bg-accent-fill text-white" : "bg-surface"
               }`}
             >
               {item.name}
-              {item.count ? <span className={active ? "text-white/80" : "text-muted"}>{item.count}</span> : null}
+              {item.count ? <span className={active ? "text-white/80" : "text-label-2"}>{item.count}</span> : null}
             </Link>
           );
         })}
         <button
           type="button"
           onClick={() => setManagingLists(true)}
-          className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium text-accent"
+          className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium text-accent-text"
         >
           Edit lists
         </button>
@@ -153,7 +153,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
       <button
           type="button"
           onClick={() => setAdding(true)}
-          className="min-h-12 w-full rounded-xl bg-accent px-5 font-semibold text-white"
+          className="min-h-12 w-full rounded-xl bg-accent-fill px-5 font-semibold text-white"
         >
           + Add task
         </button>
@@ -163,7 +163,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
       ) : view === "upcoming" ? (
         upcomingGroups.map(([date, group]) => (
           <section key={date} aria-labelledby={`day-${date}`}>
-            <h2 id={`day-${date}`} className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">
+            <h2 id={`day-${date}`} className="mb-1 text-sm font-semibold uppercase tracking-wide text-label-2">
               {shortDate(date)}
             </h2>
             <ul className="rounded-2xl bg-surface">{group.map(row)}</ul>
@@ -180,7 +180,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
               type="button"
               aria-expanded={showCompleted}
               onClick={() => setShowCompleted(!showCompleted)}
-              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-muted"
+              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-label-2"
             >
               Completed ({state.completed.length})
               <span aria-hidden>{showCompleted ? "▾" : "▸"}</span>
@@ -190,7 +190,12 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
         </section>
       )}
 
-      <Sheet open={editing !== null} onClose={() => setEditingId(null)} title="Edit task">
+      <Sheet
+        open={editing !== null}
+        onClose={() => setEditingId(null)}
+        title="Edit task"
+        primaryAction={{ label: "Save", form: TASK_FORM_ID }}
+      >
         {editing && (
           <TaskForm
             key={editing.id}
@@ -202,7 +207,12 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
         )}
       </Sheet>
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="New task">
+      <Sheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="New task"
+        primaryAction={{ label: "Add task", form: TASK_FORM_ID }}
+      >
         <TaskForm lists={lists} defaults={defaults} onDone={() => setAdding(false)} />
       </Sheet>
 

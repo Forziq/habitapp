@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { useToast } from "@/components/Toast";
 import { removePushSubscription, savePushSubscription, sendTestNotification } from "@/server/actions/push";
 import { addedLabel, Section } from "./ui";
@@ -10,7 +10,7 @@ export type PushDevice = { id: number; endpoint: string; label: string; createdA
 
 type Support = "checking" | "no-key" | "ios-install" | "unsupported" | "blocked" | "ready";
 
-const buttonClass = "min-h-12 w-full rounded-xl bg-background font-medium text-accent disabled:opacity-50";
+const buttonClass = "min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text disabled:opacity-50";
 
 function isIos(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -159,13 +159,13 @@ export function NotificationsSection({ publicKey, devices }: { publicKey: string
 
   return (
     <Section title="Notifications">
-      {message[support] && <p className="text-muted">{message[support]}</p>}
+      {message[support] && <p className="text-label-2">{message[support]}</p>}
       {support === "ready" && !enabledHere && (
         <button type="button" disabled={busy} onClick={enable} className={buttonClass}>
           Enable on this device
         </button>
       )}
-      {devices.length === 0 && <p className="text-muted">No devices yet.</p>}
+      {devices.length === 0 && <p className="text-label-2">No devices yet.</p>}
       <ul>
         {devices.map((device) => (
           <li key={device.id} className="flex items-center gap-2 border-b border-separator py-2 last:border-b-0">
@@ -173,10 +173,10 @@ export function NotificationsSection({ publicKey, devices }: { publicKey: string
               <span className="block truncate font-medium">
                 {device.label || "Device"}
                 {device.endpoint === endpoint && (
-                  <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs text-muted">This device</span>
+                  <span className="ml-2 rounded-full bg-fill px-2 py-0.5 text-xs text-label-2">This device</span>
                 )}
               </span>
-              <span className="block text-sm text-muted">{addedLabel(device.createdAt)}</span>
+              <span className="block text-sm text-label-2">{addedLabel(device.createdAt)}</span>
             </span>
             <button
               type="button"
@@ -192,11 +192,11 @@ export function NotificationsSection({ publicKey, devices }: { publicKey: string
       <button type="button" disabled={busy || devices.length === 0} onClick={sendTest} className={buttonClass}>
         Send test
       </button>
-      <ConfirmDialog
+      <ConfirmSheet
         open={removing !== null}
         title="Remove device"
         message={removing ? `Stop sending notifications to ${removing.label || "this device"}?` : ""}
-        confirmLabel="Remove"
+        confirmLabel="Remove device"
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
       />

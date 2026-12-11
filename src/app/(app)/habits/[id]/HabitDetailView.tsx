@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { HabitForm } from "@/components/HabitForm";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import type { GridCell } from "@/lib/habits";
@@ -63,7 +63,7 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
 
   return (
     <div className="space-y-6">
-      <Link href="/habits" className="inline-flex min-h-11 items-center text-accent">
+      <Link href="/habits" className="inline-flex min-h-11 items-center text-accent-text">
         ‹ Habits
       </Link>
 
@@ -74,21 +74,21 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
 
       <dl className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-surface p-4">
-          <dt className="text-sm text-muted">Current streak</dt>
+          <dt className="text-sm text-label-2">Current streak</dt>
           <dd className="text-xl font-semibold">{days(habit.currentStreak)}</dd>
         </div>
         <div className="rounded-2xl bg-surface p-4">
-          <dt className="text-sm text-muted">Best streak</dt>
+          <dt className="text-sm text-label-2">Best streak</dt>
           <dd className="text-xl font-semibold">{days(habit.bestStreak)}</dd>
         </div>
       </dl>
 
       <section aria-labelledby="history-heading" className="rounded-2xl bg-surface p-4">
-        <h2 id="history-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
+        <h2 id="history-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-label-2">
           Last 12 weeks
         </h2>
         <div className="flex gap-1">
-          <div className="flex flex-col gap-1 text-xs text-muted" aria-hidden>
+          <div className="flex flex-col gap-1 text-xs text-label-2" aria-hidden>
             {ROW_LABELS.map((label, i) => (
               <span key={i} className="flex aspect-square w-4 items-center">{label}</span>
             ))}
@@ -106,7 +106,7 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
                   className={`aspect-square w-full rounded-md ${
                     cell.done ? "bg-accent" : "bg-separator"
                   } ${cell.isFuture ? "opacity-20" : !cell.scheduled ? "opacity-50" : ""} ${
-                    cell.date === today ? "outline-2 outline-offset-1 outline-foreground" : ""
+                    cell.date === today ? "outline-2 outline-offset-1 outline-label" : ""
                   }`}
                 />
               ))}
@@ -127,7 +127,12 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
         </button>
       </div>
 
-      <Sheet open={editing} onClose={() => setEditing(false)} title="Edit habit">
+      <Sheet
+        open={editing}
+        onClose={() => setEditing(false)}
+        title="Edit habit"
+        primaryAction={{ label: "Save", form: HABIT_FORM_ID }}
+      >
         <HabitForm
           initial={{
             name: habit.name,
@@ -139,7 +144,6 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
             weekdays: habit.weekdays,
             reminderTime: habit.reminderTime,
           }}
-          onCancel={() => setEditing(false)}
           onSubmit={async (input) => {
             const result = await updateHabit(habit.id, input);
             if (result.ok) setEditing(false);
@@ -148,11 +152,11 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
         />
       </Sheet>
 
-      <ConfirmDialog
+      <ConfirmSheet
         open={deleting}
         title="Delete habit"
         message={`Delete ${habit.name}? This removes all its history.`}
-        confirmLabel="Delete"
+        confirmLabel="Delete habit"
         onConfirm={confirmDelete}
         onCancel={() => setDeleting(false)}
       />
