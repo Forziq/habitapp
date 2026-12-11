@@ -1,0 +1,9 @@
+export default function Loading() {
+  return (
+    <div className="animate-pulse space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="h-8 w-40 rounded-lg bg-separator" />
+      <div className="h-12 rounded-xl bg-separator" />
+      <div className="h-48 rounded-2xl bg-separator" />
+    </div>
+  );
+}
