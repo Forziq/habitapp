@@ -24,7 +24,6 @@
     "better-sqlite3": "^13.2.0",
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
-    "ical-generator": "^11.1.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
