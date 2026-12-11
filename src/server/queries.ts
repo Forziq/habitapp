@@ -178,6 +178,7 @@ export async function getTodayView() {
     overdue: due.filter((t) => t.dueDate! < today),
     dueToday: due.filter((t) => t.dueDate === today),
     inboxId: inboxId(),
+    lists: listsWithCounts(),
   };
 }
 

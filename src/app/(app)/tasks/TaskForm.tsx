@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useToast } from "@/components/Toast";
-import { updateTask } from "@/server/actions/tasks";
+import { createTask, updateTask } from "@/server/actions/tasks";
 import type { ListItem, TaskItem } from "@/server/queries";
 
 const field = "min-h-12 w-full rounded-xl border border-separator bg-background px-4 disabled:opacity-50";
@@ -15,23 +15,31 @@ const REMINDERS = [
   { value: "1440", label: "1 day before" },
 ];
 
-type Props = { task: TaskItem; lists: ListItem[]; onDone: () => void; onDelete: () => void };
+type Props = {
+  lists: ListItem[];
+  onDone: () => void;
+  /** Edit an existing task. */
+  task?: TaskItem;
+  onDelete?: () => void;
+  /** Starting values when creating a new task. */
+  defaults?: { listId: number; dueDate: string | null };
+};
 
-export function TaskEditForm({ task, lists, onDone, onDelete }: Props) {
+export function TaskForm({ task, defaults, lists, onDone, onDelete }: Props) {
   const toast = useToast();
-  const [title, setTitle] = useState(task.title);
-  const [notes, setNotes] = useState(task.notes);
-  const [listId, setListId] = useState(String(task.listId));
-  const [priority, setPriority] = useState(task.priority);
-  const [dueDate, setDueDate] = useState(task.dueDate ?? "");
-  const [dueTime, setDueTime] = useState(task.dueTime ?? "");
-  const [reminder, setReminder] = useState(task.reminderOffsetMin === null ? "" : String(task.reminderOffsetMin));
+  const [title, setTitle] = useState(task?.title ?? "");
+  const [notes, setNotes] = useState(task?.notes ?? "");
+  const [listId, setListId] = useState(String(task?.listId ?? defaults?.listId ?? ""));
+  const [priority, setPriority] = useState(task?.priority ?? 0);
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? defaults?.dueDate ?? "");
+  const [dueTime, setDueTime] = useState(task?.dueTime ?? "");
+  const [reminder, setReminder] = useState(task?.reminderOffsetMin == null ? "" : String(task.reminderOffsetMin));
   const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
-    const result = await updateTask(task.id, {
+    const input = {
       title,
       notes,
       listId: Number(listId),
@@ -39,7 +47,8 @@ export function TaskEditForm({ task, lists, onDone, onDelete }: Props) {
       dueDate: dueDate || null,
       dueTime: dueDate && dueTime ? dueTime : null,
       reminderOffsetMin: dueDate && reminder !== "" ? Number(reminder) : null,
-    });
+    };
+    const result = task ? await updateTask(task.id, input) : await createTask(input);
     setSaving(false);
     if (result.ok) onDone();
     else toast(result.error);
@@ -49,7 +58,7 @@ export function TaskEditForm({ task, lists, onDone, onDelete }: Props) {
     <form onSubmit={submit} className="space-y-4">
       <div>
         <label htmlFor="task-title" className="mb-1 block text-sm text-muted">Title</label>
-        <input id="task-title" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className={field} />
+        <input id="task-title" required autoFocus={!task} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className={field} />
       </div>
       <div>
         <label htmlFor="task-notes" className="mb-1 block text-sm text-muted">Notes</label>
@@ -105,11 +114,13 @@ export function TaskEditForm({ task, lists, onDone, onDelete }: Props) {
         </div>
       </div>
       <div className="flex gap-3 pt-2">
-        <button type="button" onClick={onDelete} className="min-h-12 flex-1 rounded-xl bg-background font-medium text-danger">
-          Delete
-        </button>
+        {task && (
+          <button type="button" onClick={onDelete} className="min-h-12 flex-1 rounded-xl bg-background font-medium text-danger">
+            Delete
+          </button>
+        )}
         <button type="submit" disabled={saving} className="min-h-12 flex-1 rounded-xl bg-accent font-semibold text-white disabled:opacity-50">
-          Save
+          {task ? "Save" : "Add task"}
         </button>
       </div>
     </form>

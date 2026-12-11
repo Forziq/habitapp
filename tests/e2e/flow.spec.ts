@@ -25,13 +25,19 @@ test("habit and task flow", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: "Mark Drink water not done" })).toHaveAttribute("aria-pressed", "true");
 
+  await page.getByRole("button", { name: "Add task" }).click();
+  const todayDialog = page.getByRole("dialog", { name: "New task" });
+  await todayDialog.getByLabel("Title").fill("Call mum");
+  await todayDialog.getByRole("button", { name: "Add task" }).click();
+  await expect(page.getByText("Call mum")).toBeVisible();
+
   await nav.getByRole("link", { name: "Tasks", exact: true }).click();
-  await page.getByLabel("New task").fill("Buy milk");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Buy milk" }).click();
-  await page.getByLabel("Due date").fill(dublinToday());
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Today", { exact: true }).last()).toBeVisible();
+  await page.getByRole("button", { name: "Add task" }).click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Title").fill("Buy milk");
+  await dialog.getByLabel("Due date").fill(dublinToday());
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(page.getByRole("button", { name: "Buy milk" })).toBeVisible();
 
   await page.getByRole("checkbox", { name: "Complete Buy milk" }).click();
   await page.getByRole("button", { name: "Completed (1)" }).click();

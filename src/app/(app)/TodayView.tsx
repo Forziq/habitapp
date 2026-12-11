@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useRef, startTransition } from "react";
+import { useOptimistic, useState, startTransition } from "react";
 import { EmptyState } from "@/components/EmptyState";
+import { Sheet } from "@/components/Sheet";
 import { TaskRow } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { setHabitLog } from "@/server/actions/habits";
-import { createTask, setTaskCompleted } from "@/server/actions/tasks";
-import type { HabitSummary, TaskItem } from "@/server/queries";
+import { setTaskCompleted } from "@/server/actions/tasks";
+import { TaskForm } from "./tasks/TaskForm";
+import type { HabitSummary, ListItem, TaskItem } from "@/server/queries";
 
 type Props = {
   today: string;
@@ -15,10 +17,11 @@ type Props = {
   overdue: TaskItem[];
   dueToday: TaskItem[];
   inboxId: number;
+  lists: ListItem[];
 };
 
+
 type TaskState = { overdue: TaskItem[]; dueToday: TaskItem[] };
-type TaskChange = { type: "remove"; id: number } | { type: "add"; task: TaskItem };
 
 function formatHeading(today: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -29,9 +32,9 @@ function formatHeading(today: string): string {
   }).format(new Date(`${today}T00:00:00Z`));
 }
 
-export function TodayView({ today, habits, overdue, dueToday, inboxId }: Props) {
+export function TodayView({ today, habits, overdue, dueToday, inboxId, lists }: Props) {
   const toast = useToast();
-  const formRef = useRef<HTMLFormElement>(null);
+  const [adding, setAdding] = useState(false);
 
   const [habitList, setHabitValue] = useOptimistic(
     habits,
@@ -43,15 +46,12 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId }: Props) 
       }),
   );
 
-  const [taskState, changeTasks] = useOptimistic<TaskState, TaskChange>(
+  const [taskState, changeTasks] = useOptimistic<TaskState, number>(
     { overdue, dueToday },
-    (state, change) =>
-      change.type === "remove"
-        ? {
-            overdue: state.overdue.filter((t) => t.id !== change.id),
-            dueToday: state.dueToday.filter((t) => t.id !== change.id),
-          }
-        : { ...state, dueToday: [...state.dueToday, change.task] },
+    (state, id) => ({
+      overdue: state.overdue.filter((t) => t.id !== id),
+      dueToday: state.dueToday.filter((t) => t.id !== id),
+    }),
   );
 
   function logHabit(habit: HabitSummary, value: number) {
@@ -64,33 +64,8 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId }: Props) 
 
   function complete(task: TaskItem) {
     startTransition(async () => {
-      changeTasks({ type: "remove", id: task.id });
+      changeTasks(task.id);
       const result = await setTaskCompleted(task.id, true);
-      if (!result.ok) toast(result.error);
-    });
-  }
-
-  function addTask(formData: FormData) {
-    const title = String(formData.get("title") ?? "").trim();
-    if (!title) return;
-    formRef.current?.reset();
-    startTransition(async () => {
-      changeTasks({
-        type: "add",
-        task: {
-          id: -Date.now(),
-          listId: inboxId,
-          listName: "Inbox",
-          title,
-          notes: "",
-          priority: 0,
-          dueDate: today,
-          dueTime: null,
-          reminderOffsetMin: null,
-          completed: false,
-        },
-      });
-      const result = await createTask({ title, dueDate: today });
       if (!result.ok) toast(result.error);
     });
   }
@@ -120,19 +95,13 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId }: Props) 
         <h2 id="tasks-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
           Tasks
         </h2>
-        <form ref={formRef} action={addTask} className="flex gap-2">
-          <label htmlFor="quick-add" className="sr-only">Add a task</label>
-          <input
-            id="quick-add"
-            name="title"
-            placeholder="Add a task"
-            autoComplete="off"
-            className="min-h-12 min-w-0 flex-1 rounded-xl border border-separator bg-surface px-4"
-          />
-          <button type="submit" className="min-h-12 rounded-xl bg-accent px-5 font-semibold text-white">
-            Add
-          </button>
-        </form>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="min-h-12 w-full rounded-xl bg-accent px-5 font-semibold text-white"
+        >
+          + Add task
+        </button>
 
         {taskState.overdue.length === 0 && taskState.dueToday.length === 0 ? (
           <EmptyState message="Nothing due today" />
@@ -147,6 +116,10 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId }: Props) 
           </>
         )}
       </section>
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title="New task">
+        <TaskForm lists={lists} defaults={{ listId: inboxId, dueDate: today }} onDone={() => setAdding(false)} />
+      </Sheet>
     </div>
   );
 }

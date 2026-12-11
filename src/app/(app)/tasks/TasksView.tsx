@@ -7,10 +7,10 @@ import { Sheet } from "@/components/Sheet";
 import { TaskRow, shortDate } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { addDays } from "@/lib/day";
-import { createTask, deleteTask, restoreTask, setTaskCompleted } from "@/server/actions/tasks";
+import { deleteTask, restoreTask, setTaskCompleted } from "@/server/actions/tasks";
 import type { ListItem, TaskItem } from "@/server/queries";
 import { ListsManager } from "./ListsManager";
-import { TaskEditForm } from "./TaskEditForm";
+import { TaskForm } from "./TaskForm";
 
 type Props = {
   view: string;
@@ -49,7 +49,6 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
   const [editingId, setEditingId] = useState<number | null>(null);
   const [managingLists, setManagingLists] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
   const [adding, setAdding] = useState(false);
 
   const isSmart = view === "today" || view === "upcoming";
@@ -87,24 +86,11 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
     });
   }
 
-  async function add(event: React.FormEvent) {
-    event.preventDefault();
-    const text = newTitle.trim();
-    if (!text || adding) return;
-    setAdding(true);
-    const input =
-      view === "today"
-        ? { title: text, dueDate: today }
-        : view === "upcoming"
-          ? { title: text, dueDate: addDays(today, 1) }
-          : /^\d+$/.test(view)
-            ? { title: text, listId: Number(view) }
-            : { title: text };
-    const result = await createTask(input);
-    setAdding(false);
-    if (result.ok) setNewTitle("");
-    else toast(result.error);
-  }
+  const inboxId = lists.find((l) => l.isInbox)?.id ?? lists[0].id;
+  const defaults = {
+    listId: /^\d+$/.test(view) ? Number(view) : inboxId,
+    dueDate: view === "today" ? today : view === "upcoming" ? addDays(today, 1) : null,
+  };
 
   const row = (task: TaskItem) => (
     <TaskRow
@@ -164,24 +150,13 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
         </button>
       </nav>
 
-      <form onSubmit={add} className="flex gap-2">
-        <label htmlFor="new-task" className="sr-only">New task</label>
-        <input
-          id="new-task"
-          value={newTitle}
-          maxLength={200}
-          placeholder="New task"
-          onChange={(e) => setNewTitle(e.target.value)}
-          className="min-h-12 min-w-0 flex-1 rounded-xl border border-separator bg-surface px-4"
-        />
-        <button
-          type="submit"
-          disabled={adding || newTitle.trim() === ""}
-          className="min-h-12 rounded-xl bg-accent px-5 font-semibold text-white disabled:opacity-50"
+      <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="min-h-12 w-full rounded-xl bg-accent px-5 font-semibold text-white"
         >
-          Add
+          + Add task
         </button>
-      </form>
 
       {state.tasks.length === 0 ? (
         <EmptyState message={EMPTY_MESSAGES[view] ?? `No tasks in ${title}`} />
@@ -217,7 +192,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
 
       <Sheet open={editing !== null} onClose={() => setEditingId(null)} title="Edit task">
         {editing && (
-          <TaskEditForm
+          <TaskForm
             key={editing.id}
             task={editing}
             lists={lists}
@@ -225,6 +200,10 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
             onDelete={() => remove(editing)}
           />
         )}
+      </Sheet>
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title="New task">
+        <TaskForm lists={lists} defaults={defaults} onDone={() => setAdding(false)} />
       </Sheet>
 
       <Sheet open={managingLists} onClose={() => setManagingLists(false)} title="Edit lists">
