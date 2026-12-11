@@ -1,0 +1,142 @@
+import { sql } from "drizzle-orm";
+import {
+  blob,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
+
+const createdAt = () =>
+  integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`);
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+export const sessions = sqliteTable("sessions", {
+  // sha256 (hex) of the token in the cookie; the raw token is never stored.
+  id: text("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const passkeys = sqliteTable("passkeys", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  credentialId: text("credential_id").notNull().unique(),
+  publicKey: blob("public_key", { mode: "buffer" }).notNull(),
+  counter: integer("counter").notNull().default(0),
+  // JSON array of AuthenticatorTransport strings
+  transports: text("transports"),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+export const settings = sqliteTable("settings", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  dayEndHour: integer("day_end_hour").notNull().default(4),
+  morningTime: text("morning_time").notNull().default("08:00"),
+  morningOn: integer("morning_on", { mode: "boolean" }).notNull().default(true),
+  eveningTime: text("evening_time").notNull().default("21:00"),
+  eveningOn: integer("evening_on", { mode: "boolean" }).notNull().default(true),
+  accent: text("accent").notNull().default("#007aff"),
+  calendarToken: text("calendar_token"),
+});
+
+export const habits = sqliteTable("habits", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  emoji: text("emoji").notNull().default(""),
+  type: text("type", { enum: ["check", "count"] }).notNull().default("check"),
+  target: integer("target").notNull().default(1),
+  unit: text("unit"),
+  schedule: text("schedule", { enum: ["daily", "weekdays"] })
+    .notNull()
+    .default("daily"),
+  // Bit 0 = Monday … bit 6 = Sunday. Only used when schedule = 'weekdays'.
+  weekdays: integer("weekdays").notNull().default(127),
+  reminderTime: text("reminder_time"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
+
+export const habitLogs = sqliteTable(
+  "habit_logs",
+  {
+    habitId: integer("habit_id")
+      .notNull()
+      .references(() => habits.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    value: integer("value").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.habitId, t.date] })],
+);
+
+export const lists = sqliteTable("lists", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isInbox: integer("is_inbox", { mode: "boolean" }).notNull().default(false),
+});
+
+export const tasks = sqliteTable(
+  "tasks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    listId: integer("list_id")
+      .notNull()
+      .references(() => lists.id),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    priority: integer("priority").notNull().default(0),
+    dueDate: text("due_date"),
+    dueTime: text("due_time"),
+    reminderOffsetMin: integer("reminder_offset_min"),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [
+    index("tasks_list_idx").on(t.listId),
+    index("tasks_due_idx").on(t.dueDate),
+  ],
+);
+
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  deviceLabel: text("device_label").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export const notificationLog = sqliteTable("notification_log", {
+  key: text("key").primaryKey(),
+  sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type Habit = typeof habits.$inferSelect;
+export type HabitLog = typeof habitLogs.$inferSelect;
+export type List = typeof lists.$inferSelect;
+export type Task = typeof tasks.$inferSelect;
+export type Settings = typeof settings.$inferSelect;
+export type Passkey = typeof passkeys.$inferSelect;
