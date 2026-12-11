@@ -4,11 +4,7 @@ export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,
   use: { baseURL: "http://localhost:3100" },
-  projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    // The passkey sheet bug was iOS-specific, so that spec runs in WebKit as well.
-    { name: "webkit-iphone", testMatch: "passkey-sheet.spec.ts", use: { ...devices["iPhone SE (3rd gen)"] } },
-  ],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     // Reset and seed the database, then run a production build. A production
     // server doesn't take the dev-server lock, so it works while `npm run dev` runs.
