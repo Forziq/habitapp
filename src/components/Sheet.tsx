@@ -112,7 +112,8 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
+      // z-50 changes nothing on screen (a modal is in the top layer) but tells axe the tab bar is underneath.
+      className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
     >
       {open && (
         <div

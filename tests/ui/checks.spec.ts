@@ -96,6 +96,11 @@ async function overflow(page: Page) {
 for (const entry of inventory) {
   test(`checks ${entry.id}`, async ({ page }) => {
     await showEntry(page, entry);
+    // Check the settled state: a fade still running (e.g. the compact top-bar title) would
+    // be measured at partial opacity on a slow runner.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
+    );
 
     await test.step("axe", async () => {
       const results = await new AxeBuilder({ page })

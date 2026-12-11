@@ -41,7 +41,8 @@ export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, on
       onClick={(e) => {
         if (e.target === dialogRef.current) onCancel();
       }}
-      className="m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
+      // z-50 changes nothing on screen (a modal is in the top layer) but tells axe the tab bar is underneath.
+      className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
     >
       {open && (
         <div className="sheet-panel absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-2 px-2 pb-[calc(8px+env(safe-area-inset-bottom))] desk:bottom-auto desk:top-1/2 desk:-translate-y-1/2">
