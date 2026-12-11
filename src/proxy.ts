@@ -18,6 +18,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|api/health|cal/|manifest\\.webmanifest|sw\\.js|icons/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
+    "/((?!login|api/health|cal/|manifest\\.webmanifest|sw\\.js|icons/|splash/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
   ],
 };

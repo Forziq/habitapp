@@ -32,3 +32,20 @@ test("manifest, service worker and icons make the app installable", async ({ pag
   await page.waitForLoadState("networkidle");
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null), "service worker controls the page").toBe(true);
 });
+
+test("splash screens load without signing in", async ({ browser, baseURL }) => {
+  // iOS fetches startup images when the app is added to the Home Screen, possibly signed out.
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  await page.goto("/login");
+  const hrefs = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((links) =>
+    links.map((link) => link.getAttribute("href") ?? ""),
+  );
+  expect(hrefs.length, "startup images linked").toBeGreaterThanOrEqual(12);
+  for (const href of hrefs) {
+    const response = await context.request.get(href, { maxRedirects: 0 });
+    expect(response.status(), href).toBe(200);
+    expect(response.headers()["content-type"], href).toBe("image/png");
+  }
+  await context.close();
+});
