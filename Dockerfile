@@ -1,0 +1,43 @@
+FROM --platform=linux/amd64 node:26-bookworm-slim AS deps
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+# Install scripts are denied, so the native modules use their shipped prebuilds.
+# Verify they load; otherwise compile them from source and verify again.
+RUN node -e "require('better-sqlite3')(':memory:'); require('argon2')" \
+    || (npm rebuild better-sqlite3 argon2 --foreground-scripts \
+    && node -e "require('better-sqlite3')(':memory:'); require('argon2')")
+
+FROM --platform=linux/amd64 node:26-bookworm-slim AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+RUN mkdir -p dist \
+    && for name in migrate set-password; do \
+    npx esbuild scripts/$name.ts --bundle --platform=node --format=cjs --target=node26 \
+    --external:better-sqlite3 --external:argon2 --outfile=dist/$name.js; \
+    done
+
+FROM --platform=linux/amd64 node:26-bookworm-slim AS runner
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 DATABASE_PATH=/data/app.db TZ=Europe/Dublin
+WORKDIR /app
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+COPY --from=build /app/drizzle ./drizzle
+COPY --from=build /app/dist/migrate.js /app/dist/set-password.js ./scripts/
+COPY --from=build /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
+COPY --from=build /app/node_modules/argon2 ./node_modules/argon2
+COPY --from=build /app/node_modules/@phc ./node_modules/@phc
+COPY --from=build /app/node_modules/node-gyp-build ./node_modules/node-gyp-build
+COPY --from=build /app/node_modules/node-addon-api ./node_modules/node-addon-api
+RUN mkdir -p /data && chown node:node /data
+VOLUME /data
+USER node
+EXPOSE 3000
+CMD ["sh", "-c", "node scripts/migrate.js && exec node server.js"]
