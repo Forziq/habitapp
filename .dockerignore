@@ -10,3 +10,12 @@ coverage
 .claude
 docs
 tests
+# Test and screenshot tooling: not part of the app, and it imports from tests/
+playwright.config.ts
+playwright.ui.config.ts
+lighthouserc.cjs
+scripts/contact-sheet.ts
+scripts/seed-demo.ts
+scripts/generate-splash.ts
+screenshots
+.lighthouseci
