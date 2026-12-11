@@ -5,6 +5,8 @@ out/
 coverage/
 playwright-report/
 test-results/
+screenshots/
+.lighthouseci/
 *.tsbuildinfo
 
 # secrets + data
