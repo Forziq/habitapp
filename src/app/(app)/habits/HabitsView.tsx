@@ -1,29 +1,16 @@
 "use client";
 
-import Link from "next/link";
+import { ChevronDown, ChevronRight, Flame, Plus } from "lucide-react";
 import { startTransition, useOptimistic, useState } from "react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
+import { ReorderToggle, SortableGroup } from "@/components/SortableGroup";
+import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import { createHabit, deleteHabit, reorderHabits, setHabitArchived } from "@/server/actions/habits";
 import type { HabitSummary } from "@/server/queries";
@@ -35,28 +22,28 @@ export function scheduleSummary(habit: Pick<HabitSummary, "schedule" | "weekdays
   return DAY_NAMES.filter((_, bit) => habit.weekdays & (1 << bit)).join(", ");
 }
 
+function EmojiBadge({ emoji }: { emoji: string }) {
+  return (
+    <span aria-hidden className="flex size-10 items-center justify-center rounded-full bg-fill text-xl">
+      {emoji}
+    </span>
+  );
+}
+
 export function HabitsView({ active, archived }: { active: HabitSummary[]; archived: HabitSummary[] }) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<HabitSummary | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const [ordered, setOrder] = useOptimistic(active, (state, ids: number[]) =>
     ids.map((id) => state.find((h) => h.id === id)!).filter(Boolean),
   );
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  function onDragEnd({ active: dragged, over }: DragEndEvent) {
-    if (!over || dragged.id === over.id) return;
-    const ids = ordered.map((h) => h.id);
-    const next = arrayMove(ids, ids.indexOf(Number(dragged.id)), ids.indexOf(Number(over.id)));
+  function reorder(ids: number[]) {
     startTransition(async () => {
-      setOrder(next);
-      const result = await reorderHabits(next);
+      setOrder(ids);
+      const result = await reorderHabits(ids);
       if (!result.ok) toast(result.error);
     });
   }
@@ -78,64 +65,97 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Habits</h1>
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="min-h-12 rounded-xl bg-accent-fill px-5 font-semibold text-white"
-        >
-          New habit
-        </button>
-      </div>
+      <TopBar
+        title="Habits"
+        actions={
+          <>
+            {ordered.length > 1 && <ReorderToggle reordering={reordering} onChange={setReordering} />}
+            <IconButton label="New habit" onClick={() => setCreating(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+          </>
+        }
+      />
 
       {ordered.length === 0 ? (
-        <EmptyState message="No habits yet. Create one to get started." />
+        <EmptyState message="No habits yet">
+          <Button variant="tinted" onClick={() => setCreating(true)}>Add a habit</Button>
+        </EmptyState>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={ordered.map((h) => h.id)} strategy={verticalListSortingStrategy}>
-            <ul className="rounded-2xl bg-surface">
-              {ordered.map((habit) => (
-                <SortableHabit key={habit.id} habit={habit} />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
+        <SortableGroup
+          items={ordered}
+          label="Habits"
+          reordering={reordering}
+          onReorder={reorder}
+          nameOf={(habit) => habit.name}
+          renderRow={(habit, reorderControls) => (
+            <ListRow
+              as="div"
+              href={`/habits/${habit.id}`}
+              chevron={!reordering}
+              leading={<EmojiBadge emoji={habit.emoji} />}
+              title={habit.name}
+              subtitle={
+                <>
+                  {scheduleSummary(habit)}
+                  {habit.currentStreak > 0 && (
+                    <span className="ml-2 inline-flex items-center gap-1 tabular-nums">
+                      <Flame aria-hidden strokeWidth={1.75} className="size-4" />
+                      {habit.currentStreak}
+                    </span>
+                  )}
+                </>
+              }
+              trailing={reorderControls}
+            />
+          )}
+        />
       )}
 
       {archived.length > 0 && (
-        <section aria-labelledby="archived-heading">
-          <h2 id="archived-heading">
-            <button
-              type="button"
-              aria-expanded={showArchived}
-              onClick={() => setShowArchived(!showArchived)}
-              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-label-2"
-            >
-              Archived ({archived.length})
-              <span aria-hidden>{showArchived ? "▾" : "▸"}</span>
-            </button>
-          </h2>
+        <section aria-labelledby="archived-heading" className="space-y-2">
+          <ListGroup>
+            <li>
+              <h2 id="archived-heading">
+                <button
+                  type="button"
+                  aria-expanded={showArchived}
+                  onClick={() => setShowArchived(!showArchived)}
+                  className="text-body flex min-h-[52px] w-full items-center justify-between px-4"
+                >
+                  Archived ({archived.length})
+                  {showArchived ? (
+                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                  ) : (
+                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                  )}
+                </button>
+              </h2>
+            </li>
+          </ListGroup>
           {showArchived && (
-            <ul className="rounded-2xl bg-surface">
+            <ListGroup label="Archived habits">
               {archived.map((habit) => (
-                <li key={habit.id} className="flex items-center gap-2 border-b border-separator p-3 last:border-b-0">
-                  <span aria-hidden className="text-2xl">{habit.emoji}</span>
-                  <span className="min-w-0 flex-1 truncate">{habit.name}</span>
-                  <button type="button" onClick={() => unarchive(habit)} className="min-h-11 rounded-lg px-3 text-accent-text">
-                    Unarchive
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${habit.name}`}
-                    onClick={() => setDeleting(habit)}
-                    className="min-h-11 rounded-lg px-3 text-danger"
-                  >
-                    Delete
-                  </button>
-                </li>
+                <ListRow
+                  key={habit.id}
+                  leading={<EmojiBadge emoji={habit.emoji} />}
+                  title={habit.name}
+                  trailing={
+                    <>
+                      <Button variant="plain" onClick={() => unarchive(habit)} className="px-3">
+                        Restore
+                      </Button>
+                      <Button
+                        variant="plain"
+                        aria-label={`Delete ${habit.name}`}
+                        onClick={() => setDeleting(habit)}
+                        className="px-3 text-danger!"
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  }
+                />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </section>
       )}
@@ -164,48 +184,5 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
         onCancel={() => setDeleting(null)}
       />
     </div>
-  );
-}
-
-function SortableHabit({ habit }: { habit: HabitSummary }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: habit.id });
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center border-b border-separator bg-surface first:rounded-t-2xl last:rounded-b-2xl last:border-b-0 ${
-        isDragging ? "relative z-10 shadow-lg" : ""
-      }`}
-    >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        aria-label={`Reorder ${habit.name}`}
-        {...attributes}
-        {...listeners}
-        className="flex size-12 shrink-0 touch-none items-center justify-center text-label-2"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-          <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
-          <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
-          <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
-        </svg>
-      </button>
-      <Link href={`/habits/${habit.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-4">
-        <span aria-hidden className="text-2xl">{habit.emoji}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{habit.name}</span>
-          <span className="block text-sm text-label-2">{scheduleSummary(habit)}</span>
-        </span>
-        {habit.currentStreak > 0 && (
-          <span className="text-sm text-label-2">
-            <span aria-hidden>🔥 </span>
-            <span className="sr-only">Streak </span>
-            {habit.currentStreak}
-          </span>
-        )}
-      </Link>
-    </li>
   );
 }

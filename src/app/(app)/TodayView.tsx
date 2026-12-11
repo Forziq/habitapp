@@ -1,9 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { Flame, Minus, Plus } from "lucide-react";
 import { useOptimistic, useState, startTransition } from "react";
+import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
+import { Ring } from "@/components/Ring";
 import { Sheet } from "@/components/Sheet";
+import { TopBar } from "@/components/TopBar";
 import { TaskRow } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { setHabitLog } from "@/server/actions/habits";
@@ -70,52 +75,51 @@ export function TodayView({ today, habits, overdue, dueToday, inboxId, lists }: 
     });
   }
 
-  return (
-    <div className="space-y-8">
-      <h1 className="text-3xl font-bold">{formatHeading(today)}</h1>
+  const nothingDue = taskState.overdue.length === 0 && taskState.dueToday.length === 0;
 
-      <section aria-labelledby="habits-heading" className="space-y-3">
-        <h2 id="habits-heading" className="text-sm font-semibold uppercase tracking-wide text-label-2">
+  return (
+    <div className="space-y-6">
+      <TopBar
+        title={formatHeading(today)}
+        actions={
+          <IconButton label="Add task" onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+        }
+      />
+
+      <section aria-labelledby="habits-heading" className="space-y-2">
+        <h2 id="habits-heading" className="text-footnote px-4 font-semibold text-label-2">
           Habits
         </h2>
         {habitList.length === 0 ? (
           <EmptyState message="No habits for today">
-            <Link href="/habits" className="font-medium text-accent-text">Manage habits</Link>
+            <Button variant="tinted" href="/habits">Manage habits</Button>
           </EmptyState>
         ) : (
-          <ul className="space-y-3">
+          <ListGroup label="Habits">
             {habitList.map((habit) => (
-              <HabitCard key={habit.id} habit={habit} onLog={(value) => logHabit(habit, value)} />
+              <HabitRow key={habit.id} habit={habit} onLog={(value) => logHabit(habit, value)} />
             ))}
-          </ul>
+          </ListGroup>
         )}
       </section>
 
-      <section aria-labelledby="tasks-heading" className="space-y-3">
-        <h2 id="tasks-heading" className="text-sm font-semibold uppercase tracking-wide text-label-2">
-          Tasks
-        </h2>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="min-h-12 w-full rounded-xl bg-accent-fill px-5 font-semibold text-white"
-        >
-          + Add task
-        </button>
-
-        {taskState.overdue.length === 0 && taskState.dueToday.length === 0 ? (
-          <EmptyState message="Nothing due today" />
-        ) : (
-          <>
-            {taskState.overdue.length > 0 && (
-              <TaskGroup title="Overdue" tasks={taskState.overdue} today={today} onToggle={complete} />
-            )}
-            {taskState.dueToday.length > 0 && (
-              <TaskGroup title="Today" tasks={taskState.dueToday} today={today} onToggle={complete} />
-            )}
-          </>
-        )}
-      </section>
+      {nothingDue ? (
+        <section aria-labelledby="tasks-heading" className="space-y-2">
+          <h2 id="tasks-heading" className="text-footnote px-4 font-semibold text-label-2">Tasks</h2>
+          <EmptyState message="Nothing due today">
+            <Button variant="tinted" onClick={() => setAdding(true)}>Add a task</Button>
+          </EmptyState>
+        </section>
+      ) : (
+        <>
+          {taskState.overdue.length > 0 && (
+            <TaskGroup title="Overdue" tasks={taskState.overdue} today={today} onToggle={complete} />
+          )}
+          {taskState.dueToday.length > 0 && (
+            <TaskGroup title="Today" tasks={taskState.dueToday} today={today} onToggle={complete} />
+          )}
+        </>
+      )}
 
       <Sheet
         open={adding}
@@ -140,83 +144,84 @@ function TaskGroup({
   today: string;
   onToggle: (task: TaskItem) => void;
 }) {
+  const overdue = title === "Overdue";
   return (
-    <div>
-      <h3 className={`mb-1 px-1 text-sm font-medium ${title === "Overdue" ? "text-danger" : "text-label-2"}`}>
+    <section aria-labelledby={`group-${title}`} className="space-y-2">
+      <h2 id={`group-${title}`} className={`text-footnote px-4 font-semibold ${overdue ? "text-danger" : "text-label-2"}`}>
         {title}
-      </h3>
-      <ul className="rounded-2xl bg-surface">
+      </h2>
+      <ListGroup label={title}>
         {tasks.map((task) => (
           <TaskRow key={task.id} task={task} today={today} onToggle={() => onToggle(task)} />
         ))}
-      </ul>
-    </div>
+      </ListGroup>
+    </section>
   );
 }
 
-function HabitCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
-  const stepButton = "flex size-12 items-center justify-center rounded-full bg-fill text-2xl";
+function HabitRow({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
+  const isCount = habit.type === "count";
+  const target = isCount ? habit.target : 1;
+  const icon = "size-5";
   return (
-    <li
-      className={`flex items-center gap-3 rounded-2xl bg-surface p-3 ${habit.doneToday ? "ring-2 ring-accent" : ""}`}
-    >
-      {habit.type === "check" ? (
-        <button
-          type="button"
-          aria-label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`}
-          aria-pressed={habit.doneToday}
-          onClick={() => onLog(habit.doneToday ? 0 : 1)}
-          className={`flex size-12 shrink-0 items-center justify-center rounded-full border-2 ${
-            habit.doneToday ? "border-accent bg-accent text-white" : "border-label-3 text-transparent"
-          }`}
-        >
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
-            <path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      ) : (
-        <span aria-hidden className="flex size-12 shrink-0 items-center justify-center text-2xl">
-          {habit.emoji}
+    <ListRow
+      href={`/habits/${habit.id}`}
+      chevron={!isCount}
+      title={`${habit.emoji ? `${habit.emoji} ` : ""}${habit.name}`}
+      subtitle={
+        <span className="flex flex-wrap items-center gap-x-3">
+          {isCount && (
+            <span className="tabular-nums">
+              {habit.todayValue} / {habit.target}
+              {habit.unit ? ` ${habit.unit}` : ""}
+            </span>
+          )}
+          {habit.currentStreak > 0 && (
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Flame aria-hidden strokeWidth={1.75} className="size-4" />
+              {habit.currentStreak}-day streak
+            </span>
+          )}
         </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          {habit.type === "check" && habit.emoji ? `${habit.emoji} ` : ""}
-          {habit.name}
-        </p>
-        {habit.currentStreak > 0 && (
-          <p className="text-sm text-label-2">
-            <span aria-hidden>🔥 </span>
-            <span className="sr-only">Streak </span>
-            {habit.currentStreak}
-          </p>
-        )}
-      </div>
-      {habit.type === "count" && (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label={`Decrease ${habit.name}`}
-            disabled={habit.todayValue <= 0}
-            onClick={() => onLog(Math.max(0, habit.todayValue - 1))}
-            className={`${stepButton} disabled:opacity-40`}
-          >
-            −
-          </button>
-          <span className="min-w-14 text-center text-sm tabular-nums">
-            {habit.todayValue} / {habit.target}
-            {habit.unit ? ` ${habit.unit}` : ""}
+      }
+      leading={
+        isCount ? (
+          <span className="flex size-11 items-center justify-center">
+            <Ring size={36} value={habit.todayValue} target={target} label={`${habit.name}: ${habit.todayValue} of ${target}`} />
           </span>
+        ) : (
           <button
             type="button"
-            aria-label={`Increase ${habit.name}`}
-            onClick={() => onLog(habit.todayValue + 1)}
-            className={`${stepButton} bg-accent-fill text-white`}
+            aria-label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`}
+            aria-pressed={habit.doneToday}
+            onClick={() => onLog(habit.doneToday ? 0 : 1)}
+            className="flex size-11 items-center justify-center"
           >
-            +
+            <Ring size={36} value={habit.doneToday ? 1 : 0} target={1} label={habit.doneToday ? "Done" : "Not done"} />
           </button>
-        </div>
-      )}
-    </li>
+        )
+      }
+      trailing={
+        isCount && (
+          <>
+            <IconButton
+              variant="plain"
+              label={`Decrease ${habit.name}`}
+              disabled={habit.todayValue <= 0}
+              onClick={() => onLog(Math.max(0, habit.todayValue - 1))}
+              icon={<Minus aria-hidden strokeWidth={1.75} className={icon} />}
+              className="bg-fill"
+            />
+            <IconButton
+              variant="plain"
+              label={`Increase ${habit.name}`}
+              onClick={() => onLog(habit.todayValue + 1)}
+              icon={<Plus aria-hidden strokeWidth={1.75} className={icon} />}
+              className="ml-2 bg-fill"
+            />
+          </>
+        )
+      }
+    />
   );
 }

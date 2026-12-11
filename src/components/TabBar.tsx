@@ -30,7 +30,7 @@ export function TabBar() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex min-h-[52px] min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-caption font-medium desk:min-h-11 desk:flex-none desk:flex-row desk:justify-start desk:gap-3 desk:rounded-xl desk:px-3 desk:text-body ${
-              active ? "bg-fill/40 text-accent-text" : "text-label-2"
+              active ? "bg-fill text-accent-text" : "text-label-2"
             }`}
           >
             <Icon aria-hidden strokeWidth={1.75} className="size-[22px] shrink-0" />

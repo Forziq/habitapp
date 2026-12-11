@@ -25,11 +25,13 @@ type Props = {
   /** Edit an existing task. */
   task?: TaskItem;
   onDelete?: () => void;
+  /** Absent for completed tasks. */
+  onSnooze?: () => void;
   /** Starting values when creating a new task. */
   defaults?: { listId: number; dueDate: string | null };
 };
 
-export function TaskForm({ task, defaults, lists, onDone, onDelete }: Props) {
+export function TaskForm({ task, defaults, lists, onDone, onDelete, onSnooze }: Props) {
   const toast = useToast();
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
@@ -92,9 +94,16 @@ export function TaskForm({ task, defaults, lists, onDone, onDelete }: Props) {
         </Field>
       </div>
       {task && (
-        <Button variant="destructive" onClick={onDelete} className="w-full">
-          Delete
-        </Button>
+        <div className="space-y-2 pt-2">
+          {onSnooze && (
+            <Button variant="tinted" onClick={onSnooze} className="w-full">
+              Move to tomorrow
+            </Button>
+          )}
+          <Button variant="destructive" onClick={onDelete} className="w-full">
+            Delete task
+          </Button>
+        </div>
       )}
     </form>
   );

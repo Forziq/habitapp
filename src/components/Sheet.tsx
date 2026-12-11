@@ -118,10 +118,10 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
         <div
           ref={panelRef}
           data-sheet-panel
-          className={`sheet-panel glass absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex flex-col overflow-hidden rounded-t-[28px] desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-1/2 desk:w-full desk:max-w-lg desk:-translate-x-1/2 desk:-translate-y-1/2 desk:rounded-[28px] ${
+          className={`sheet-panel glass glass-thick absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex flex-col overflow-hidden rounded-t-[28px] desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-1/2 desk:w-full desk:max-w-lg desk:-translate-x-1/2 desk:-translate-y-1/2 desk:rounded-[28px] ${
             detent === "large" ? "h-full" : ""
           }`}
-          style={{ maxHeight: "calc(var(--sheet-space, 100dvh) - env(safe-area-inset-top) - 8px)" }}
+          style={{ maxHeight: "calc(var(--sheet-space, 100dvh) - env(safe-area-inset-top) - 64px)" }}
         >
           <div
             className="shrink-0 touch-none select-none"

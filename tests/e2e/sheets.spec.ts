@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Password").fill("e2e-test-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
 
@@ -35,7 +35,7 @@ test.describe("sheets", () => {
     await page.getByLabel("Name").fill("Sheet check");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("link", { name: /Sheet check/ }).click();
-    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Delete habit" }).click();
 
     const confirm = page.getByRole("alertdialog", { name: "Delete habit" });
     await expect(confirm).toBeVisible();

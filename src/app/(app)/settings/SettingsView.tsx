@@ -1,14 +1,18 @@
 "use client";
 
+import { Check, Trash2 } from "lucide-react";
 import { startTransition, useOptimistic, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
+import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
-import { Field } from "@/components/Field";
+import { Field, fieldClass } from "@/components/Field";
+import { ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
+import { TopBar } from "@/components/TopBar";
 import { accentStyle } from "@/lib/accent";
 import { useToast } from "@/components/Toast";
-import { addedLabel, field, Section } from "./ui";
+import { ActionRow, Row, Section, addedLabel } from "./ui";
 import { CalendarSection } from "./CalendarSection";
 import { NotificationsSection, type PushDevice } from "./NotificationsSection";
 import { changePassword, logout } from "@/server/actions/auth";
@@ -55,6 +59,7 @@ export function SettingsView({
 }) {
   const toast = useToast();
   const [current, patch] = useOptimistic(settings, (state, change: SettingsInput) => ({ ...state, ...change }));
+  const [signingOut, setSigningOut] = useState(false);
 
   function save(change: SettingsInput) {
     startTransition(async () => {
@@ -68,26 +73,29 @@ export function SettingsView({
     });
   }
 
+  const accent = current.accent.toLowerCase();
+
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Settings</h1>
+      <TopBar title="Settings" />
 
-      <Section title="Day">
-        <Field
-          as="select"
-          id="day-end"
-          label="Day ends at"
-          value={current.dayEndHour}
-          onChange={(e) => save({ dayEndHour: Number(e.target.value) })}
-        >
-          {[0, 1, 2, 3, 4, 5, 6].map((h) => (
-            <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-          ))}
-        </Field>
-        <p className="text-sm text-label-2">Ticks before this time count for the previous day.</p>
+      <Section title="Day" note="Ticks before this time count for the previous day.">
+        <Row className="justify-between">
+          <label htmlFor="day-end" className="text-body shrink-0">Day ends at</label>
+          <select
+            id="day-end"
+            value={current.dayEndHour}
+            onChange={(e) => save({ dayEndHour: Number(e.target.value) })}
+            className={`${fieldClass} w-auto!`}
+          >
+            {[0, 1, 2, 3, 4, 5, 6].map((h) => (
+              <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+            ))}
+          </select>
+        </Row>
       </Section>
 
-      <Section title="Reminders">
+      <NotificationsSection publicKey={notifications.publicKey} devices={notifications.devices}>
         <SummaryRow
           label="Morning summary"
           on={current.morningOn}
@@ -102,52 +110,68 @@ export function SettingsView({
           onToggle={(on) => save({ eveningOn: on })}
           onTime={(t) => save({ eveningTime: t })}
         />
-      </Section>
+      </NotificationsSection>
 
-      <Section title="Appearance">
-        <div role="group" aria-label="Accent colour" className="flex flex-wrap items-center gap-3">
-          {SWATCHES.map(([name, hex]) => (
-            <button
-              key={hex}
-              type="button"
-              aria-label={name}
-              aria-pressed={current.accent.toLowerCase() === hex}
-              onClick={() => save({ accent: hex })}
-              style={{ backgroundColor: hex }}
-              className={`size-11 rounded-full ${
-                current.accent.toLowerCase() === hex ? "ring-2 ring-label ring-offset-2 ring-offset-surface" : ""
-              }`}
-            />
-          ))}
-          <label className="flex min-h-11 items-center gap-2 text-sm text-label-2">
-            Custom colour
+      <section aria-labelledby="section-appearance" className="space-y-2">
+        <h2 id="section-appearance" className="text-footnote px-4 font-semibold text-label-2">Appearance</h2>
+        <div className="space-y-3 rounded-[20px] bg-surface p-4">
+          <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-3">
+            {SWATCHES.map(([name, hex]) => {
+              const selected = accent === hex;
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={name}
+                  onClick={() => save({ accent: hex })}
+                  style={{ backgroundColor: hex }}
+                  className={`flex size-11 items-center justify-center rounded-full text-white ${
+                    selected ? "outline-2 outline-offset-2 outline-label" : ""
+                  }`}
+                >
+                  {selected && <Check aria-hidden strokeWidth={3} className="size-5 drop-shadow" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <label htmlFor="accent-custom" className="text-body">Custom colour</label>
             <input
+              id="accent-custom"
               type="color"
               value={current.accent}
               onChange={(e) => save({ accent: e.target.value })}
-              className="size-11 rounded-full border-0 bg-transparent p-0"
+              className="h-11 w-16 rounded-xl border-0 bg-fill p-1"
             />
-          </label>
+          </div>
         </div>
-      </Section>
+      </section>
 
+      <CalendarSection calendarUrl={calendarUrl} />
       <PasskeysSection passkeys={passkeys} />
       <PasswordSection />
 
       <Section title="Data">
-        <a href="/api/export" download className="flex min-h-12 items-center justify-center rounded-xl bg-bg font-medium text-accent-text">
-          Export data (JSON)
-        </a>
+        <li className="border-t border-separator first:border-t-0">
+          <a href="/api/export" download className="text-body flex min-h-[52px] items-center px-4 text-accent-text">
+            Export data (JSON)
+          </a>
+        </li>
       </Section>
 
-      <NotificationsSection publicKey={notifications.publicKey} devices={notifications.devices} />
-      <CalendarSection calendarUrl={calendarUrl} />
-
-      <form action={logout}>
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-surface font-semibold text-danger">
-          Sign out
-        </button>
-      </form>
+      <ul className="overflow-hidden rounded-[20px] bg-surface" aria-label="Account">
+        <ActionRow label="Sign out" tone="danger" onClick={() => setSigningOut(true)} />
+      </ul>
+      <ConfirmSheet
+        open={signingOut}
+        title="Sign out"
+        message="You'll need your password or a passkey to sign in again."
+        confirmLabel="Sign out"
+        onConfirm={() => startTransition(() => logout())}
+        onCancel={() => setSigningOut(false)}
+      />
     </div>
   );
 }
@@ -161,19 +185,19 @@ function SummaryRow(props: {
 }) {
   const id = props.label.toLowerCase().replace(/\W+/g, "-");
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span aria-hidden className="font-medium">{props.label}</span>
+    <Row className="justify-between">
+      <span aria-hidden className="text-body min-w-0">{props.label}</span>
       <div className="flex items-center gap-3">
         <input
           type="time"
           aria-label={`${props.label} time`}
           value={props.time}
           onChange={(e) => e.target.value && props.onTime(e.target.value)}
-          className={field}
+          className={`${fieldClass} w-auto!`}
         />
         <Toggle id={`${id}-toggle`} label={props.label} checked={props.on} onChange={props.onToggle} />
       </div>
-    </div>
+    </Row>
   );
 }
 
@@ -212,46 +236,48 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
     if (!removing) return;
     const key = removing;
     setRemoving(null);
+    setRenaming(null);
     const result = await removePasskey(key.id);
     if (!result.ok) toast(result.error);
   }
 
   return (
-    <Section title="Passkeys">
-      {passkeys.length === 0 && <p className="text-label-2">No passkeys yet.</p>}
-      <ul>
+    <>
+      <Section title="Passkeys">
         {passkeys.map((key) => (
-          <li key={key.id} className="flex items-center gap-2 border-b border-separator py-2 last:border-b-0">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{key.name}</span>
-              <span className="block text-sm text-label-2">{addedLabel(key.createdAt)}</span>
-            </span>
-            <button
-              type="button"
-              aria-label={`Rename ${key.name}`}
-              onClick={() => { setName(key.name); setRenaming(key); }}
-              className="min-h-11 rounded-lg px-3 text-accent-text"
-            >
-              Rename
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove ${key.name}`}
-              onClick={() => setRemoving(key)}
-              className="min-h-11 rounded-lg px-3 text-danger"
-            >
-              Remove
-            </button>
-          </li>
+          <ListRow
+            key={key.id}
+            title={key.name}
+            subtitle={addedLabel(key.createdAt)}
+            onClick={() => {
+              setName(key.name);
+              setRenaming(key);
+            }}
+            swipeActions={{
+              trailing: [
+                {
+                  label: "Remove",
+                  icon: <Trash2 aria-hidden strokeWidth={1.75} className="size-5" />,
+                  tone: "danger",
+                  onAction: () => setRemoving(key),
+                },
+              ],
+            }}
+          />
         ))}
-      </ul>
-      <button
-        type="button"
-        onClick={() => { setName("iPhone"); setAdding(true); }}
-        className="min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text"
-      >
-        Add a passkey
-      </button>
+        {passkeys.length === 0 && (
+          <Row>
+            <p className="text-label-2">No passkeys yet.</p>
+          </Row>
+        )}
+        <ActionRow
+          label="Add a passkey"
+          onClick={() => {
+            setName("iPhone");
+            setAdding(true);
+          }}
+        />
+      </Section>
 
       <Sheet
         open={adding}
@@ -270,8 +296,11 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
         title="Rename passkey"
         primaryAction={{ label: "Save", form: "passkey-rename-form" }}
       >
-        <form id="passkey-rename-form" onSubmit={rename}>
+        <form id="passkey-rename-form" onSubmit={rename} className="space-y-4">
           <Field id="passkey-rename" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Button variant="destructive" onClick={() => setRemoving(renaming)} className="w-full">
+            Remove passkey
+          </Button>
         </form>
       </Sheet>
 
@@ -283,7 +312,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
       />
-    </Section>
+    </>
   );
 }
 
@@ -309,23 +338,17 @@ function PasswordSection() {
     }
   }
 
-  const input = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string) => (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm text-label-2">{label}</label>
-      <input id={id} type="password" required autoComplete={autoComplete} value={value} onChange={(e) => set(e.target.value)} className={`${field} w-full`} />
-    </div>
-  );
-
   return (
-    <Section title="Password">
-      <form onSubmit={submit} className="space-y-3">
-        {input("password-current", "Current", currentPassword, setCurrentPassword, "current-password")}
-        {input("password-new", "New", next, setNext, "new-password")}
-        {input("password-confirm", "Repeat new", confirm, setConfirm, "new-password")}
-        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-accent-fill font-semibold text-white disabled:opacity-50">
+    <section aria-labelledby="section-password" className="space-y-2">
+      <h2 id="section-password" className="text-footnote px-4 font-semibold text-label-2">Password</h2>
+      <form onSubmit={submit} className="space-y-3 rounded-[20px] bg-surface p-4">
+        <Field id="password-current" label="Current" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+        <Field id="password-new" label="New" type="password" required autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+        <Field id="password-confirm" label="Repeat new" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <Button type="submit" variant="tinted" disabled={busy} className="w-full">
           Change password
-        </button>
+        </Button>
       </form>
-    </Section>
+    </section>
   );
 }

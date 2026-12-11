@@ -1,0 +1,52 @@
+// Renders the iOS launch images (apple-touch-startup-image) into public/splash with Playwright's Chromium.
+// Run `npx tsx scripts/generate-splash.ts` after changing public/icons/icon.svg.
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+
+const ICON_POINTS = 128;
+const OUT = path.resolve("public/splash");
+
+/** Portrait sizes in points and device pixel ratio. */
+const DEVICES = [
+  { name: "se", width: 375, height: 667, ratio: 2 },
+  { name: "iphone-15", width: 390, height: 844, ratio: 3 },
+  { name: "iphone-16", width: 393, height: 852, ratio: 3 },
+  { name: "iphone-16-pro", width: 402, height: 874, ratio: 3 },
+  { name: "iphone-16-plus", width: 430, height: 932, ratio: 3 },
+  { name: "iphone-16-pro-max", width: 440, height: 956, ratio: 3 },
+] as const;
+
+const SCHEMES = [
+  { name: "light", background: "#f2f2f7" },
+  { name: "dark", background: "#000000" },
+] as const;
+
+async function main() {
+  const icon = fs.readFileSync(path.resolve("public/icons/icon.svg")).toString("base64");
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch();
+  for (const device of DEVICES) {
+    const page = await browser.newPage({
+      viewport: { width: device.width, height: device.height },
+      deviceScaleFactor: device.ratio,
+    });
+    for (const scheme of SCHEMES) {
+      await page.setContent(
+        `<body style="margin:0;height:100vh;display:grid;place-items:center;background:${scheme.background}">
+           <img alt="" width="${ICON_POINTS}" height="${ICON_POINTS}" style="border-radius:${ICON_POINTS * 0.2237}px" src="data:image/svg+xml;base64,${icon}">
+         </body>`,
+      );
+      await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
+      await page.screenshot({ path: path.join(OUT, `${device.name}-${scheme.name}.png`) });
+    }
+    await page.close();
+  }
+  await browser.close();
+  console.log(`Splash images written to ${path.relative(process.cwd(), OUT)}/`);
+}
+
+main().catch((error: Error) => {
+  console.error(error.message);
+  process.exit(1);
+});

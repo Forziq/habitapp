@@ -20,7 +20,7 @@ function sheet(columns: string[], dark: boolean | null): string {
         .map((project) => {
           const file = `${project}/${entry.id}.png`;
           return fs.existsSync(path.join(ROOT, file))
-            ? `<td><img src="${file}" width="${THUMB_WIDTH}" alt="${project} ${entry.id}"></td>`
+            ? `<td><img src="${file}" loading="eager" decoding="sync" width="${THUMB_WIDTH}" alt="${project} ${entry.id}"></td>`
             : `<td class="missing">missing</td>`;
         })
         .join("");
@@ -54,6 +54,7 @@ async function main() {
     fs.writeFileSync(html, sheet(columns, dark));
     await page.goto(`file://${html}`);
     await page.waitForLoadState("load");
+    await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete && img.naturalWidth > 0));
     await page.screenshot({ path: path.join(ROOT, `${name}.png`), fullPage: true });
   }
   await browser.close();

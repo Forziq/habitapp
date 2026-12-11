@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { useToast } from "@/components/Toast";
 import { regenerateCalendarLink } from "@/server/actions/calendar";
-import { field, Section } from "./ui";
-
-const button = "min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text disabled:opacity-50";
+import { ActionRow, Row, Section } from "./ui";
 
 export function CalendarSection({ calendarUrl }: { calendarUrl: string | null }) {
   const toast = useToast();
@@ -32,41 +31,37 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
   }
 
   return (
-    <Section title="Calendar">
+    <>
+    <Section title="Calendar" note="Tasks with a due date appear as events. Anyone with this link can see your tasks.">
       {calendarUrl === null ? (
         <>
-          <p className="text-label-2">Subscribe to your tasks in Apple Calendar.</p>
-          <button type="button" disabled={busy} onClick={generate} className={button}>
-            Create calendar link
-          </button>
+          <Row>
+            <p className="text-label-2">Subscribe to your tasks in Apple Calendar.</p>
+          </Row>
+          <ActionRow label="Create calendar link" disabled={busy} onClick={generate} />
         </>
       ) : (
         <>
-          <input
-            readOnly
-            aria-label="Calendar link"
-            value={calendarUrl}
-            onFocus={(e) => e.currentTarget.select()}
-            className={`${field} w-full text-sm`}
-          />
-          <button type="button" onClick={copy} className={button}>Copy</button>
-          <a href={calendarUrl} className="flex min-h-12 items-center justify-center rounded-xl bg-bg font-medium text-accent-text">
-            Open in Calendar
-          </a>
-          <button type="button" disabled={busy} onClick={() => setConfirming(true)} className="min-h-12 w-full rounded-xl bg-bg font-medium text-danger disabled:opacity-50">
-            Regenerate link
-          </button>
+          <Row className="flex-col items-stretch gap-1">
+            <span className="text-footnote text-label-2">Calendar link</span>
+            <span className="text-subhead select-all break-all">{calendarUrl}</span>
+          </Row>
+          <Row className="gap-2">
+            <Button variant="tinted" onClick={copy}>Copy link</Button>
+            <Button variant="tinted" href={calendarUrl}>Open in Calendar</Button>
+          </Row>
+          <ActionRow label="New link" tone="danger" disabled={busy} onClick={() => setConfirming(true)} />
         </>
       )}
-      <p className="text-sm text-label-2">Tasks with a due date appear as events. Anyone with this link can see your tasks.</p>
-      <ConfirmSheet
-        open={confirming}
-        title="Regenerate link"
-        message="The current link stops working, so you'll need to subscribe again on each device."
-        confirmLabel="Regenerate link"
-        onConfirm={generate}
-        onCancel={() => setConfirming(false)}
-      />
     </Section>
+    <ConfirmSheet
+      open={confirming}
+      title="Create a new link"
+      message="The current link stops working, so you'll need to subscribe again on each device."
+      confirmLabel="Create new link"
+      onConfirm={generate}
+      onCancel={() => setConfirming(false)}
+    />
+    </>
   );
 }

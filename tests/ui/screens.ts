@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { swipeRow } from "./gestures";
 
 export type ScreenEntry = {
   id: string;
@@ -28,6 +29,9 @@ async function goToTaskList(page: Page, name: string) {
   await page.waitForURL(/\/tasks\/\d+$/);
   await page.getByRole("heading", { level: 1, name }).waitFor();
 }
+
+const passkeyRow = (page: Page) => () =>
+  page.getByRole("list", { name: "Passkeys" }).getByRole("button", { name: /^iPhone/ }).click();
 
 const click = (page: Page, role: "button", name: string | RegExp) => () =>
   page.getByRole(role, { name }).click();
@@ -83,7 +87,7 @@ export const openStates: ScreenEntry[] = [
     signedIn: true,
     open: async (page) => {
       await goToHabitDetail(page);
-      await openDialog(page, "Delete habit", click(page, "button", "Delete"));
+      await openDialog(page, "Delete habit", click(page, "button", "Delete habit"));
     },
   },
   {
@@ -96,7 +100,24 @@ export const openStates: ScreenEntry[] = [
     id: "tasks-edit-task",
     path: "/tasks/inbox",
     signedIn: true,
-    open: (page) => openDialog(page, "Edit task", click(page, "button", /Book dentist/)),
+    open: async (page) => {
+      await openDialog(page, "Edit task", click(page, "button", /Book dentist/));
+      await page.getByRole("button", { name: "Move to tomorrow" }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    id: "tasks-swiped-open",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await swipeRow(page, /Book dentist/, -120);
+    },
+  },
+  {
+    id: "habits-reorder",
+    path: "/habits",
+    signedIn: true,
+    open: (page) => click(page, "button", "Reorder")(),
   },
   {
     id: "tasks-edit-lists",
@@ -123,27 +144,29 @@ export const openStates: ScreenEntry[] = [
     id: "settings-rename-passkey",
     path: "/settings",
     signedIn: true,
-    open: (page) => openDialog(page, "Rename passkey", click(page, "button", "Rename iPhone")),
+    open: (page) => openDialog(page, "Rename passkey", passkeyRow(page)),
   },
   {
     id: "settings-remove-passkey",
     path: "/settings",
     signedIn: true,
-    open: (page) =>
-      openDialog(page, "Remove passkey", () => page.getByRole("button", { name: "Remove iPhone" }).first().click()),
+    open: async (page) => {
+      await openDialog(page, "Rename passkey", passkeyRow(page));
+      await openDialog(page, "Remove passkey", click(page, "button", "Remove passkey"));
+    },
   },
   {
     id: "settings-remove-device",
     path: "/settings",
     signedIn: true,
     open: (page) =>
-      openDialog(page, "Remove device", () => page.getByRole("button", { name: "Remove iPhone" }).last().click()),
+      openDialog(page, "Remove device", click(page, "button", /^Remove iPhone/)),
   },
   {
     id: "settings-regenerate-calendar",
     path: "/settings",
     signedIn: true,
-    open: (page) => openDialog(page, "Regenerate link", click(page, "button", "Regenerate link")),
+    open: (page) => openDialog(page, "Create a new link", click(page, "button", "New link")),
   },
 ];
 

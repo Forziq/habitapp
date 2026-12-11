@@ -1,26 +1,36 @@
 "use client";
 
-import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
+import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import type { GridCell } from "@/lib/habits";
 import { deleteHabit, setHabitArchived, setHabitLog, updateHabit } from "@/server/actions/habits";
 import type { HabitSummary } from "@/server/queries";
 
-const ROW_LABELS = ["M", "", "W", "", "F", "", ""];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function cellLabel(cell: GridCell): string {
-  const date = new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(new Date(`${cell.date}T00:00:00Z`));
-  return `${date}, ${cell.done ? "done" : "not done"}`;
+function longDate(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+}
+
+function monthName(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** The month to label above a week: the first week, and any week containing the 1st. */
+function monthLabel(week: GridCell[], index: number): string | null {
+  const first = week.find((cell) => cell.date.endsWith("-01"));
+  if (first) return monthName(first.date);
+  return index === 0 ? monthName(week[0].date) : null;
 }
 
 export function HabitDetailView({ today, habit, grid }: { today: string; habit: HabitSummary; grid: GridCell[][] }) {
@@ -28,13 +38,24 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const goal = habit.type === "count" ? habit.target : 1;
+  const isCount = habit.type === "count";
+  const goal = isCount ? habit.target : 1;
 
   const [cells, setCellValue] = useOptimistic(grid, (state, change: { date: string; value: number }) =>
     state.map((week) =>
       week.map((c) => (c.date === change.date ? { ...c, value: change.value, done: change.value >= goal } : c)),
     ),
   );
+
+  function cellLabel(cell: GridCell): string {
+    if (!cell.scheduled) return `${longDate(cell.date)}, not scheduled`;
+    const state = cell.done
+      ? "done"
+      : isCount && cell.value > 0
+        ? `${cell.value} of ${goal}${habit.unit ? ` ${habit.unit}` : ""}`
+        : "not done";
+    return `${longDate(cell.date)}, ${state}`;
+  }
 
   function toggle(cell: GridCell) {
     const value = cell.done ? 0 : goal;
@@ -63,69 +84,63 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
 
   return (
     <div className="space-y-6">
-      <Link href="/habits" className="inline-flex min-h-11 items-center text-accent-text">
-        ‹ Habits
-      </Link>
-
-      <div className="flex items-center gap-3">
-        <span aria-hidden className="text-4xl">{habit.emoji}</span>
-        <h1 className="text-3xl font-bold">{habit.name}</h1>
-      </div>
+      <TopBar
+        title={`${habit.emoji ? `${habit.emoji} ` : ""}${habit.name}`}
+        back={{ href: "/habits", label: "Habits" }}
+        actions={
+          <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+        }
+      />
 
       <dl className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-surface p-4">
-          <dt className="text-sm text-label-2">Current streak</dt>
-          <dd className="text-xl font-semibold">{days(habit.currentStreak)}</dd>
+        <div className="rounded-[20px] bg-surface p-4">
+          <dt className="text-footnote text-label-2">Current streak</dt>
+          <dd className="text-title-2 tabular-nums">{days(habit.currentStreak)}</dd>
         </div>
-        <div className="rounded-2xl bg-surface p-4">
-          <dt className="text-sm text-label-2">Best streak</dt>
-          <dd className="text-xl font-semibold">{days(habit.bestStreak)}</dd>
+        <div className="rounded-[20px] bg-surface p-4">
+          <dt className="text-footnote text-label-2">Best streak</dt>
+          <dd className="text-title-2 tabular-nums">{days(habit.bestStreak)}</dd>
         </div>
       </dl>
 
-      <section aria-labelledby="history-heading" className="rounded-2xl bg-surface p-4">
-        <h2 id="history-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-label-2">
+      <section aria-labelledby="history-heading" className="space-y-2">
+        <h2 id="history-heading" className="text-footnote px-4 font-semibold text-label-2">
           Last 12 weeks
         </h2>
-        <div className="flex gap-1">
-          <div className="flex flex-col gap-1 text-xs text-label-2" aria-hidden>
-            {ROW_LABELS.map((label, i) => (
-              <span key={i} className="flex aspect-square w-4 items-center">{label}</span>
+        <div className="rounded-[20px] bg-surface px-2 py-3">
+          <div aria-hidden className="text-caption grid grid-cols-7 text-center text-label-2">
+            {WEEKDAYS.map((day) => (
+              <span key={day}>{day}</span>
             ))}
           </div>
-          {cells.map((week) => (
-            <div key={week[0].date} className="flex min-w-0 flex-1 flex-col gap-1">
-              {week.map((cell) => (
-                <button
-                  key={cell.date}
-                  type="button"
-                  disabled={cell.isFuture}
-                  aria-label={cellLabel(cell)}
-                  aria-pressed={cell.done}
-                  onClick={() => toggle(cell)}
-                  className={`aspect-square w-full rounded-md ${
-                    cell.done ? "bg-accent" : "bg-separator"
-                  } ${cell.isFuture ? "opacity-20" : !cell.scheduled ? "opacity-50" : ""} ${
-                    cell.date === today ? "outline-2 outline-offset-1 outline-label" : ""
-                  }`}
-                />
-              ))}
-            </div>
-          ))}
+          {cells.map((week, index) => {
+            const month = monthLabel(week, index);
+            return (
+              <div key={week[0].date}>
+                {month && <p className="text-footnote mt-3 px-2 font-semibold text-label-2">{month}</p>}
+                <div className="mt-1 grid grid-cols-7">
+                  {week.map((cell) => (
+                    <DayCell
+                      key={cell.date}
+                      cell={cell}
+                      today={today}
+                      isCount={isCount}
+                      goal={goal}
+                      label={cellLabel(cell)}
+                      onToggle={() => toggle(cell)}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => setEditing(true)} className="min-h-12 flex-1 rounded-xl bg-surface px-5 font-medium">
-          Edit
-        </button>
-        <button type="button" onClick={archive} className="min-h-12 flex-1 rounded-xl bg-surface px-5 font-medium">
-          {habit.archived ? "Unarchive" : "Archive"}
-        </button>
-        <button type="button" onClick={() => setDeleting(true)} className="min-h-12 flex-1 rounded-xl bg-surface px-5 font-medium text-danger">
-          Delete
-        </button>
-      </div>
+      <ListGroup>
+        <ListRow onClick={archive} title={<span className="text-accent-text">{habit.archived ? "Restore habit" : "Archive habit"}</span>} />
+        <ListRow onClick={() => setDeleting(true)} title={<span className="text-danger">Delete habit</span>} />
+      </ListGroup>
 
       <Sheet
         open={editing}
@@ -161,5 +176,75 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
         onCancel={() => setDeleting(false)}
       />
     </div>
+  );
+}
+
+function DayCell({
+  cell,
+  today,
+  isCount,
+  goal,
+  label,
+  onToggle,
+}: {
+  cell: GridCell;
+  today: string;
+  isCount: boolean;
+  goal: number;
+  label: string;
+  onToggle: () => void;
+}) {
+  const number = Number(cell.date.slice(8));
+  const slot = "mx-auto flex size-11 items-center justify-center rounded-full tabular-nums";
+  if (cell.isFuture) return <span aria-hidden className={slot} />;
+  if (!cell.scheduled) {
+    return (
+      <span role="img" aria-label={label} className={`${slot} text-label-3`}>
+        {number}
+      </span>
+    );
+  }
+  const partial = isCount && !cell.done && cell.value > 0;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={cell.done}
+      onClick={onToggle}
+      className={`${slot} text-callout relative text-label ${cell.done ? "bg-accent-fill text-white" : ""} ${
+        cell.date === today ? "outline-2 outline-accent" : ""
+      }`}
+    >
+      {partial && (
+        <span aria-hidden className="absolute inset-0">
+          <PartialRing value={cell.value} target={goal} />
+        </span>
+      )}
+      <span className="relative">{number}</span>
+    </button>
+  );
+}
+
+/** Thin accent ring showing progress towards a count goal. */
+function PartialRing({ value, target }: { value: number; target: number }) {
+  const size = 44;
+  const stroke = 2.5;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const fraction = target > 0 ? Math.min(value / target, 1) : 0;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={circumference * (1 - fraction)}
+      />
+    </svg>
   );
 }

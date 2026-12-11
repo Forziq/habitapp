@@ -1,7 +1,10 @@
 "use client";
 
-import type { TaskItem } from "@/server/queries";
+import { CalendarClock, Check, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { addDays } from "@/lib/day";
+import type { TaskItem } from "@/server/queries";
+import { ListRow } from "./ListGroup";
 
 type TaskRowProps = {
   task: TaskItem;
@@ -9,6 +12,11 @@ type TaskRowProps = {
   onToggle: () => void;
   onOpen?: () => void;
   showList?: boolean;
+  /** Swipe sugar: each of these is also in the Edit task sheet or on the checkbox. */
+  swipe?: { onDelete: () => void; onSnooze: () => void };
+  /** Move up/down controls while reordering. */
+  reorderControls?: ReactNode;
+  as?: "li" | "div";
 };
 
 /** "Tue 8 Dec" from a YYYY-MM-DD string, independent of the viewer's time zone. */
@@ -28,64 +36,88 @@ function dueLabel(date: string, today: string): { text: string; overdue: boolean
   return { text: shortDate(date), overdue: false };
 }
 
-const PRIORITY_COLOURS = ["", "text-accent-text", "text-warning", "text-danger"];
+const PRIORITIES = [
+  { mark: "", name: "", colour: "" },
+  { mark: "!", name: "Low priority", colour: "text-accent-text" },
+  { mark: "!!", name: "Medium priority", colour: "text-warning" },
+  { mark: "!!!", name: "High priority", colour: "text-danger" },
+];
 
-export function TaskRow({ task, today, onToggle, onOpen, showList }: TaskRowProps) {
+export function TaskRow({ task, today, onToggle, onOpen, showList, swipe, reorderControls, as }: TaskRowProps) {
   const due = task.dueDate ? dueLabel(task.dueDate, today) : null;
-  const hasMeta = due || task.dueTime || showList;
-
-  const body = (
-    <>
-      <span className={`block text-base ${task.completed ? "text-label-2 line-through" : ""}`}>
-        {task.title}
-      </span>
-      {hasMeta && (
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-label-2">
-          {due && <span className={due.overdue ? "text-danger" : ""}>{due.text}</span>}
-          {task.dueTime && <span>{task.dueTime}</span>}
-          {showList && <span>{task.listName}</span>}
-        </span>
-      )}
-    </>
-  );
+  const priority = PRIORITIES[task.priority];
+  const subtitle =
+    due || showList ? (
+      <>
+        {due && (
+          <span className={due.overdue ? "text-danger" : ""}>
+            {due.text}
+            {task.dueTime ? ` ${task.dueTime}` : ""}
+          </span>
+        )}
+        {due && showList && " · "}
+        {showList && task.listName}
+      </>
+    ) : null;
 
   return (
-    <li className="flex items-center gap-1 border-b border-separator last:border-b-0">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={task.completed}
-        aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.title}`}
-        onClick={onToggle}
-        className="flex size-12 shrink-0 items-center justify-center"
-      >
-        <span
-          className={`flex size-6 items-center justify-center rounded-full border-2 ${
-            task.completed ? "border-accent bg-accent text-white" : "border-label-3"
-          }`}
+    <ListRow
+      as={as}
+      title={<span className={task.completed ? "text-label-2 line-through" : ""}>{task.title}</span>}
+      subtitle={subtitle}
+      onClick={onOpen}
+      leading={
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={task.completed}
+          aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.title}`}
+          onClick={onToggle}
+          className="flex size-11 items-center justify-center"
         >
-          {task.completed && (
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
-              <path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          )}
-        </span>
-      </button>
-      {onOpen ? (
-        <button type="button" onClick={onOpen} className="min-h-12 flex-1 py-2 pr-2 text-left">
-          {body}
+          <span
+            className={`flex size-6 items-center justify-center rounded-full border-2 ${
+              task.completed ? "border-accent bg-accent text-white" : "border-label-3"
+            }`}
+          >
+            {task.completed && <Check aria-hidden strokeWidth={3} className="size-4" />}
+          </span>
         </button>
-      ) : (
-        <div className="min-h-12 flex-1 py-2 pr-2">{body}</div>
-      )}
-      {task.priority > 0 && (
-        <span
-          className={`pr-3 font-bold ${PRIORITY_COLOURS[task.priority]}`}
-          aria-label={`Priority ${task.priority}`}
-        >
-          {"!".repeat(task.priority)}
-        </span>
-      )}
-    </li>
+      }
+      trailing={
+        reorderControls ??
+        (priority.mark && (
+          <span className={`text-headline pr-2 ${priority.colour}`}>
+            <span aria-hidden>{priority.mark}</span>
+            <span className="sr-only">{priority.name}</span>
+          </span>
+        ))
+      }
+      swipeActions={
+        swipe && {
+          leading: [
+            {
+              label: task.completed ? "Reopen" : "Complete",
+              icon: <Check aria-hidden strokeWidth={2} className="size-5" />,
+              tone: "accent",
+              onAction: onToggle,
+            },
+          ],
+          trailing: [
+            { label: "Delete", icon: <Trash2 aria-hidden strokeWidth={1.75} className="size-5" />, tone: "danger", onAction: swipe.onDelete },
+            ...(task.completed
+              ? []
+              : [
+                  {
+                    label: "Tomorrow",
+                    icon: <CalendarClock aria-hidden strokeWidth={1.75} className="size-5" />,
+                    tone: "neutral" as const,
+                    onAction: swipe.onSnooze,
+                  },
+                ]),
+          ],
+        }
+      }
+    />
   );
 }

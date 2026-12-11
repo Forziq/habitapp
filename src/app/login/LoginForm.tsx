@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
+import { Button } from "@/components/Button";
+import { Field } from "@/components/Field";
 import { login, passkeyLogin, passkeyLoginOptions } from "@/server/actions/auth";
 
 export function LoginForm({ next }: { next: string }) {
@@ -31,39 +33,29 @@ export function LoginForm({ next }: { next: string }) {
   const error = state.error ?? passkeyError;
 
   return (
-    <div className="w-full max-w-sm rounded-3xl bg-surface p-6 shadow-sm">
-      <h1 className="mb-6 text-center text-3xl font-bold">Habit</h1>
+    <div className="w-full max-w-[22rem]">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG needs no optimisation */}
+      <img src="/icons/icon.svg" alt="" width={72} height={72} className="mx-auto size-[72px] rounded-2xl" />
+      <h1 className="text-title-1 mb-6 mt-4 text-center">Habit</h1>
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="next" value={next} />
-        <div>
-          <label htmlFor="password" className="mb-1 block text-sm text-label-2">Password</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            required
-            className="min-h-12 w-full rounded-xl border border-separator bg-fill px-4"
-          />
-        </div>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <button
-          type="submit"
-          disabled={pending}
-          className="min-h-12 w-full rounded-xl bg-accent-fill font-semibold text-white disabled:opacity-60"
-        >
+        <Field
+          id="password"
+          name="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          required
+        />
+        {error && <p role="alert" className="text-subhead text-danger">{error}</p>}
+        <Button type="submit" size="large" disabled={pending} className="w-full">
           Sign in
-        </button>
+        </Button>
       </form>
-      <button
-        type="button"
-        onClick={usePasskey}
-        disabled={passkeyBusy}
-        className="mt-3 min-h-12 w-full rounded-xl bg-fill font-medium disabled:opacity-60"
-      >
-        Use passkey
-      </button>
+      <Button variant="tinted" size="large" onClick={usePasskey} disabled={passkeyBusy} className="mt-3 w-full">
+        Sign in with a passkey
+      </Button>
     </div>
   );
 }

@@ -8,7 +8,7 @@ test("habit and task flow", async ({ page }) => {
   await page.goto("/login");
   const nav = page.getByRole("navigation", { name: "Main" });
   await page.getByLabel("Password").fill("e2e-test-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   await nav.getByRole("link", { name: "Habits", exact: true }).click();
@@ -42,7 +42,7 @@ test("habit and task flow", async ({ page }) => {
   await page.getByRole("checkbox", { name: "Complete Buy milk" }).click();
   await page.getByRole("button", { name: "Completed (1)" }).click();
   await page.getByRole("button", { name: /Buy milk/ }).click();
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByText("Task deleted")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: /Buy milk/ })).toBeVisible();

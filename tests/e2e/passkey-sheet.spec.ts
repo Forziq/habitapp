@@ -10,7 +10,7 @@ for (const phone of PHONES) {
     await page.setViewportSize({ width: phone.width, height: phone.height });
     await page.goto("/login");
     await page.getByLabel("Password").fill("e2e-test-password");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
     await page.goto("/settings");
 

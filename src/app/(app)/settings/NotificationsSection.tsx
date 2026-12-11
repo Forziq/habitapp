@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { ListRow } from "@/components/ListGroup";
 import { useToast } from "@/components/Toast";
 import { removePushSubscription, savePushSubscription, sendTestNotification } from "@/server/actions/push";
-import { addedLabel, Section } from "./ui";
+import { ActionRow, Row, Section, addedLabel } from "./ui";
 
 export type PushDevice = { id: number; endpoint: string; label: string; createdAt: string };
 
 type Support = "checking" | "no-key" | "ios-install" | "unsupported" | "blocked" | "ready";
-
-const buttonClass = "min-h-12 w-full rounded-xl bg-bg font-medium text-accent-text disabled:opacity-50";
 
 function isIos(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -57,7 +57,16 @@ function keyToBytes(key: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export function NotificationsSection({ publicKey, devices }: { publicKey: string | null; devices: PushDevice[] }) {
+export function NotificationsSection({
+  publicKey,
+  devices,
+  children,
+}: {
+  publicKey: string | null;
+  devices: PushDevice[];
+  /** Summary rows shown first in the group. */
+  children?: ReactNode;
+}) {
   const toast = useToast();
   const [support, setSupport] = useState<Support>("checking");
   const [endpoint, setEndpoint] = useState<string | null>(null);
@@ -158,40 +167,48 @@ export function NotificationsSection({ publicKey, devices }: { publicKey: string
   };
 
   return (
-    <Section title="Notifications">
-      {message[support] && <p className="text-label-2">{message[support]}</p>}
-      {support === "ready" && !enabledHere && (
-        <button type="button" disabled={busy} onClick={enable} className={buttonClass}>
-          Enable on this device
-        </button>
-      )}
-      {devices.length === 0 && <p className="text-label-2">No devices yet.</p>}
-      <ul>
+    <>
+      <Section title="Notifications">
+        {children}
+        {message[support] && (
+          <Row>
+            <p className="text-label-2">{message[support]}</p>
+          </Row>
+        )}
+        {support === "ready" && !enabledHere && (
+          <ActionRow label="Enable on this device" disabled={busy} onClick={enable} />
+        )}
         {devices.map((device) => (
-          <li key={device.id} className="flex items-center gap-2 border-b border-separator py-2 last:border-b-0">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">
+          <ListRow
+            key={device.id}
+            title={
+              <>
                 {device.label || "Device"}
                 {device.endpoint === endpoint && (
-                  <span className="ml-2 rounded-full bg-fill px-2 py-0.5 text-xs text-label-2">This device</span>
+                  <span className="text-caption ml-2 rounded-full bg-fill px-2 py-0.5 text-label-2">This device</span>
                 )}
-              </span>
-              <span className="block text-sm text-label-2">{addedLabel(device.createdAt)}</span>
-            </span>
-            <button
-              type="button"
-              aria-label={`Remove ${device.label || "device"}`}
-              onClick={() => setRemoving(device)}
-              className="min-h-11 rounded-lg px-3 text-danger"
-            >
-              Remove
-            </button>
-          </li>
+              </>
+            }
+            subtitle={addedLabel(device.createdAt)}
+            trailing={
+              <Button
+                variant="plain"
+                aria-label={`Remove ${device.label || "device"}`}
+                onClick={() => setRemoving(device)}
+                className="px-3 text-danger!"
+              >
+                Remove
+              </Button>
+            }
+          />
         ))}
-      </ul>
-      <button type="button" disabled={busy || devices.length === 0} onClick={sendTest} className={buttonClass}>
-        Send test
-      </button>
+        {devices.length === 0 && (
+          <Row>
+            <p className="text-label-2">No devices yet.</p>
+          </Row>
+        )}
+        <ActionRow label="Send test notification" disabled={busy || devices.length === 0} onClick={sendTest} />
+      </Section>
       <ConfirmSheet
         open={removing !== null}
         title="Remove device"
@@ -200,6 +217,6 @@ export function NotificationsSection({ publicKey, devices }: { publicKey: string
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
       />
-    </Section>
+    </>
   );
 }

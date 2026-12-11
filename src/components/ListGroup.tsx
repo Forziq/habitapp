@@ -34,18 +34,22 @@ type RowProps = {
    * so the caller offers it in the row's sheet or menu as well.
    */
   swipeActions?: { leading?: SwipeAction[]; trailing?: SwipeAction[] };
+  /** Render a div instead of an li, for rows wrapped by a sortable item that supplies the li. */
+  as?: "li" | "div";
+  /** Hide the chevron on a row that has a href but also trailing controls. */
+  chevron?: boolean;
 };
 
 const TONES = {
   accent: "bg-accent-fill text-white",
-  danger: "bg-danger text-white",
-  neutral: "bg-label-2 text-white",
+  danger: "bg-danger text-bg",
+  neutral: "bg-label-2 text-bg",
 };
 const ACTION_WIDTH = 80;
 const FULL_SWIPE = 0.6;
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, href, onClick, swipeActions }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, href, onClick, swipeActions, as = "li", chevron = true }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -55,18 +59,16 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
   const maxLeft = leadingActions.length * ACTION_WIDTH;
   const maxRight = trailingActions.length * ACTION_WIDTH;
 
-  const content = (
+  const mainClass = "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-2 text-left";
+  const main = (
     <>
-      {leading && <span className="shrink-0">{leading}</span>}
-      <span className="min-w-0 flex-1 text-left">
-        <span className="text-body block truncate">{title}</span>
+      <span className="min-w-0 flex-1">
+        <span className="text-body line-clamp-2 block break-words">{title}</span>
         {subtitle && <span className="text-subhead block text-label-2">{subtitle}</span>}
       </span>
-      {trailing}
-      {href && <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 shrink-0 text-label-3" />}
+      {href && chevron && <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 shrink-0 text-label-3" />}
     </>
   );
-  const rowClass = "flex min-h-[52px] w-full items-center gap-3 bg-surface px-4 py-2";
 
   function release() {
     const state = gesture.current;
@@ -87,12 +89,19 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
   }
 
   const swipeable = leadingActions.length + trailingActions.length > 0;
-  const inner = href ? (
-    <Link href={href} className={rowClass}>{content}</Link>
+  const body = href ? (
+    <Link href={href} className={mainClass}>{main}</Link>
   ) : onClick ? (
-    <button type="button" onClick={onClick} className={rowClass}>{content}</button>
+    <button type="button" onClick={onClick} className={mainClass}>{main}</button>
   ) : (
-    <div className={rowClass}>{content}</div>
+    <div className={mainClass}>{main}</div>
+  );
+  const inner = (
+    <div className="flex items-center gap-3 bg-surface px-4">
+      {leading && <span className="-ml-2 shrink-0">{leading}</span>}
+      {body}
+      {trailing && <span className="-mr-2 flex shrink-0 items-center">{trailing}</span>}
+    </div>
   );
 
   const actionButton = (action: SwipeAction) => (
@@ -111,17 +120,18 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
     </button>
   );
 
+  const Root = as;
   return (
-    <li className="relative overflow-hidden border-t border-separator first:border-t-0">
+    <Root className={`relative overflow-hidden ${as === "li" ? "border-t border-separator first:border-t-0" : ""}`}>
       {swipeable && (
         <>
           {leadingActions.length > 0 && (
-            <div aria-hidden={offset <= 0} className="absolute inset-y-0 left-0 flex">
+            <div className={`absolute inset-y-0 left-0 flex ${offset <= 0 ? "invisible" : ""}`}>
               {leadingActions.map(actionButton)}
             </div>
           )}
           {trailingActions.length > 0 && (
-            <div aria-hidden={offset >= 0} className="absolute inset-y-0 right-0 flex flex-row-reverse">
+            <div className={`absolute inset-y-0 right-0 flex flex-row-reverse ${offset >= 0 ? "invisible" : ""}`}>
               {trailingActions.map(actionButton)}
             </div>
           )}
@@ -172,6 +182,6 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
       >
         {inner}
       </div>
-    </li>
+    </Root>
   );
 }

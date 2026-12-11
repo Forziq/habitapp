@@ -12,6 +12,7 @@ export function Ring({ value, target, size, label }: Props) {
 
   return (
     <span role="img" aria-label={label} className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+      {done && <span aria-hidden className="absolute inset-0 rounded-full bg-accent-fill" />}
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--fill)" strokeWidth={stroke} />
         <circle
@@ -20,7 +21,7 @@ export function Ring({ value, target, size, label }: Props) {
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--accent)"
+          stroke={done ? "var(--accent-fill)" : "var(--accent)"}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -31,7 +32,7 @@ export function Ring({ value, target, size, label }: Props) {
         <Check
           aria-hidden
           strokeWidth={2.5}
-          className="check-pop absolute inset-0 m-auto text-accent [animation:check-pop_250ms_var(--ease-spring)]"
+          className="check-pop absolute inset-0 m-auto text-white [animation:check-pop_250ms_var(--ease-spring)]"
           style={{ width: size * 0.5, height: size * 0.5 }}
         />
       )}

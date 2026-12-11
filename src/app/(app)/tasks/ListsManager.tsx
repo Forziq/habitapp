@@ -1,26 +1,14 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { fieldClass } from "@/components/Field";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
+import { SortableGroup } from "@/components/SortableGroup";
 import { useToast } from "@/components/Toast";
 import { createList, deleteList, renameList, reorderLists } from "@/server/actions/lists";
 import type { ListItem } from "@/server/queries";
@@ -35,19 +23,10 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
   const [newName, setNewName] = useState("");
   const [deleting, setDeleting] = useState<ListItem | null>(null);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    const ids = ordered.map((l) => l.id);
-    const next = arrayMove(ids, ids.indexOf(Number(active.id)), ids.indexOf(Number(over.id)));
+  function reorder(ids: number[]) {
     startTransition(async () => {
-      setOrder(next);
-      const result = await reorderLists(next);
+      setOrder(ids);
+      const result = await reorderLists(ids);
       if (!result.ok) toast(result.error);
     });
   }
@@ -79,7 +58,7 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
 
   return (
     <div className="space-y-4">
-      <form onSubmit={add} className="flex gap-2">
+      <form onSubmit={add} className="flex items-end gap-2">
         <label htmlFor="new-list" className="sr-only">New list</label>
         <input
           id="new-list"
@@ -87,28 +66,52 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
           maxLength={40}
           placeholder="New list"
           onChange={(e) => setNewName(e.target.value)}
-          className="min-h-12 min-w-0 flex-1 rounded-xl border border-separator bg-fill px-4"
+          className={`${fieldClass} min-w-0 flex-1`}
         />
-        <button
-          type="submit"
-          disabled={newName.trim() === ""}
-          className="min-h-12 rounded-xl bg-accent-fill px-5 font-semibold text-white disabled:opacity-50"
-        >
+        <Button type="submit" variant="tinted" disabled={newName.trim() === ""}>
           Add list
-        </button>
+        </Button>
       </form>
 
-      <p className="min-h-12 content-center rounded-xl bg-fill px-4 text-label-2">Inbox</p>
+      <ListGroup>
+        <ListRow title={<span className="text-label-2">Inbox</span>} />
+      </ListGroup>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={ordered.map((l) => l.id)} strategy={verticalListSortingStrategy}>
-          <ul className="space-y-2">
-            {ordered.map((list) => (
-              <SortableList key={list.id} list={list} onRename={rename} onDelete={() => setDeleting(list)} />
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
+      <SortableGroup
+        items={ordered}
+        label="Lists"
+        reordering
+        onReorder={reorder}
+        nameOf={(list) => list.name}
+        renderRow={(list, reorderControls) => (
+          <ListRow
+            as="div"
+            title={
+              <input
+                aria-label={`Rename ${list.name}`}
+                defaultValue={list.name}
+                maxLength={40}
+                onBlur={(e) => rename(list, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                className="text-body min-h-11 w-full min-w-0 bg-transparent"
+              />
+            }
+            trailing={
+              <>
+                {reorderControls}
+                <IconButton
+                  variant="plain"
+                  label={`Delete ${list.name}`}
+                  onClick={() => setDeleting(list)}
+                  icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5 text-danger" />}
+                />
+              </>
+            }
+          />
+        )}
+      />
 
       <ConfirmSheet
         open={deleting !== null}
@@ -119,53 +122,5 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
         onCancel={() => setDeleting(null)}
       />
     </div>
-  );
-}
-
-function SortableList({
-  list,
-  onRename,
-  onDelete,
-}: {
-  list: ListItem;
-  onRename: (list: ListItem, name: string) => void;
-  onDelete: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: list.id });
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center rounded-xl bg-fill ${isDragging ? "relative z-10 shadow-lg" : ""}`}
-    >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        aria-label={`Reorder ${list.name}`}
-        {...attributes}
-        {...listeners}
-        className="flex size-12 shrink-0 touch-none items-center justify-center text-label-2"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-          <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
-          <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
-          <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
-        </svg>
-      </button>
-      <input
-        aria-label={`Rename ${list.name}`}
-        defaultValue={list.name}
-        maxLength={40}
-        onBlur={(e) => onRename(list, e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        className="min-h-12 min-w-0 flex-1 bg-transparent px-2"
-      />
-      <button type="button" aria-label={`Delete ${list.name}`} onClick={onDelete} className="min-h-12 rounded-lg px-4 text-danger">
-        Delete
-      </button>
-    </li>
   );
 }

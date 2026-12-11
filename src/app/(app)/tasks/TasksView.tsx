@@ -1,13 +1,19 @@
 "use client";
 
+import { ChevronDown, ChevronRight, ListTree, Plus } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
+import { ReorderToggle, SortableGroup } from "@/components/SortableGroup";
 import { TaskRow, shortDate } from "@/components/TaskRow";
+import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import { addDays } from "@/lib/day";
-import { deleteTask, restoreTask, setTaskCompleted } from "@/server/actions/tasks";
+import { deleteTask, reorderTasks, restoreTask, setTaskCompleted, snoozeTask, updateTask } from "@/server/actions/tasks";
 import type { ListItem, TaskItem } from "@/server/queries";
 import { ListsManager } from "./ListsManager";
 import { TaskForm, TASK_FORM_ID } from "./TaskForm";
@@ -21,10 +27,16 @@ type Props = {
   lists: ListItem[];
 };
 
-type Change = { type: "toggle" | "remove"; id: number };
+type Change =
+  | { type: "toggle" | "remove"; id: number }
+  | { type: "snooze"; id: number; dueDate: string; leavesView: boolean }
+  | { type: "order"; ids: number[] };
 type State = { tasks: TaskItem[]; completed: TaskItem[] };
 
 function reduce(state: State, change: Change): State {
+  if (change.type === "order") {
+    return { ...state, tasks: change.ids.map((id) => state.tasks.find((t) => t.id === id)!).filter(Boolean) };
+  }
   const task = [...state.tasks, ...state.completed].find((t) => t.id === change.id);
   if (!task) return state;
   const rest = {
@@ -32,6 +44,10 @@ function reduce(state: State, change: Change): State {
     completed: state.completed.filter((t) => t.id !== change.id),
   };
   if (change.type === "remove") return rest;
+  if (change.type === "snooze") {
+    if (change.leavesView) return rest;
+    return { ...state, tasks: state.tasks.map((t) => (t.id === change.id ? { ...t, dueDate: change.dueDate } : t)) };
+  }
   const flipped = { ...task, completed: !task.completed };
   return task.completed
     ? { ...rest, tasks: [...rest.tasks, flipped] }
@@ -50,9 +66,20 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
   const [managingLists, setManagingLists] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const chips = useRef<HTMLElement>(null);
 
   const isSmart = view === "today" || view === "upcoming";
   const editing = [...state.tasks, ...state.completed].find((t) => t.id === editingId) ?? null;
+  const inboxId = lists.find((l) => l.isInbox)?.id ?? lists[0].id;
+  const listId = /^\d+$/.test(view) ? Number(view) : inboxId;
+  const tomorrow = addDays(today, 1);
+
+  useEffect(() => {
+    const nav = chips.current;
+    const active = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (nav && active) nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+  }, []);
 
   function toggle(task: TaskItem) {
     startTransition(async () => {
@@ -86,20 +113,54 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
     });
   }
 
-  const inboxId = lists.find((l) => l.isInbox)?.id ?? lists[0].id;
+  function snooze(task: TaskItem) {
+    setEditingId(null);
+    startTransition(async () => {
+      apply({ type: "snooze", id: task.id, dueDate: tomorrow, leavesView: view === "today" });
+      const result = await snoozeTask(task.id);
+      if (!result.ok) {
+        toast(result.error);
+        return;
+      }
+      toast("Moved to tomorrow", {
+        durationMs: 5000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            startTransition(async () => {
+              const restored = await updateTask(task.id, { dueDate: task.dueDate });
+              if (!restored.ok) toast(restored.error);
+            });
+          },
+        },
+      });
+    });
+  }
+
+  function reorder(ids: number[]) {
+    startTransition(async () => {
+      apply({ type: "order", ids });
+      const result = await reorderTasks(listId, ids);
+      if (!result.ok) toast(result.error);
+    });
+  }
+
   const defaults = {
-    listId: /^\d+$/.test(view) ? Number(view) : inboxId,
-    dueDate: view === "today" ? today : view === "upcoming" ? addDays(today, 1) : null,
+    listId,
+    dueDate: view === "today" ? today : view === "upcoming" ? tomorrow : null,
   };
 
-  const row = (task: TaskItem) => (
+  const row = (task: TaskItem, reorderControls?: ReactNode, as?: "div") => (
     <TaskRow
       key={task.id}
+      as={as}
       task={task}
       today={today}
       showList={isSmart}
       onToggle={() => toggle(task)}
       onOpen={() => setEditingId(task.id)}
+      swipe={{ onDelete: () => remove(task), onSnooze: () => snooze(task) }}
+      reorderControls={reorderControls}
     />
   );
 
@@ -113,80 +174,98 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
         }, [])
       : [];
 
-  return (
-    <div className="space-y-5">
-      <h1 className="text-3xl font-bold">{title}</h1>
+  const chipItems = [
+    { key: "inbox", name: "Inbox", count: lists.find((l) => l.isInbox)?.openCount },
+    { key: "today", name: "Today", count: undefined },
+    { key: "upcoming", name: "Upcoming", count: undefined },
+    ...lists.filter((l) => !l.isInbox).map((l) => ({ key: String(l.id), name: l.name, count: l.openCount })),
+  ];
 
-      <nav aria-label="Task views" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 desk:mx-0 desk:flex-wrap desk:px-0">
-        {[
-          { key: "inbox", name: "Inbox", count: lists.find((l) => l.isInbox)?.openCount },
-          { key: "today", name: "Today", count: undefined },
-          { key: "upcoming", name: "Upcoming", count: undefined },
-          ...lists
-            .filter((l) => !l.isInbox)
-            .map((l) => ({ key: String(l.id), name: l.name, count: l.openCount })),
-        ].map((item) => {
+  return (
+    <div className="space-y-6">
+      <TopBar
+        title={title}
+        actions={
+          <>
+            {!isSmart && state.tasks.length > 1 && <ReorderToggle reordering={reordering} onChange={setReordering} />}
+            <IconButton label="Edit lists" onClick={() => setManagingLists(true)} icon={<ListTree aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+            <IconButton label="Add task" onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+          </>
+        }
+      />
+
+      <nav
+        ref={chips}
+        aria-label="Task views"
+        className="relative -mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none] min-[428px]:-mx-5 min-[428px]:px-5 desk:mx-0 desk:flex-wrap desk:px-0 desk:[mask-image:none]"
+      >
+        {chipItems.map((item) => {
           const active = item.key === view;
           return (
             <Link
               key={item.key}
               href={`/tasks/${item.key}`}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium ${
+              className={`text-subhead flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 font-medium ${
                 active ? "bg-accent-fill text-white" : "bg-surface"
               }`}
             >
               {item.name}
-              {item.count ? <span className={active ? "text-white/80" : "text-label-2"}>{item.count}</span> : null}
+              {item.count ? <span className={`tabular-nums ${active ? "text-white" : "text-label-2"}`}>{item.count}</span> : null}
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setManagingLists(true)}
-          className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium text-accent-text"
-        >
-          Edit lists
-        </button>
       </nav>
 
-      <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="min-h-12 w-full rounded-xl bg-accent-fill px-5 font-semibold text-white"
-        >
-          + Add task
-        </button>
-
       {state.tasks.length === 0 ? (
-        <EmptyState message={EMPTY_MESSAGES[view] ?? `No tasks in ${title}`} />
+        <EmptyState message={EMPTY_MESSAGES[view] ?? `No tasks in ${title}`}>
+          <Button variant="tinted" onClick={() => setAdding(true)}>Add a task</Button>
+        </EmptyState>
       ) : view === "upcoming" ? (
-        upcomingGroups.map(([date, group]) => (
-          <section key={date} aria-labelledby={`day-${date}`}>
-            <h2 id={`day-${date}`} className="mb-1 text-sm font-semibold uppercase tracking-wide text-label-2">
-              {shortDate(date)}
-            </h2>
-            <ul className="rounded-2xl bg-surface">{group.map(row)}</ul>
-          </section>
-        ))
+        upcomingGroups.map(([date, group]) => {
+          const heading = date === tomorrow ? "Tomorrow" : shortDate(date);
+          return (
+            <section key={date} aria-labelledby={`day-${date}`} className="space-y-2">
+              <h2 id={`day-${date}`} className="text-footnote px-4 font-semibold text-label-2">{heading}</h2>
+              <ListGroup label={heading}>{group.map((task) => row(task))}</ListGroup>
+            </section>
+          );
+        })
+      ) : isSmart ? (
+        <ListGroup label={title}>{state.tasks.map((task) => row(task))}</ListGroup>
       ) : (
-        <ul className="rounded-2xl bg-surface">{state.tasks.map(row)}</ul>
+        <SortableGroup
+          items={state.tasks}
+          label={title}
+          reordering={reordering}
+          onReorder={reorder}
+          nameOf={(task) => task.title}
+          renderRow={(task, controls) => row(task, controls, "div")}
+        />
       )}
 
       {!isSmart && state.completed.length > 0 && (
-        <section aria-labelledby="completed-heading">
-          <h2 id="completed-heading">
-            <button
-              type="button"
-              aria-expanded={showCompleted}
-              onClick={() => setShowCompleted(!showCompleted)}
-              className="flex min-h-12 w-full items-center justify-between text-sm font-semibold uppercase tracking-wide text-label-2"
-            >
-              Completed ({state.completed.length})
-              <span aria-hidden>{showCompleted ? "▾" : "▸"}</span>
-            </button>
-          </h2>
-          {showCompleted && <ul className="rounded-2xl bg-surface">{state.completed.map(row)}</ul>}
+        <section aria-labelledby="completed-heading" className="space-y-2">
+          <ListGroup>
+            <li>
+              <h2 id="completed-heading">
+                <button
+                  type="button"
+                  aria-expanded={showCompleted}
+                  onClick={() => setShowCompleted(!showCompleted)}
+                  className="text-body flex min-h-[52px] w-full items-center justify-between px-4"
+                >
+                  Completed ({state.completed.length})
+                  {showCompleted ? (
+                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                  ) : (
+                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                  )}
+                </button>
+              </h2>
+            </li>
+          </ListGroup>
+          {showCompleted && <ListGroup label="Completed tasks">{state.completed.map((task) => row(task))}</ListGroup>}
         </section>
       )}
 
@@ -203,6 +282,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
             lists={lists}
             onDone={() => setEditingId(null)}
             onDelete={() => remove(editing)}
+            onSnooze={editing.completed ? undefined : () => snooze(editing)}
           />
         )}
       </Sheet>

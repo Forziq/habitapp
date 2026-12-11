@@ -22,7 +22,7 @@ export function TopBar({ title, back, actions }: Props) {
     const node = heading.current;
     if (!node) return;
     const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), {
-      rootMargin: "-72px 0px 0px 0px",
+      rootMargin: "-60px 0px 0px 0px",
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -31,16 +31,22 @@ export function TopBar({ title, back, actions }: Props) {
   return (
     <>
       <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-x-0 top-0 z-20 h-[calc(env(safe-area-inset-top)+12px)] bg-gradient-to-b from-bg to-transparent transition-opacity duration-200 motion-reduce:transition-none desk:left-56 ${
+          compact ? "opacity-0" : "opacity-100"
+        }`}
+      />
+      <div
+        aria-hidden
+        className={`glass pointer-events-none fixed inset-x-0 top-0 z-20 h-[calc(env(safe-area-inset-top)+52px)] rounded-none border-x-0 border-t-0 shadow-none transition-opacity duration-200 motion-reduce:transition-none desk:left-56 ${
+          compact ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
         className="pointer-events-none fixed inset-x-0 top-0 z-30 desk:left-56"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div
-          aria-hidden
-          className={`absolute inset-x-0 top-0 h-[calc(env(safe-area-inset-top)+72px)] bg-gradient-to-b from-bg via-bg/80 to-transparent transition-opacity duration-200 motion-reduce:transition-none ${
-            compact ? "opacity-100" : "opacity-0"
-          }`}
-        />
-        <div className="relative mx-auto flex h-14 max-w-2xl items-center justify-between gap-2 px-4">
+        <div className="relative mx-auto flex h-[52px] max-w-2xl items-center justify-between gap-2 px-4">
           <div className="pointer-events-auto flex min-w-11">
             {back && (
               <IconButton
@@ -52,7 +58,7 @@ export function TopBar({ title, back, actions }: Props) {
           </div>
           <div
             aria-hidden
-            className={`glass text-headline max-w-[50%] truncate rounded-full px-4 py-2 transition-opacity duration-200 motion-reduce:transition-none ${
+            className={`text-headline max-w-[50%] truncate transition-opacity duration-200 motion-reduce:transition-none ${
               compact ? "opacity-100" : "opacity-0"
             }`}
           >
