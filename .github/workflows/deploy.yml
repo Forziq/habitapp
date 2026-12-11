@@ -88,14 +88,20 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_ed25519\n  StrictHostKeyChecking yes\n' "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
           chmod 600 ~/.ssh/config
-      - name: Log in to registry on the server
-        run: echo "$REGISTRY_TOKEN" | ssh target "docker login ghcr.io -u $REGISTRY_USER --password-stdin"
+      # The registry login lives in a throwaway folder in RAM (/dev/shm), used
+      # for the pull only and deleted straight after, so it never reaches disk.
       - name: Pull and restart
         run: |
-          status=0
-          ssh target "cd /opt/habit && docker compose pull app && docker compose up -d && docker image prune -f" || status=$?
-          ssh target "docker logout ghcr.io" || true
-          exit $status
+          echo "$REGISTRY_TOKEN" | ssh target "set -e
+            export DOCKER_CONFIG=\$(mktemp -d -p /dev/shm)
+            trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT
+            docker login ghcr.io -u $REGISTRY_USER --password-stdin
+            cd /opt/habit
+            docker compose pull app
+            rm -rf \"\$DOCKER_CONFIG\"
+            unset DOCKER_CONFIG
+            docker compose up -d
+            docker image prune -f"
       - name: Health check
         run: |
           for i in $(seq 1 30); do
