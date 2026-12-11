@@ -227,7 +227,9 @@ function listsWithCounts(): ListItem[] {
       id: lists.id,
       name: lists.name,
       isInbox: lists.isInbox,
-      openCount: sql<number>`(SELECT COUNT(*) FROM ${tasks} WHERE ${tasks.listId} = ${lists.id} AND ${tasks.completedAt} IS NULL AND ${tasks.deletedAt} IS NULL)`,
+      // Columns are written out in full: Drizzle drops table names in single-table
+      // selects, so "id" here would resolve to tasks.id inside the subquery.
+      openCount: sql<number>`(SELECT COUNT(*) FROM tasks t WHERE t.list_id = lists.id AND t.completed_at IS NULL AND t.deleted_at IS NULL)`,
     })
     .from(lists)
     .orderBy(desc(lists.isInbox), asc(lists.sortOrder), asc(lists.id))
