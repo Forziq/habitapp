@@ -7,7 +7,8 @@ import { getDb } from "@/db/client";
 import { lists, tasks } from "@/db/schema";
 import { getAppContext, inboxId, purgeDeletedTasks } from "@/server/queries";
 import { fail, type ActionResult } from "./result";
-import { REMINDER_OFFSETS, calendarDate, id, timeOfDay } from "./validation";
+import { addDays } from "@/lib/day";
+import { REMINDER_OFFSETS, calendarDate, id, idList, timeOfDay } from "./validation";
 
 const taskFields = z.object({
   title: z.string().trim().min(1, "Give the task a title.").max(200),
@@ -97,6 +98,36 @@ export async function setTaskCompleted(taskId: number, completed: boolean): Prom
     .set({ completedAt: completed ? now : null, updatedAt: now })
     .where(eq(tasks.id, taskId))
     .run();
+  done();
+  return { ok: true };
+}
+
+/** Moves the task to tomorrow (the app day after today), keeping its time and reminder. */
+export async function snoozeTask(taskId: number): Promise<ActionResult> {
+  const { today } = await getAppContext();
+  getDb()
+    .update(tasks)
+    .set({ dueDate: addDays(today, 1), updatedAt: new Date() })
+    .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt), isNull(tasks.completedAt)))
+    .run();
+  done();
+  return { ok: true };
+}
+
+/** ids: the list's open tasks in their new order. Tasks from other lists are ignored. */
+export async function reorderTasks(listId: number, ids: number[]): Promise<ActionResult> {
+  await getAppContext();
+  const parsedList = id.safeParse(listId);
+  const parsed = idList.safeParse(ids);
+  if (!parsedList.success || !parsed.success) return fail("Invalid order.");
+  getDb().transaction((tx) => {
+    parsed.data.forEach((taskId, index) => {
+      tx.update(tasks)
+        .set({ sortOrder: index })
+        .where(and(eq(tasks.id, taskId), eq(tasks.listId, parsedList.data)))
+        .run();
+    });
+  });
   done();
   return { ok: true };
 }
