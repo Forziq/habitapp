@@ -1,0 +1,31 @@
+import { isNull } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { habitLogs, habits, lists, tasks } from "@/db/schema";
+import { getAppContext } from "@/server/queries";
+
+export async function GET() {
+  const { settings: s, today } = await getAppContext();
+  const db = getDb();
+  const data = {
+    exportedAt: new Date().toISOString(),
+    settings: {
+      dayEndHour: s.dayEndHour,
+      morningTime: s.morningTime,
+      morningOn: s.morningOn,
+      eveningTime: s.eveningTime,
+      eveningOn: s.eveningOn,
+      accent: s.accent,
+    },
+    habits: db.select().from(habits).all(),
+    habitLogs: db.select().from(habitLogs).all(),
+    lists: db.select().from(lists).all(),
+    tasks: db.select().from(tasks).where(isNull(tasks.deletedAt)).all(),
+  };
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="habit-export-${today}.json"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
