@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Habit backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Europe/Dublin
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target
