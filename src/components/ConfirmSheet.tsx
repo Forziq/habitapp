@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useHeldWhileClosing, useSheetDialog } from "./useSheetDialog";
 
 type Props = {
   open: boolean;
@@ -13,50 +14,36 @@ type Props = {
 
 /** iOS-style action sheet: a named destructive action, with Cancel in a separate card. */
 export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, onCancel }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const { dialogProps, panelRef, visible } = useSheetDialog(open, onCancel);
+  // The caller clears its selection on cancel; keep the wording while the sheet slides away.
+  const shown = useHeldWhileClosing(open, { title, message, confirmLabel });
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const openRef = useRef(open);
-  useEffect(() => {
-    openRef.current = open;
-  }, [open]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-      cancelRef.current?.focus();
-    }
-    if (!open && dialog.open) dialog.close();
+    if (open) cancelRef.current?.focus();
   }, [open]);
 
   return (
     <dialog
-      ref={dialogRef}
+      {...dialogProps}
       role="alertdialog"
-      aria-label={title}
-      onClose={() => {
-        if (openRef.current) onCancel();
-      }}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) onCancel();
-      }}
+      aria-label={shown.title}
       // z-50 changes nothing on screen (a modal is in the top layer) but tells axe the tab bar is underneath.
       className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
     >
-      {open && (
-        <div className="sheet-panel absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-2 px-2 pb-[calc(8px+env(safe-area-inset-bottom))] desk:bottom-auto desk:top-1/2 desk:-translate-y-1/2">
+      {visible && (
+        <div ref={panelRef} className="sheet-panel absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-2 px-2 pb-[calc(8px+env(safe-area-inset-bottom))] desk:bottom-auto desk:top-1/2 desk:-translate-y-1/2">
           <div className="glass overflow-hidden rounded-[20px] text-center">
             <div className="px-4 py-3">
-              <p className="text-footnote font-semibold text-label-2">{title}</p>
-              <p className="text-footnote text-label-2">{message}</p>
+              <p className="text-footnote font-semibold text-label-2">{shown.title}</p>
+              <p className="text-footnote text-label-2">{shown.message}</p>
             </div>
             <button
               type="button"
               onClick={onConfirm}
               className="text-body min-h-[56px] w-full border-t border-separator px-4 text-danger"
             >
-              {confirmLabel}
+              {shown.confirmLabel}
             </button>
           </div>
           <button

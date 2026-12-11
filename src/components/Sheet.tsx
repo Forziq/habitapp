@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { useHeldWhileClosing, useSheetDialog } from "./useSheetDialog";
 
 type PrimaryAction = {
   label: string;
@@ -44,22 +45,13 @@ function lockBodyScroll() {
  * sits above the on-screen keyboard. Drag the header down to dismiss.
  */
 export function Sheet({ open, onClose, title, children, primaryAction, cancelLabel = "Cancel", detent = "medium" }: SheetProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const openRef = useRef(open);
-  useEffect(() => {
-    openRef.current = open;
-  }, [open]);
+  const { dialogProps, panelRef, visible } = useSheetDialog(open, onClose);
+  // Keep showing what was open while the sheet slides away, even if the caller has cleared it.
+  const shown = useHeldWhileClosing(open, { title, children, primaryAction });
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (!open) {
-      if (dialog.open) dialog.close();
-      return;
-    }
-    dialog.showModal();
-    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    if (!open) return;
+    dialogProps.ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     const unlock = lockBodyScroll();
 
     const viewport = window.visualViewport;
@@ -78,6 +70,8 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
       viewport?.removeEventListener("scroll", place);
       unlock();
     };
+    // dialogProps.ref and panelRef are stable refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const drag = useRef<{ startY: number; startTime: number; offset: number } | null>(null);
@@ -95,7 +89,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
     if (!state) return;
     const velocity = state.offset / Math.max(1, performance.now() - state.startTime);
     if (state.offset > DISMISS_DISTANCE || velocity > DISMISS_VELOCITY) {
-      moveTo(0, false);
+      // The exit animation carries on from where the finger let go.
       onClose();
     } else {
       moveTo(0, true);
@@ -104,18 +98,12 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
 
   return (
     <dialog
-      ref={dialogRef}
-      aria-label={title}
-      onClose={() => {
-        if (openRef.current) onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
-      }}
+      {...dialogProps}
+      aria-label={shown.title}
       // z-50 changes nothing on screen (a modal is in the top layer) but tells axe the tab bar is underneath.
       className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
     >
-      {open && (
+      {visible && (
         <div
           ref={panelRef}
           data-sheet-panel
@@ -144,16 +132,16 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
               <button type="button" onClick={onClose} className="text-body min-h-11 min-w-11 rounded-full px-3 text-accent-text">
                 {cancelLabel}
               </button>
-              <h2 className="text-headline min-w-0 truncate text-center">{title}</h2>
-              {primaryAction ? (
+              <h2 className="text-headline min-w-0 truncate text-center">{shown.title}</h2>
+              {shown.primaryAction ? (
                 <button
-                  type={primaryAction.form ? "submit" : "button"}
-                  form={primaryAction.form}
-                  onClick={primaryAction.onClick}
-                  disabled={primaryAction.disabled}
+                  type={shown.primaryAction.form ? "submit" : "button"}
+                  form={shown.primaryAction.form}
+                  onClick={shown.primaryAction.onClick}
+                  disabled={shown.primaryAction.disabled}
                   className="text-headline min-h-11 min-w-11 rounded-full px-3 text-accent-text disabled:text-label-2"
                 >
-                  {primaryAction.label}
+                  {shown.primaryAction.label}
                 </button>
               ) : (
                 <span className="min-w-11" />
@@ -161,7 +149,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3">
-            {children}
+            {shown.children}
           </div>
         </div>
       )}
