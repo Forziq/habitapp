@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Habit
 
-## Getting Started
+A self-hosted, single-user habit tracker and task planner (PWA).
 
-First, run the development server:
+## Screenshots
+
+Screenshots coming soon.
+
+<!-- ![Today view](docs/screenshots/today.png) -->
+
+## Features
+
+- Habits with streaks and a history grid
+- Today view, with the day ending at a configurable hour (default 04:00)
+- Tasks with lists, due dates and reminders
+- Password and passkey login (WebAuthn)
+- Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
+- Subscribable calendar (ICS) feed of tasks
+- JSON export of all data
+- Installable PWA
+- All dates and times in Europe/Dublin
+
+## Stack
+
+- Next.js (App Router, Server Actions) and TypeScript
+- Tailwind CSS
+- Drizzle ORM with SQLite (better-sqlite3, WAL mode)
+- argon2 for password hashing, SimpleWebAuthn for passkeys
+- web-push for reminders
+- Zod for validation
+- Vitest for unit tests, Playwright for end-to-end tests
+
+## Architecture
+
+- One small Linux VM runs the app with Docker Compose.
+- The app container runs the Next.js standalone build. Caddy sits in front of it and provides automatic HTTPS.
+- The SQLite database lives on a mounted volume.
+- An in-process scheduler sends reminders.
+- A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
+- CI runs the tests, builds an image to GHCR and deploys over SSH with a health check.
+
+## Local development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm i
+cp .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Edit `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `SESSION_SECRET`: `openssl rand -base64 48`
+- VAPID keys (optional, for push): `npx web-push generate-vapid-keys`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Then run:
 
-## Learn More
+```bash
+npm run db:migrate
+npm run set-password
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open http://localhost:3000.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:e2e
+```
 
-## Deploy on Vercel
+## Deploy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Pushing to `main` runs the tests, builds the Docker image and deploys it to the VM. See `.github/workflows/deploy.yml` and the `deploy/` folder.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The workflow needs GitHub Actions secrets for the SSH host, user, private key and known hosts. The VM keeps its runtime settings in a `.env` file next to the Compose file.
+
+## Licence
+
+MIT, see LICENSE.
