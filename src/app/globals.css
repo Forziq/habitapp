@@ -20,6 +20,7 @@
   --glass-edge: rgb(255 255 255 / 0.65);
   --glass-border: rgb(0 0 0 / 0.08);
   --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
+  --lens-fill: rgb(255 255 255 / 0.6);
 
   /* Default accent: accentStyle(DEFAULT_ACCENT) from src/lib/accent.ts. The app layout overrides it with the saved colour. */
   --accent: #007aff;
@@ -50,6 +51,7 @@
     --glass-edge: rgb(255 255 255 / 0.14);
     --glass-border: rgb(255 255 255 / 0.1);
     --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+    --lens-fill: rgb(255 255 255 / 0.16);
 
     --accent: #1a87ff;
     --accent-fill: #0071ed;
@@ -176,11 +178,59 @@ dialog::backdrop {
 @keyframes toast-in { from { transform: translateY(16px); opacity: 0; } }
 @keyframes check-pop { from { transform: scale(0.9); } }
 
+@keyframes backdrop-out { to { opacity: 0; } }
+
 .sheet-panel { animation: sheet-in 320ms var(--ease-spring); }
 .toast-capsule { animation: toast-in 280ms var(--ease-spring); }
 dialog[open]::backdrop { animation: sheet-fade 200ms ease-out; }
+/* useSheetDialog marks a sheet that is animating out; the panel itself is animated from script. */
+dialog[data-closing] { pointer-events: none; }
+dialog[data-closing]::backdrop { animation: backdrop-out 280ms ease-out forwards; }
+
+/*
+ * Tab bar selection lens (TabBar.tsx). It springs between tabs with a little overshoot,
+ * stretches as it travels, and lifts into a larger, clearer lens while a finger is on the bar.
+ * Width: four equal tabs in the bar's 4 px padding with 4 px gaps.
+ */
+.tab-lens {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 20px) / 4);
+  transition: transform 520ms cubic-bezier(0.3, 1.25, 0.5, 1);
+  pointer-events: none;
+}
+.tab-lens[data-dragging] { transition: none; }
+.tab-lens-body {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--fill);
+  transition:
+    transform 340ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    background-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+.tab-lens[data-lifted] .tab-lens-body {
+  transform: scale(1.14, 1.22);
+  background: var(--lens-fill);
+  box-shadow:
+    inset 0 1px 1px var(--glass-edge),
+    inset 0 -1px 1px rgb(0 0 0 / 0.06),
+    0 0 0 1px var(--glass-border),
+    0 6px 20px rgb(0 0 0 / 0.16);
+}
+.tab-item-content { transition: transform 260ms var(--ease-spring); }
+.tab-item[data-under-lens] .tab-item-content { transform: scale(1.1); }
+
+@media (prefers-contrast: more) {
+  .tab-lens[data-lifted] .tab-lens-body { background: var(--fill); box-shadow: 0 0 0 1px var(--separator-strong); }
+}
 
 @media (prefers-reduced-motion: reduce) {
+  .tab-lens, .tab-lens-body, .tab-item-content { transition: none; }
+  .tab-lens[data-lifted] .tab-lens-body, .tab-item[data-under-lens] .tab-item-content { transform: none; }
+  dialog[data-closing]::backdrop { animation-duration: 150ms; }
   .sheet-panel { animation: sheet-fade 150ms ease-out; }
   .toast-capsule { animation: sheet-fade 150ms ease-out; }
   .ring-progress { transition: none !important; }

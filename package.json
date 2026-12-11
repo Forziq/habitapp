@@ -13,7 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "set-password": "tsx scripts/set-password.ts",
-    "test:ui": "playwright test -c playwright.ui.config.ts tests/ui/checks.spec.ts tests/ui/swipe.spec.ts tests/ui/passkey-sheet.spec.ts tests/ui/pwa.spec.ts",
+    "test:ui": "playwright test -c playwright.ui.config.ts tests/ui/checks.spec.ts tests/ui/swipe.spec.ts tests/ui/passkey-sheet.spec.ts tests/ui/motion.spec.ts tests/ui/pwa.spec.ts",
     "shots": "playwright test -c playwright.ui.config.ts tests/ui/shots.spec.ts --project se-light --project se-dark --project iphone-light --project iphone-dark --project max-light --project max-dark && tsx scripts/contact-sheet.ts",
     "lighthouse": "lhci autorun",
     "seed:demo": "tsx scripts/seed-demo.ts"

@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
   },
   output: "standalone",
+  experimental: {
+    // Tab links prefetch in full and are kept for a minute, so switching tabs needs no server
+    // round trip. Every server action revalidates the layout, which clears this cache.
+    staleTimes: { static: 60 },
+  },
   serverExternalPackages: ["better-sqlite3", "argon2"],
   outputFileTracingIncludes: {
     "/**": ["./drizzle/**/*"],

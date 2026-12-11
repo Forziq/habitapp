@@ -19,6 +19,7 @@ single primary action. Everything else stays neutral.
 | `--glass-edge` (inset 1 px top highlight) | `rgb(255 255 255 / 0.65)` | `rgb(255 255 255 / 0.14)` |
 | `--glass-border` | `rgb(0 0 0 / 0.08)` | `rgb(255 255 255 / 0.10)` |
 | `--glass-shadow` | `0 8px 32px rgb(0 0 0 / 0.12)` | `0 8px 32px rgb(0 0 0 / 0.5)` |
+| `--lens-fill` (lifted tab lens) | `rgb(255 255 255 / 0.6)` | `rgb(255 255 255 / 0.16)` |
 WebKit ignores `var()` inside `-webkit-backdrop-filter`, so the filter is written out. Fallbacks, in order: no `backdrop-filter` support or `prefers-reduced-transparency` → opaque
 `--surface-elevated`; `prefers-contrast: more` → opaque + 1 px `--separator-strong`, no shadow;
 `forced-colors` → `Canvas` / `CanvasText`.
@@ -54,7 +55,10 @@ Footnote semibold `--label-2`, sentence case (no uppercase tracking).
 - Every target ≥ 44 × 44 px (hit area may exceed the visual). No full-width buttons in the content
   for routine actions: Add lives in the top bar as a 44 px glass circle "+".
 - Tab bar: floating pill, 16 px from the sides, 8 px above the Home indicator, 4 tabs (icon + one
-  word). From 900 px wide: a solid left sidebar instead.
+  word). A lens (`--fill` pill) marks the selected tab and springs to a tapped one, stretching as it
+  travels. Pressing the bar lifts the lens under the finger (larger, clear `--lens-fill`, glass edge,
+  the tab under it grows); drag along the bar and let go on a tab to switch. Tab links prefetch in
+  full, so a switch needs no server round trip. From 900 px wide: a solid left sidebar instead.
 - Top bar: large title in the content; past it, a full-width compact glass bar (safe area + 52 px,
   centred title, the actions inside it) fades in. At rest, a scroll-edge fade sits under the status bar.
   Back is a glass circle chevron with an accessible name.
@@ -70,8 +74,11 @@ plain, destructive) · ListRow (swipe actions, each also in the row's sheet or m
 (glass, above the tab bar, Undo) · Field · Toggle · SegmentedControl.
 
 ## Motion
-Spring-like `cubic-bezier(0.32, 0.72, 0, 1)`, 200–350 ms: sheets slide up, toasts rise, rings fill,
-checks pop (scale 0.9 → 1). `prefers-reduced-motion` → ≤ 150 ms crossfades, no transforms.
+Spring-like `cubic-bezier(0.32, 0.72, 0, 1)`, 200–350 ms: sheets slide up and slide back down when
+they close (from wherever a drag let go; desktop windows drop and fade), the backdrop fades out with
+them, toasts rise, rings fill, checks pop (scale 0.9 → 1). The tab lens uses an overshooting spring
+(`cubic-bezier(0.3, 1.25, 0.5, 1)`, 520 ms). A new page fades in (opacity only, 260 ms).
+`prefers-reduced-motion` → ≤ 150 ms crossfades, no transforms: the lens jumps, nothing stretches.
 
 ## Icons and copy
 Lucide (ISC) via `lucide-react`, stroke 1.75, 22 px in bars, 20 px in rows; icon-only controls have
