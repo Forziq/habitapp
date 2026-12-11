@@ -1,0 +1,26 @@
+# Lives in /opt/habit on the VM, next to .env (which also sets APP_IMAGE).
+services:
+  app:
+    image: ${APP_IMAGE:?Set APP_IMAGE in .env}
+    env_file: .env
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
