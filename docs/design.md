@@ -14,11 +14,12 @@ single primary action. Everything else stays neutral.
 | Token | Light | Dark |
 | --- | --- | --- |
 | `--glass-fill` | `rgb(255 255 255 / 0.72)` | `rgb(30 30 32 / 0.70)` |
-| `--glass-filter` | `blur(24px) saturate(1.5)` (+ `-webkit-`) | same |
+| `--glass-fill-thick` (sheets) | `rgb(255 255 255 / 0.88)` | `rgb(36 36 38 / 0.88)` |
+| filter (literal, not a variable) | `blur(24px) saturate(1.5)` on both `backdrop-filter` and `-webkit-backdrop-filter` | same |
 | `--glass-edge` (inset 1 px top highlight) | `rgb(255 255 255 / 0.65)` | `rgb(255 255 255 / 0.14)` |
 | `--glass-border` | `rgb(0 0 0 / 0.08)` | `rgb(255 255 255 / 0.10)` |
 | `--glass-shadow` | `0 8px 32px rgb(0 0 0 / 0.12)` | `0 8px 32px rgb(0 0 0 / 0.5)` |
-Fallbacks, in order: no `backdrop-filter` support or `prefers-reduced-transparency` → opaque
+WebKit ignores `var()` inside `-webkit-backdrop-filter`, so the filter is written out. Fallbacks, in order: no `backdrop-filter` support or `prefers-reduced-transparency` → opaque
 `--surface-elevated`; `prefers-contrast: more` → opaque + 1 px `--separator-strong`, no shadow;
 `forced-colors` → `Canvas` / `CanvasText`.
 
@@ -54,9 +55,11 @@ Footnote semibold `--label-2`, sentence case (no uppercase tracking).
   for routine actions: Add lives in the top bar as a 44 px glass circle "+".
 - Tab bar: floating pill, 16 px from the sides, 8 px above the Home indicator, 4 tabs (icon + one
   word). From 900 px wide: a solid left sidebar instead.
-- Top bar: large title in the content; past it, a compact glass bar with the centred title fades in.
+- Top bar: large title in the content; past it, a full-width compact glass bar (safe area + 52 px,
+  centred title, the actions inside it) fades in. At rest, a scroll-edge fade sits under the status bar.
   Back is a glass circle chevron with an accessible name.
-- Habit history: a 7-column calendar (Mon–Sun), one ring per day, cells ≥ 44 px, months labelled.
+- Habit history: 7-column calendar (Mon–Sun), cells ≥ 44 px, months labelled. Done = `--accent-fill`
+  disc + white number; partial = thin accent ring; missed = plain number; today = accent outline.
 - Safe areas on every fixed element (`env(safe-area-inset-*)`); `viewport-fit=cover`.
 
 ## Components
