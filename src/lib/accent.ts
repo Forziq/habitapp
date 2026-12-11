@@ -7,9 +7,10 @@ export const DEFAULT_ACCENT = "#007aff";
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
-// The surfaces accent sits on: --bg / --surface in light, --surface / --surface-elevated in dark.
-const LIGHT_SURFACES: Rgb[] = [[242, 242, 247], WHITE];
-const DARK_SURFACES: Rgb[] = [[28, 28, 30], [44, 44, 46]];
+// What accent sits on: --bg and --surface, plus --fill composited on the darkest (light) or
+// lightest (dark) surface, so tinted buttons and the ring track pass too.
+const LIGHT_SURFACES: Rgb[] = [[242, 242, 247], WHITE, [227, 227, 233]];
+const DARK_SURFACES: Rgb[] = [[28, 28, 30], [44, 44, 46], [62, 62, 66]];
 
 const TEXT_CONTRAST = 4.5; // WCAG AA for normal text
 const UI_CONTRAST = 3; // WCAG 1.4.11 for rings, toggles and icons

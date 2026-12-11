@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { accentStyle, accentTokens, contrast, DEFAULT_ACCENT } from "@/lib/accent";
 
 const SWATCHES = ["#007aff", "#34c759", "#ff9500", "#ff3b30", "#af52de", "#5856d6", "#ff2d55", "#30b0c7"];
-const LIGHT_BG = ["#f2f2f7", "#ffffff"];
-const DARK_BG = ["#1c1c1e", "#2c2c2e"];
+const LIGHT_BG = ["#f2f2f7", "#ffffff", "#e3e3e9"];
+const DARK_BG = ["#1c1c1e", "#2c2c2e", "#3e3e42"];
 
 describe("accentTokens", () => {
   it.each([...SWATCHES, "#ffff00", "#000000", "#ffffff", "#123456"])("meets contrast floors for %s", (hex) => {
@@ -21,7 +21,7 @@ describe("accentTokens", () => {
   });
 
   it("keeps a colour that already passes unchanged", () => {
-    expect(accentTokens("#5856d6").light.text).toBe("#5856d6");
+    expect(accentTokens("#3634a3").light.text).toBe("#3634a3");
     expect(accentTokens("#ff9500").dark.text).toBe("#ff9500");
   });
 
