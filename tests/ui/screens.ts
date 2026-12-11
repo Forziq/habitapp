@@ -178,6 +178,8 @@ export async function showEntry(page: Page, entry: ScreenEntry) {
   if (!entry.signedIn) await page.context().clearCookies();
   await page.goto(entry.path);
   await page.waitForLoadState("networkidle");
+  // On a slow machine the route's loading skeleton can still be showing.
+  await page.getByRole("status", { name: "Loading" }).waitFor({ state: "detached" });
   await entry.open?.(page);
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
