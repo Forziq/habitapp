@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  appDayInstant,
   dayFor,
   daysBetween,
+  dublinInstant,
   dublinParts,
   isValidDate,
   startOfWeek,
@@ -99,4 +101,16 @@ describe("isValidDate", () => {
       expect(isValidDate(value)).toBe(false);
     },
   );
+});
+
+describe("dublinInstant and appDayInstant", () => {
+  it("uses GMT in winter and IST in summer", () => {
+    expect(dublinInstant("2026-12-11", "18:00").toISOString()).toBe("2026-12-11T18:00:00.000Z");
+    expect(dublinInstant("2026-07-01", "09:00").toISOString()).toBe("2026-07-01T08:00:00.000Z");
+  });
+
+  it("puts times before the day end on the next calendar date", () => {
+    expect(appDayInstant("2026-12-11", "01:00", 4).toISOString()).toBe("2026-12-12T01:00:00.000Z");
+    expect(appDayInstant("2026-12-11", "08:00", 4).toISOString()).toBe("2026-12-11T08:00:00.000Z");
+  });
 });

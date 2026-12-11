@@ -1,10 +1,12 @@
 // Read side for the screens. Every exported function checks the session.
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { habitLogs, habits, lists, passkeys, settings, tasks, type Habit, type Settings } from "@/db/schema";
+import { habitLogs, habits, lists, passkeys, pushSubscriptions, settings, tasks, type Habit, type Settings } from "@/db/schema";
 import { dayFor } from "@/lib/day";
 import { historyGrid, isDone, isScheduled, streaks, type GridCell } from "@/lib/habits";
 import { requireUser } from "@/server/auth/session";
+import { calendarFeedUrl } from "@/server/calendar";
+import { env } from "@/server/env";
 
 export const DELETED_TASK_TTL_MS = 30_000;
 
@@ -245,6 +247,16 @@ export async function getSettingsView() {
     .where(eq(passkeys.userId, user.id))
     .orderBy(asc(passkeys.createdAt))
     .all();
+  const devices = getDb()
+    .select({
+      id: pushSubscriptions.id,
+      endpoint: pushSubscriptions.endpoint,
+      label: pushSubscriptions.deviceLabel,
+      createdAt: pushSubscriptions.createdAt,
+    })
+    .from(pushSubscriptions)
+    .orderBy(asc(pushSubscriptions.createdAt))
+    .all();
   return {
     settings: {
       dayEndHour: s.dayEndHour,
@@ -255,5 +267,11 @@ export async function getSettingsView() {
       accent: s.accent,
     },
     passkeys: keys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString() })),
+    notifications: {
+      // null when the server has no VAPID keys: the UI then explains push is off.
+      publicKey: env.vapid?.publicKey ?? null,
+      devices: devices.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
+    },
+    calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
   };
 }

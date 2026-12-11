@@ -1,10 +1,13 @@
 "use client";
 
-import { startTransition, useOptimistic, useState, type ReactNode } from "react";
+import { startTransition, useOptimistic, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
+import { addedLabel, field, Section } from "./ui";
+import { CalendarSection } from "./CalendarSection";
+import { NotificationsSection, type PushDevice } from "./NotificationsSection";
 import { changePassword, logout } from "@/server/actions/auth";
 import { passkeyRegistrationOptions, registerPasskey, removePasskey, renamePasskey } from "@/server/actions/passkeys";
 import { updateSettings, type SettingsInput } from "@/server/actions/settings";
@@ -30,28 +33,17 @@ const SWATCHES = [
   ["Teal", "#30b0c7"],
 ] as const;
 
-const field = "min-h-12 rounded-xl border border-separator bg-background px-4";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = `section-${title.toLowerCase().replace(/\W+/g, "-")}`;
-  return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="px-1 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
-      <div className="space-y-3 rounded-2xl bg-surface p-4">{children}</div>
-    </section>
-  );
-}
-
-function addedLabel(iso: string): string {
-  return `Added ${new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Europe/Dublin",
-  }).format(new Date(iso))}`;
-}
-
-export function SettingsView({ settings, passkeys }: { settings: SettingsData; passkeys: PasskeyItem[] }) {
+export function SettingsView({
+  settings,
+  passkeys,
+  notifications,
+  calendarUrl,
+}: {
+  settings: SettingsData;
+  passkeys: PasskeyItem[];
+  notifications: { publicKey: string | null; devices: PushDevice[] };
+  calendarUrl: string | null;
+}) {
   const toast = useToast();
   const [current, patch] = useOptimistic(settings, (state, change: SettingsInput) => ({ ...state, ...change }));
 
@@ -103,7 +95,6 @@ export function SettingsView({ settings, passkeys }: { settings: SettingsData; p
           onToggle={(on) => save({ eveningOn: on })}
           onTime={(t) => save({ eveningTime: t })}
         />
-        <p className="text-sm text-muted">Notifications are set up in a later update.</p>
       </Section>
 
       <Section title="Appearance">
@@ -142,12 +133,8 @@ export function SettingsView({ settings, passkeys }: { settings: SettingsData; p
         </a>
       </Section>
 
-      <Section title="Calendar">
-        <p className="text-muted">Coming soon</p>
-      </Section>
-      <Section title="Notifications">
-        <p className="text-muted">Coming soon</p>
-      </Section>
+      <NotificationsSection publicKey={notifications.publicKey} devices={notifications.devices} />
+      <CalendarSection calendarUrl={calendarUrl} />
 
       <form action={logout}>
         <button type="submit" className="min-h-12 w-full rounded-xl bg-surface font-semibold text-danger">

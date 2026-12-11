@@ -1,3 +1,5 @@
+import { TZDate } from "@date-fns/tz";
+
 // Calendar days are plain 'YYYY-MM-DD' strings in Europe/Dublin.
 export const TIME_ZONE = "Europe/Dublin";
 
@@ -62,4 +64,24 @@ export function weekdayIndex(date: string): number {
 /** Monday of the week containing date. */
 export function startOfWeek(date: string): string {
   return addDays(date, -weekdayIndex(date));
+}
+
+/**
+ * The instant of a Dublin wall-clock time ('HH:MM') on a calendar date. A time
+ * skipped by the spring change resolves to the hour after; a repeated autumn
+ * time resolves to its first occurrence.
+ */
+export function dublinInstant(date: string, time: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(new TZDate(y, m - 1, d, hour, minute, TIME_ZONE).getTime());
+}
+
+/**
+ * The instant a time of day happens within an app day. Times before
+ * dayEndHour fall after midnight, on the next calendar date.
+ */
+export function appDayInstant(day: string, time: string, dayEndHour: number): Date {
+  const hour = Number(time.slice(0, 2));
+  return dublinInstant(hour < dayEndHour ? addDays(day, 1) : day, time);
 }
