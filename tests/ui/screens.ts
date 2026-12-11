@@ -1,0 +1,160 @@
+import type { Page } from "@playwright/test";
+
+export type ScreenEntry = {
+  id: string;
+  path: string;
+  signedIn: boolean;
+  /** Runs after the page loads: navigates within the screen or opens a dialog. */
+  open?: (page: Page) => Promise<void>;
+};
+
+async function openDialog(page: Page, name: string, trigger: () => Promise<void>) {
+  await trigger();
+  await page.getByRole("dialog", { name }).waitFor({ state: "visible" });
+}
+
+async function goToHabitDetail(page: Page) {
+  await page.getByRole("link", { name: /Drink water/ }).click();
+  await page.waitForURL(/\/habits\/\d+$/);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+}
+
+async function goToTaskList(page: Page, name: string) {
+  await page
+    .getByRole("navigation", { name: "Task views" })
+    .getByRole("link", { name: new RegExp(`^${name}`) })
+    .click();
+  await page.waitForURL(/\/tasks\/\d+$/);
+  await page.getByRole("heading", { level: 1, name }).waitFor();
+}
+
+const click = (page: Page, role: "button", name: string | RegExp) => () =>
+  page.getByRole(role, { name }).click();
+
+export const screens: ScreenEntry[] = [
+  { id: "login", path: "/login", signedIn: false },
+  { id: "today", path: "/", signedIn: true },
+  { id: "habits", path: "/habits", signedIn: true },
+  { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
+  { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
+  { id: "tasks-today", path: "/tasks/today", signedIn: true },
+  { id: "tasks-upcoming", path: "/tasks/upcoming", signedIn: true },
+  { id: "tasks-list", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Work") },
+  { id: "tasks-list-empty", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Someday") },
+  { id: "settings", path: "/settings", signedIn: true },
+];
+
+/** Dialogs opened on top of a screen. */
+export const openStates: ScreenEntry[] = [
+  {
+    id: "today-new-task",
+    path: "/",
+    signedIn: true,
+    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
+  },
+  {
+    id: "habits-new-habit",
+    path: "/habits",
+    signedIn: true,
+    open: (page) => openDialog(page, "New habit", click(page, "button", "New habit")),
+  },
+  {
+    id: "habits-delete-archived",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Archived/ }).click();
+      await openDialog(page, "Delete habit", click(page, "button", "Delete Learn Spanish"));
+    },
+  },
+  {
+    id: "habit-detail-edit",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page);
+      await openDialog(page, "Edit habit", click(page, "button", "Edit"));
+    },
+  },
+  {
+    id: "habit-detail-delete",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page);
+      await openDialog(page, "Delete habit", click(page, "button", "Delete"));
+    },
+  },
+  {
+    id: "tasks-new-task",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
+  },
+  {
+    id: "tasks-edit-task",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: (page) => openDialog(page, "Edit task", click(page, "button", /Book dentist/)),
+  },
+  {
+    id: "tasks-edit-lists",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: (page) => openDialog(page, "Edit lists", click(page, "button", "Edit lists")),
+  },
+  {
+    id: "tasks-delete-list",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Edit lists", click(page, "button", "Edit lists"));
+      await openDialog(page, "Delete list", click(page, "button", "Delete Someday"));
+    },
+  },
+  {
+    id: "settings-add-passkey",
+    path: "/settings",
+    signedIn: true,
+    open: (page) => openDialog(page, "Add a passkey", click(page, "button", "Add a passkey")),
+  },
+  {
+    id: "settings-rename-passkey",
+    path: "/settings",
+    signedIn: true,
+    open: (page) => openDialog(page, "Rename passkey", click(page, "button", "Rename iPhone")),
+  },
+  {
+    id: "settings-remove-passkey",
+    path: "/settings",
+    signedIn: true,
+    open: (page) =>
+      openDialog(page, "Remove passkey", () => page.getByRole("button", { name: "Remove iPhone" }).first().click()),
+  },
+  {
+    id: "settings-remove-device",
+    path: "/settings",
+    signedIn: true,
+    open: (page) =>
+      openDialog(page, "Remove device", () => page.getByRole("button", { name: "Remove iPhone" }).last().click()),
+  },
+  {
+    id: "settings-regenerate-calendar",
+    path: "/settings",
+    signedIn: true,
+    open: (page) => openDialog(page, "Regenerate link", click(page, "button", "Regenerate link")),
+  },
+];
+
+/** Every captured state, screens first. */
+export const inventory: ScreenEntry[] = [...screens, ...openStates];
+
+/** Opens an entry's page, runs its action and waits until the page has settled. */
+export async function showEntry(page: Page, entry: ScreenEntry) {
+  if (!entry.signedIn) await page.context().clearCookies();
+  await page.goto(entry.path);
+  await page.waitForLoadState("networkidle");
+  await entry.open?.(page);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}

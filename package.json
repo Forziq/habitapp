@@ -12,7 +12,11 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "set-password": "tsx scripts/set-password.ts"
+    "set-password": "tsx scripts/set-password.ts",
+    "test:ui": "playwright test -c playwright.ui.config.ts tests/ui/checks.spec.ts tests/ui/pwa.spec.ts",
+    "shots": "playwright test -c playwright.ui.config.ts tests/ui/shots.spec.ts --project se-light --project se-dark --project iphone-light --project iphone-dark --project max-light --project max-dark && tsx scripts/contact-sheet.ts",
+    "lighthouse": "lhci autorun",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -31,6 +35,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@lhci/cli": "^0.17.0",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/better-sqlite3": "^9.6.0",
@@ -49,6 +55,7 @@
   "allowScripts": {
     "esbuild": false,
     "argon2": false,
-    "better-sqlite3": false
+    "better-sqlite3": false,
+    "fsevents": false
   }
 }
