@@ -8,12 +8,12 @@ import { accentStyle } from "@/lib/accent";
 import { getShell } from "@/server/queries";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { accent, ...sidebar } = await getShell();
+  const { accent, today, ...sidebar } = await getShell();
   return (
     <>
       <style id="accent-style">{accentStyle(accent)}</style>
       <ToastProvider>
-        <SearchProvider>
+        <SearchProvider today={today} lists={sidebar.lists}>
           <Sidebar {...sidebar} />
           <main className="desk:pl-(--sidebar)">
             <PageTransition>{children}</PageTransition>

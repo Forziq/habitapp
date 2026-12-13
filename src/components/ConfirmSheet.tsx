@@ -11,16 +11,18 @@ type Props = {
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
+  /** "choice" offers two equal answers instead of something to be careful with. */
+  tone?: "danger" | "choice";
   /** The safe way out, e.g. "Archive instead". */
   alternative?: { label: string; onClick: () => void };
   onCancel: () => void;
 };
 
-/** A named destructive action, the safe option if there is one, and Cancel apart from both. */
-export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, alternative, onCancel }: Props) {
+/** A named action (usually a destructive one), its alternative if there is one, and Cancel apart from both. */
+export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, tone = "danger", alternative, onCancel }: Props) {
   const { dialogProps, panelRef, visible } = useSheetDialog(open, onCancel);
   // The caller clears its selection on cancel; keep the wording while the sheet slides away.
-  const shown = useHeldWhileClosing(open, { title, message, confirmLabel, alternative });
+  const shown = useHeldWhileClosing(open, { title, message, confirmLabel, alternative, tone });
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -45,11 +47,11 @@ export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, al
               <p className="text-head">{shown.title}</p>
               <p className="text-small mt-1.5 text-ink-2">{shown.message}</p>
             </div>
-            <button type="button" onClick={onConfirm} className={`${choice} border-t border-line font-semibold text-danger`}>
+            <button type="button" onClick={onConfirm} className={`${choice} border-t border-line font-semibold ${shown.tone === "danger" ? "text-danger" : "text-accent-text"}`}>
               {shown.confirmLabel}
             </button>
             {shown.alternative && (
-              <button type="button" onClick={shown.alternative.onClick} className={`${choice} border-t border-line text-accent-text`}>
+              <button type="button" onClick={shown.alternative.onClick} className={`${choice} border-t border-line text-accent-text ${shown.tone === "choice" ? "font-semibold" : ""}`}>
                 {shown.alternative.label}
               </button>
             )}

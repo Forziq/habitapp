@@ -68,6 +68,11 @@
   :root { --sidebar: 248px; }
 }
 
+/* The quick-add bar sits on the phone's tab bar; content and toasts keep clear of it. */
+@media (max-width: 1023.98px) {
+  :root:has([data-dock]) { --dock: 65px; }
+}
+
 @theme inline {
   --color-ground: var(--ground);
   --color-surface: var(--surface);

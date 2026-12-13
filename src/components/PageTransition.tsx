@@ -74,7 +74,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
       <div
         ref={ref}
         data-first={page.first ? "" : undefined}
-        className="px-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] desk:px-9 desk:py-7"
+        className="px-4 pb-[calc(5.75rem+var(--dock,0px)+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] desk:px-9 desk:py-7"
       >
         {children}
       </div>

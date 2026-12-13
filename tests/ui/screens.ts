@@ -38,6 +38,35 @@ const passkeyRow = (page: Page) => () =>
 const click = (page: Page, role: "button" | "menuitem" | "radio", name: string | RegExp) => () =>
   page.getByRole(role, { name, exact: typeof name === "string" }).click();
 
+/** On phones the lists and templates share one menu. */
+async function openTasksMenu(page: Page, item: "Edit lists" | "Templates") {
+  await click(page, "button", "Lists and templates")();
+  await openDialog(page, item === "Edit lists" ? "Lists" : "Templates", click(page, "menuitem", item));
+}
+
+const QUICK_ADD = "Hand in the report fri 3pm #work !high remind 1h every 2 weeks";
+
+async function typeQuickAdd(page: Page) {
+  await page.getByRole("textbox", { name: "Add a task" }).fill(QUICK_ADD);
+  await page.getByText("Every 2 weeks").waitFor();
+}
+
+/** A new task that repeats on set days and has a checklist. */
+async function fillNewTask(page: Page) {
+  await openDialog(page, "New task", click(page, "button", "Add task"));
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Title").fill("Water the garden tomorrow 7am every mon,thu");
+  await dialog.getByLabel("Notes").focus();
+  await dialog.getByRole("button", { name: "Keep as typed" }).waitFor();
+  for (const step of ["Fill the can", "Check the greenhouse"]) {
+    await dialog.getByLabel("Add a step").fill(step);
+    await dialog.getByLabel("Add a step").press("Enter");
+  }
+  await dialog.getByLabel("Add a step").scrollIntoViewIfNeeded();
+}
+
+const openWeekendAway = (page: Page) => openDialog(page, "Weekend away", click(page, "button", /^Weekend away/));
+
 /** The past-midnight screen: 01:30 on the browser's clock, while the server is still on the same app day. */
 async function afterMidnight(page: Page) {
   const tomorrow = addDays(dayFor(new Date(), 4), 1);
@@ -173,6 +202,48 @@ export const openStates: ScreenEntry[] = [
       await page.getByRole("button", { name: "Move to tomorrow" }).scrollIntoViewIfNeeded();
     },
   },
+  { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
+  { id: "tasks-new-repeating", path: "/tasks/inbox", signedIn: true, open: fillNewTask },
+  {
+    id: "tasks-repeat-question",
+    path: "/tasks/upcoming",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Edit task", click(page, "button", /^Renew car insurance/));
+      const dialog = page.getByRole("dialog", { name: "Edit task" });
+      await dialog.getByLabel("Notes").fill("Compare quotes first.");
+      await openDialog(page, "Change a repeating task", () => dialog.getByRole("button", { name: "Save" }).click());
+    },
+  },
+  {
+    id: "tasks-menu",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await click(page, "button", "Lists and templates")();
+      await page.getByRole("menuitem", { name: "Templates" }).waitFor();
+    },
+  },
+  { id: "tasks-templates", path: "/tasks/inbox", signedIn: true, open: (page) => openTasksMenu(page, "Templates") },
+  {
+    id: "tasks-use-template",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openTasksMenu(page, "Templates");
+      await openWeekendAway(page);
+    },
+  },
+  {
+    id: "tasks-edit-template",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openTasksMenu(page, "Templates");
+      await openWeekendAway(page);
+      await openDialog(page, "Edit template", click(page, "button", "Edit template"));
+    },
+  },
   {
     id: "tasks-swiped-open",
     path: "/tasks/upcoming",
@@ -191,14 +262,14 @@ export const openStates: ScreenEntry[] = [
     id: "tasks-edit-lists",
     path: "/tasks/upcoming",
     signedIn: true,
-    open: (page) => openDialog(page, "Lists", click(page, "button", "Edit lists")),
+    open: (page) => openTasksMenu(page, "Edit lists"),
   },
   {
     id: "tasks-reorder-lists",
     path: "/tasks/upcoming",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "Lists", click(page, "button", "Edit lists"));
+      await openTasksMenu(page, "Edit lists");
       await click(page, "button", "Reorder")();
     },
   },
@@ -207,7 +278,7 @@ export const openStates: ScreenEntry[] = [
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "Lists", click(page, "button", "Edit lists"));
+      await openTasksMenu(page, "Edit lists");
       await openDialog(page, "Delete Someday?", click(page, "button", "Delete Someday"));
     },
   },
@@ -305,6 +376,26 @@ export const desktopInventory: ScreenEntry[] = [
     },
   },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
+  { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
+  {
+    id: "tasks-repeat-question",
+    path: "/tasks/upcoming",
+    signedIn: true,
+    open: async (page) => {
+      await click(page, "button", /^Renew car insurance/)();
+      await page.getByRole("complementary", { name: "Edit task" }).getByLabel("Notes").fill("Compare quotes first.");
+      await page.getByRole("group", { name: /^This task repeats/ }).waitFor();
+    },
+  },
+  {
+    id: "tasks-use-template",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Templates", click(page, "button", "Templates"));
+      await openWeekendAway(page);
+    },
+  },
   { id: "settings", path: "/settings", signedIn: true },
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },

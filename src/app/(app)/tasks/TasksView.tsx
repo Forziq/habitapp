@@ -10,7 +10,9 @@ import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup } from "@/components/ListGroup";
+import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { QuickAdd } from "@/components/QuickAdd";
 import { Sheet } from "@/components/Sheet";
 import { SortableGroup } from "@/components/SortableGroup";
 import { TaskRow } from "@/components/TaskRow";
@@ -22,9 +24,11 @@ import { addDays } from "@/lib/day";
 import { reorderTasks } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
+import type { TemplateItem } from "@/server/services/templates";
 import { ListsManager } from "./ListsManager";
 import { EditTaskSheet, NewTaskSheet } from "./TaskForm";
 import { TaskPanel } from "./TaskPanel";
+import { Templates } from "./Templates";
 
 type Props = {
   view: string;
@@ -33,6 +37,7 @@ type Props = {
   tasks: TaskItem[];
   completed: TaskItem[];
   lists: ListItem[];
+  templates: TemplateItem[];
   counts: { today: number; upcoming: number };
 };
 
@@ -56,7 +61,7 @@ function groupTasks(view: string, tasks: TaskItem[], today: string): Group[] {
   return [...groups.values()];
 }
 
-export function TasksView({ view, today, title, tasks, completed, lists, counts }: Props) {
+export function TasksView({ view, today, title, tasks, completed, lists, templates, counts }: Props) {
   const toast = useToast();
   const desktop = useIsDesktop();
   const actions = useTaskActions();
@@ -73,6 +78,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, counts 
     setOpened([...tasks, ...completed].find((t) => String(t.id) === linked) ?? null);
   }
   const [managingLists, setManagingLists] = useState(false);
+  const [showingTemplates, setShowingTemplates] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [adding, setAdding] = useState(false);
   const [reordering, setReordering] = useState(false);
@@ -81,7 +87,8 @@ export function TasksView({ view, today, title, tasks, completed, lists, counts 
   const isSmart = view === "today" || view === "upcoming";
   const inboxId = lists.find((l) => l.isInbox)?.id ?? lists[0].id;
   const listId = /^\d+$/.test(view) ? Number(view) : inboxId;
-  const tomorrow = addDays(today, 1);
+  /** What a new task gets when nothing else is said. */
+  const defaults = { listId, dueDate: view === "today" ? today : view === "upcoming" ? addDays(today, 1) : null };
 
   const shown = actions.visible(ordered);
   const open = shown.filter((t) => !t.completed);
@@ -179,12 +186,20 @@ export function TasksView({ view, today, title, tasks, completed, lists, counts 
         eyebrow={`${open.length} ${open.length === 1 ? "task" : "tasks"}`}
         actions={
           <>
-            <IconButton label="Edit lists" onClick={() => setManagingLists(true)} icon={<SlidersHorizontal aria-hidden strokeWidth={1.75} className="size-5" />} />
+            <Menu
+              label="Lists and templates"
+              icon={<SlidersHorizontal aria-hidden strokeWidth={1.75} className="size-5" />}
+              items={[
+                { label: "Edit lists", onSelect: () => setManagingLists(true) },
+                { label: "Templates", onSelect: () => setShowingTemplates(true) },
+              ]}
+            />
             <IconButton label="Add task" onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />
           </>
         }
         desktopActions={
           <>
+            <Button variant="quiet" onClick={() => setShowingTemplates(true)}>Templates</Button>
             <Button variant="quiet" onClick={() => setManagingLists(true)}>Edit lists</Button>
             <Button onClick={() => setAdding(true)}>
               <Plus aria-hidden strokeWidth={1.75} className="size-5" />
@@ -211,6 +226,9 @@ export function TasksView({ view, today, title, tasks, completed, lists, counts 
           </Chip>
         ))}
       </nav>
+
+      <QuickAdd look="field" today={today} lists={lists} defaults={defaults} placeholder="Add a task… “Essay feedback Wed 10am !med”" />
+      <QuickAdd look="dock" today={today} lists={lists} defaults={defaults} placeholder={`Add to ${title}… “Fri 3pm”`} />
 
       {shown.length === 0 ? (
         <EmptyState title={EMPTY_TITLES[view] ?? `Nothing in ${title}`}>
@@ -297,8 +315,9 @@ export function TasksView({ view, today, title, tasks, completed, lists, counts 
         onClose={() => setAdding(false)}
         lists={lists}
         today={today}
-        defaults={{ listId, dueDate: view === "today" ? today : view === "upcoming" ? tomorrow : null }}
+        defaults={defaults}
       />
+      <Templates open={showingTemplates} onClose={() => setShowingTemplates(false)} templates={templates} lists={lists} today={today} />
       <Sheet open={managingLists} onClose={() => setManagingLists(false)} title="Lists" cancelLabel="Done">
         <ListsManager lists={lists} currentView={view} />
       </Sheet>

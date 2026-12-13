@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortDate } from "@/lib/dates";
 import { searchAll } from "@/server/actions/search";
-import { createTask } from "@/server/actions/tasks";
+import type { ListItem } from "@/server/services/lists";
 import type { SearchResults } from "@/server/services/search";
 import { fieldClass } from "./Field";
 import { HabitsIcon } from "./icons";
+import { UnderstoodChips, useQuickAdd, useUnderstood } from "./QuickAdd";
 import { Sheet } from "./Sheet";
-import { useToast } from "./Toast";
 
 const SearchContext = createContext<() => void>(() => {});
 
@@ -23,7 +23,7 @@ const TYPING_PAUSE_MS = 120;
 const MAX_TITLE = 200;
 
 /** Search or add, from the Today header, the sidebar and ⌘K anywhere. */
-export function SearchProvider({ children }: { children: ReactNode }) {
+export function SearchProvider({ today, lists, children }: { today: string; lists: ListItem[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
 
@@ -42,23 +42,24 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     <SearchContext.Provider value={show}>
       {children}
       <Sheet open={open} onClose={() => setOpen(false)} title="Search or add" detent="large" cancelLabel="Close">
-        <SearchPanel onClose={() => setOpen(false)} />
+        <SearchPanel today={today} lists={lists} onClose={() => setOpen(false)} />
       </Sheet>
     </SearchContext.Provider>
   );
 }
 
-type Option = { key: string; label: string; detail?: string; Icon: LucideIcon; run: () => void };
+type Option = { key: string; label: string; detail?: ReactNode; Icon: LucideIcon; run: () => void };
 
-function SearchPanel({ onClose }: { onClose: () => void }) {
+function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem[]; onClose: () => void }) {
   const router = useRouter();
-  const toast = useToast();
+  const quickAdd = useQuickAdd(today);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; results: SearchResults } | null>(null);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
   const text = query.trim();
+  const understood = useUnderstood(text, { today, lists });
 
   useEffect(() => {
     if (text === "") return;
@@ -80,15 +81,19 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
     router.push(href);
   }
 
-  async function add() {
+  function add() {
     onClose();
-    const result = await createTask({ title: text });
-    if (result.ok) toast("Added to the Inbox");
-    else toast(result.error, { tone: "error" });
+    void quickAdd(text);
   }
 
   const results = text === "" ? null : found?.results;
   const ready = found?.query === text;
+  const hasDetails = understood !== null && (understood.dueDate ?? understood.listId ?? (understood.priority || null)) !== null;
+  const addsTo = hasDetails ? (
+    <span className="flex flex-wrap justify-end gap-1.5"><UnderstoodChips understood={understood} today={today} lists={lists} /></span>
+  ) : (
+    "New task in the Inbox"
+  );
   const options: Option[] = [
     ...(results?.habits ?? []).map((habit) => ({ key: `habit-${habit.id}`, label: habit.name, detail: "Habit", Icon: HabitsIcon, run: () => open(`/habits/${habit.id}`) })),
     ...(results?.tasks ?? []).map((task) => ({
@@ -99,7 +104,7 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
       run: () => open(`/tasks/${task.listId}?task=${task.id}`),
     })),
     ...(results?.lists ?? []).map((item) => ({ key: `list-${item.id}`, label: item.name, detail: "List", Icon: List, run: () => open(`/tasks/${item.isInbox ? "inbox" : item.id}`) })),
-    ...(text !== "" ? [{ key: "add", label: `Add “${text}”`, detail: "New task in the Inbox", Icon: Plus, run: add }] : []),
+    ...(text !== "" ? [{ key: "add", label: `Add “${understood?.title || text}”`, detail: addsTo, Icon: Plus, run: add }] : []),
   ];
   const current = Math.min(active, options.length - 1);
 

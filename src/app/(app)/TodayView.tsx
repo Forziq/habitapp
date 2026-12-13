@@ -14,6 +14,7 @@ import { NewHabitSheet, type HabitDraft } from "@/components/HabitForm";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { QuickAdd } from "@/components/QuickAdd";
 import { Ring } from "@/components/Ring";
 import { useSearch } from "@/components/Search";
 import { TaskRow } from "@/components/TaskRow";
@@ -223,6 +224,14 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
               )}
             </section>
           )}
+          <QuickAdd
+            look="field"
+            today={today}
+            lists={lists}
+            defaults={{ listId: inboxId, dueDate: today }}
+            placeholder="Add a task… “Ring Sam 6pm !high”"
+            className="mt-auto border-t border-line px-4 py-3"
+          />
         </Panel>
       </div>
 
@@ -249,7 +258,7 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
 /** Groups on the page on phones, one card with a heading on desktop. */
 function Panel({ title, aside, index, children }: { title: string; aside?: ReactNode; index: number; children: ReactNode }) {
   return (
-    <Card as="section" index={index} aria-label={title} className="space-y-5 max-desk:animate-none! max-desk:border-0 max-desk:bg-transparent desk:space-y-0 desk:overflow-hidden">
+    <Card as="section" index={index} aria-label={title} className="space-y-5 max-desk:animate-none! max-desk:border-0 max-desk:bg-transparent desk:flex desk:flex-col desk:space-y-0 desk:overflow-hidden">
       <div className="flex items-center justify-between border-b border-line px-4 py-3.5 max-desk:hidden">
         <h2 className="text-head">{title}</h2>
         {aside}

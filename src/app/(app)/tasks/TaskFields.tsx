@@ -1,21 +1,31 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Chip } from "@/components/Chip";
 import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { WeekdayPicker } from "@/components/WeekdayPicker";
 import { shortDate } from "@/lib/dates";
-import { addDays, startOfWeek } from "@/lib/day";
+import { addDays, startOfWeek, weekdayIndex } from "@/lib/day";
+import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, type Recurrence } from "@/lib/recurrence";
 import type { ListItem } from "@/server/services/lists";
-import type { TaskInput, TaskItem } from "@/server/services/tasks";
+import type { TaskInput, TaskItem, TaskPatch } from "@/server/services/tasks";
 
-const PRIORITIES = ["None", "Low", "Medium", "High"];
+export const PRIORITIES = ["None", "Low", "Medium", "High"];
 const REMINDERS = [
   { value: "", label: "None" },
   { value: "0", label: "At time of task" },
   { value: "15", label: "15 minutes before" },
   { value: "60", label: "1 hour before" },
   { value: "1440", label: "1 day before" },
+];
+
+const REPEATS: { value: Recurrence["type"] | ""; label: string }[] = [
+  { value: "", label: "Never" },
+  { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "On set days" },
+  { value: "monthly", label: "Every month" },
+  { value: "interval", label: "Every few days" },
 ];
 
 /** What the form holds: empty strings stand for "not set". */
@@ -27,6 +37,7 @@ export type TaskDraft = {
   dueDate: string;
   dueTime: string;
   reminder: string;
+  recurrence: Recurrence | null;
 };
 
 export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDraft {
@@ -38,6 +49,7 @@ export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDra
     dueDate: task.dueDate ?? "",
     dueTime: task.dueTime ?? "",
     reminder: task.reminderOffsetMin == null ? "" : String(task.reminderOffsetMin),
+    recurrence: task.recurrence ?? null,
   };
 }
 
@@ -50,17 +62,41 @@ export function draftInput({ dueDate, dueTime, reminder, ...rest }: TaskDraft): 
   };
 }
 
+/** Only what differs between two drafts, so saving one field never overwrites another. */
+export function draftChanges(from: TaskDraft, to: TaskDraft): TaskPatch {
+  const before = draftInput(from);
+  const changes = Object.entries(draftInput(to)).filter(([key, value]) =>
+    key === "recurrence" ? !sameRule(from.recurrence, to.recurrence) : value !== before[key as keyof TaskInput],
+  );
+  return Object.fromEntries(changes);
+}
+
+/** A new date carries a new task's rule along; taking the date away also stops the repeating. */
+function withDate(draft: TaskDraft, dueDate: string, isNew: boolean): Partial<TaskDraft> {
+  const { recurrence } = draft;
+  if (!recurrence) return { dueDate };
+  if (dueDate === "") return { dueDate, recurrence: null };
+  return isNew ? { dueDate, recurrence: followDate(recurrence, draft.dueDate || null, dueDate) } : { dueDate };
+}
+
 type Props = {
   draft: TaskDraft;
   onChange: (change: Partial<TaskDraft>) => void;
   lists: ListItem[];
   today: string;
-  autoFocus?: boolean;
+  /** A task that doesn't exist yet: the cursor starts in its title. */
+  isNew?: boolean;
   /** In the narrow side panel the date is a plain field instead of chips. */
   panel?: boolean;
+  /** A completed task keeps its rule: the next one carries it on. */
+  fixedRule?: boolean;
+  onTitleBlur?: () => void;
+  /** Goes right under the title. */
+  titleNote?: ReactNode;
+  checklist: ReactNode;
 };
 
-export function TaskFields({ draft, onChange, lists, today, autoFocus, panel }: Props) {
+export function TaskFields({ draft, onChange, lists, today, isNew = false, panel, fixedRule, onTitleBlur, titleNote, checklist }: Props) {
   const list = (
     <Field as="select" id="task-list" label="List" value={draft.listId} onChange={(e) => onChange({ listId: Number(e.target.value) })}>
       {lists.map((l) => (
@@ -77,13 +113,15 @@ export function TaskFields({ draft, onChange, lists, today, autoFocus, panel }: 
       <Field
         id="task-title"
         label="Title"
-        data-autofocus={autoFocus || undefined}
+        data-autofocus={isNew || undefined}
         required
         maxLength={200}
         value={draft.title}
         onChange={(e) => onChange({ title: e.target.value })}
+        onBlur={onTitleBlur}
         strong
       />
+      {titleNote}
       <Field as="textarea" id="task-notes" label="Notes" rows={panel ? 3 : 2} maxLength={2000} value={draft.notes} onChange={(e) => onChange({ notes: e.target.value })} />
       {panel ? (
         <>
@@ -95,7 +133,7 @@ export function TaskFields({ draft, onChange, lists, today, autoFocus, panel }: 
         </>
       ) : (
         <>
-          <DueChips value={draft.dueDate} today={today} onChange={(dueDate) => onChange({ dueDate })} />
+          <DueChips value={draft.dueDate} today={today} onChange={(dueDate) => onChange(withDate(draft, dueDate, isNew))} />
           <div className="grid grid-cols-2 gap-2.5">
             {time}
             {list}
@@ -109,17 +147,86 @@ export function TaskFields({ draft, onChange, lists, today, autoFocus, panel }: 
         value={draft.priority}
         onChange={(priority) => onChange({ priority })}
       />
-      <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>
-        {REMINDERS.map((r) => (
+      <div className={panel ? "space-y-3.5" : "grid grid-cols-2 gap-2.5"}>
+        <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>
+          {REMINDERS.map((r) => (
+            <option key={r.value} value={r.value}>{r.label}</option>
+          ))}
+        </Field>
+        <RepeatFields draft={draft} today={today} disabled={fixedRule} wide={!panel} onChange={onChange} />
+      </div>
+      {checklist}
+    </>
+  );
+}
+
+/** The kind of repeat, and what that kind needs: its days, its day of the month or its number of days. */
+function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskDraft; today: string; disabled?: boolean; wide: boolean; onChange: Props["onChange"] }) {
+  const { recurrence, dueDate } = draft;
+  const from = dueDate || today;
+
+  function choose(rule: Recurrence | null) {
+    // The due date moves to a day the rule falls on. A half-filled rule waits until it has one.
+    onChange(rule && isComplete(rule) ? { recurrence: rule, dueDate: firstOccurrence(rule, from) } : { recurrence: rule });
+  }
+
+  function chooseType(type: Recurrence["type"] | "") {
+    if (type === "") choose(null);
+    else if (type === "daily") choose({ type });
+    else if (type === "weekdays") choose({ type, weekdays: 1 << weekdayIndex(from) });
+    else if (type === "monthly") choose({ type, day: Number(from.slice(8)) });
+    else choose({ type, days: 2 });
+  }
+
+  const below = wide ? "col-span-2" : "";
+  return (
+    <>
+      <Field as="select" id="task-repeat" label="Repeat" disabled={disabled} value={recurrence?.type ?? ""} onChange={(e) => chooseType(e.target.value as Recurrence["type"] | "")}>
+        {REPEATS.map((r) => (
           <option key={r.value} value={r.value}>{r.label}</option>
         ))}
       </Field>
+      {!disabled && recurrence?.type === "weekdays" && (
+        <div className={below}>
+          <WeekdayPicker value={recurrence.weekdays} onToggle={(bit) => choose({ ...recurrence, weekdays: recurrence.weekdays ^ (1 << bit) })} />
+        </div>
+      )}
+      {!disabled && recurrence?.type === "monthly" && (
+        <Field
+          id="task-repeat-day"
+          label="Day of the month"
+          type="number"
+          inputMode="numeric"
+          figure
+          min={1}
+          max={31}
+          required
+          value={recurrence.day || ""}
+          onChange={(e) => choose({ ...recurrence, day: Number(e.target.value) })}
+          className={`fade-in ${below}`}
+        />
+      )}
+      {!disabled && recurrence?.type === "interval" && (
+        <Field
+          id="task-repeat-interval"
+          label="Days between"
+          type="number"
+          inputMode="numeric"
+          figure
+          min={1}
+          max={MAX_INTERVAL_DAYS}
+          required
+          value={recurrence.days || ""}
+          onChange={(e) => choose({ ...recurrence, days: Number(e.target.value) })}
+          className={`fade-in ${below}`}
+        />
+      )}
     </>
   );
 }
 
 /** Today, Tomorrow, next Monday, or any date from the device's own picker. Tapping the chosen one clears it. */
-function DueChips({ value, today, onChange }: { value: string; today: string; onChange: (date: string) => void }) {
+export function DueChips({ value, today, onChange, legend = "Due" }: { value: string; today: string; onChange: (date: string) => void; legend?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const quick = [
     { label: "Today", date: today },
@@ -132,7 +239,7 @@ function DueChips({ value, today, onChange }: { value: string; today: string; on
 
   return (
     <fieldset>
-      <legend className="text-label text-ink-3">Due</legend>
+      <legend className="text-label text-ink-3">{legend}</legend>
       <div className="mt-0.5 flex flex-wrap gap-x-2">
         {quick.map(({ label, date }) => (
           <Chip key={label} kind="choice" selected={chosen?.label === label} onClick={() => onChange(chosen?.label === label ? "" : date)}>
@@ -153,7 +260,7 @@ function DueChips({ value, today, onChange }: { value: string; today: string; on
             ref={input}
             id="task-due-date"
             type="date"
-            aria-label="Due date"
+            aria-label={`${legend} date`}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onClick={() => {

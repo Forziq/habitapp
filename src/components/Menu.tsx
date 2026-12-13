@@ -1,13 +1,13 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
 
 type MenuItem = { label: string; tone?: "danger"; onSelect: () => void };
 
 /** The ••• button and its short list of actions. Arrow keys move, Esc or a tap outside closes. */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({ label, items, icon }: { label: string; items: MenuItem[]; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -50,7 +50,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        icon={<Ellipsis aria-hidden strokeWidth={1.75} className="size-5" />}
+        icon={icon ?? <Ellipsis aria-hidden strokeWidth={1.75} className="size-5" />}
       />
       {open && (
         <div id={id} role="menu" aria-label={label} className="fade-in absolute right-0 top-full z-10 mt-1 min-w-44 overflow-hidden rounded-card bg-surface shadow-dialog">

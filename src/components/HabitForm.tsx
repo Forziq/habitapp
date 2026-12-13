@@ -9,13 +9,13 @@ import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
 import { useToast } from "@/components/Toast";
 import { useIsDesktop } from "@/components/useIsDesktop";
+import { DAYS, WeekdayPicker } from "@/components/WeekdayPicker";
 import { ALL_WEEKDAYS, scheduleLabel } from "@/lib/habits";
 import { createHabit, deleteHabit, updateHabit } from "@/server/actions/habits";
 import type { HabitInput, HabitSummary } from "@/server/services/habits";
 
 /** The Sheet's primary action submits this form. */
 const HABIT_FORM_ID = "habit-form";
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DEFAULT_REMINDER = "09:00";
 
 export type HabitDraft = Partial<HabitInput>;
@@ -108,24 +108,8 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
           onChange={setSchedule}
         />
         {someDays && (
-          <div className="fade-in mt-2.5 grid grid-cols-7 gap-1">
-            {DAYS.map((day, bit) => {
-              const on = (weekdays & (1 << bit)) !== 0;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  aria-label={day}
-                  aria-pressed={on}
-                  onClick={() => pickDay(bit)}
-                  className={`h-11 rounded-control border text-sm font-semibold transition-colors duration-fast ${
-                    on ? "border-accent-ring bg-accent-soft text-accent-text" : "border-line bg-surface text-ink-2"
-                  }`}
-                >
-                  {day[0]}
-                </button>
-              );
-            })}
+          <div className="mt-2.5">
+            <WeekdayPicker value={weekdays} onToggle={pickDay} />
           </div>
         )}
       </div>

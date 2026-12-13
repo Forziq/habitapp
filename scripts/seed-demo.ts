@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { addDays, dayFor } from "../src/lib/day";
+import type { Recurrence } from "../src/lib/recurrence";
 
 const DEMO_PASSWORD = "demo-password";
 const SESSION_DAYS = 30;
@@ -31,7 +32,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, habitLogs, habits, lists, passkeys, pushSubscriptions, sessions, settings, tasks, users } =
+  const { activityLog, apiTokens, habitLogs, habits, lists, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   const { hashPassword } = await import("../src/server/auth/password");
   const db = getDb();
@@ -120,7 +121,43 @@ async function main() {
     { title: "Submit expenses", listId: work.id, dueDate: ago(3), completedAt: completedAt(2) },
     { title: "Change bed linen", listId: home.id, completedAt: completedAt(3) },
   ];
-  taskRows.forEach((t, sortOrder) => db.insert(tasks).values({ ...t, sortOrder }).run());
+  const taskIds = new Map(
+    taskRows.map((t, sortOrder) => [t.title, db.insert(tasks).values({ ...t, sortOrder }).returning({ id: tasks.id }).get().id]),
+  );
+
+  const repeats: [string, Recurrence][] = [
+    ["Water the plants", { type: "interval", days: 3 }],
+    ["Team stand-up", { type: "weekdays", weekdays: 0b0011111 }],
+    ["Renew car insurance", { type: "monthly", day: Number(ahead(6).slice(8)) }],
+  ];
+  for (const [title, rule] of repeats) {
+    const task = db.select().from(tasks).where(eq(tasks.id, taskIds.get(title)!)).get()!;
+    const { listId, notes, priority, dueTime, reminderOffsetMin } = task;
+    const series = db.insert(taskSeries).values({ rule, title, listId, notes, priority, dueTime, reminderOffsetMin }).returning().get();
+    db.update(tasks).set({ seriesId: series.id, seriesDate: task.dueDate }).where(eq(tasks.id, task.id)).run();
+  }
+
+  const checklists: Record<string, [title: string, done: boolean][]> = {
+    "Plan the quarterly review": [["Pull the numbers", true], ["Draft the slides", false], ["Book a room", false]],
+    "Reply to Sam": [["Find the photos", true], ["Suggest a date", false]],
+  };
+  for (const [title, steps] of Object.entries(checklists)) {
+    steps.forEach(([step, done], sortOrder) => db.insert(subtasks).values({ taskId: taskIds.get(title)!, title: step, done, sortOrder }).run());
+  }
+
+  db.insert(templates)
+    .values([
+      {
+        name: "Weekend away",
+        tasks: [
+          { title: "Book somewhere to stay", offsetDays: 0, dueTime: "09:00", listId: home.id, priority: 2 },
+          { title: "Ask next door to feed the cat", offsetDays: 3, dueTime: null, listId: null, priority: 0 },
+          { title: "Pack", offsetDays: 5, dueTime: "18:00", listId: home.id, priority: 0 },
+        ],
+      },
+      { name: "Month end", tasks: [{ title: "Send invoices", offsetDays: 0, dueTime: null, listId: work.id, priority: 3 }] },
+    ])
+    .run();
 
   db.insert(passkeys)
     .values({
