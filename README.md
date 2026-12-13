@@ -12,6 +12,8 @@ Screenshots coming soon.
 
 - Habits with streaks, completion rates, per-day charts and a 12-week history you can correct
 - Today view with the day's progress, ending at a configurable hour (default 04:00)
+- Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
+- Repeating tasks, checklists, and templates that add a set of tasks from a start date
 - Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
 - Search or add from anywhere (⌘K)
 - Phone and desktop layouts, light, dark and true black themes, accent colours and a calm motion setting
@@ -68,8 +70,10 @@ curl https://your-host/api/v1/tasks \
 | `PUT /habits/{id}/logs/{date}` | Set a habit's value for a day |
 | `GET` `POST /tasks`, `PATCH` `DELETE /tasks/{id}` | List (with filters), add, change and delete tasks |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/reopen` | Complete or reopen a task |
+| `POST /tasks/quick` | Add a task from one line of plain English |
 | `POST /tasks/bulk` | Add up to 200 tasks, all or none |
 | `GET /lists` | Task lists |
+| `GET /templates`, `POST /templates/{id}/apply` | Task templates, and adding one's tasks from a start date |
 
 Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.
 

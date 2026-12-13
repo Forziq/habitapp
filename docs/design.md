@@ -62,11 +62,18 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   **Badge** 22 px, **DayBar** 6 px, **DaySquare** 14 px, **Figure** (rolls or counts up), **Toast** (ink,
   5 s; errors are soft red and stay), **Sheet**, **ConfirmSheet** (names the thing, offers the safe
   option), **EmptyState** (one clear next step), skeletons shaped like the real content.
+- **QuickAdd** one line of plain English: on phones a bar on top of the tab bar (it rises above the
+  keyboard), on desktop a field at the top of a list and at the foot of Today's tasks. What it
+  understood shows as badges before anything is added: accent for the date and repeat, neutral for
+  the rest. **Checklist** rows tick, rename in place, drag by the handle, and save at once.
+- A row's marks follow its title or details: `1/3` steps, and the repeat arrows. Editing a repeating
+  task asks "Just this one" or "This and future": a ConfirmSheet with two equal answers, or an
+  accent-soft card at the top of the side panel, asked once while it's open.
 - Icons: Lucide, stroke 1.75, 20 px, with an `aria-label` when there's no text.
 
 ## Where the app departs from the mockups
 Same look, adjusted for CI: chips, segments (36 px) and the list handle (32 px) have a 44 px hit area,
-"Add" is 44 px, week letters 11 px. A Reorder button stands in for long-press. Later phases' buttons are out.
+"Add" is 44 px, week letters 11 px. The lists button opens a short menu, so Templates has a place. A Reorder button stands in for long-press. Later phases' buttons are out.
 
 ## Motion (Owner level, instrument style)
 Tokens: fast 120 · exit 150 · base 200 · step 300 · sheet 320 · page 350 · slow 400 · count 600 ·
