@@ -1,23 +1,28 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { settings, type Settings } from "@/db/schema";
+import { settings, users, type Settings } from "@/db/schema";
 import { dayFor } from "@/lib/day";
-import { parseInput } from "./errors";
+import { notFound, parseInput } from "./errors";
 import { timeOfDay } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
 
-const settingsInput = z
-  .object({
-    dayEndHour: z.number().int().min(0).max(6),
-    morningTime: timeOfDay,
-    morningOn: z.boolean(),
-    eveningTime: timeOfDay,
-    eveningOn: z.boolean(),
-    accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #007aff."),
-  })
-  .partial();
+export const settingsFields = z.object({
+  dayEndHour: z.number().int().min(0).max(6).describe("Hour the day ends at, 0 to 6. Ticks before it count for the day before."),
+  morningTime: timeOfDay,
+  morningOn: z.boolean(),
+  eveningTime: timeOfDay,
+  eveningOn: z.boolean(),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #08716b.").describe("Accent colour as #rrggbb."),
+  theme: z.enum(["system", "light", "dark"]).describe("system follows the device."),
+  darkStyle: z.enum(["graphite", "black"]).describe("How dark mode looks. black is a pure black page."),
+  motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
+  weekStart: z.enum(["monday", "sunday"]),
+});
+export const settingsInput = settingsFields.partial();
+
+export type AppSettings = z.output<typeof settingsFields>;
 
 export type SettingsInput = z.input<typeof settingsInput>;
 
@@ -34,6 +39,19 @@ export function updateSettings(userId: number, input: SettingsInput): void {
   settingsFor(userId);
   if (Object.keys(values).length === 0) return;
   getDb().update(settings).set(values).where(eq(settings.userId, userId)).run();
+}
+
+/** The user's choices, without anything secret such as the calendar token. */
+export function publicSettings(row: Settings): AppSettings {
+  return settingsFields.parse(row);
+}
+
+/** For the API, which has a token but no signed-in user. Single user: the first account is the owner. */
+export function changeOwnerSettings(input: SettingsInput = {}): AppSettings {
+  const owner = getDb().select({ id: users.id }).from(users).orderBy(asc(users.id)).get();
+  if (!owner) throw notFound("No account yet.");
+  updateSettings(owner.id, input);
+  return publicSettings(settingsFor(owner.id));
 }
 
 /** The app's "today". Single user: the one settings row decides when the day ends. */

@@ -15,6 +15,13 @@
       "when": 1797128655171,
       "tag": "0001_api_tokens_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797169695657,
+      "tag": "0002_appearance_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -52,7 +52,12 @@ export const settings = sqliteTable("settings", {
   morningOn: integer("morning_on", { mode: "boolean" }).notNull().default(true),
   eveningTime: text("evening_time").notNull().default("21:00"),
   eveningOn: integer("evening_on", { mode: "boolean" }).notNull().default(true),
-  accent: text("accent").notNull().default("#007aff"),
+  accent: text("accent").notNull().default("#08716b"),
+  theme: text("theme", { enum: ["system", "light", "dark"] }).notNull().default("system"),
+  // Only seen in dark: graphite, or a pure black page for OLED screens.
+  darkStyle: text("dark_style", { enum: ["graphite", "black"] }).notNull().default("graphite"),
+  motion: text("motion", { enum: ["full", "calm"] }).notNull().default("full"),
+  weekStart: text("week_start", { enum: ["monday", "sunday"] }).notNull().default("monday"),
   calendarToken: text("calendar_token"),
 });
 
@@ -156,7 +161,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),

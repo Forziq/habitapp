@@ -7,7 +7,7 @@ import { recordActivity } from "@/server/services/activity";
 import { invalid, ServiceError } from "@/server/services/errors";
 import * as habits from "@/server/services/habits";
 import * as lists from "@/server/services/lists";
-import { currentDay } from "@/server/services/settings";
+import { changeOwnerSettings, currentDay, settingsFields, settingsInput } from "@/server/services/settings";
 import * as tasks from "@/server/services/tasks";
 import { getToday } from "@/server/services/today";
 import { calendarDate, id } from "@/server/services/validation";
@@ -105,6 +105,7 @@ const listOutput = z.object({
 const oneHabit = z.object({ habit: habitOutput });
 const oneTask = z.object({ task: taskOutput });
 const manyTasks = z.object({ tasks: z.array(taskOutput) });
+const oneSettings = z.object({ settings: settingsFields });
 const byId = z.strictObject({ id });
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -320,5 +321,32 @@ export const operations: Operation[] = [
     input: z.strictObject({}),
     output: z.object({ lists: z.array(listOutput) }),
     run: () => ({ lists: lists.listLists() }),
+  }),
+  operation({
+    name: "get_settings",
+    title: "Get settings",
+    description: "The app's settings: day end, summaries, theme, accent, motion and first day of the week.",
+    method: "GET",
+    path: "/settings",
+    input: z.strictObject({}),
+    output: oneSettings,
+    run: () => ({ settings: changeOwnerSettings() }),
+  }),
+  operation({
+    name: "update_settings",
+    title: "Update settings",
+    description: "Change the app's settings. Fields that are left out stay as they are.",
+    method: "PATCH",
+    path: "/settings",
+    idempotent: true,
+    input: settingsInput.strict(),
+    output: oneSettings,
+    run: (input) => ({ settings: changeOwnerSettings(input) }),
+    log: (_, input) => ({
+      action: "update",
+      entity: "settings",
+      entityId: null,
+      summary: `Changed settings: ${Object.keys(input).join(", ") || "nothing"}`,
+    }),
   }),
 ];
