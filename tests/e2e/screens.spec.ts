@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dayFor } from "../../src/lib/day";
 
-function dublinToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin" }).format(new Date());
-}
+// The app's day runs until 04:00, so in the small hours "today" is still the day before.
+const appToday = () => dayFor(new Date(), 4);
 
 async function signIn(page: Page) {
   await page.goto("/login");
@@ -23,7 +23,7 @@ async function addTask(page: Page, title: string, dueDate?: string) {
 test("Move to tomorrow in the Edit task sheet shows Undo and the task leaves Today", async ({ page }) => {
   await signIn(page);
   await page.goto("/tasks/inbox");
-  await addTask(page, "Snooze me", dublinToday());
+  await addTask(page, "Snooze me", appToday());
 
   await page.goto("/tasks/today");
   await page.getByRole("button", { name: /Snooze me/ }).click();

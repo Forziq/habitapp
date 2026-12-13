@@ -43,7 +43,7 @@ export function TabBar() {
   const lensRef = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   /** When a drag last ended: the click some browsers send after it must not also navigate. */
-  const dragEndedAt = useRef(0);
+  const dragEndedAt = useRef(-Infinity);
   const stretchRef = useRef<HTMLDivElement>(null);
   const lastPlaced = useRef<number | null>(null);
 
@@ -161,7 +161,7 @@ export function TabBar() {
       onPointerCancel={(e: PointerEvent<HTMLElement>) => endPress(e, true)}
       onClickCapture={(e: MouseEvent) => {
         if (performance.now() - dragEndedAt.current > 400) return;
-        dragEndedAt.current = 0;
+        dragEndedAt.current = -Infinity;
         e.preventDefault();
         e.stopPropagation();
       }}

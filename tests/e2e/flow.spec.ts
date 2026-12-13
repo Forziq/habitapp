@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { dayFor } from "../../src/lib/day";
 
-function dublinToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin" }).format(new Date());
-}
+// The app's day runs until 04:00, so in the small hours "today" is still the day before.
+const appToday = () => dayFor(new Date(), 4);
 
 test("habit and task flow", async ({ page }) => {
   await page.goto("/login");
@@ -35,7 +35,7 @@ test("habit and task flow", async ({ page }) => {
   await page.getByRole("button", { name: "Add task" }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("Buy milk");
-  await dialog.getByLabel("Due date").fill(dublinToday());
+  await dialog.getByLabel("Due date").fill(appToday());
   await dialog.getByRole("button", { name: "Add task" }).click();
   await expect(page.getByRole("button", { name: "Buy milk" })).toBeVisible();
 
