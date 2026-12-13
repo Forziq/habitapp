@@ -25,6 +25,7 @@ describe("settings through the API", () => {
       darkStyle: "graphite",
       motion: "full",
       weekStart: "monday",
+      habitsInReminders: false,
     });
   });
 

@@ -62,3 +62,29 @@ describe("0003_task_upgrades", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0004_reminders_sync", () => {
+  it("keeps tasks, settings and tokens as they are, with the habits list off", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0004").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, week_start) VALUES (1, 'sunday');
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title) VALUES (1, 1, 'Open'), (2, 1, 'Other');
+      INSERT INTO api_tokens (id, name, token_hash, scope) VALUES (1, 'Claude', 'h', 'write');
+    `);
+    const read = () => ["tasks", "settings", "api_tokens"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [tasks, settings, tokens] = read();
+
+    apply(db, files.find((file) => file.startsWith("0004"))!);
+
+    expect(read()).toEqual([
+      tasks.map((row) => ({ ...row, dav_name: null, dav_uid: null })),
+      settings.map((row) => ({ ...row, habits_in_reminders: 0 })),
+      tokens,
+    ]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

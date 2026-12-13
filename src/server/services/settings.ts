@@ -19,6 +19,7 @@ export const settingsFields = z.object({
   darkStyle: z.enum(["graphite", "black"]).describe("How dark mode looks. black is a pure black page."),
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
   weekStart: z.enum(["monday", "sunday"]),
+  habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
 });
 export const settingsInput = settingsFields.partial();
 

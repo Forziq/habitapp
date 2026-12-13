@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronRight, CircleAlert } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button, buttonClass } from "@/components/Button";
 import { Card, SectionLabel } from "@/components/Card";
@@ -16,15 +16,14 @@ import { capitalise, fullDate, instantParts, timeAgo } from "@/lib/dates";
 import { createToken, revokeToken } from "@/server/actions/tokens";
 import type { TokenItem } from "@/server/services/tokens";
 import { PhoneHeader } from "../ui";
+import { RemindersSection, type RemindersProps } from "./RemindersSection";
+import { Detail, SecretSheet, codeClass } from "./SecretSheet";
 
 type Scope = TokenItem["scope"];
 
 const SCOPE_LABELS: Record<Scope, string> = { read: "Read only", write: "Read and write" };
 const DAY_MS = 86_400_000;
-const COPIED_MS = 1500;
 const API_DOCS = "/api/v1/openapi.json";
-
-const codeClass = "text-data block break-all rounded-control border border-line bg-ground px-3 py-2.5 text-ink";
 
 const dateLabel = (iso: string) => fullDate(instantParts(iso).date);
 
@@ -32,9 +31,9 @@ function ScopeBadge({ scope }: { scope: Scope }) {
   return <Badge tone={scope === "write" ? "warn" : "neutral"}>{SCOPE_LABELS[scope]}</Badge>;
 }
 
-type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string };
+type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps };
 
-export function IntegrationsView({ now, tokens, revoked, mcpUrl }: Props) {
+export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Props) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -183,6 +182,8 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl }: Props) {
         </Card>
       </div>
 
+      <RemindersSection now={now} {...reminders} />
+
       {older.length > 0 && (
         <section aria-labelledby="revoked-heading">
           <h2 id="revoked-heading">
@@ -219,7 +220,20 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl }: Props) {
         </form>
       </Sheet>
 
-      <NewTokenSheet created={created} onClose={() => setCreated(null)} />
+      <SecretSheet
+        title="Your new token"
+        kind="token"
+        secret={created?.token ?? null}
+        mask={(token) => `${token.slice(0, 10)}${"•".repeat(24)}${token.slice(-4)}`}
+        onClose={() => setCreated(null)}
+      >
+        {created && (
+          <>
+            <Detail label="Name">{created.name}</Detail>
+            <Detail label="Access"><ScopeBadge scope={created.scope} /></Detail>
+          </>
+        )}
+      </SecretSheet>
 
       <Sheet open={selected !== null} onClose={() => setSelected(null)} title={selected?.name ?? ""} cancelLabel="Done">
         {selected && (
@@ -243,71 +257,5 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl }: Props) {
         onCancel={() => setRevoking(null)}
       />
     </div>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="text-small flex min-h-11 items-center justify-between gap-3 py-1.5">
-      <dt className="text-ink-2">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
-  );
-}
-
-/** Shows a token once. It stays masked until asked, and the sheet can't be swiped away until it's copied. */
-function NewTokenSheet({ created, onClose }: { created: { token: string; name: string; scope: Scope } | null; onClose: () => void }) {
-  return <NewTokenContent key={created?.token ?? ""} created={created} onClose={onClose} />;
-}
-
-function NewTokenContent({ created, onClose }: { created: { token: string; name: string; scope: Scope } | null; onClose: () => void }) {
-  const toast = useToast();
-  const [shown, setShown] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [justCopied, setJustCopied] = useState(false);
-
-  useEffect(() => {
-    if (!justCopied) return;
-    const timer = setTimeout(() => setJustCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [justCopied]);
-
-  const token = created?.token ?? "";
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(token);
-      setSaved(true);
-      setJustCopied(true);
-    } catch {
-      setShown(true);
-      toast("Couldn't copy it. Select the token and copy it by hand.", { tone: "error" });
-    }
-  }
-
-  return (
-    <Sheet open={created !== null} onClose={onClose} title="Your new token" cancelLabel="Done" locked={!saved}>
-      <div className="space-y-3.5">
-        <p className="text-small flex gap-2.5 rounded-card bg-warn-soft px-3.5 py-3 text-warn">
-          <CircleAlert aria-hidden strokeWidth={1.75} className="size-5 shrink-0" />
-          Copy it now. You won&apos;t see it again; if you lose it, revoke it and make a new one.
-        </p>
-        <code data-testid="new-token" className={`${codeClass} ${shown ? "select-all" : ""}`}>
-          {shown ? token : `${token.slice(0, 10)}${"•".repeat(24)}${token.slice(-4)}`}
-        </code>
-        <div className="flex gap-2">
-          <Button variant="quiet" onClick={() => setShown(!shown)} className="flex-1">{shown ? "Hide" : "Show"}</Button>
-          <Button onClick={copy} className="flex-2">
-            <span aria-live="polite">{justCopied ? "Copied" : "Copy token"}</span>
-          </Button>
-        </div>
-        {created && (
-          <dl className="divide-y divide-line">
-            <Detail label="Name">{created.name}</Detail>
-            <Detail label="Access"><ScopeBadge scope={created.scope} /></Detail>
-          </dl>
-        )}
-      </div>
-    </Sheet>
   );
 }

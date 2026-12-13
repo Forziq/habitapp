@@ -4,7 +4,7 @@ import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { invalid, ServiceError, type ServiceErrorCode } from "@/server/services/errors";
 import { operations, type Operation } from "./operations";
 
-const STATUS: Record<ServiceErrorCode, number> = { invalid: 400, forbidden: 403, not_found: 404 };
+const STATUS: Record<ServiceErrorCode, number> = { invalid: 400, forbidden: 403, not_found: 404, conflict: 409 };
 
 /** Path parameters if the path fits the operation's pattern, else null. */
 function matchPath(pattern: string, segments: string[]): Record<string, string> | null {

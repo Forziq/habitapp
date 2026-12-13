@@ -10,6 +10,7 @@ const base: CalendarTask = {
   dueTime: "15:00",
   reminderOffsetMin: 15,
   completed: false,
+  url: "https://habit.example/tasks/1?task=1",
   updatedAt,
 };
 

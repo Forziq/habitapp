@@ -189,6 +189,9 @@ async function main() {
     .values({ name: "Widget", scope: "read", tokenHash: sha256(randomBytes(32)) })
     .returning()
     .get();
+  db.insert(apiTokens)
+    .values({ name: "Egor’s iPhone", scope: "caldav", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(1) })
+    .run();
   const shortDate = (date: string) =>
     new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
       new Date(`${date}T12:00:00Z`),

@@ -14,6 +14,8 @@ import { REMINDER_OFFSETS, calendarDate, defined, id, idList, timeOfDay } from "
 export const DELETED_TASK_TTL_MS = 30 * 86_400_000;
 export const MAX_BULK_TASKS = 200;
 export const MAX_SUBTASKS = 50;
+export const MAX_TITLE = 200;
+export const MAX_NOTES = 2000;
 
 export type Subtask = { id: number; title: string; done: boolean };
 
@@ -77,8 +79,8 @@ const subtaskInput = z.strictObject({
 
 /** No defaults here, so a partial update never resets a field that was left out. */
 export const taskFields = z.object({
-  title: z.string().trim().min(1, "Give the task a title.").max(200),
-  notes: z.string().max(2000),
+  title: z.string().trim().min(1, "Give the task a title.").max(MAX_TITLE),
+  notes: z.string().max(MAX_NOTES),
   listId: id.describe("List to put the task in. New tasks go to the Inbox if this is left out."),
   priority: z.number().int().min(0).max(3).describe("0 none, 1 low, 2 medium, 3 high."),
   dueDate: calendarDate.nullable().describe("YYYY-MM-DD, or null for no due date."),

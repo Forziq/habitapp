@@ -100,8 +100,21 @@ test.describe.serial("integrations", () => {
   });
 
   // The protocol itself is tested in tests/integration: this is about Next.js letting it through.
-  test("Reminders can reach the CalDAV endpoint", async () => {
-    const basic = { Authorization: `Basic ${Buffer.from(`egor:${token}`).toString("base64")}` };
+  test("Reminders signs in with an app password and sees the lists", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/settings/integrations");
+    await page.getByRole("button", { name: "Create an app password" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create an app password" });
+    await dialog.getByLabel("Device").fill("E2E iPhone");
+    await dialog.getByRole("button", { name: "Create password" }).click();
+    const shown = page.getByRole("dialog", { name: "Add it to Reminders" });
+    await expect(shown.getByTestId("new-password")).toContainText("••••-••••");
+    await shown.getByRole("button", { name: "Show" }).click();
+    const password = (await shown.getByTestId("new-password").textContent()) ?? "";
+    await shown.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("switch", { name: "Habits today in Reminders" }).check({ force: true });
+
+    const basic = (secret: string) => ({ Authorization: `Basic ${Buffer.from(`habit:${secret}`).toString("base64")}` });
     const propfind = (path: string, headers = {}) =>
       api.fetch(path, { method: "PROPFIND", headers: { Depth: "1", ...headers }, maxRedirects: 0 });
 
@@ -109,13 +122,34 @@ test.describe.serial("integrations", () => {
     expect(wellKnown.status()).toBe(301);
     expect(wellKnown.headers().location).toBe("/dav/");
 
-    const anonymous = await propfind("/dav/");
-    expect(anonymous.status()).toBe(401);
-    expect(anonymous.headers()["www-authenticate"]).toContain("Basic");
+    expect((await propfind("/dav/")).status()).toBe(401);
+    expect((await propfind("/dav/", basic(token))).status()).toBe(401);
+    expect((await api.get("/api/v1/today", { headers: bearer(password), maxRedirects: 0 })).status()).toBe(401);
 
-    const lists = await propfind("/dav/lists/", basic);
-    expect(lists.status()).toBe(207);
-    expect(await lists.text()).toContain("<d:displayname>Inbox</d:displayname>");
+    await expect(async () => {
+      const lists = await propfind("/dav/lists/", basic(password));
+      expect(lists.status()).toBe(207);
+      const body = await lists.text();
+      expect(body).toContain("<d:displayname>Inbox</d:displayname>");
+      expect(body).toContain("<d:displayname>Habits today</d:displayname>");
+    }).toPass();
+
+    const title = "E2E from Reminders";
+    const reminder = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTODO", "UID:e2e-1", `SUMMARY:${title}`, "END:VTODO", "END:VCALENDAR"].join("\r\n");
+    const saved = await api.fetch("/dav/lists/1/e2e-1.ics", {
+      method: "PUT",
+      headers: { ...basic(password), "Content-Type": "text/calendar", "If-None-Match": "*" },
+      data: reminder,
+    });
+    expect(saved.status()).toBe(201);
+    await page.goto("/tasks/inbox");
+    await expect(page.getByRole("button", { name: title }).first()).toBeVisible();
+
+    await page.goto("/settings/integrations");
+    await page.getByRole("button", { name: "Revoke E2E iPhone" }).click();
+    await page.getByRole("alertdialog", { name: "Revoke E2E iPhone?" }).getByRole("button", { name: "Revoke password" }).click();
+    await expect(page.getByRole("button", { name: "Revoke E2E iPhone" })).toBeHidden();
+    expect((await propfind("/dav/lists/", basic(password))).status()).toBe(401);
   });
 
   test("a revoked token stops working", async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type ServiceErrorCode = "invalid" | "not_found" | "forbidden";
+export type ServiceErrorCode = "invalid" | "not_found" | "forbidden" | "conflict";
 
 /** A problem the caller can act on. The message is shown to the user as it is. */
 export class ServiceError extends Error {

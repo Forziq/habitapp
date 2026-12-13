@@ -1,11 +1,22 @@
-// The CalDAV server Apple Reminders talks to (RFC 4791): /dav/ names the user, /dav/principal/
-// names the place the lists are in, /dav/lists/<list>/ is a list and <task>.ics in it a reminder.
+// The CalDAV server Apple Reminders talks to (RFC 4791, and RFC 6578 for sync tokens). /dav/ names
+// the user, /dav/principal/ the place the lists are in, /dav/lists/<list>/ is a list and
+// <name>.ics in it a reminder.
 import type { ApiToken } from "@/db/schema";
-import { retryAfter } from "@/server/auth/api-token";
-import { ServiceError } from "@/server/services/errors";
-import { findReminder, listReminders, reminderList, saveReminder, type Reminder } from "@/server/services/reminders";
-import { verifyToken } from "@/server/services/tokens";
+import { checkAppPassword } from "@/server/auth/app-password";
+import { ServiceError, type ServiceErrorCode } from "@/server/services/errors";
 import {
+  HABITS,
+  changesSince,
+  collections,
+  moveReminder,
+  removeReminder,
+  saveReminder,
+  syncState,
+  type Collection,
+  type Reminder,
+} from "@/server/services/reminders";
+import {
+  APPLE_ICAL,
   CALDAV,
   CALENDAR_SERVER,
   DAV,
@@ -25,11 +36,14 @@ import {
 const ROOT = "/dav/";
 const PRINCIPAL = "/dav/principal/";
 const HOME = "/dav/lists/";
-const ALLOW = "OPTIONS, GET, HEAD, PUT, PROPFIND, PROPPATCH, REPORT";
+const ALLOW = "OPTIONS, GET, HEAD, PUT, DELETE, MOVE, PROPFIND, PROPPATCH, REPORT";
 const TODO_TYPE = "text/calendar; charset=utf-8; component=VTODO";
+const XML_TYPE = { "Content-Type": "application/xml; charset=utf-8" };
+const SYNC_TOKEN = "urn:habit:sync:";
+const STATUS: Record<ServiceErrorCode, number> = { invalid: 400, forbidden: 403, not_found: 404, conflict: 412 };
 
-const listHref = (listId: number) => `${HOME}${listId}/`;
-const reminderHref = (listId: number, taskId: number) => `${listHref(listId)}${taskId}.ics`;
+const listHref = (key: string) => `${HOME}${key}/`;
+const reminderHref = (key: string, name: string) => `${listHref(key)}${encodeURIComponent(name)}.ics`;
 
 type Resource = { href: string; props: Props; /** Read only when Depth asks for them. */ children?: () => Resource[] };
 
@@ -40,7 +54,7 @@ function props(...entries: [ns: string, name: string, value: string][]): Props {
 const href = (path: string) => `<d:href>${path}</d:href>`;
 const privileges = (...names: string[]) => names.map((name) => `<d:privilege><d:${name}/></d:privilege>`).join("");
 const reports = (...names: string[]) =>
-  names.map((name) => `<d:supported-report><d:report><c:${name}/></d:report></d:supported-report>`).join("");
+  names.map((name) => `<d:supported-report><d:report><${name}/></d:report></d:supported-report>`).join("");
 
 const USER: [string, string, string][] = [
   [DAV, "current-user-principal", href(PRINCIPAL)],
@@ -74,30 +88,34 @@ function home(): Resource {
       [DAV, "current-user-privilege-set", privileges("read")],
       ...USER,
     ),
-    children: () => [list()],
+    children: () => collections().map(list),
   };
 }
 
-function list(): Resource {
-  const { id, name, ctag } = reminderList();
+function list({ key, name }: Collection, index: number): Resource {
+  const { seq, reminders } = syncState(key);
+  const token = `${SYNC_TOKEN}${seq}`;
+  const writing = key === HABITS ? ["write-content"] : ["write-content", "bind", "unbind"];
   return {
-    href: listHref(id),
+    href: listHref(key),
     props: props(
       [DAV, "resourcetype", "<d:collection/><c:calendar/>"],
       [DAV, "displayname", escapeXml(name)],
-      [DAV, "current-user-privilege-set", privileges("read", "write-content")],
-      [DAV, "supported-report-set", reports("calendar-query", "calendar-multiget")],
+      [DAV, "current-user-privilege-set", privileges("read", ...writing)],
+      [DAV, "supported-report-set", reports("c:calendar-query", "c:calendar-multiget", "d:sync-collection")],
+      [DAV, "sync-token", token],
       [CALDAV, "supported-calendar-component-set", '<c:comp name="VTODO"/>'],
-      [CALENDAR_SERVER, "getctag", ctag],
+      [CALENDAR_SERVER, "getctag", token],
+      [APPLE_ICAL, "calendar-order", String(index + 1)],
       ...USER,
     ),
-    children: () => listReminders().map((reminder) => item(id, reminder)),
+    children: () => reminders.map((reminder) => item(key, reminder)),
   };
 }
 
-function item(listId: number, { taskId, document, etag, updatedAt }: Reminder): Resource {
+function item(key: string, { name, document, etag, updatedAt }: Reminder): Resource {
   return {
-    href: reminderHref(listId, taskId),
+    href: reminderHref(key, name),
     props: props(
       [DAV, "resourcetype", ""],
       [DAV, "getetag", escapeXml(etag)],
@@ -111,39 +129,59 @@ function item(listId: number, { taskId, document, etag, updatedAt }: Reminder): 
   };
 }
 
-type Target = { resource: Resource; reminder?: Reminder; isList?: boolean };
+/** What a path stands for. key is the list it's in; name the reminder, which may not exist (yet). */
+type Target = { key?: string; name?: string; resource: Resource | null; reminder?: Reminder };
 
-function find(pathname: string): Target | null {
-  const path = pathname.endsWith(".ics") ? pathname : pathname.replace(/\/*$/, "/");
-  if (path === ROOT) return { resource: root() };
-  if (path === PRINCIPAL) return { resource: principal() };
-  if (path === HOME) return { resource: home() };
-  const listId = reminderList().id;
-  if (path === listHref(listId)) return { resource: list(), isList: true };
-  const taskId = Number(/\/(\d+)\.ics$/.exec(path)?.[1]);
-  if (path !== reminderHref(listId, taskId)) return null;
-  const reminder = findReminder(taskId);
-  return reminder && { resource: item(listId, reminder), reminder };
+function find(path: string): Target {
+  const [, key, file] = /^\/dav\/lists\/([^/]+)(?:\/([^/]+))?\/*$/.exec(path) ?? [];
+  if (!key) {
+    const fixed = [root, principal, home].map((make) => make()).find(({ href }) => href === path.replace(/\/*$/, "/"));
+    return { resource: fixed ?? null };
+  }
+  const lists = collections();
+  const index = lists.findIndex((collection) => collection.key === key);
+  if (index === -1) return { resource: null };
+  if (!file) return { key, resource: list(lists[index], index) };
+  const name = fileName(file);
+  if (name === null) return { resource: null };
+  const reminder = syncState(key).reminders.find((each) => each.name === name);
+  return { key, name, reminder, resource: reminder ? item(key, reminder) : null };
 }
 
+/** "A%20b.ics" → "A b", or null if it isn't a name a reminder can have. */
+function fileName(file: string): string | null {
+  if (!file.endsWith(".ics")) return null;
+  try {
+    const name = decodeURIComponent(file.slice(0, -4));
+    return name.length > 0 && name.length <= 200 && !/[/\p{Cc}]/u.test(name) ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The path of a URL in a request. It can come as a whole URL or only the path. */
+function pathOf(url: string): string {
+  return URL.parse(url.trim(), "http://localhost")?.pathname ?? "";
+}
+
+// iCal and Reminders only take a server for CalDAV if every reply says so.
 function reply(status: number, body: string | null = null, headers: Record<string, string> = {}): Response {
   return new Response(body, { status, headers: { DAV: "1, 3, calendar-access", "Cache-Control": "no-store", ...headers } });
 }
 
-function xmlReply(responses: string[]): Response {
-  return reply(207, multistatus(responses), { "Content-Type": "application/xml; charset=utf-8" });
+function errorReply(condition: string): Response {
+  return reply(403, `<?xml version="1.0" encoding="utf-8"?>\n<d:error xmlns:d="DAV:"><d:${condition}/></d:error>`, XML_TYPE);
 }
 
-/** An app password is one of the API tokens, sent as the password of HTTP Basic. Any user name will do. */
+function xmlReply(responses: string[], syncToken?: string): Response {
+  return reply(207, multistatus(responses, syncToken), XML_TYPE);
+}
+
 function authenticate(request: Request): ApiToken | Response {
-  const [, encoded] = /^Basic +(\S+)$/i.exec(request.headers.get("authorization") ?? "") ?? [];
-  const credentials = encoded ? Buffer.from(encoded, "base64").toString("utf8") : "";
-  const token = verifyToken(credentials.slice(credentials.indexOf(":") + 1));
-  if (!token || token.scope !== "write") {
-    return reply(401, "Wrong or missing password.", { "WWW-Authenticate": 'Basic realm="Habit", charset="UTF-8"' });
-  }
-  const wait = retryAfter(token.id, Date.now());
-  return wait > 0 ? reply(429, "Too many requests.", { "Retry-After": String(wait) }) : token;
+  const result = checkAppPassword(request);
+  if ("token" in result) return result.token;
+  if (result.status === 429) return reply(429, "Too many requests.", { "Retry-After": String(result.retryAfter) });
+  return reply(401, "Wrong or missing password.", { "WWW-Authenticate": 'Basic realm="Habit", charset="UTF-8"' });
 }
 
 function propfind(request: Request, resource: Resource, wanted: PropName[] | null): Response {
@@ -158,51 +196,88 @@ function withoutData(all: Props, wanted: PropName[] | null): Props {
   return new Map([...all].filter(([key]) => key !== propKey({ ns: CALDAV, name: "calendar-data" })));
 }
 
-function report(resource: Resource, body: string): Response {
+function report(key: string, resource: Resource, body: string): Response {
   const query = parseXml(body);
   if (!query) return reply(400, "The body isn't valid XML.");
   const wanted = requestedProps(query);
   const reminders = resource.children?.() ?? [];
 
-  if (query.namespaceURI === CALDAV && query.localName === "calendar-multiget") {
-    const byHref = new Map(reminders.map((each) => [each.href, each]));
-    return xmlReply(
-      elements(query, DAV, "href").map((el) => {
-        const path = new URL((el.textContent ?? "").trim(), "http://localhost").pathname;
-        const found = byHref.get(path);
-        return found ? propResponse(found.href, found.props, wanted) : missingResponse(path);
-      }),
-    );
+  switch (`${query.namespaceURI} ${query.localName}`) {
+    case `${DAV} sync-collection`:
+      return syncReport(key, elements(query, DAV, "sync-token")[0]?.textContent?.trim() ?? "", wanted);
+    case `${CALDAV} calendar-multiget`: {
+      const byHref = new Map(reminders.map((each) => [each.href, each]));
+      return xmlReply(
+        elements(query, DAV, "href").map((el) => {
+          const path = pathOf(el.textContent ?? "");
+          const name = fileName(path.split("/").at(-1) ?? "");
+          // Clients may escape a name differently from us, so compare what it stands for.
+          const found = name !== null && path.startsWith(listHref(key)) ? byHref.get(reminderHref(key, name)) : undefined;
+          return found ? propResponse(path, found.props, wanted) : missingResponse(path);
+        }),
+      );
+    }
+    case `${CALDAV} calendar-query`: {
+      const components = elements(query, CALDAV, "comp-filter").map((el) => el.getAttribute("name"));
+      const onlyOthers = components.some((name) => name !== "VCALENDAR") && !components.includes("VTODO");
+      return xmlReply(onlyOthers ? [] : reminders.map((each) => propResponse(each.href, each.props, wanted)));
+    }
   }
-  if (query.namespaceURI === CALDAV && query.localName === "calendar-query") {
-    const components = elements(query, CALDAV, "comp-filter").map((el) => el.getAttribute("name"));
-    const onlyOthers = components.some((name) => name !== "VCALENDAR") && !components.includes("VTODO");
-    return xmlReply(onlyOthers ? [] : reminders.map((each) => propResponse(each.href, each.props, wanted)));
-  }
-  return reply(403, `<?xml version="1.0" encoding="utf-8"?>\n<d:error xmlns:d="DAV:"><d:supported-report/></d:error>`, {
-    "Content-Type": "application/xml; charset=utf-8",
-  });
+  return errorReply("supported-report");
 }
 
-function put(request: Request, reminder: Reminder, body: string, token: ApiToken): Response {
-  const match = request.headers.get("if-match");
-  if (match && match !== "*" && !match.split(",").some((etag) => etag.trim() === reminder.etag)) {
-    return reply(412, "The reminder has changed. Fetch it again.");
-  }
-  saveReminder(reminder.taskId, body, token.id);
-  // No ETag: the stored reminder isn't the one that was sent, so Reminders has to fetch it.
-  return reply(204);
+/** Everything that changed since the token, or everything there is without one. */
+function syncReport(key: string, token: string, wanted: PropName[] | null): Response {
+  const since = token === "" ? "0" : /^urn:habit:sync:(\d{1,15})$/.exec(token)?.[1];
+  const changes = since === undefined ? null : changesSince(key, Number(since));
+  if (!changes) return errorReply("valid-sync-token");
+  return xmlReply(
+    [
+      ...changes.changed.map((reminder) => {
+        const { href, props: all } = item(key, reminder);
+        return propResponse(href, withoutData(all, wanted), wanted);
+      }),
+      ...changes.gone.map((name) => missingResponse(reminderHref(key, name))),
+    ],
+    `${SYNC_TOKEN}${changes.seq}`,
+  );
+}
+
+function move(request: Request, { key, name, reminder }: Target, tokenId: number): Response {
+  if (!key || !name || !reminder) return reply(404);
+  const target = find(pathOf(request.headers.get("destination") ?? ""));
+  if (!target.key || !target.name) return reply(403, "Reminders can only be moved to another list.");
+  if (target.reminder) return reply(412, "There is already a reminder there.");
+  moveReminder(key, name, target.key, tokenId);
+  return reply(201);
 }
 
 function answer(request: Request, body: string): Response {
   const token = authenticate(request);
   if (token instanceof Response) return token;
-  const target = find(new URL(request.url).pathname);
   if (request.method === "OPTIONS") return reply(200, null, { Allow: ALLOW });
-  // The spike only reads and ticks: no new reminders yet.
-  if (!target) return request.method === "PUT" ? reply(403, "New reminders can't be added yet.") : reply(404);
-  const { resource, reminder, isList } = target;
+  const target = find(new URL(request.url).pathname);
+  const { key, name, resource, reminder } = target;
 
+  // These work on reminders only: lists are made, renamed and deleted in the app.
+  if (["PUT", "DELETE", "MOVE", "MKCALENDAR", "MKCOL"].includes(request.method)) {
+    if (!key || !name) return reply(403, "Lists are changed in the app.");
+    switch (request.method) {
+      case "PUT": {
+        const precondition = { ifMatch: request.headers.get("if-match"), ifNoneMatch: request.headers.get("if-none-match") };
+        // No ETag: the stored reminder isn't exactly the one that was sent, so it has to be fetched again.
+        return reply(saveReminder(key, name, body, precondition, token.id) === "created" ? 201 : 204);
+      }
+      case "DELETE":
+        removeReminder(key, name, token.id);
+        return reply(204);
+      case "MOVE":
+        return move(request, target, token.id);
+    }
+    return reply(403, "Lists are added in the app.");
+  }
+
+  if (!resource) return reply(404);
   switch (request.method) {
     case "PROPFIND": {
       const xml = body.trim() === "" ? null : parseXml(body);
@@ -212,15 +287,12 @@ function answer(request: Request, body: string): Response {
     case "PROPPATCH":
       return xmlReply([refusedResponse(resource.href, requestedProps(parseXml(body)) ?? [])]);
     case "REPORT":
-      if (isList) return report(resource, body);
+      if (key && !name) return report(key, resource, body);
       break;
     case "GET":
     case "HEAD":
       if (!reminder) break;
       return reply(200, request.method === "HEAD" ? null : reminder.document, { "Content-Type": TODO_TYPE, ETag: reminder.etag });
-    case "PUT":
-      if (reminder) return put(request, reminder, body, token);
-      break;
   }
   return reply(405, null, { Allow: ALLOW });
 }
@@ -245,7 +317,7 @@ export async function handleDav(request: Request): Promise<Response> {
     response = answer(request, body);
   } catch (error) {
     if (error instanceof ServiceError) {
-      response = reply(error.code === "not_found" ? 404 : 400, error.message);
+      response = reply(STATUS[error.code], error.message);
     } else {
       console.error(`[dav] ${request.method} failed`, error);
       response = reply(500);

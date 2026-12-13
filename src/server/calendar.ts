@@ -17,6 +17,11 @@ export function calendarFeedUrl(token: string): string {
   return url.href.replace(/^https?:/, "webcal:");
 }
 
+/** Where a task opens in the app, for the calendar feed and Reminders. */
+export function taskUrl({ id, listId }: { id: number; listId: number }): string {
+  return new URL(`/tasks/${listId}?task=${id}`, env.appUrl).href;
+}
+
 export function calendarHost(): string {
   return new URL(env.appUrl).hostname;
 }

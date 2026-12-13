@@ -6,6 +6,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import type { Recurrence } from "@/lib/recurrence";
 
@@ -60,6 +61,8 @@ export const settings = sqliteTable("settings", {
   motion: text("motion", { enum: ["full", "calm"] }).notNull().default("full"),
   weekStart: text("week_start", { enum: ["monday", "sunday"] }).notNull().default("monday"),
   calendarToken: text("calendar_token"),
+  /** Shows today's check habits as a list in Apple Reminders. */
+  habitsInReminders: integer("habits_in_reminders", { mode: "boolean" }).notNull().default(false),
 });
 
 export const habits = sqliteTable("habits", {
@@ -136,6 +139,10 @@ export const tasks = sqliteTable(
     seriesId: integer("series_id").references(() => taskSeries.id),
     // The date in the series this task stands for. It stays when just this one is moved.
     seriesDate: text("series_date"),
+    // What Apple Reminders calls a task that was made there: its file name and its UID.
+    // Tasks made in the app have neither and go by their id.
+    davName: text("dav_name"),
+    davUid: text("dav_uid"),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
@@ -145,6 +152,8 @@ export const tasks = sqliteTable(
     index("tasks_list_idx").on(t.listId),
     index("tasks_due_idx").on(t.dueDate),
     index("tasks_series_idx").on(t.seriesId),
+    uniqueIndex("tasks_dav_name_idx").on(t.davName),
+    index("tasks_dav_uid_idx").on(t.davUid),
   ],
 );
 
@@ -201,11 +210,30 @@ export const apiTokens = sqliteTable("api_tokens", {
   name: text("name").notNull(),
   // sha256 (hex) of the token; the raw token is shown once and never stored.
   tokenHash: text("token_hash").notNull().unique(),
-  scope: text("scope", { enum: ["read", "write"] }).notNull(),
+  // caldav: an app password for Apple Reminders, no use for the API or MCP.
+  scope: text("scope", { enum: ["read", "write", "caldav"] }).notNull(),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 });
+
+/**
+ * What Apple Reminders could last see of each list. Comparing it with the tasks as they are now
+ * gives the changes since a sync token, whichever part of the app made them.
+ */
+export const davItems = sqliteTable(
+  "dav_items",
+  {
+    // A list's id, or "habits".
+    collection: text("collection").notNull(),
+    name: text("name").notNull(),
+    // null once it's gone from the list.
+    etag: text("etag"),
+    // The sync in which it last changed. The highest one in a list is the list's sync token.
+    seq: integer("seq").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.collection, t.name] })],
+);
 
 /** Every change made through the API, MCP or Apple Reminders (CalDAV). Changes made in the app aren't logged. */
 export const activityLog = sqliteTable("activity_log", {

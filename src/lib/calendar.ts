@@ -11,6 +11,8 @@ export type CalendarTask = {
   reminderOffsetMin: number | null;
   completed: boolean;
   updatedAt: Date;
+  /** Opens it in the app. */
+  url: string;
 };
 
 function minutesOf(time: string): number {
@@ -37,7 +39,7 @@ function event(task: CalendarTask, host: string): string[] {
   }
   lines.push(`SUMMARY:${escapeText(task.completed ? `✓ ${task.title}` : task.title)}`);
   if (task.notes) lines.push(`DESCRIPTION:${escapeText(task.notes)}`);
-  lines.push("TRANSP:TRANSPARENT");
+  lines.push(`URL:${task.url}`, "TRANSP:TRANSPARENT");
 
   if (task.reminderOffsetMin !== null && !task.completed) {
     // All-day tasks are reminded relative to 09:00, like the push reminders.

@@ -3,6 +3,7 @@ import { DOMParser, onErrorStopParsing, type Element, type Node } from "@xmldom/
 export const DAV = "DAV:";
 export const CALDAV = "urn:ietf:params:xml:ns:caldav";
 export const CALENDAR_SERVER = "http://calendarserver.org/ns/";
+export const APPLE_ICAL = "http://apple.com/ns/ical/";
 
 const PREFIXES: Record<string, string> = { [DAV]: "d", [CALDAV]: "c", [CALENDAR_SERVER]: "cs" };
 
@@ -73,6 +74,6 @@ function response(href: string, content: string): string {
   return `<d:response><d:href>${escapeXml(href)}</d:href>${content}</d:response>`;
 }
 
-export function multistatus(responses: string[]): string {
-  return `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="${DAV}" xmlns:c="${CALDAV}" xmlns:cs="${CALENDAR_SERVER}">${responses.join("")}</d:multistatus>`;
+export function multistatus(responses: string[], syncToken?: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="${DAV}" xmlns:c="${CALDAV}" xmlns:cs="${CALENDAR_SERVER}">${responses.join("")}${syncToken ? `<d:sync-token>${syncToken}</d:sync-token>` : ""}</d:multistatus>`;
 }

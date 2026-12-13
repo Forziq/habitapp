@@ -339,6 +339,23 @@ export const openStates: ScreenEntry[] = [
     },
   },
   {
+    id: "integrations-app-password",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: (page) => openDialog(page, "Create an app password", click(page, "button", "Create an app password")),
+  },
+  {
+    id: "integrations-add-to-reminders",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Create an app password", click(page, "button", "Create an app password"));
+      const dialog = page.getByRole("dialog", { name: "Create an app password" });
+      await dialog.getByLabel("Device").fill("iPad");
+      await openDialog(page, "Add it to Reminders", () => dialog.getByRole("button", { name: /^Create/ }).click());
+    },
+  },
+  {
     id: "integrations-token",
     path: "/settings/integrations",
     signedIn: true,
@@ -400,6 +417,23 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
+  {
+    id: "integrations-app-password",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: (page) => openDialog(page, "Create an app password", click(page, "button", "Create an app password")),
+  },
+  {
+    id: "integrations-add-to-reminders",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Create an app password", click(page, "button", "Create an app password"));
+      const dialog = page.getByRole("dialog", { name: "Create an app password" });
+      await dialog.getByLabel("Device").fill("iPad");
+      await openDialog(page, "Add it to Reminders", () => dialog.getByRole("button", { name: /^Create/ }).click());
+    },
+  },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
   { id: "settings-data", path: "/settings/data", signedIn: true },

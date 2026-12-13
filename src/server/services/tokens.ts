@@ -1,11 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { and, desc, eq, isNotNull, isNull, ne, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { apiTokens, type ApiToken } from "@/db/schema";
 import { notFound, parseInput } from "./errors";
 
-export type TokenScope = ApiToken["scope"];
+export type TokenScope = Exclude<ApiToken["scope"], "caldav">;
 export type TokenItem = {
   id: number;
   name: string;
@@ -15,7 +15,14 @@ export type TokenItem = {
   revokedAt: string | null;
 };
 
+/** A password for Apple Reminders. */
+export type AppPasswordItem = Pick<TokenItem, "id" | "name" | "createdAt" | "lastUsedAt">;
+
 const TOKEN_PREFIX = "habit_";
+// No look-alikes (0 O, 1 l I), because it may have to be typed by hand.
+const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const PASSWORD_GROUPS = 5;
+const PASSWORD_GROUP_LENGTH = 4;
 /** last_used_at is only written this often, so a burst of requests isn't a burst of writes. */
 const LAST_USED_STEP_MS = 60_000;
 
@@ -23,6 +30,8 @@ const tokenInput = z.object({
   name: z.string().trim().min(1, "Give the token a name.").max(60),
   scope: z.enum(["read", "write"]),
 });
+
+const passwordName = z.string().trim().min(1, "Say which device it's for.").max(60);
 
 export type TokenInput = z.input<typeof tokenInput>;
 
@@ -38,17 +47,42 @@ export function createToken(input: TokenInput): { token: string } {
   return { token };
 }
 
+/** Returns the app password, which like a token is shown once. About 99 bits, so a plain hash is enough. */
+export function createAppPassword(name: string): { password: string } {
+  const value = parseInput(passwordName, name);
+  const group = () => Array.from({ length: PASSWORD_GROUP_LENGTH }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]).join("");
+  const password = Array.from({ length: PASSWORD_GROUPS }, group).join("-");
+  getDb().insert(apiTokens).values({ name: value, scope: "caldav", tokenHash: hashToken(password) }).run();
+  return { password };
+}
+
+/** App passwords that still work, newest first. */
+export function listAppPasswords(): AppPasswordItem[] {
+  return getDb()
+    .select()
+    .from(apiTokens)
+    .where(and(eq(apiTokens.scope, "caldav"), isNull(apiTokens.revokedAt)))
+    .orderBy(desc(apiTokens.id))
+    .all()
+    .map(({ id, name, createdAt, lastUsedAt }) => ({
+      id,
+      name,
+      createdAt: createdAt.toISOString(),
+      lastUsedAt: lastUsedAt?.toISOString() ?? null,
+    }));
+}
+
 function selectTokens(where: SQL): TokenItem[] {
   return getDb()
     .select()
     .from(apiTokens)
-    .where(where)
+    .where(and(where, ne(apiTokens.scope, "caldav")))
     .orderBy(desc(apiTokens.id))
     .all()
     .map((t) => ({
       id: t.id,
       name: t.name,
-      scope: t.scope,
+      scope: t.scope as TokenScope,
       createdAt: t.createdAt.toISOString(),
       lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
       revokedAt: t.revokedAt?.toISOString() ?? null,
@@ -74,14 +108,22 @@ export function revokeToken(tokenId: number): void {
   if (result.changes === 0) throw notFound("Unknown token.");
 }
 
-/** The working token row for a raw token, or null. Records that it was used. */
+/** The working row for a raw API token, or null. Records that it was used. */
 export function verifyToken(token: string, now = new Date()): ApiToken | null {
-  if (!token.startsWith(TOKEN_PREFIX)) return null;
+  return token.startsWith(TOKEN_PREFIX) ? verify(token, ne(apiTokens.scope, "caldav"), now) : null;
+}
+
+/** The same for an app password. */
+export function verifyAppPassword(password: string, now = new Date()): ApiToken | null {
+  return password === "" ? null : verify(password, eq(apiTokens.scope, "caldav"), now);
+}
+
+function verify(secret: string, kind: SQL, now: Date): ApiToken | null {
   const db = getDb();
   const row = db
     .select()
     .from(apiTokens)
-    .where(and(eq(apiTokens.tokenHash, hashToken(token)), isNull(apiTokens.revokedAt)))
+    .where(and(eq(apiTokens.tokenHash, hashToken(secret)), kind, isNull(apiTokens.revokedAt)))
     .get();
   if (!row) return null;
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= LAST_USED_STEP_MS) {

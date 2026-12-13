@@ -8,10 +8,10 @@ const globalForLimits = globalThis as unknown as { apiRequests?: Map<number, num
 const requests = (globalForLimits.apiRequests ??= new Map<number, number[]>());
 
 /** Seconds until this token may make another request, or 0 (and counts this one) if it may now. */
-export function retryAfter(tokenId: number, now: number): number {
+export function retryAfter(tokenId: number, now: number, limit = REQUESTS_PER_MINUTE): number {
   const recent = (requests.get(tokenId) ?? []).filter((t) => now - t < WINDOW_MS);
   requests.set(tokenId, recent);
-  if (recent.length >= REQUESTS_PER_MINUTE) return Math.ceil((recent[0] + WINDOW_MS - now) / 1000);
+  if (recent.length >= limit) return Math.ceil((recent[0] + WINDOW_MS - now) / 1000);
   recent.push(now);
   return 0;
 }

@@ -2,7 +2,7 @@ import { and, asc, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { settings, tasks } from "@/db/schema";
 import { buildTaskCalendar } from "@/lib/calendar";
-import { calendarHost, tokensMatch } from "@/server/calendar";
+import { calendarHost, taskUrl, tokensMatch } from "@/server/calendar";
 
 // No login: the unguessable token in the URL is the credential.
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
@@ -17,6 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const rows = db
     .select({
       id: tasks.id,
+      listId: tasks.listId,
       title: tasks.title,
       notes: tasks.notes,
       dueDate: tasks.dueDate,
@@ -31,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     .all();
 
   const ics = buildTaskCalendar(
-    rows.map(({ completedAt, dueDate, ...t }) => ({ ...t, dueDate: dueDate!, completed: completedAt !== null })),
+    rows.map(({ completedAt, dueDate, ...t }) => ({ ...t, dueDate: dueDate!, completed: completedAt !== null, url: taskUrl(t) })),
     calendarHost(),
   );
   return new Response(ics, {

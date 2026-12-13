@@ -16,7 +16,7 @@ import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks"
 import { listTemplates } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
-import { listRevokedTokens, listTokens } from "@/server/services/tokens";
+import { listAppPasswords, listRevokedTokens, listTokens } from "@/server/services/tokens";
 
 export async function getAppContext(): Promise<{ settings: Settings; today: string }> {
   const user = await requireUser();
@@ -137,8 +137,18 @@ export async function getSettingsView() {
 }
 
 export async function getIntegrationsView() {
-  await requireUser();
-  return { now: Date.now(), tokens: listTokens(), revoked: listRevokedTokens(), mcpUrl: new URL("/mcp", env.appUrl).href };
+  const user = await requireUser();
+  return {
+    now: Date.now(),
+    tokens: listTokens(),
+    revoked: listRevokedTokens(),
+    mcpUrl: new URL("/mcp", env.appUrl).href,
+    reminders: {
+      passwords: listAppPasswords(),
+      habitsList: settingsFor(user.id).habitsInReminders,
+      server: new URL(env.appUrl).host,
+    },
+  };
 }
 
 export async function getActivityView() {

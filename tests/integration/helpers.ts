@@ -3,9 +3,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { GET as apiGet, POST as apiPost, PUT as apiPut, PATCH as apiPatch, DELETE as apiDelete } from "@/app/api/v1/[...path]/route";
 import { POST as mcpPost, GET as mcpGet, DELETE as mcpDelete } from "@/app/mcp/route";
 import { getDb } from "@/db/client";
-import { createToken } from "@/server/services/tokens";
+import { createAppPassword, createToken } from "@/server/services/tokens";
 
-type Globals = { habitDb?: { $client: { close(): void } }; apiRequests?: Map<number, number[]> };
+type Globals = { habitDb?: { $client: { close(): void } }; apiRequests?: Map<number, number[]>; wrongAppPasswords?: Map<string, unknown> };
 
 /** Call in beforeEach: an empty, migrated in-memory database and a clean rate limiter. */
 export function freshDb() {
@@ -14,11 +14,16 @@ export function freshDb() {
   g.habitDb?.$client.close();
   delete g.habitDb;
   g.apiRequests?.clear();
+  g.wrongAppPasswords?.clear();
   getDb();
 }
 
 export function newToken(scope: "read" | "write", name = `${scope} token`): string {
   return createToken({ name, scope }).token;
+}
+
+export function newAppPassword(name = "iPhone"): string {
+  return createAppPassword(name).password;
 }
 
 const handlers = { GET: apiGet, POST: apiPost, PUT: apiPut, PATCH: apiPatch, DELETE: apiDelete };

@@ -34,6 +34,7 @@ LAST-MODIFIED:20261201T100000Z
 DTSTART;TZID=Europe/Dublin:20261211T150000
 DURATION:PT30M
 SUMMARY:Timed
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
@@ -48,6 +49,7 @@ LAST-MODIFIED:20261201T100000Z
 DTSTART;VALUE=DATE:20261211
 DTEND;VALUE=DATE:20261212
 SUMMARY:All day
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
@@ -62,6 +64,7 @@ LAST-MODIFIED:20261201T100000Z
 DTSTART;VALUE=DATE:20261211
 DTEND;VALUE=DATE:20261212
 SUMMARY:Day before
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
@@ -76,6 +79,7 @@ LAST-MODIFIED:20261201T100000Z
 DTSTART;TZID=Europe/Dublin:20261211T150000
 DURATION:PT30M
 SUMMARY:✓ Finished
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -86,6 +90,7 @@ DTSTART;TZID=Europe/Dublin:20261211T150000
 DURATION:PT30M
 SUMMARY:Notes
 DESCRIPTION:a\\, b\\; c\\nd
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
@@ -103,6 +108,7 @@ SUMMARY:A very long title A very long title A very long title A very long t
  itle A very long title A very long title A very long title A very long tit
  le A very long title A very long title ééééééééééééééééé
  ééééééééééééé
+URL:https://habit.example/tasks/1?task=1
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY
