@@ -4,10 +4,21 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-/** A list on a flat surface, rows divided by 1 px lines. */
-export function ListGroup({ children, label }: { children: ReactNode; label?: string }) {
+const GROUPS = {
+  card: "",
+  // Inside a card that already has the outline.
+  inset: "desk:rounded-none desk:border-x-0 desk:border-b-0",
+  dense: "desk:rounded-none desk:border-x-0 desk:border-b-0",
+  // Rows straight on the page, between lines.
+  flat: "desk:rounded-none desk:border-x-0 desk:bg-transparent",
+};
+
+export type GroupLook = keyof typeof GROUPS;
+
+/** A list on a flat surface, rows divided by 1 px lines. `look` changes its desktop outline. */
+export function ListGroup({ children, label, look = "card" }: { children: ReactNode; label?: string; look?: GroupLook }) {
   return (
-    <ul aria-label={label} className="overflow-hidden rounded-card border border-line bg-surface">
+    <ul aria-label={label} className={`overflow-hidden rounded-card border border-line bg-surface ${GROUPS[look]}`}>
       {children}
     </ul>
   );
@@ -24,6 +35,9 @@ type RowProps = {
   subtitle?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
+  /** Table-like columns inside the pressable area, before and after the title. */
+  before?: ReactNode;
+  after?: ReactNode;
   /** Navigates; shows a chevron. */
   href?: string;
   /** Makes the whole row a button. */
@@ -41,6 +55,8 @@ type RowProps = {
   index?: number;
   /** Tints the row, e.g. the task open in the side panel. */
   selected?: boolean;
+  /** On desktop the row sits on the page, or keeps to the tighter height of a dense list. */
+  look?: GroupLook;
   className?: string;
 };
 
@@ -50,10 +66,17 @@ const TONES = {
   neutral: "bg-raised text-ink",
 };
 const ACTION_WIDTH = 88;
+const ROW_LOOKS = {
+  card: "px-3.5",
+  inset: "px-3.5 desk:px-4",
+  dense: "px-3.5 desk:px-4",
+  flat: "px-3.5 desk:px-2",
+};
 const FULL_SWIPE = 0.6;
+const ROW_HEIGHTS = { card: "", inset: "", dense: "desk:min-h-12 desk:py-1", flat: "desk:min-h-[46px] desk:py-0.5" };
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, href, onClick, swipeActions, as = "li", chevron = true, index = 0, selected, className = "" }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, before, after, href, onClick, swipeActions, as = "li", chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -63,13 +86,15 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
   const maxLeft = leadingActions.length * ACTION_WIDTH;
   const maxRight = trailingActions.length * ACTION_WIDTH;
 
-  const mainClass = "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left -outline-offset-2";
+  const mainClass = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left -outline-offset-2 ${ROW_HEIGHTS[look]}`;
   const main = (
     <>
+      {before}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block break-words leading-[1.3125rem]">{title}</span>
+        <span className="line-clamp-3 break-words leading-[1.3125rem] desk:text-control">{title}</span>
         {subtitle && <span className="text-small mt-0.5 block text-ink-2">{subtitle}</span>}
       </span>
+      {after}
       {href && chevron && <ChevronRight aria-hidden strokeWidth={1.75} className="size-[18px] shrink-0 text-ink-3" />}
     </>
   );
@@ -100,8 +125,9 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
   ) : (
     <div className={mainClass}>{main}</div>
   );
+  const fill = look === "flat" ? "bg-surface desk:bg-ground" : "bg-surface";
   const inner = (
-    <div className={`flex items-center gap-3 px-3.5 transition-colors duration-fast ${selected ? "bg-accent-soft" : href || onClick ? "bg-surface hover:bg-raised" : "bg-surface"}`}>
+    <div className={`flex items-center gap-3 transition-colors duration-fast ${ROW_LOOKS[look]} ${selected ? "bg-accent-soft" : href || onClick ? `${fill} hover:bg-raised desk:hover:bg-raised` : fill}`}>
       {leading && <span className="shrink-0">{leading}</span>}
       {body}
       {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}

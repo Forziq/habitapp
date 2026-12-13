@@ -17,10 +17,12 @@ export function Card({ children, index = 0, className = "", as: Tag = "div", ...
 }
 
 /** A stat: label, big figure, and a line of context. */
-export function StatCard({ label, children, note, index, size = "lg" }: {
+export function StatCard({ label, children, note, footer, index, size = "lg" }: {
   label: string;
   children: ReactNode;
   note?: ReactNode;
+  /** Sits on the bottom edge, e.g. a bar. */
+  footer?: ReactNode;
   index?: number;
   size?: "md" | "lg";
 }) {
@@ -29,6 +31,7 @@ export function StatCard({ label, children, note, index, size = "lg" }: {
       <h2 className="text-label text-ink-3">{label}</h2>
       <p className={`mt-2 ${size === "lg" ? "figure-lg" : "figure-md"}`}>{children}</p>
       {note && <div className="text-small mt-1 truncate text-ink-2">{note}</div>}
+      {footer && <div className="mt-auto pt-2">{footer}</div>}
     </Card>
   );
 }

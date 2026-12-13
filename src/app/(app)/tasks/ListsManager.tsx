@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Inbox, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
 import { Button } from "@/components/Button";
@@ -20,6 +20,7 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
   const [ordered, setOrder] = useOptimistic(userLists, (state, ids: number[]) =>
     ids.map((id) => state.find((l) => l.id === id)!).filter(Boolean),
   );
+  const [reordering, setReordering] = useState(false);
   const [newName, setNewName] = useState("");
   const [deleting, setDeleting] = useState<ListItem | null>(null);
 
@@ -57,66 +58,88 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
   }
 
   return (
-    <div className="space-y-4">
-      <form onSubmit={add} className="flex items-end gap-2">
+    <div className="space-y-3.5">
+      <div className="overflow-hidden rounded-card border border-line [&_ul]:rounded-none [&_ul]:border-0 [&_ul+ul]:border-t">
+        <ListGroup label="Inbox">
+          <ListRow
+            leading={<Inbox aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />}
+            title="Inbox"
+            trailing={<span className="text-small text-ink-3">Always first</span>}
+          />
+        </ListGroup>
+
+        {ordered.length > 0 && (
+          <SortableGroup
+            items={ordered}
+            label="Lists"
+            reordering={reordering}
+            onReorder={reorder}
+            nameOf={(list) => list.name}
+            renderRow={(list, reorderControls, handle) => (
+              <ListRow
+                as="div"
+                leading={handle}
+                title={
+                  <input
+                    aria-label={`Rename ${list.name}`}
+                    defaultValue={list.name}
+                    maxLength={40}
+                    onBlur={(e) => rename(list, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    className="text-body min-h-11 w-full min-w-0 rounded-control bg-transparent"
+                  />
+                }
+                trailing={
+                  reorderControls ?? (
+                    <>
+                      <span className="mono text-small text-ink-3">
+                        {list.openCount}
+                        <span className="sr-only"> open</span>
+                      </span>
+                      <IconButton
+                        variant="plain"
+                        label={`Delete ${list.name}`}
+                        onClick={() => setDeleting(list)}
+                        icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5" />}
+                        className="-mr-2 text-danger!"
+                      />
+                    </>
+                  )
+                }
+              />
+            )}
+          />
+        )}
+      </div>
+
+      <form onSubmit={add} className="flex gap-2">
         <label htmlFor="new-list" className="sr-only">New list</label>
         <input
           id="new-list"
           value={newName}
           maxLength={40}
-          placeholder="New list"
+          placeholder="New list name"
           onChange={(e) => setNewName(e.target.value)}
           className={`${fieldClass} min-w-0 flex-1`}
         />
-        <Button type="submit" variant="quiet" disabled={newName.trim() === ""}>
-          Add list
+        <Button type="submit" variant="quiet" aria-label="Add list" disabled={newName.trim() === ""}>
+          Add
         </Button>
       </form>
 
-      <ListGroup>
-        <ListRow title={<span className="text-ink-2">Inbox</span>} />
-      </ListGroup>
-
-      <SortableGroup
-        items={ordered}
-        label="Lists"
-        reordering
-        onReorder={reorder}
-        nameOf={(list) => list.name}
-        renderRow={(list, reorderControls) => (
-          <ListRow
-            as="div"
-            title={
-              <input
-                aria-label={`Rename ${list.name}`}
-                defaultValue={list.name}
-                maxLength={40}
-                onBlur={(e) => rename(list, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-                className="text-body min-h-11 w-full min-w-0 bg-transparent"
-              />
-            }
-            trailing={
-              <>
-                {reorderControls}
-                <IconButton
-                  variant="plain"
-                  label={`Delete ${list.name}`}
-                  onClick={() => setDeleting(list)}
-                  icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5 text-danger" />}
-                />
-              </>
-            }
-          />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-small text-ink-3">Deleting a list moves its tasks to the Inbox.</p>
+        {ordered.length > 1 && (
+          <Button variant="ghost" onClick={() => setReordering(!reordering)}>{reordering ? "Finish" : "Reorder"}</Button>
         )}
-      />
+      </div>
 
       <ConfirmSheet
         open={deleting !== null}
-        title="Delete list"
-        message={deleting ? `Delete ${deleting.name}? Its tasks move to the Inbox.` : ""}
+        title={`Delete ${deleting?.name}?`}
+        message="Its tasks move to the Inbox. Nothing else is lost."
         confirmLabel="Delete list"
         onConfirm={confirmDelete}
         onCancel={() => setDeleting(null)}

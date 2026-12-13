@@ -1,31 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { Field } from "@/components/Field";
+import { Chip } from "@/components/Chip";
+import { Field, FieldError, fieldClass } from "@/components/Field";
+import { Ring } from "@/components/Ring";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import type { HabitInput } from "@/server/services/habits";
+import { Sheet } from "@/components/Sheet";
+import { Toggle } from "@/components/Toggle";
+import { useToast } from "@/components/Toast";
+import { useIsDesktop } from "@/components/useIsDesktop";
+import { ALL_WEEKDAYS, scheduleLabel } from "@/lib/habits";
+import { createHabit, deleteHabit, updateHabit } from "@/server/actions/habits";
+import type { HabitInput, HabitSummary } from "@/server/services/habits";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** The Sheet's primary action submits this form. */
+const HABIT_FORM_ID = "habit-form";
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DEFAULT_REMINDER = "09:00";
+
+export type HabitDraft = Partial<HabitInput>;
 
 type Props = {
-  initial?: HabitInput;
+  initial?: HabitDraft;
+  /** Puts the cursor in the name. */
+  autoFocus?: boolean;
   onSubmit: (input: HabitInput) => Promise<{ ok: boolean; error?: string }>;
 };
 
-/** The Sheet's primary action submits this form. */
-export const HABIT_FORM_ID = "habit-form";
-
-export function HabitForm({ initial, onSubmit }: Props) {
+function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [emoji, setEmoji] = useState(initial?.emoji ?? "");
   const [type, setType] = useState<"check" | "count">(initial?.type ?? "check");
   const [target, setTarget] = useState(String(initial?.target ?? 1));
   const [unit, setUnit] = useState(initial?.unit ?? "");
   const [schedule, setSchedule] = useState<"daily" | "weekdays">(initial?.schedule ?? "daily");
-  const [weekdays, setWeekdays] = useState(initial?.weekdays ?? 127);
-  const [reminder, setReminder] = useState(initial?.reminderTime ?? "");
+  const [weekdays, setWeekdays] = useState(initial?.schedule === "weekdays" ? (initial.weekdays ?? ALL_WEEKDAYS) : ALL_WEEKDAYS);
+  const [reminderOn, setReminderOn] = useState(Boolean(initial?.reminderTime));
+  const [reminder, setReminder] = useState(initial?.reminderTime ?? DEFAULT_REMINDER);
+  const desktop = useIsDesktop();
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+
+  const isCount = type === "count";
+  const someDays = schedule === "weekdays";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,39 +50,51 @@ export function HabitForm({ initial, onSubmit }: Props) {
     setError(undefined);
     const result = await onSubmit({
       name,
-      emoji,
       type,
-      target: type === "count" ? Number(target) : 1,
-      unit: type === "count" && unit.trim() ? unit : null,
+      target: isCount ? Number(target) : 1,
+      unit: isCount && unit.trim() ? unit : null,
       schedule,
-      weekdays: schedule === "weekdays" ? weekdays : 127,
-      reminderTime: reminder || null,
+      weekdays: someDays ? weekdays : ALL_WEEKDAYS,
+      reminderTime: reminderOn && reminder ? reminder : null,
     });
     setSaving(false);
     if (!result.ok) setError(result.error);
   }
 
+  /** On desktop the days sit next to "Every day", so picking one starts from just that day. */
+  function pickDay(bit: number) {
+    if (someDays) setWeekdays(weekdays ^ (1 << bit));
+    else {
+      setSchedule("weekdays");
+      setWeekdays(1 << bit);
+    }
+  }
+
+  const progress = isCount ? `0 / ${Number(target || 0).toLocaleString("en-GB")} ${unit}`.trim() : "Tick once";
+  const when = someDays && weekdays === 0 ? "Pick at least one day" : scheduleLabel({ schedule, weekdays });
+
   return (
-    <form id={HABIT_FORM_ID} onSubmit={submit} className="space-y-4">
-      <Field id="habit-name" label="Name" data-autofocus={!initial || undefined} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-      <Field id="habit-emoji" label="Emoji" maxLength={16} value={emoji} onChange={(e) => setEmoji(e.target.value)} className="w-28" />
+    <form id={HABIT_FORM_ID} onSubmit={submit} className="space-y-3.5 desk:space-y-4">
+      <Field id="habit-name" label="Name" strong data-autofocus={autoFocus || undefined} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
 
-      <SegmentedControl
-        name="habit-type"
-        legend="Type"
-        options={[{ value: "check", label: "Tick" }, { value: "count", label: "Count" }]}
-        value={type}
-        onChange={setType}
-      />
+      <div className="grid grid-cols-2 gap-x-2.5 gap-y-3.5 desk:grid-cols-3 desk:gap-x-3">
+        <SegmentedControl
+          name="habit-type"
+          legend="Type"
+          options={[{ value: "check", label: "Tick once" }, { value: "count", label: "Count" }]}
+          value={type}
+          onChange={setType}
+          className="max-desk:col-span-2"
+        />
+        {isCount && (
+          <>
+            <Field id="habit-target" label="Target" type="number" inputMode="numeric" figure min={1} max={10_000} required value={target} onChange={(e) => setTarget(e.target.value)} className="fade-in" />
+            <Field id="habit-unit" label="Unit" maxLength={20} placeholder="glasses" value={unit} onChange={(e) => setUnit(e.target.value)} className="fade-in" />
+          </>
+        )}
+      </div>
 
-      {type === "count" && (
-        <div className="flex gap-3">
-          <Field id="habit-target" label="Target" type="number" inputMode="numeric" min={1} required value={target} onChange={(e) => setTarget(e.target.value)} className="flex-1" />
-          <Field id="habit-unit" label="Unit" maxLength={20} placeholder="glasses" value={unit} onChange={(e) => setUnit(e.target.value)} className="flex-1" />
-        </div>
-      )}
-
-      <div>
+      <div className="desk:hidden">
         <SegmentedControl
           name="habit-schedule"
           legend="Schedule"
@@ -74,36 +102,120 @@ export function HabitForm({ initial, onSubmit }: Props) {
           value={schedule}
           onChange={setSchedule}
         />
-        {schedule === "weekdays" && (
-          <div className="mt-2 grid grid-cols-7 gap-1">
+        {someDays && (
+          <div className="fade-in mt-2.5 grid grid-cols-7 gap-1">
             {DAYS.map((day, bit) => {
               const on = (weekdays & (1 << bit)) !== 0;
               return (
                 <button
                   key={day}
                   type="button"
+                  aria-label={day}
                   aria-pressed={on}
-                  onClick={() => setWeekdays(weekdays ^ (1 << bit))}
-                  className={`text-small min-h-11 rounded-control ${on ? "bg-accent font-semibold text-on-accent" : "bg-raised"}`}
+                  onClick={() => pickDay(bit)}
+                  className={`h-11 rounded-control border text-sm font-semibold transition-colors duration-fast ${
+                    on ? "border-accent-ring bg-accent-soft text-accent-text" : "border-line bg-surface text-ink-2"
+                  }`}
                 >
-                  {day}
+                  {day[0]}
                 </button>
               );
             })}
           </div>
         )}
       </div>
+      <fieldset className="max-desk:hidden">
+        <legend className="text-label text-ink-3">Schedule</legend>
+        <div className="mt-0.5 flex gap-1.5">
+          <Chip kind="choice" selected={!someDays} onClick={() => setSchedule("daily")}>Every day</Chip>
+          {DAYS.map((day, bit) => (
+            <Chip key={day} kind="choice" selected={someDays && (weekdays & (1 << bit)) !== 0} onClick={() => pickDay(bit)}>
+              {day.slice(0, 3)}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
 
-      <div className="flex items-end gap-2">
-        <Field id="habit-reminder" label="Reminder" type="time" value={reminder} onChange={(e) => setReminder(e.target.value)} className="flex-1" />
-        {reminder && (
-          <button type="button" onClick={() => setReminder("")} className="text-body min-h-11 shrink-0 rounded-control px-4 text-accent-text">
-            Clear
-          </button>
-        )}
+      <div className="grid gap-3.5 desk:grid-cols-2 desk:gap-3">
+        <div>
+          <p className="text-label mb-1.5 text-ink-3 max-desk:hidden">Reminder</p>
+          <div className="flex min-h-11 items-center gap-3">
+            <label htmlFor="habit-reminder-on" className="flex-1 desk:hidden">Reminder</label>
+            {(reminderOn || desktop) && (
+              <input
+                id="habit-reminder"
+                type="time"
+                aria-label="Reminder time"
+                required
+                disabled={!reminderOn}
+                value={reminderOn ? reminder : ""}
+                onChange={(e) => setReminder(e.target.value)}
+                className={`${fieldClass} fade-in mono appearance-none max-desk:w-32!`}
+              />
+            )}
+            <Toggle id="habit-reminder-on" label="Reminder on" checked={reminderOn} onChange={setReminderOn} />
+          </div>
+        </div>
+        <div>
+          <p className="text-label mb-1.5 text-ink-3 max-desk:sr-only">Preview</p>
+          <div className="flex min-h-11 items-center gap-3 rounded-card border border-line bg-ground p-3 desk:rounded-control desk:px-2.5 desk:py-0">
+            <span className="flex desk:-mx-2 desk:scale-[0.55]">
+              <Ring value={0} target={1} label="Not done" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-medium desk:text-small">{name || "Your habit"}</p>
+              <p className="text-data truncate text-ink-2">
+                {progress} · {when}
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {error && <p role="alert" className="text-control text-danger">{error}</p>}
+      {error && <FieldError>{error}</FieldError>}
     </form>
+  );
+}
+
+export function NewHabitSheet({ open, initial, onClose }: { open: boolean; initial?: HabitDraft; onClose: () => void }) {
+  const toast = useToast();
+  return (
+    <Sheet open={open} onClose={onClose} title="New habit" detent="large" primaryAction={{ label: "Add", desktopLabel: "Add habit", form: HABIT_FORM_ID }}>
+      <HabitForm
+        initial={initial}
+        autoFocus={!initial}
+        onSubmit={async (input) => {
+          const result = await createHabit(input);
+          if (!result.ok) return result;
+          onClose();
+          toast(`${input.name.trim()} added`, {
+            action: {
+              label: "Undo",
+              // Seconds old and without history, so it can go for good.
+              onClick: async () => {
+                const undone = await deleteHabit(result.data);
+                if (!undone.ok) toast(undone.error, { tone: "error" });
+              },
+            },
+          });
+          return result;
+        }}
+      />
+    </Sheet>
+  );
+}
+
+export function EditHabitSheet({ open, habit, onClose }: { open: boolean; habit: HabitSummary; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Edit habit" detent="large" primaryAction={{ label: "Save", form: HABIT_FORM_ID }}>
+      <HabitForm
+        initial={habit}
+        onSubmit={async (input) => {
+          const result = await updateHabit(habit.id, input);
+          if (result.ok) onClose();
+          return result;
+        }}
+      />
+    </Sheet>
   );
 }

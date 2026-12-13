@@ -1,250 +1,325 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState } from "react";
-import { ConfirmSheet } from "@/components/ConfirmSheet";
-import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
+import { startTransition, useOptimistic, useState, type CSSProperties, type ReactNode } from "react";
+import { Button } from "@/components/Button";
+import { Card, SectionLabel, StatCard } from "@/components/Card";
+import { DayBar } from "@/components/DayBar";
+import { DaySquare } from "@/components/DaySquare";
+import { DeleteHabitSheet } from "@/components/DeleteHabitSheet";
+import { Figure, FigureUnit } from "@/components/Figure";
+import { EditHabitSheet } from "@/components/HabitForm";
 import { IconButton } from "@/components/IconButton";
-import { ListGroup, ListRow } from "@/components/ListGroup";
-import { Sheet } from "@/components/Sheet";
+import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { useToast } from "@/components/Toast";
-import type { GridCell } from "@/lib/habits";
-import { deleteHabit, setHabitArchived, setHabitLog, updateHabit } from "@/server/actions/habits";
+import { dayMonth, longDate, weekdayName } from "@/lib/dates";
+import { countStep, dayState, isDone, scheduleLabel, singular, type DayState, type HabitDay } from "@/lib/habits";
+import { setHabitArchived, setHabitLog } from "@/server/actions/habits";
+import type { HabitHistory } from "@/server/services/habit-stats";
 import type { HabitSummary } from "@/server/services/habits";
+import { Legend, dayTooltip } from "../HabitsTable";
+import { HabitChart } from "./HabitChart";
+import { PastDaySheet } from "./PastDaySheet";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const PHONE_WEEKS = 6;
 
-function longDate(date: string): string {
-  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
-    new Date(`${date}T00:00:00Z`),
-  );
+type Props = { today: string } & HabitHistory;
+
+type State = Pick<HabitHistory, "habit" | "days" | "weeks">;
+
+function applyLog({ habit, days, weeks }: State, { date, value, today }: { date: string; value: number; today: string }): State {
+  const change = (day: HabitDay): HabitDay => (day.date === date ? { ...day, value, state: dayState(habit, value, day.scheduled) } : day);
+  const next = { habit, days: days.map(change), weeks: weeks.map((week) => week.map(change)) };
+  if (date !== today) return next;
+  const doneToday = isDone(habit, value);
+  return {
+    ...next,
+    habit: { ...habit, todayValue: value, doneToday, currentStreak: habit.currentStreak + Number(doneToday) - Number(habit.doneToday) },
+  };
 }
 
-function monthName(date: string): string {
-  return new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
-}
-
-/** The month to label above a week: the first week, and any week containing the 1st. */
-function monthLabel(week: GridCell[], index: number): string | null {
-  const first = week.find((cell) => cell.date.endsWith("-01"));
-  if (first) return monthName(first.date);
-  return index === 0 ? monthName(week[0].date) : null;
-}
-
-export function HabitDetailView({ today, habit, grid }: { today: string; habit: HabitSummary; grid: GridCell[][] }) {
+export function HabitDetailView({ today, since, last30, average, timesDone, loggedDays, ...server }: Props) {
   const router = useRouter();
   const toast = useToast();
+  const [{ habit, days, weeks }, apply] = useOptimistic({ habit: server.habit, days: server.days, weeks: server.weeks }, applyLog);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [fixing, setFixing] = useState<string | null>(null);
+
   const isCount = habit.type === "count";
-  const goal = isCount ? habit.target : 1;
+  const unit = habit.unit ?? "";
+  const target = `${habit.target.toLocaleString("en-GB")}${unit && ` ${unit}`}`;
 
-  const [cells, setCellValue] = useOptimistic(grid, (state, change: { date: string; value: number }) =>
-    state.map((week) =>
-      week.map((c) => (c.date === change.date ? { ...c, value: change.value, done: change.value >= goal } : c)),
-    ),
-  );
-
-  function cellLabel(cell: GridCell): string {
-    if (!cell.scheduled) return `${longDate(cell.date)}, not scheduled`;
-    const state = cell.done
-      ? "done"
-      : isCount && cell.value > 0
-        ? `${cell.value} of ${goal}${habit.unit ? ` ${habit.unit}` : ""}`
-        : "not done";
-    return `${longDate(cell.date)}, ${state}`;
-  }
-
-  function toggle(cell: GridCell) {
-    const value = cell.done ? 0 : goal;
+  function log(date: string, value: number) {
     startTransition(async () => {
-      setCellValue({ date: cell.date, value });
-      const result = await setHabitLog(habit.id, cell.date, value);
+      apply({ date, value, today });
+      const result = await setHabitLog(habit.id, date, value);
       if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
-  function archive() {
+  function setArchived(archived: boolean) {
     startTransition(async () => {
-      const result = await setHabitArchived(habit.id, !habit.archived);
+      const result = await setHabitArchived(habit.id, archived);
       if (!result.ok) toast(result.error, { tone: "error" });
+      else toast(`${habit.name} ${archived ? "archived" : "restored"}`, { action: { label: "Undo", onClick: () => setArchived(!archived) } });
     });
   }
 
-  async function confirmDelete() {
-    setDeleting(false);
-    const result = await deleteHabit(habit.id);
-    if (result.ok) router.push("/habits");
-    else toast(result.error, { tone: "error" });
-  }
-
-  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const kind = isCount ? `Count · ${target} a day` : "Tick once";
+  const reminder = habit.reminderTime && ` · reminder ${habit.reminderTime}`;
+  const archiveLabel = habit.archived ? "Restore" : "Archive";
+  const all = weeks.flat();
+  const total = (state: DayState) => all.filter((day) => day.state === state && (state !== "missed" || day.date < today)).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 desk:space-y-4.5">
       <PageHeader
-        title={`${habit.emoji ? `${habit.emoji} ` : ""}${habit.name}`}
+        title={habit.name}
         back={{ href: "/habits", label: "Habits" }}
+        subtitle={
+          <>
+            {habit.archived && "Archived · "}
+            {kind}
+            <span className={habit.schedule === "daily" ? "max-desk:hidden" : ""}> · {habit.schedule === "daily" ? "every day" : scheduleLabel(habit)}</span>
+            {reminder}
+            <span className="max-desk:hidden"> · since {dayMonth(since)}</span>
+          </>
+        }
         actions={
-          <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.75} className="size-5" />} />
+          <>
+            <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>
+            <Menu
+              label="More actions"
+              items={[
+                { label: archiveLabel, onSelect: () => setArchived(!habit.archived) },
+                { label: "Change a past day", onSelect: () => setFixing(today) },
+                { label: "Delete", tone: "danger", onSelect: () => setDeleting(true) },
+              ]}
+            />
+          </>
+        }
+        desktopActions={
+          <>
+            <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>
+            <Button variant="quiet" onClick={() => setArchived(!habit.archived)}>{archiveLabel}</Button>
+            <Button variant="danger" onClick={() => setDeleting(true)}>Delete</Button>
+          </>
         }
       />
 
-      <dl className="grid grid-cols-2 gap-3">
-        <div className="rounded-card border border-line bg-surface p-4">
-          <dt className="text-small text-ink-2">Current streak</dt>
-          <dd className="text-title tabular-nums">{days(habit.currentStreak)}</dd>
+      <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1fr)_300px] desk:grid-rows-[auto_auto_1fr] desk:gap-4 desk:space-y-0">
+        <Card className="grid grid-cols-3 divide-x divide-line desk:hidden">
+          <SmallStat label="Streak"><Figure value={habit.currentStreak} /></SmallStat>
+          <SmallStat label="Best"><Figure value={habit.bestStreak} /></SmallStat>
+          <SmallStat label="30 days"><Percent value={last30.percent} /></SmallStat>
+        </Card>
+        <div className="grid grid-cols-4 gap-3 max-desk:hidden">
+          <StatCard size="md" label="Streak"><Figure value={habit.currentStreak} /></StatCard>
+          <StatCard size="md" index={1} label="Best streak"><Figure value={habit.bestStreak} /></StatCard>
+          <StatCard size="md" index={2} label="Last 30 days"><Percent value={last30.percent} /></StatCard>
+          <StatCard size="md" index={3} label={isCount ? "Daily average" : "Times done"}>
+            {isCount ? (average === null ? "—" : average.toLocaleString("en-GB", { maximumFractionDigits: average < 100 ? 1 : 0 })) : <Figure value={timesDone} />}
+          </StatCard>
         </div>
-        <div className="rounded-card border border-line bg-surface p-4">
-          <dt className="text-small text-ink-2">Best streak</dt>
-          <dd className="text-title tabular-nums">{days(habit.bestStreak)}</dd>
-        </div>
-      </dl>
 
-      <section aria-labelledby="history-heading" className="space-y-2">
-        <h2 id="history-heading" className="text-small px-4 font-semibold text-ink-2">
-          Last 12 weeks
-        </h2>
-        <div className="rounded-card border border-line bg-surface px-2 py-3">
-          <div aria-hidden className="text-small grid grid-cols-7 text-center text-ink-2">
-            {WEEKDAYS.map((day) => (
-              <span key={day}>{day}</span>
-            ))}
+        <aside className="space-y-4 desk:col-start-2 desk:row-span-3 desk:row-start-1">
+          <TodayCard habit={habit} onLog={(value) => log(today, value)} />
+          <Card index={3} as="section" aria-labelledby="details-heading" className="max-desk:hidden">
+            <h2 id="details-heading" className="text-head px-4 py-3">Details</h2>
+            <dl>
+              <Detail term="Type">{isCount ? "Count" : "Tick once"}</Detail>
+              {isCount && <Detail term="Target" figure>{target}</Detail>}
+              <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
+              <Detail term="Reminder" figure={habit.reminderTime !== null}>{habit.reminderTime ?? "None"}</Detail>
+              <Detail term="Days logged" figure>{loggedDays.toLocaleString("en-GB")}</Detail>
+            </dl>
+          </Card>
+        </aside>
+
+        {isCount && <HabitChart habit={habit} days={days} weeks={weeks} today={today} />}
+
+        <section aria-labelledby="calendar-heading" className="space-y-2 desk:hidden">
+          <SectionLabel id="calendar-heading">Last {PHONE_WEEKS} weeks</SectionLabel>
+          <Card index={2} className="p-2.5">
+            <div aria-hidden className="text-tick mb-1 grid grid-cols-7 gap-1 text-center text-ink-3">
+              {weeks[0].map(({ date }) => <span key={date}>{weekdayName(date)[0]}</span>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {weeks.slice(-PHONE_WEEKS).map((week, row) =>
+                week.map((day) => <CalendarCell key={day.date} habit={habit} day={day} today={today} row={row} onOpen={() => setFixing(day.date)} />),
+              )}
+            </div>
+          </Card>
+        </section>
+
+        <Card index={5} as="section" aria-labelledby="weeks-heading" className="self-start p-4 max-desk:hidden desk:col-start-1">
+          <div className="flex items-center justify-between gap-4">
+            <h2 id="weeks-heading" className="text-head">Last 12 weeks</h2>
+            <div className="text-small flex items-center gap-3.5 text-ink-2">
+              <Legend state="done">Done</Legend>
+              {isCount && <Legend state="part">Part</Legend>}
+              <Legend state="missed">Missed</Legend>
+            </div>
           </div>
-          {cells.map((week, index) => {
-            const month = monthLabel(week, index);
-            return (
-              <div key={week[0].date}>
-                {month && <p className="text-small mt-3 px-2 font-semibold text-ink-2">{month}</p>}
-                <div className="mt-1 grid grid-cols-7">
-                  {week.map((cell) => (
-                    <DayCell
-                      key={cell.date}
-                      cell={cell}
-                      today={today}
-                      isCount={isCount}
-                      goal={goal}
-                      label={cellLabel(cell)}
-                      onToggle={() => toggle(cell)}
-                    />
-                  ))}
+          <div className="mt-3.5 flex flex-wrap gap-x-2.5 gap-y-4">
+            <div aria-hidden className="text-tick grid grid-rows-[repeat(7,18px)] items-center gap-1 text-ink-3">
+              {weeks[0].map(({ date }, row) => <span key={date}>{row % 2 === 0 && weekdayName(date).slice(0, 3)}</span>)}
+            </div>
+            <div className="flex gap-1">
+              {weeks.map((week, column) => (
+                <div key={week[0].date} className="grid grid-rows-[repeat(7,18px)] gap-1">
+                  {week.map((day, row) =>
+                    day.date > today ? (
+                      <span key={day.date} />
+                    ) : (
+                      // The mouse's shortcut; "Change a past day" is the keyboard's way in.
+                      <button key={day.date} type="button" tabIndex={-1} aria-hidden onClick={() => setFixing(day.date)}>
+                        <DaySquare state={day.state} index={(column + row) / 2} title={dayTooltip(habit, day)} today={day.date === today} className="size-[18px] rounded-badge" />
+                      </button>
+                    ),
+                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              ))}
+            </div>
+            <div className="text-small ml-6 flex flex-col items-start gap-2 text-ink-2">
+              <Total value={total("done")}>full days</Total>
+              {isCount && <Total value={total("part")}>part days</Total>}
+              <Total value={total("missed")}>missed</Total>
+              <Button variant="ghost" onClick={() => setFixing(today)} className="-ml-2 mt-auto">Change a past day</Button>
+            </div>
+          </div>
+        </Card>
+      </div>
 
-      <ListGroup>
-        <ListRow onClick={archive} title={<span className="text-accent-text">{habit.archived ? "Restore habit" : "Archive habit"}</span>} />
-        <ListRow onClick={() => setDeleting(true)} title={<span className="text-danger">Delete habit</span>} />
-      </ListGroup>
-
-      <Sheet
-        open={editing}
-        onClose={() => setEditing(false)}
-        title="Edit habit"
-        primaryAction={{ label: "Save", form: HABIT_FORM_ID }}
-      >
-        <HabitForm
-          initial={{
-            name: habit.name,
-            emoji: habit.emoji,
-            type: habit.type,
-            target: habit.target,
-            unit: habit.unit,
-            schedule: habit.schedule,
-            weekdays: habit.weekdays,
-            reminderTime: habit.reminderTime,
-          }}
-          onSubmit={async (input) => {
-            const result = await updateHabit(habit.id, input);
-            if (result.ok) setEditing(false);
-            return result;
-          }}
-        />
-      </Sheet>
-
-      <ConfirmSheet
-        open={deleting}
-        title="Delete habit"
-        message={`Delete ${habit.name}? This removes all its history.`}
-        confirmLabel="Delete habit"
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleting(false)}
+      <EditHabitSheet open={editing} habit={habit} onClose={() => setEditing(false)} />
+      <PastDaySheet
+        habit={habit}
+        date={fixing}
+        days={all}
+        today={today}
+        onClose={() => setFixing(null)}
+        onSave={(date, value) => {
+          setFixing(null);
+          log(date, value);
+        }}
+      />
+      <DeleteHabitSheet
+        habit={deleting ? { id: habit.id, name: habit.name, loggedDays } : null}
+        onClose={() => setDeleting(false)}
+        onArchive={habit.archived ? undefined : () => setArchived(true)}
+        onDeleted={() => router.push("/habits")}
       />
     </div>
   );
 }
 
-function DayCell({
-  cell,
-  today,
-  isCount,
-  goal,
-  label,
-  onToggle,
-}: {
-  cell: GridCell;
-  today: string;
-  isCount: boolean;
-  goal: number;
-  label: string;
-  onToggle: () => void;
-}) {
-  const number = Number(cell.date.slice(8));
-  const slot = "mx-auto flex size-11 items-center justify-center rounded-full tabular-nums";
-  if (cell.isFuture) return <span aria-hidden className={slot} />;
-  if (!cell.scheduled) {
-    return (
-      <span role="img" aria-label={label} className={`${slot} text-ink-3`}>
-        {number}
-      </span>
-    );
-  }
-  const partial = isCount && !cell.done && cell.value > 0;
+function Percent({ value }: { value: number | null }) {
+  if (value === null) return "—";
   return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={cell.done}
-      onClick={onToggle}
-      className={`${slot} text-body relative text-ink ${cell.done ? "bg-accent text-on-accent" : ""} ${
-        cell.date === today ? "outline-2 outline-accent" : ""
-      }`}
-    >
-      {partial && (
-        <span aria-hidden className="absolute inset-0">
-          <PartialRing value={cell.value} target={goal} />
-        </span>
-      )}
-      <span className="relative">{number}</span>
-    </button>
+    <>
+      <Figure value={value} />
+      <FigureUnit className="text-[0.54em]">%</FigureUnit>
+    </>
   );
 }
 
-/** Thin accent ring showing progress towards a count goal. */
-function PartialRing({ value, target }: { value: number; target: number }) {
-  const size = 44;
-  const stroke = 2.5;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const fraction = target > 0 ? Math.min(value / target, 1) : 0;
+function SmallStat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={circumference * (1 - fraction)}
-      />
-    </svg>
+    <div className="px-3.5 py-3">
+      <h2 className="text-label text-ink-3">{label}</h2>
+      <p className="mono mt-1.5 text-[1.625rem] font-semibold leading-8">{children}</p>
+    </div>
+  );
+}
+
+function Detail({ term, figure, children }: { term: string; figure?: boolean; children: ReactNode }) {
+  return (
+    <div className="text-small flex min-h-11 items-center justify-between gap-4 border-t border-line px-4 py-1.5">
+      <dt className="text-ink-2">{term}</dt>
+      <dd className={figure ? "mono" : ""}>{children}</dd>
+    </div>
+  );
+}
+
+function Total({ value, children }: { value: number; children: ReactNode }) {
+  return (
+    <span>
+      <b className="mono text-ink">{value}</b> {children}
+    </span>
+  );
+}
+
+function TodayCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
+  const { todayValue, target, unit, doneToday } = habit;
+  if (habit.type === "check") {
+    return (
+      <Card index={1} as="section" aria-label="Today" className="flex items-center gap-3 px-4 py-3.5 desk:block desk:p-4">
+        <div className="flex-1">
+          <h2 className="text-label text-ink-3">Today</h2>
+          <p className="text-title mt-1 desk:mt-2">{doneToday ? "Done" : habit.scheduledToday ? "Not done yet" : "Not due today"}</p>
+        </div>
+        <Button variant={doneToday ? "quiet" : "primary"} onClick={() => onLog(doneToday ? 0 : 1)} className="desk:mt-3.5 desk:w-full">
+          {doneToday ? "Untick" : "Tick"}
+        </Button>
+      </Card>
+    );
+  }
+
+  const step = countStep(target);
+  const total = target.toLocaleString("en-GB");
+  const add = () => onLog(todayValue + step);
+  const remove = () => onLog(Math.max(0, todayValue - step));
+  return (
+    <Card index={1} as="section" aria-label="Today" className="flex items-center gap-3 px-4 py-3.5 desk:block desk:p-4">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-label text-ink-3">Today</h2>
+        <p className="figure-md mt-1 desk:mt-2 desk:text-[2.5rem] desk:leading-11">
+          <Figure value={todayValue} />
+          <FigureUnit className="text-base desk:hidden">{` / ${total}${unit ? ` ${unit}` : ""}`}</FigureUnit>
+          <FigureUnit className="text-lg max-desk:hidden">{` / ${total}`}</FigureUnit>
+        </p>
+      </div>
+      <div className="flex gap-3 desk:hidden">
+        <IconButton label={`Decrease by ${step}`} disabled={todayValue <= 0} onClick={remove} icon={<Minus aria-hidden strokeWidth={1.75} className="size-5" />} />
+        <IconButton variant="primary" label={`Increase by ${step}`} onClick={add} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />
+      </div>
+      <div className="max-desk:hidden">
+        <div className="mt-3">
+          <DayBar tone="ring" fraction={todayValue / target} label={`${todayValue} of ${total}`} />
+        </div>
+        <div className="mt-3.5 flex gap-2">
+          <Button variant="quiet" disabled={todayValue <= 0} onClick={remove} className="flex-1">− {step}</Button>
+          <Button onClick={add} className="flex-1">+ {step}{unit ? ` ${step === 1 ? singular(unit) : unit}` : ""}</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+const CELLS: Record<DayState, string> = {
+  done: "bg-accent text-on-accent",
+  part: "bg-accent-soft text-accent-text inset-ring-[1.5px] inset-ring-accent-ring",
+  missed: "text-ink-2 hover:bg-raised",
+  off: "text-ink-3 hover:bg-raised",
+};
+
+function CalendarCell({ habit, day, today, row, onOpen }: { habit: HabitSummary; day: HabitDay; today: string; row: number; onOpen: () => void }) {
+  const number = Number(day.date.slice(8));
+  const shape = "square mono flex h-11 w-full items-center justify-center rounded-control text-xs";
+  const style = { "--i": row } as CSSProperties;
+  if (day.date > today) return <span aria-hidden className={`${shape} text-line-strong`} style={style}>{number}</span>;
+  return (
+    <button
+      type="button"
+      aria-label={`${longDate(day.date)}, ${dayTooltip(habit, day).split(" · ")[1]}`}
+      onClick={onOpen}
+      style={style}
+      className={`${shape} transition-colors duration-fast ${CELLS[day.state]} ${day.date === today ? "inset-ring-2! inset-ring-ink!" : ""}`}
+    >
+      {number}
+    </button>
   );
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { AriaAttributes, ReactNode } from "react";
 
 type Props = {
   label: string;
@@ -7,7 +7,7 @@ type Props = {
   variant?: "outline" | "plain" | "primary";
   disabled?: boolean;
   className?: string;
-} & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
+} & Pick<AriaAttributes, "aria-haspopup" | "aria-expanded" | "aria-controls"> & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
 
 const VARIANTS = {
   outline: "border border-line bg-surface text-ink hover:bg-raised",
@@ -16,7 +16,7 @@ const VARIANTS = {
 };
 
 /** 44 px square icon button. The label becomes its accessible name. */
-export function IconButton({ label, icon, variant = "outline", disabled, className = "", href, onClick }: Props) {
+export function IconButton({ label, icon, variant = "outline", disabled, className = "", href, onClick, ...aria }: Props) {
   const classes = `flex size-11 shrink-0 items-center justify-center rounded-control transition-[background-color,color,scale] duration-fast ease-standard active:scale-[0.97] ${VARIANTS[variant]} ${className}`;
   if (href !== undefined) {
     return (
@@ -26,7 +26,7 @@ export function IconButton({ label, icon, variant = "outline", disabled, classNa
     );
   }
   return (
-    <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className={`${classes} disabled:text-ink-3 disabled:opacity-50`}>
+    <button type="button" aria-label={label} {...aria} disabled={disabled} onClick={onClick} className={`${classes} disabled:text-ink-3 disabled:opacity-50`}>
       {icon}
     </button>
   );

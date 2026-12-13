@@ -1,12 +1,13 @@
 "use client";
 
-import { Calendar, Inbox, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react";
+import { Calendar, Inbox, Search, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import type { ListItem } from "@/server/services/lists";
 import { HabitsIcon } from "./icons";
 import { Logo } from "./Logo";
+import { useSearch } from "./Search";
 
 type Props = {
   dayEndHour: number;
@@ -17,6 +18,7 @@ type Props = {
 /** Desktop navigation. Folds to icons below 1280 px and never animates on a page change. */
 export function Sidebar({ dayEndHour, counts, lists }: Props) {
   const pathname = usePathname();
+  const openSearch = useSearch();
   const inbox = lists.find((list) => list.isInbox);
   const own = lists.filter((list) => !list.isInbox);
   const icon = (Icon: LucideIcon) => <Icon aria-hidden strokeWidth={1.75} className="size-5 shrink-0" />;
@@ -31,6 +33,16 @@ export function Sidebar({ dayEndHour, counts, lists }: Props) {
         <Logo />
         <span className="max-wide:sr-only">Habit</span>
       </p>
+      <button
+        type="button"
+        title="Search or add"
+        onClick={openSearch}
+        className="mb-3 flex min-h-[38px] shrink-0 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm text-ink-3 transition-colors duration-fast hover:bg-raised max-wide:justify-center max-wide:px-0"
+      >
+        <Search aria-hidden strokeWidth={1.75} className="size-4 shrink-0" />
+        <span className="max-wide:sr-only">Search or add</span>
+        <kbd aria-hidden className="text-tick ml-auto max-wide:hidden">⌘K</kbd>
+      </button>
       <Item href="/" label="Today" count={counts.today} active={pathname === "/"} icon={icon(Sun)} />
       <Item href="/habits" label="Habits" count={counts.habits} active={pathname.startsWith("/habits")} icon={icon(HabitsIcon)} />
       <Item href="/tasks/inbox" label="Inbox" count={inbox?.openCount ?? 0} active={pathname === "/tasks/inbox"} icon={icon(Inbox)} />

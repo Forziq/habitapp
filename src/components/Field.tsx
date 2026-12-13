@@ -16,13 +16,15 @@ type Props = {
   className?: string;
   /** Times, dates and numbers are set in the figure face. */
   figure?: boolean;
+  /** For the one field that names the thing. */
+  strong?: boolean;
   error?: string;
 } & Control;
 
 /** A labelled input, select or textarea. */
-export function Field({ id, label, className = "", figure, error, ...control }: Props) {
+export function Field({ id, label, className = "", figure, strong, error, ...control }: Props) {
   const invalid = error ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {};
-  const face = figure ? "mono" : "";
+  const face = `${figure ? "mono" : ""} ${strong ? "font-semibold" : ""}`;
   return (
     <div className={`min-w-0 ${className}`}>
       <label htmlFor={id} className="text-label mb-1.5 block text-ink-3">

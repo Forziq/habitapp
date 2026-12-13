@@ -113,6 +113,9 @@
   --ease-stamp: cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
+/* Screens driven by a mouse or trackpad, where controls can wait for a hover. */
+@custom-variant hover-device (@media (hover: hover) and (pointer: fine));
+
 @utility duration-fast { --tw-duration: var(--fast); transition-duration: var(--fast); }
 @utility duration-base { --tw-duration: var(--base); transition-duration: var(--base); }
 @utility duration-step { --tw-duration: var(--step); transition-duration: var(--step); }

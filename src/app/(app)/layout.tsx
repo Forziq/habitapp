@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PageTransition } from "@/components/PageTransition";
+import { SearchProvider } from "@/components/Search";
 import { Sidebar } from "@/components/Sidebar";
 import { TabBar } from "@/components/TabBar";
 import { ToastProvider } from "@/components/Toast";
@@ -12,11 +13,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <>
       <style id="accent-style">{accentStyle(accent)}</style>
       <ToastProvider>
-        <Sidebar {...sidebar} />
-        <main className="desk:pl-(--sidebar)">
-          <PageTransition>{children}</PageTransition>
-        </main>
-        <TabBar />
+        <SearchProvider>
+          <Sidebar {...sidebar} />
+          <main className="desk:pl-(--sidebar)">
+            <PageTransition>{children}</PageTransition>
+          </main>
+          <TabBar />
+        </SearchProvider>
       </ToastProvider>
     </>
   );

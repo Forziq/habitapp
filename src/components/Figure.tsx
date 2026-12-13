@@ -46,5 +46,5 @@ export function Figure({ value, countUp = true }: { value: number; countUp?: boo
 
 /** The unit or total next to a figure: smaller and quieter. */
 export function FigureUnit({ children, className = "text-[0.58em]" }: { children: string; className?: string }) {
-  return <span className={`text-ink-3 ${className}`}>{children}</span>;
+  return <span className={`leading-none text-ink-3 ${className}`}>{children}</span>;
 }

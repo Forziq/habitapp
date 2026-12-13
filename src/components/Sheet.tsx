@@ -9,6 +9,8 @@ import { useHeldWhileClosing, useSheetDialog } from "./useSheetDialog";
 
 type PrimaryAction = {
   label: string;
+  /** Where the dialog's footer has room to say more, e.g. "Add habit". */
+  desktopLabel?: string;
   disabled?: boolean;
 } & ({ onClick: () => void; form?: never } | { form: string; onClick?: never });
 
@@ -108,7 +110,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
   }
 
   const action = shown.primaryAction;
-  const primary = (className: string) =>
+  const primary = (className: string, label?: string) =>
     action && (
       <button
         type={action.form ? "submit" : "button"}
@@ -117,7 +119,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
         disabled={action.disabled}
         className={`${buttonClass()} ${className}`}
       >
-        {action.label}
+        {label ?? action.label}
       </button>
     );
 
@@ -138,7 +140,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
         <div
           ref={panelRef}
           data-sheet-panel
-          className={`sheet-panel absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[calc(var(--sheet-space,100dvh)-env(safe-area-inset-top)-48px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
+          className={`sheet-panel absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[min(100dvh-84px,var(--sheet-space,100dvh)-env(safe-area-inset-top)-32px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
             detent === "large" ? "h-full desk:h-auto" : ""
           }`}
         >
@@ -159,10 +161,11 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
           >
             <div aria-hidden className="mx-auto mt-2 h-[5px] w-9 rounded-[3px] bg-line-strong desk:hidden" />
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-2 desk:flex desk:justify-between desk:px-5 desk:py-3">
-              <Button variant="ghost" onClick={onClose} className="-ml-2 justify-self-start desk:hidden">
+              {/* With nothing to submit, the one button that closes sits where the action would. */}
+              <Button variant="ghost" onClick={onClose} className={`desk:hidden ${action ? "-ml-2 justify-self-start" : "order-last -mr-2 justify-self-end"}`}>
                 {cancelLabel}
               </Button>
-              <h2 className="text-head min-w-0 truncate text-center desk:text-title">{shown.title}</h2>
+              <h2 className="text-head col-start-2 min-w-0 truncate text-center desk:text-title">{shown.title}</h2>
               {primary("justify-self-end desk:hidden")}
               <IconButton
                 variant="plain"
@@ -178,7 +181,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
           </div>
           <div className="hidden shrink-0 justify-end gap-2 border-t border-line px-5 py-3.5 desk:flex">
             <Button variant="quiet" onClick={onClose}>{cancelLabel}</Button>
-            {primary("")}
+            {primary("", action?.desktopLabel)}
           </div>
         </div>
       )}
