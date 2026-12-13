@@ -1,87 +1,101 @@
-# Design language
-Habit is a quiet iPhone-first utility: today's habits and tasks are the point, the chrome floats above
-them. Glass on the controls, solid surfaces for everything you read. Identity lives in one place: the
-user's accent colour on the **habit rings** (progress for every habit, on Today and in history) and the
-single primary action. Everything else stays neutral.
+# Design language: "Daybook"
+A daily notebook for one person: clear, steady, light-first. The figure that says where you stand
+leads every screen. Flat surfaces, 1 px lines, one accent, big mono figures; no glass, glow or
+gradients. Components use the tokens below and never raw hex codes or durations.
 
-## Layers
-- **Content (solid):** page background, grouped lists, rows, cards, forms, history. Never glass.
-- **Functional (Liquid Glass):** floating tab bar, compact top bar (after scrolling), sheets, toasts,
-  top-bar buttons. Nothing else. At most 3 glass surfaces on screen; glass never sits on glass.
-- Scroll edge: content fades under bars (mask gradient), never a solid strip behind a bar.
-
-## Material tokens (globals.css)
-| Token | Light | Dark |
-| --- | --- | --- |
-| `--glass-fill` | `rgb(255 255 255 / 0.72)` | `rgb(30 30 32 / 0.70)` |
-| `--glass-fill-thick` (sheets) | `rgb(255 255 255 / 0.88)` | `rgb(36 36 38 / 0.88)` |
-| filter (literal, not a variable) | `blur(24px) saturate(1.5)` on both `backdrop-filter` and `-webkit-backdrop-filter` | same |
-| `--glass-edge` (inset 1 px top highlight) | `rgb(255 255 255 / 0.65)` | `rgb(255 255 255 / 0.14)` |
-| `--glass-border` | `rgb(0 0 0 / 0.08)` | `rgb(255 255 255 / 0.10)` |
-| `--glass-shadow` | `0 8px 32px rgb(0 0 0 / 0.12)` | `0 8px 32px rgb(0 0 0 / 0.5)` |
-| `--lens-fill` (lifted tab lens) | `rgb(255 255 255 / 0.6)` | `rgb(255 255 255 / 0.16)` |
-WebKit ignores `var()` inside `-webkit-backdrop-filter`, so the filter is written out. Fallbacks, in order: no `backdrop-filter` support or `prefers-reduced-transparency` → opaque
-`--surface-elevated`; `prefers-contrast: more` → opaque + 1 px `--separator-strong`, no shadow;
-`forced-colors` → `Canvas` / `CanvasText`.
-
-## Colour (semantic tokens only; no raw hex in components)
+## Colour (`src/app/globals.css`)
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#f2f2f7` | `#000000` | page |
-| `--surface` / `--surface-elevated` | `#ffffff` / `#ffffff` | `#1c1c1e` / `#2c2c2e` | rows, cards / sheets, glass fallback |
-| `--label` / `--label-2` | `#000000` / `rgb(60 60 67 / 0.75)` | `#ffffff` / `rgb(235 235 245 / 0.62)` | text (both ≥ 4.5:1 on bg and surface) |
-| `--label-3` | `rgb(60 60 67 / 0.45)` | `rgb(235 235 245 / 0.35)` | decoration only, never text |
-| `--fill` | `rgb(120 120 128 / 0.12)` | `rgb(120 120 128 / 0.24)` | fields, plain buttons, empty ring track |
-| `--separator` / `--separator-strong` | `rgb(60 60 67 / 0.18)` / `0.5` | `rgb(84 84 88 / 0.6)` / `rgb(235 235 245 / 0.5)` | hairlines / high contrast |
-| `--danger` | `#d70015` | `#ff6961` | destructive text and fills |
-| `--success` / `--warning` | `#1e7a34` / `#b25000` | `#30d158` / `#ffb340` | status text |
-**Accent** is the user's choice. `src/lib/accent.ts` derives per appearance: `--accent` (rings,
-toggles, selected tab), `--accent-fill` (prominent button background, white label ≥ 4.5:1) and
-`--accent-text` (tinted text ≥ 4.5:1 on bg and surface). One filled button per view at most; bar
-labels stay monochrome except the selected tab. Never colour alone: done = filled ring + check,
-overdue = "Overdue" + red, priority = "!" marks + label for screen readers.
+| `ground` | `#EDF0F2` | `#0B0F11` (true black: `#000000`) | page |
+| `surface` | `#FFFFFF` | `#131A1D` | cards, rows, bars, sheets |
+| `raised` | `#E3E8EB` | `#1B2428` | quiet buttons, segment track, skeletons, row hover |
+| `line` / `line-strong` | `#D3DADE` / `#A9B3BA` | `#25313A` / `#3B4A54` | 1 px lines / field borders, empty task box |
+| `ink` / `ink-2` / `ink-3` | `#0E1418` / `#47525A` / `#5E6971` | `#EEF3F4` / `#AAB7BD` / `#8A989F` | text: main, supporting, labels |
+| `track` | `#DCE2E5` | `#2B3943` | empty ring, day bar, missed square, toggle off |
+| `danger` / `danger-soft` | `#B42318` / `#FBE3DF` | `#FF7B6B` / `#3A1915` | overdue, delete, errors |
+| `warn` / `warn-soft` | `#8A5300` / `#F7EAD2` | `#F2B354` / `#33260F` | warnings, "Read and write" |
 
-## Type (`-apple-system, BlinkMacSystemFont, system-ui, sans-serif`, sizes in rem)
-Large Title 34/41 bold · Title 1 28/34 bold · Title 2 22/28 bold · Title 3 20/25 semibold ·
-Headline 17/22 semibold · Body 17/22 · Callout 16/21 · Subhead 15/20 · Footnote 13/18 · Caption 12/16.
-Inputs ≥ 16 px. Nothing under 12 px. Counts and streaks use `tabular-nums`. Section headers are
-Footnote semibold `--label-2`, sentence case (no uppercase tracking).
+**Accent** is the user's choice (default Lagoon) and is only for what you can press, the current item,
+focus and "done". `src/lib/accent.ts` gives `accent` (fills), `accent-hover`, `accent-press`,
+`accent-ring` (rings, charts), `accent-soft` (tint), `on-accent` (text on the fill) and `accent-text`
+(text on ground, surface, raised and soft). Palette (light / dark): Lagoon `#08716B` / `#3CCFC2`,
+Cobalt `#1F5FD1` / `#7EA6FF`, Violet `#6A3FC9` / `#B39BFF`, Berry `#B3367A` / `#F28CC4`, Slate
+`#44515A` / `#A3B1B9`, or Custom, where the dark shade is worked out. No red, green or amber in the
+palette, so an accent never looks like a status.
 
-## Space, shape, layout
-- Spacing 4 · 8 · 12 · 16 · 20 · 24 · 32. Screen margin 16 px (20 px from 428 px wide).
-- Concentric radii (inner = outer − padding): sheet 28 · group/card 20 · button 14 · field 12 · floating
-  controls fully round.
-- Grouped inset lists for rows: rows ≥ 52 px, hairlines inset to the text, chevron for navigation.
-- Every target ≥ 44 × 44 px (hit area may exceed the visual). No full-width buttons in the content
-  for routine actions: Add lives in the top bar as a 44 px glass circle "+".
-- Tab bar: floating pill, 16 px from the sides, 8 px above the Home indicator, 4 tabs (icon + one
-  word). A lens (`--fill` pill) marks the selected tab and springs to a tapped one, stretching as it
-  travels. Pressing the bar lifts the lens under the finger (larger, clear `--lens-fill`, glass edge,
-  the tab under it grows); drag along the bar and let go on a tab to switch. Tab links prefetch in
-  full, so a switch needs no server round trip. From 900 px wide: a solid left sidebar instead.
-- Top bar: large title in the content; past it, a full-width compact glass bar (safe area + 52 px,
-  centred title, the actions inside it) fades in. At rest, a scroll-edge fade sits under the status bar.
-  Back is a glass circle chevron with an accessible name.
-- Habit history: 7-column calendar (Mon–Sun), cells ≥ 44 px, months labelled. Done = `--accent-fill`
-  disc + white number; partial = thin accent ring; missed = plain number; today = accent outline.
-- Safe areas on every fixed element (`env(safe-area-inset-*)`); `viewport-fit=cover`.
+Never colour alone: done = full ring + tick, overdue = the word, priority = "!" marks + a word, part
+done = tint + outline, every square has a label, legends sit next to charts.
+
+Theme: Match device (default), Light or Dark; dark style Graphite or True black. Both are settings on
+the account and set `data-theme` / `data-dark` on `<html>`. Tokens use `light-dark()`.
+
+## Type
+Instrument Sans for the interface, Martian Mono (`figure-*`, `data`) for every figure, time and date
+in lists, always tabular. Both are self-hosted. Sizes in px, set in rem:
+figure-xl 48/52 · figure-lg 36/40 · figure-md 28/34 · display 32/36 · title 20/26 · head 16/22 (all
+600) · body 16/22 · control 15/20 · small 13/18 · label 12/16, 600, caps, +0.06 em · data 12/18 mono ·
+tick 11/14 mono (chart scales and tab names only). Inputs are always 16 px, so iOS never zooms. The
+unit or total sits next to its figure, smaller and in `ink-3`.
+
+## Space, shape, layers
+- Spacing 4 · 8 · 12 · 16 · 20 · 24 · 32. Radius: badge 4 · control 8 · card 12 · sheet 16.
+- Ground → surface → raised, each with a 1 px `line`. Shadows only on what floats (sheet, dialog,
+  toast, lifted row), and never in dark, where a 1 px light line does the job.
+- Phone: 16 px page padding, 20 px between sections. Desktop (from 1024 px): 28/36 px, 20 px gaps.
+
+## Layout
+- **Phone:** bottom tab bar (surface, top line, 2 px accent marker above the current tab; press and
+  drag along it to switch). Title in the content; once it scrolls away, a solid 52 px bar with the
+  small title fades in and the page actions stay put. Creating and editing happen in bottom sheets.
+- **Desktop:** left sidebar, 248 px (icons only, 72 px, from 1024 to 1279), with counts and
+  "Search or add ⌘K". Content fills the width. Create in a centred dialog (560 px), edit a task in a
+  340 px right-hand panel. Never a phone column, never a bottom bar.
+- Safe areas on every fixed element; `viewport-fit=cover`.
 
 ## Components
-GlassSurface · TabBar · TopBar · Sheet (grabber, drag down to dismiss, Cancel top-left, primary
-action top-right, above the keyboard via visualViewport, focus trap, scroll lock) · ConfirmSheet
-(action sheet: named destructive action in `--danger`, Cancel apart) · Button (filled, tinted,
-plain, destructive) · ListRow (swipe actions, each also in the row's sheet or menu) · Ring · Toast
-(glass, above the tab bar, Undo) · Field · Toggle · SegmentedControl.
+- **Button** 44 px (52 large): primary (accent), quiet (raised), ghost (accent text), danger (soft
+  red). One primary per view. **IconButton** 44 px square, radius 8, outlined or plain.
+- **Field** label above, 44 px, `line-strong` border; focus = accent border + 1 px ring; error = red
+  border, icon and words. **Segmented** raised track with a sliding surface pill. **Chip** 36 px:
+  view chips fill with ink when on, form chips with soft accent. **Toggle** 51 × 31.
+- **Ring** 44 px box, r 18, 3.5 px stroke; done = filled disc with a tick. **TaskBox** 24 px, radius 6.
+- **Card**, **ListGroup / ListRow** (min 56 px, 1 px lines, swipe actions), **Badge** 22 px,
+  **DayBar** 6 px, **WeekSquares** 14 px, **Figure** (rolls or counts up), **Toast** (ink fill, 5 s;
+  errors are soft red and stay until dismissed), **Sheet**, **ConfirmSheet** (names the thing, offers
+  the safe option), **EmptyState** (one clear next step), skeletons shaped like the real content.
+- Icons: Lucide, stroke 1.75, 20 px. Icon-only buttons have an `aria-label`.
 
-## Motion
-Spring-like `cubic-bezier(0.32, 0.72, 0, 1)`, 200–350 ms: sheets slide up and slide back down when
-they close (from wherever a drag let go; desktop windows drop and fade), the backdrop fades out with
-them, toasts rise, rings fill, checks pop (scale 0.9 → 1). The tab lens uses an overshooting spring
-(`cubic-bezier(0.3, 1.25, 0.5, 1)`, 520 ms). A new page fades in (opacity only, 260 ms).
-`prefers-reduced-motion` → ≤ 150 ms crossfades, no transforms: the lens jumps, nothing stretches.
+## Where the app departs from the mockups
+Same look, adjusted for CI: chips, segments (36 px) and the list handle (32 px) have a 44 px hit area,
+"Add" in sheets is 44 px, week letters are 11 px. Sidebar items stay 40 px: they only exist on desktop.
 
-## Icons and copy
-Lucide (ISC) via `lucide-react`, stroke 1.75, 22 px in bars, 20 px in rows; icon-only controls have
-an `aria-label`. UI copy in UK English, sentence case everywhere ("Add task", "Colour"); labels say
-what happens; errors say what went wrong and what to do; empty states invite the next action;
-destructive confirmations name the thing ("Delete Drink water?").
+## Motion (Owner level, instrument style)
+Tokens: fast 120 · exit 150 · base 200 · step 300 · sheet 320 · page 350 · slow 400 · count 600 ·
+draw 700 · refill 800 ms. Easings: out `(.25,1,.5,1)` · standard `(.2,0,0,1)` · exit `(.4,0,1,1)` ·
+expressive `(.16,1,.3,1)` · stamp `(.3,1.4,.5,1)`, the tick only.
+
+| Moment | What moves | Timing | Calm |
+| --- | --- | --- | --- |
+| Habit tick | ring closes, tick scales .6 → 1 (the one overshoot) | 600 expressive · 320 stamp | keep |
+| Count step | ring steps, figure rolls | step, standard | keep |
+| Day closed | day bar refills in the accent, badge fades in | refill, expressive | no refill |
+| Task done | box fills, strike draws, row leaves after 1.5 s | 120 · 200 · 200 | keep |
+| First load (once per session) | cards rise 10 px 40 ms apart, rings draw, figures count up | 400 · 700 · 600 expressive | figures and charts only |
+| Page change | content slides 24 px and fades, tab marker slides, shell still | 350 expressive · 200 standard | crossfade |
+| Sheet / dialog / panel | slides up / rises 10 px / slides 24 px from the right | 320 · 200 · 200 in, 150 out | keep |
+| Toast · controls | rises 8 px and fades · press scale .97, pill and knob slide | 250 · 120–200 | keep |
+| Charts | bars grow from the baseline 20 ms apart, once; range switch morphs | 600 · 300 | keep |
+
+Rules: only transform, opacity and colour move (charts may animate geometry). Nothing waits for an
+animation; a closing sheet stops taking input at once. Filters, sorting and range switches never
+replay entrances. Figures are right from the first frame for screen readers. Login, errors and
+offline screens are always calm. The device's Reduce Motion beats the setting: fades of 120 ms, no
+movement, no stagger, values jump.
+
+## Accessibility (checked in CI)
+Text ≥ 4.5:1, controls ≥ 3:1 in both themes and for every accent; targets ≥ 44 × 44 px on phones; no
+sideways scroll at 320 px; focus ring 2 px accent, 2 px offset; every gesture also has a button.
+
+## Copy
+UK English, sentence case (CSS capitalises labels). Buttons are verbs. Errors say what to do next.
+Confirmations name the thing ("Delete Drink water?").
