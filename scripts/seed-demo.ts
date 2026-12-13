@@ -31,7 +31,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { habitLogs, habits, lists, passkeys, pushSubscriptions, sessions, settings, tasks, users } =
+  const { activityLog, apiTokens, habitLogs, habits, lists, passkeys, pushSubscriptions, sessions, settings, tasks, users } =
     await import("../src/db/schema");
   const { hashPassword } = await import("../src/server/auth/password");
   const db = getDb();
@@ -140,8 +140,34 @@ async function main() {
     })
     .run();
 
+  const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  const claude = db
+    .insert(apiTokens)
+    .values({ name: "Claude Code", scope: "write", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(2) })
+    .returning()
+    .get();
+  const widget = db
+    .insert(apiTokens)
+    .values({ name: "Widget", scope: "read", tokenHash: sha256(randomBytes(32)) })
+    .returning()
+    .get();
+  const shortDate = (date: string) =>
+    new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${date}T12:00:00Z`),
+    );
+  const activityRows = [
+    { at: hoursAgo(2), source: "mcp", tokenId: claude.id, action: "create", entity: "task", summary: "Added task “Book dentist”" },
+    { at: hoursAgo(3), source: "mcp", tokenId: claude.id, action: "create", entity: "task", summary: "Added 3 tasks", entityId: null },
+    { at: hoursAgo(20), source: "api", tokenId: widget.id, action: "log", entity: "habit", summary: `Set “Drink water” to 5 for ${shortDate(today)}` },
+    { at: hoursAgo(30), source: "mcp", tokenId: claude.id, action: "update", entity: "task", summary: "Moved “Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed” to tomorrow" },
+    { at: hoursAgo(52), source: "api", tokenId: claude.id, action: "log", entity: "habit", summary: `Set “Read” to done for ${shortDate(ago(2))}` },
+  ] as const;
+  // Oldest first, so the newest rows get the highest ids the app sorts by.
+  for (const row of [...activityRows].reverse()) db.insert(activityLog).values(row).run();
+
   console.log(
-    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, user "owner"${token ? ", demo session" : ""}.`,
+    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, 2 API tokens, user "owner"${token ? ", demo session" : ""}.`,
   );
 }
 

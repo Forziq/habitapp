@@ -17,7 +17,8 @@ import { CalendarSection } from "./CalendarSection";
 import { NotificationsSection, type PushDevice } from "./NotificationsSection";
 import { changePassword, logout } from "@/server/actions/auth";
 import { passkeyRegistrationOptions, registerPasskey, removePasskey, renamePasskey } from "@/server/actions/passkeys";
-import { updateSettings, type SettingsInput } from "@/server/actions/settings";
+import { updateSettings } from "@/server/actions/settings";
+import type { SettingsInput } from "@/server/services/settings";
 
 type SettingsData = {
   dayEndHour: number;
@@ -150,6 +151,12 @@ export function SettingsView({
       </section>
 
       <CalendarSection calendarUrl={calendarUrl} />
+
+      <Section title="Connections">
+        <ListRow href="/settings/integrations" title="Integrations" subtitle="Tokens for Claude and the API" />
+        <ListRow href="/settings/activity" title="Activity" subtitle="Changes made by integrations" />
+      </Section>
+
       <PasskeysSection passkeys={passkeys} />
       <PasswordSection />
 

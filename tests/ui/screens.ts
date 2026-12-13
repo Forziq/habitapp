@@ -47,6 +47,8 @@ export const screens: ScreenEntry[] = [
   { id: "tasks-list", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Work") },
   { id: "tasks-list-empty", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Someday") },
   { id: "settings", path: "/settings", signedIn: true },
+  { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
+  { id: "settings-activity", path: "/settings/activity", signedIn: true },
 ];
 
 /** Dialogs opened on top of a screen. */
@@ -167,6 +169,42 @@ export const openStates: ScreenEntry[] = [
     path: "/settings",
     signedIn: true,
     open: (page) => openDialog(page, "Create a new link", click(page, "button", "New link")),
+  },
+  {
+    id: "integrations-create-token",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: (page) => openDialog(page, "Create a token", click(page, "button", "Create a token")),
+  },
+  {
+    id: "integrations-new-token",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Create a token", click(page, "button", "Create a token"));
+      await page.getByRole("dialog", { name: "Create a token" }).getByLabel("Name").fill("Shortcuts");
+      await openDialog(page, "Your new token", () => page.getByRole("dialog", { name: "Create a token" }).getByRole("button", { name: "Create", exact: true }).click());
+    },
+  },
+  {
+    id: "integrations-token",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: (page) =>
+      openDialog(page, "Claude Code", () =>
+        page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: /^Claude Code/ }).click(),
+      ),
+  },
+  {
+    id: "integrations-revoke-token",
+    path: "/settings/integrations",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Widget", () =>
+        page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: /^Widget/ }).click(),
+      );
+      await openDialog(page, "Revoke token", click(page, "button", "Revoke token"));
+    },
   },
 ];
 

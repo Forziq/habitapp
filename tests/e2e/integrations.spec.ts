@@ -1,0 +1,118 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { dayFor } from "../../src/lib/day";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const BASE = "http://localhost:3100";
+
+// The app's "today" runs until 04:00, so it is still yesterday's date in the small hours.
+const appToday = () => dayFor(new Date(), 4);
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Password").fill("e2e-test-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+}
+
+async function createToken(page: Page, name: string, access: "Read only" | "Read and write"): Promise<string> {
+  await page.goto("/settings/integrations");
+  await page.getByRole("button", { name: "Create a token" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a token" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByText(access, { exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  const shown = page.getByRole("dialog", { name: "Your new token" });
+  const token = (await shown.getByTestId("new-token").textContent())?.trim() ?? "";
+  expect(token.length).toBeGreaterThan(20);
+  await shown.getByRole("button", { name: "Done" }).click();
+  await expect(shown).toBeHidden();
+  return token;
+}
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+async function revokeInUi(page: Page, name: string) {
+  await page.goto("/settings/integrations");
+  await page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("dialog", { name }).getByRole("button", { name: "Revoke token" }).click();
+  await page.getByRole("alertdialog", { name: "Revoke token" }).getByRole("button", { name: "Revoke token" }).click();
+  await expect(page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: new RegExp(`^${name}`) })).toHaveCount(0);
+}
+
+test.describe.serial("integrations", () => {
+  let token = "";
+  let api: APIRequestContext;
+
+  test.beforeAll(async ({ playwright }) => {
+    api = await playwright.request.newContext({ baseURL: BASE });
+  });
+  test.afterAll(async () => {
+    await api.dispose();
+  });
+
+  test("a token opens the API and MCP endpoints", async ({ page }) => {
+    await signIn(page);
+    token = await createToken(page, "E2E writer", "Read and write");
+
+    const ok = await api.get("/api/v1/today", { headers: bearer(token), maxRedirects: 0 });
+    expect(ok.status()).toBe(200);
+    expect(ok.headers()["content-type"]).toContain("application/json");
+
+    const anonymous = await api.get("/api/v1/today", { maxRedirects: 0 });
+    expect(anonymous.status()).toBe(401);
+    expect(anonymous.headers()["content-type"]).toContain("application/json");
+
+    expect((await api.get("/mcp", { headers: bearer(token), maxRedirects: 0 })).status()).toBe(405);
+    expect((await api.post("/mcp", { data: {}, maxRedirects: 0 })).status()).toBe(401);
+    expect((await api.get("/api/v1/openapi.json", { maxRedirects: 0 })).status()).toBe(200);
+  });
+
+  test("a task added through the API shows in the app and in Activity", async ({ page }) => {
+    await signIn(page);
+    const title = "E2E API task";
+    const created = await api.post("/api/v1/tasks", { headers: bearer(token), data: { title, dueDate: appToday() } });
+    expect(created.status()).toBeLessThan(300);
+
+    await page.goto("/");
+    await expect(page.getByText(title)).toBeVisible();
+
+    await page.goto("/settings/activity");
+    await expect(page.getByText(`Added task “${title}”`)).toBeVisible();
+  });
+
+  test("Claude can use the MCP endpoint", async () => {
+    const client = new Client({ name: "e2e", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), {
+      requestInit: { headers: bearer(token) },
+    });
+    await client.connect(transport);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((tool) => tool.name)).toContain("add_task");
+      const result = await client.callTool({ name: "add_task", arguments: { title: "E2E MCP task" } });
+      expect(result.isError).toBeFalsy();
+    } finally {
+      await client.close();
+    }
+  });
+
+  test("a revoked token stops working", async ({ page }) => {
+    await signIn(page);
+    await revokeInUi(page, "E2E writer");
+    const response = await api.get("/api/v1/today", { headers: bearer(token), maxRedirects: 0 });
+    expect(response.status()).toBe(401);
+  });
+
+  test("a read-only token cannot change anything", async ({ page }) => {
+    await signIn(page);
+    const readOnly = await createToken(page, "E2E reader", "Read only");
+    const response = await api.post("/api/v1/tasks", {
+      headers: bearer(readOnly),
+      data: { title: "Should not exist" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(403);
+    expect((await api.get("/api/v1/today", { headers: bearer(readOnly) })).status()).toBe(200);
+  });
+});
