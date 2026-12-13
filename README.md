@@ -17,6 +17,7 @@ Screenshots coming soon.
 - Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
 - Subscribable calendar (ICS) feed of tasks
 - JSON export of all data
+- REST API and MCP server (e.g. for Claude Code), with access tokens and an activity log
 - Installable PWA
 - All dates and times in Europe/Dublin
 
@@ -27,17 +28,56 @@ Screenshots coming soon.
 - Drizzle ORM with SQLite (better-sqlite3, WAL mode)
 - argon2 for password hashing, SimpleWebAuthn for passkeys
 - web-push for reminders
-- Zod for validation
-- Vitest for unit tests, Playwright for end-to-end tests
+- Zod for validation, and as the source of the OpenAPI document and the MCP tool schemas
+- The official MCP TypeScript SDK
+- Vitest for unit and integration tests, Playwright for end-to-end tests
 
 ## Architecture
 
 - One small Linux VM runs the app with Docker Compose.
 - The app container runs the Next.js standalone build. Caddy sits in front of it and provides automatic HTTPS.
 - The SQLite database lives on a mounted volume.
+- Business logic lives in `src/server/services`. Server actions, the REST API and the MCP tools are thin wrappers around it.
+- Every API operation is defined once in `src/server/api/operations.ts`; the REST routes, the OpenAPI document and the MCP tools all come from that list.
 - An in-process scheduler sends reminders.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
 - CI runs the tests, builds an image to GHCR and deploys over SSH with a health check.
+
+## API and MCP
+
+Create a token in Settings → Integrations. A token is either read-only or read and write, is shown once, and can be revoked at any time. Each token may make 120 requests a minute.
+
+REST, under `/api/v1` (described by `/api/v1/openapi.json`):
+
+```bash
+curl https://your-host/api/v1/today -H "Authorization: Bearer $HABIT_TOKEN"
+
+curl https://your-host/api/v1/tasks \
+  -H "Authorization: Bearer $HABIT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Book dentist", "dueDate": "2026-12-20", "priority": 2}'
+```
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /today` | Today's habits, overdue tasks and tasks due today |
+| `GET` `POST /habits`, `PATCH /habits/{id}` | List, create and change habits |
+| `POST /habits/{id}/archive` | Archive a habit, or restore it with `{"archived": false}` |
+| `PUT /habits/{id}/logs/{date}` | Set a habit's value for a day |
+| `GET` `POST /tasks`, `PATCH` `DELETE /tasks/{id}` | List (with filters), add, change and delete tasks |
+| `POST /tasks/{id}/complete`, `POST /tasks/{id}/reopen` | Complete or reopen a task |
+| `POST /tasks/bulk` | Add up to 200 tasks, all or none |
+| `GET /lists` | Task lists |
+
+Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.
+
+The MCP server is at `/mcp` (Streamable HTTP, stateless) and takes the same tokens. To add it to Claude Code:
+
+```bash
+claude mcp add --transport http habit https://your-host/mcp --header "Authorization: Bearer $HABIT_TOKEN"
+```
+
+Read-only tokens only see the tools that read. Nothing can be permanently deleted through the API or MCP, and every change is listed in Settings → Activity.
 
 ## Local development
 

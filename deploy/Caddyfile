@@ -1,5 +1,9 @@
 habit.egorgrigorciuc.dev {
-	encode zstd gzip
+	# MCP replies can be event streams: send them on as they arrive, uncompressed.
+	@mcp path /mcp
+	@notMcp not path /mcp
+
+	encode @notMcp zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -10,5 +14,8 @@ habit.egorgrigorciuc.dev {
 		-Server
 	}
 
+	reverse_proxy @mcp app:3000 {
+		flush_interval -1
+	}
 	reverse_proxy app:3000
 }

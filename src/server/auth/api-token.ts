@@ -1,0 +1,35 @@
+import type { ApiToken } from "@/db/schema";
+import { verifyToken } from "@/server/services/tokens";
+
+const WINDOW_MS = 60_000;
+export const REQUESTS_PER_MINUTE = 120;
+
+const globalForLimits = globalThis as unknown as { apiRequests?: Map<number, number[]> };
+const requests = (globalForLimits.apiRequests ??= new Map<number, number[]>());
+
+/** Seconds until this token may make another request, or 0 (and counts this one) if it may now. */
+function retryAfter(tokenId: number, now: number): number {
+  const recent = (requests.get(tokenId) ?? []).filter((t) => now - t < WINDOW_MS);
+  requests.set(tokenId, recent);
+  if (recent.length >= REQUESTS_PER_MINUTE) return Math.ceil((recent[0] + WINDOW_MS - now) / 1000);
+  recent.push(now);
+  return 0;
+}
+
+export function errorResponse(status: number, code: string, message: string, headers?: HeadersInit): Response {
+  return Response.json({ error: { code, message } }, { status, headers: { "Cache-Control": "no-store", ...headers } });
+}
+
+/** The request's token, or the response to send when it is missing, wrong or used too often. */
+export function authenticate(request: Request): ApiToken | Response {
+  const [, raw] = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "") ?? [];
+  const token = raw ? verifyToken(raw) : null;
+  if (!token) {
+    return errorResponse(401, "unauthorised", "Missing or invalid token.", { "WWW-Authenticate": "Bearer" });
+  }
+  const wait = retryAfter(token.id, Date.now());
+  if (wait > 0) {
+    return errorResponse(429, "rate_limited", `Too many requests. Try again in ${wait} s.`, { "Retry-After": String(wait) });
+  }
+  return token;
+}

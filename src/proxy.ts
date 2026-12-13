@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: no session cookie → login page. Every page, action
-// and route handler still verifies the session against the database.
+// and route handler still verifies the session against the database. The API and
+// MCP paths are left out because they take a Bearer token instead.
 const SESSION_COOKIE = "habit_session";
 
 export function proxy(request: NextRequest) {
@@ -18,6 +19,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|api/health|cal/|manifest\\.webmanifest|sw\\.js|icons/|splash/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
+    "/((?!login|api/health|api/v1/|mcp$|cal/|manifest\\.webmanifest|sw\\.js|icons/|splash/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
   ],
 };
