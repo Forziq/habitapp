@@ -12,7 +12,7 @@ import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import type { GridCell } from "@/lib/habits";
 import { deleteHabit, setHabitArchived, setHabitLog, updateHabit } from "@/server/actions/habits";
-import type { HabitSummary } from "@/server/queries";
+import type { HabitSummary } from "@/server/services/habits";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

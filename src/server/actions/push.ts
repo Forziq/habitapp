@@ -8,7 +8,7 @@ import { pushSubscriptions } from "@/db/schema";
 import { requireUser } from "@/server/auth/session";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { fail, type ActionResult } from "./result";
-import { id } from "./validation";
+import { id } from "@/server/services/validation";
 
 const subscriptionInput = z.object({
   endpoint: z.url({ protocol: /^https$/ }).max(2048),

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { getTasksView, type TaskView } from "@/server/queries";
+import { getTasksView } from "@/server/queries";
+import type { TaskView } from "@/server/services/tasks";
 import { TasksView } from "../TasksView";
 
 function parseView(view: string): TaskView | null {

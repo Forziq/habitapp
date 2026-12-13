@@ -11,7 +11,7 @@ import { ListGroup, ListRow } from "@/components/ListGroup";
 import { SortableGroup } from "@/components/SortableGroup";
 import { useToast } from "@/components/Toast";
 import { createList, deleteList, renameList, reorderLists } from "@/server/actions/lists";
-import type { ListItem } from "@/server/queries";
+import type { ListItem } from "@/server/services/lists";
 
 export function ListsManager({ lists, currentView }: { lists: ListItem[]; currentView: string }) {
   const toast = useToast();

@@ -6,7 +6,8 @@ import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { createTask, updateTask } from "@/server/actions/tasks";
-import type { ListItem, TaskItem } from "@/server/queries";
+import type { ListItem } from "@/server/services/lists";
+import type { TaskItem } from "@/server/services/tasks";
 
 /** The Sheet's primary action submits this form. */
 export const TASK_FORM_ID = "task-form";

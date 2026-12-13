@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import type { HabitInput } from "@/server/actions/habits";
+import type { HabitInput } from "@/server/services/habits";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

@@ -14,7 +14,9 @@ import { useToast } from "@/components/Toast";
 import { setHabitLog } from "@/server/actions/habits";
 import { setTaskCompleted } from "@/server/actions/tasks";
 import { TaskForm, TASK_FORM_ID } from "./tasks/TaskForm";
-import type { HabitSummary, ListItem, TaskItem } from "@/server/queries";
+import type { HabitSummary } from "@/server/services/habits";
+import type { ListItem } from "@/server/services/lists";
+import type { TaskItem } from "@/server/services/tasks";
 
 type Props = {
   today: string;

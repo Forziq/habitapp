@@ -3,7 +3,7 @@
 import { CalendarClock, Check, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { addDays } from "@/lib/day";
-import type { TaskItem } from "@/server/queries";
+import type { TaskItem } from "@/server/services/tasks";
 import { ListRow } from "./ListGroup";
 
 type TaskRowProps = {

@@ -13,7 +13,7 @@ import { ReorderToggle, SortableGroup } from "@/components/SortableGroup";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import { createHabit, deleteHabit, reorderHabits, setHabitArchived } from "@/server/actions/habits";
-import type { HabitSummary } from "@/server/queries";
+import type { HabitSummary } from "@/server/services/habits";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

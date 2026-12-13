@@ -134,9 +134,39 @@ export const notificationLog = sqliteTable("notification_log", {
   sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const apiTokens = sqliteTable("api_tokens", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  // sha256 (hex) of the token; the raw token is shown once and never stored.
+  tokenHash: text("token_hash").notNull().unique(),
+  scope: text("scope", { enum: ["read", "write"] }).notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+});
+
+/** Every change made through the API or MCP. Changes made in the app aren't logged. */
+export const activityLog = sqliteTable("activity_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: integer("at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`),
+  source: text("source", { enum: ["api", "mcp"] }).notNull(),
+  tokenId: integer("token_id")
+    .notNull()
+    .references(() => apiTokens.id),
+  action: text("action").notNull(),
+  entity: text("entity", { enum: ["habit", "task"] }).notNull(),
+  // null when one action covers several rows, e.g. a bulk import.
+  entityId: integer("entity_id"),
+  summary: text("summary").notNull(),
+});
+
 export type Habit = typeof habits.$inferSelect;
 export type HabitLog = typeof habitLogs.$inferSelect;
 export type List = typeof lists.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;
+export type Activity = typeof activityLog.$inferSelect;

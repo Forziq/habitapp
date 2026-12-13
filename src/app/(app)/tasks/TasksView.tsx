@@ -14,7 +14,8 @@ import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/Toast";
 import { addDays } from "@/lib/day";
 import { deleteTask, reorderTasks, restoreTask, setTaskCompleted, snoozeTask, updateTask } from "@/server/actions/tasks";
-import type { ListItem, TaskItem } from "@/server/queries";
+import type { ListItem } from "@/server/services/lists";
+import type { TaskItem } from "@/server/services/tasks";
 import { ListsManager } from "./ListsManager";
 import { TaskForm, TASK_FORM_ID } from "./TaskForm";
 

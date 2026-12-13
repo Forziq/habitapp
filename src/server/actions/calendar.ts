@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { settings } from "@/db/schema";
 import { requireUser } from "@/server/auth/session";
 import { calendarFeedUrl, newCalendarToken } from "@/server/calendar";
-import { settingsFor } from "@/server/queries";
+import { settingsFor } from "@/server/services/settings";
 import type { ActionResult } from "./result";
 
 /** Creates the feed link, or replaces it (the old link stops working). */
