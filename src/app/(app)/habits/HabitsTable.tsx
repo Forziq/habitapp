@@ -72,7 +72,7 @@ export function HabitsTable({ habits, onReorder }: { habits: HabitCard[]; onReor
                 <tr>
                   {sortable("name", "Habit", "text-left")}
                   {plain("Schedule", "w-48")}
-                  {plain("Reminder", "w-25")}
+                  {plain("Reminder", "w-25 max-wide:hidden")}
                   {sortable("currentStreak", "Streak", "w-21")}
                   {sortable("bestStreak", "Best", "w-18")}
                   {plain("Last 14 days", "w-[259px]")}
@@ -141,7 +141,7 @@ function HabitTableRow({ habit, draggable }: { habit: HabitCard; draggable: bool
         {scheduleLabel(habit)}
         {habit.type === "count" && ` · ${habit.target.toLocaleString("en-GB")}${habit.unit ? ` ${habit.unit}` : ""}`}
       </td>
-      <td className={`${cell} mono text-ink-2`}>{habit.reminderTime ?? "—"}</td>
+      <td className={`${cell} mono text-ink-2 max-wide:hidden`}>{habit.reminderTime ?? "—"}</td>
       <td className={`${cell} mono text-right font-semibold`}>{habit.currentStreak}</td>
       <td className={`${cell} mono text-right text-ink-2`}>{habit.bestStreak}</td>
       <td className={cell}>

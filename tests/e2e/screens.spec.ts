@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addDays, dayFor } from "../../src/lib/day";
 
 // The app's day runs until 04:00, so in the small hours "today" is still the day before.
@@ -78,25 +78,30 @@ test("appearance settings apply at once and survive a reload", async ({ page }) 
   await page.goto("/settings");
   const html = page.locator("html");
   const accent = () => html.evaluate((el) => getComputedStyle(el).getPropertyValue("--accent"));
-  const before = await accent();
+  /** Clicks and waits for the save to be answered, so a reload can't cut it off. */
+  const choose = async (option: Locator) => {
+    await Promise.all([page.waitForResponse((response) => response.request().method() === "POST"), option.click()]);
+  };
 
-  await page.getByText("Dark", { exact: true }).click();
-  await page.getByText("True black", { exact: true }).click();
-  await page.getByText("Calm", { exact: true }).click();
-  await page.getByRole("radio", { name: "Violet" }).click();
+  await choose(page.getByText("Dark", { exact: true }));
+  await choose(page.getByText("True black", { exact: true }));
+  await choose(page.getByText("Calm", { exact: true }));
+  await choose(page.getByRole("radio", { name: "Violet" }));
   for (const reload of [false, true]) {
-    if (reload) {
-      await page.waitForLoadState("networkidle");
-      await page.reload();
-    }
+    if (reload) await page.reload();
     await expect(html).toHaveAttribute("data-theme", "dark");
     await expect(html).toHaveAttribute("data-dark", "black");
     await expect(html).toHaveAttribute("data-motion", "calm");
-    expect(await accent()).not.toBe(before);
+    expect(await accent()).toContain("#6a3fc9");
   }
 
-  await page.getByText("Sunday", { exact: true }).click();
+  await choose(page.getByText("Sunday", { exact: true }));
+  await page.reload();
   await expect(page.getByRole("radio", { name: "Sunday" })).toBeChecked();
+
+  // Back to how it was, for the tests that follow.
+  for (const name of ["Graphite", "Match device", "Full", "Monday"]) await choose(page.getByText(name, { exact: true }));
+  await choose(page.getByRole("radio", { name: "Lagoon" }));
 });
 
 test("a day that was missed can be ticked afterwards", async ({ page }) => {
