@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { historyGrid, isDone, isScheduled, streaks, type HabitRule } from "@/lib/habits";
+import {
+  completion,
+  countStep,
+  dailyAverage,
+  dayState,
+  firstDay,
+  habitDays,
+  historyWeeks,
+  isDone,
+  isScheduled,
+  percent,
+  scheduleLabel,
+  singular,
+  streaks,
+  sumCompletion,
+  type HabitRule,
+} from "@/lib/habits";
 
 const daily: HabitRule = { type: "check", target: 1, schedule: "daily", weekdays: 0b1111111 };
 const monToFri: HabitRule = { type: "check", target: 1, schedule: "weekdays", weekdays: 0b0011111 };
@@ -120,48 +136,107 @@ describe("streaks", () => {
   });
 });
 
-describe("historyGrid", () => {
+describe("historyWeeks", () => {
   const logs = new Map([["2026-12-09", 1]]);
+  const SINCE = "2026-01-01";
 
-  it("builds 12 weeks by default", () => {
-    const grid = historyGrid(daily, logs, TODAY);
-    expect(grid).toHaveLength(12);
-    for (const row of grid) expect(row).toHaveLength(7);
-    expect(grid[0][0].date).toBe("2026-09-21");
-    const last = grid[11];
-    expect(last[0].date).toBe("2026-12-07");
-    expect(last[6].date).toBe("2026-12-13");
+  it("builds 12 weeks by default, ending with the week of today", () => {
+    const weeks = historyWeeks(daily, logs, TODAY, SINCE, "monday");
+    expect(weeks).toHaveLength(12);
+    for (const week of weeks) expect(week).toHaveLength(7);
+    expect(weeks[0][0].date).toBe("2026-09-21");
+    expect(weeks[11][0].date).toBe("2026-12-07");
+    expect(weeks[11][6].date).toBe("2026-12-13");
   });
 
-  it("flags today, future, done and values", () => {
-    const last = historyGrid(daily, logs, TODAY)[11];
-    const byDate = Object.fromEntries(last.map((c) => [c.date, c]));
-    expect(byDate["2026-12-11"].isToday).toBe(true);
-    expect(byDate["2026-12-12"].isFuture).toBe(true);
-    expect(byDate["2026-12-13"].isFuture).toBe(true);
-    expect(byDate["2026-12-10"].isFuture).toBe(false);
-    expect(byDate["2026-12-09"]).toMatchObject({ done: true, value: 1 });
-    expect(byDate["2026-12-08"]).toMatchObject({ done: false, value: 0 });
+  it("starts weeks on Sunday when asked", () => {
+    const weeks = historyWeeks(daily, logs, TODAY, SINCE, "sunday", 2);
+    expect(weeks.map((week) => week[0].date)).toEqual(["2026-11-29", "2026-12-06"]);
   });
 
-  it("supports a custom number of weeks", () => {
-    const grid = historyGrid(daily, logs, TODAY, 4);
-    expect(grid).toHaveLength(4);
-    expect(grid[0][0].date).toBe("2026-11-16");
+  it("gives every day a state", () => {
+    const last = historyWeeks(daily, logs, TODAY, SINCE, "monday")[11];
+    expect(last.map((d) => d.state)).toEqual(["missed", "missed", "done", "missed", "missed", "off", "off"]);
   });
 
-  it("marks unscheduled days", () => {
+  it("turns days before the habit existed and unscheduled days off", () => {
+    expect(historyWeeks(daily, logs, TODAY, "2026-12-09", "monday", 1)[0].map((d) => d.state)).toEqual([
+      "off", "off", "done", "missed", "missed", "off", "off",
+    ]);
     const mwf: HabitRule = { ...daily, schedule: "weekdays", weekdays: 0b0010101 };
-    const grid = historyGrid(mwf, logs, TODAY);
-    for (const row of grid) {
-      expect(row[1].scheduled).toBe(false);
-      expect(row[0].scheduled).toBe(true);
+    for (const week of historyWeeks(mwf, logs, TODAY, SINCE, "monday")) {
+      expect(week[0].scheduled).toBe(true);
+      expect(week[1].scheduled).toBe(false);
     }
   });
+});
 
-  it("puts a Monday today at the start of the last row", () => {
-    const last = historyGrid(daily, logs, "2026-12-14")[11];
-    expect(last[0]).toMatchObject({ date: "2026-12-14", isToday: true });
-    for (const cell of last.slice(1)) expect(cell.isFuture).toBe(true);
+describe("dayState", () => {
+  const water: HabitRule = { ...daily, type: "count", target: 8 };
+  it.each([
+    [0, true, "missed"],
+    [0, false, "off"],
+    [5, true, "part"],
+    [8, true, "done"],
+    [8, false, "done"],
+  ] as const)("value %i, scheduled %s is %s", (value, scheduled, expected) => {
+    expect(dayState(water, value, scheduled)).toBe(expected);
   });
+});
+
+describe("completion", () => {
+  const week = (logs: Map<string, number>, since = "2026-01-01") => habitDays(daily, logs, "2026-12-07", TODAY, TODAY, since);
+
+  it("leaves today out until it's done", () => {
+    expect(completion(week(logsOf(["2026-12-07", "2026-12-08"])), TODAY)).toEqual({ done: 2, due: 4 });
+    expect(completion(week(logsOf(["2026-12-07", TODAY])), TODAY)).toEqual({ done: 2, due: 5 });
+  });
+
+  it("only counts days since the habit existed", () => {
+    expect(completion(week(logsOf(["2026-12-10"]), "2026-12-10"), TODAY)).toEqual({ done: 1, due: 1 });
+  });
+
+  it("gives no percentage when nothing was due", () => {
+    expect(percent({ done: 0, due: 0 })).toBeNull();
+    expect(percent(sumCompletion([{ done: 2, due: 4 }, { done: 3, due: 4 }]))).toBe(63);
+  });
+});
+
+describe("firstDay", () => {
+  it("is the day it was added, or the first log if that's earlier", () => {
+    expect(firstDay("2026-12-05", logsOf(["2026-12-09"]))).toBe("2026-12-05");
+    expect(firstDay("2026-12-05", logsOf(["2026-12-01", "2026-12-09"]))).toBe("2026-12-01");
+  });
+});
+
+describe("dailyAverage", () => {
+  const water: HabitRule = { ...daily, type: "count", target: 8 };
+  it("averages the days that were due and skips today while it's open", () => {
+    const logs = new Map([["2026-12-09", 8], ["2026-12-10", 4], [TODAY, 2]]);
+    expect(dailyAverage(habitDays(water, logs, "2026-12-08", TODAY, TODAY, "2026-12-08"), TODAY)).toBe(4);
+    expect(dailyAverage([], TODAY)).toBeNull();
+  });
+});
+
+describe("labels and steps", () => {
+  it.each([[1, 1], [8, 1], [20, 1], [100, 5], [2000, 100], [8000, 500], [10_000, 500]])("target %i steps by %i", (target, step) => {
+    expect(countStep(target)).toBe(step);
+  });
+
+  it.each([
+    [0b1111111, "Every day"],
+    [0b0111111, "Mon to Sat"],
+    [0b0010101, "Mon, Wed, Fri"],
+    [0b1100000, "Sat, Sun"],
+    [0b0000001, "Mon"],
+  ])("schedule %i is %s", (weekdays, label) => {
+    expect(scheduleLabel({ schedule: "weekdays", weekdays })).toBe(label);
+  });
+
+  it.each([["glasses", "glass"], ["pages", "page"], ["minutes", "minute"], ["boxes", "box"], ["km", "km"], ["press", "press"]])(
+    "one of %s is %s",
+    (unit, one) => {
+      expect(singular(unit)).toBe(one);
+    },
+  );
 });

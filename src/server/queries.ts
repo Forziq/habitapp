@@ -4,11 +4,11 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { dayFor } from "@/lib/day";
-import type { GridCell } from "@/lib/habits";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
-import { getHabitWithHistory, listHabits, type HabitSummary } from "@/server/services/habits";
+import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
+import { listHabits } from "@/server/services/habits";
 import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { settingsFor } from "@/server/services/settings";
@@ -50,21 +50,15 @@ export async function getShell() {
 }
 
 export async function getHabitsView() {
-  const { today } = await getAppContext();
-  const all = listHabits(today);
-  return {
-    today,
-    active: all.filter((h) => !h.archived),
-    archived: all.filter((h) => h.archived),
-  };
+  const { settings: s, today } = await getAppContext();
+  const { habits, ...stats } = habitOverview(today, s.weekStart);
+  return { ...stats, today, active: habits.filter((h) => !h.archived), archived: habits.filter((h) => h.archived) };
 }
 
-export async function getHabitDetail(
-  id: number,
-): Promise<{ today: string; habit: HabitSummary; grid: GridCell[][] } | null> {
-  const { today } = await getAppContext();
+export async function getHabitDetail(id: number): Promise<({ today: string } & HabitHistory) | null> {
+  const { settings: s, today } = await getAppContext();
   try {
-    return { today, ...getHabitWithHistory(id, today) };
+    return { today, ...habitHistory(id, today, s.weekStart) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;
@@ -72,14 +66,35 @@ export async function getHabitDetail(
 }
 
 export async function getTodayView() {
-  const { today } = await getAppContext();
-  return { ...getToday(today), inboxId: inboxId(), lists: listLists() };
+  const { settings: s, today } = await getAppContext();
+  const { habits, thisWeek } = habitOverview(today, s.weekStart);
+  const { overdue, dueToday } = getToday(today);
+  return {
+    today,
+    now: Date.now(),
+    dayEndHour: s.dayEndHour,
+    anyHabits: habits.some((h) => !h.archived),
+    habits: habits.filter((h) => !h.archived && h.scheduledToday),
+    perDay: thisWeek.perDay,
+    overdue,
+    dueToday,
+    upcoming: countUpcoming(today),
+    inboxId: inboxId(),
+    lists: listLists(),
+  };
 }
 
 export async function getTasksView(view: TaskView) {
   const { today } = await getAppContext();
   const content = taskView(view, today);
-  return content && { today, ...content, lists: listLists() };
+  if (!content) return null;
+  const { overdue, dueToday } = getToday(today);
+  return {
+    today,
+    ...content,
+    lists: listLists(),
+    counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
+  };
 }
 
 export async function getSettingsView() {

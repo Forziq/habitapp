@@ -23,7 +23,7 @@ const today = dayFor(new Date(), 4);
 const ago = (days: number) => addDays(today, -days);
 const ahead = (days: number) => addDays(today, days);
 const weekdayBit = (date: string) => 1 << ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7);
-const MON_WED_FRI = 0b0010101;
+const MON_TO_SAT = 0b0111111;
 
 // Deterministic gaps so screenshots are stable between runs.
 const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
@@ -64,27 +64,27 @@ async function main() {
   }
 
   const habitRows = [
-    { name: "Drink water", emoji: "💧", type: "count" as const, target: 8, unit: "glasses" },
-    { name: "Read", emoji: "📚" },
-    { name: "Gym", emoji: "🏋️", schedule: "weekdays" as const, weekdays: MON_WED_FRI, reminderTime: "07:30" },
-    { name: "Meditate", emoji: "🧘" },
-    { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "🤸" },
-    { name: "Learn Spanish", emoji: "🇪🇸", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
-  ].map((h, sortOrder) => db.insert(habits).values({ ...h, sortOrder }).returning().get());
-  const [water, read, gym, meditate, stretch] = habitRows;
+    { name: "Drink water", emoji: "", type: "count" as const, target: 8, unit: "glasses", reminderTime: "10:00" },
+    { name: "Read 20 pages", emoji: "", reminderTime: "22:00" },
+    { name: "Meditate", emoji: "", reminderTime: "07:30" },
+    { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "" },
+    { name: "Walk 8,000 steps", emoji: "", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00" },
+    { name: "Learn Spanish", emoji: "", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
+  ].map((h, sortOrder) =>
+    db.insert(habits).values({ ...h, sortOrder, createdAt: new Date(Date.now() - HISTORY_DAYS * 86_400_000) }).returning().get(),
+  );
+  const [water, read, meditate, stretch, walk, spanish] = habitRows;
 
-  // 14-day streak ending today (today partly done), then patchy history.
-  logsFor(water.id, (d) => (d === 0 ? 5 : d < 14 ? 8 : gap(d, 4) ? null : 5 + (d % 4)));
-  // 32-day streak, done today.
-  logsFor(read.id, (d) => (d < 32 || !gap(d, 3) ? 1 : null));
-  // Mon/Wed/Fri with a missed week in every four.
-  logsFor(gym.id, (d) => {
-    if (!(weekdayBit(ago(d)) & MON_WED_FRI)) return null;
-    return Math.floor(d / 7) % 4 === 2 ? null : 1;
-  });
-  // Streak broken three days ago.
-  logsFor(meditate.id, (d) => (d < 4 ? null : d < 20 || gap(d, 2) ? 1 : null));
-  logsFor(stretch.id, (d) => (d === 1 || d === 4 || d === 9 ? 1 : null));
+  // 13-day streak up to yesterday (today partly done), then patchy history.
+  logsFor(water.id, (d) => (d === 0 ? 5 : d < 14 ? (gap(d, 3) ? 9 : 8) : gap(d, 7) ? null : gap(d, 5) ? 5 : 8));
+  // 33-day streak, done today.
+  logsFor(read.id, (d) => (d < 33 || !gap(d, 5) ? 1 : null));
+  // Streak broken at the weekend.
+  logsFor(meditate.id, (d) => (d < 2 || d === 6 || gap(d, 4) ? null : 1));
+  logsFor(stretch.id, (d) => (d < 2 || d === 3 || gap(d, 6) || (d > 9 && d % 5 < 3) ? 1 : null));
+  // Mon to Sat.
+  logsFor(walk.id, (d) => (weekdayBit(ago(d)) & MON_TO_SAT ? (gap(d, 11) ? 4210 : 8000 + ((d * 97) % 900)) : null));
+  logsFor(spanish.id, (d) => (d > 20 && gap(d, 2) ? 1 : null));
 
   const inbox = db.select().from(lists).where(eq(lists.isInbox, true)).get()!;
   const [work, home] = ["Work", "Home", "Someday"].map((name, i) =>
@@ -161,7 +161,7 @@ async function main() {
     { at: hoursAgo(3), source: "mcp", tokenId: claude.id, action: "create", entity: "task", summary: "Added 3 tasks", entityId: null },
     { at: hoursAgo(20), source: "api", tokenId: widget.id, action: "log", entity: "habit", summary: `Set “Drink water” to 5 for ${shortDate(today)}` },
     { at: hoursAgo(30), source: "mcp", tokenId: claude.id, action: "update", entity: "task", summary: "Moved “Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed” to tomorrow" },
-    { at: hoursAgo(52), source: "api", tokenId: claude.id, action: "log", entity: "habit", summary: `Set “Read” to done for ${shortDate(ago(2))}` },
+    { at: hoursAgo(52), source: "api", tokenId: claude.id, action: "log", entity: "habit", summary: `Set “Read 20 pages” to done for ${shortDate(ago(2))}` },
   ] as const;
   // Oldest first, so the newest rows get the highest ids the app sorts by.
   for (const row of [...activityRows].reverse()) db.insert(activityLog).values(row).run();

@@ -61,9 +61,12 @@ export function weekdayIndex(date: string): number {
   return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-/** Monday of the week containing date. */
-export function startOfWeek(date: string): string {
-  return addDays(date, -weekdayIndex(date));
+export type WeekStart = "monday" | "sunday";
+
+/** First day of the week containing date. */
+export function startOfWeek(date: string, weekStart: WeekStart = "monday"): string {
+  const index = weekdayIndex(date);
+  return addDays(date, -(weekStart === "monday" ? index : (index + 1) % 7));
 }
 
 /**
@@ -84,4 +87,32 @@ export function dublinInstant(date: string, time: string): Date {
 export function appDayInstant(day: string, time: string, dayEndHour: number): Date {
   const hour = Number(time.slice(0, 2));
   return dublinInstant(hour < dayEndHour ? addDays(day, 1) : day, time);
+}
+
+export type DayClock = {
+  /** The app day the instant falls in. */
+  day: string;
+  /** Wall-clock time in Dublin, HH:MM. */
+  time: string;
+  /** How much of the day has gone, 0 to 1. */
+  fraction: number;
+  minutesLeft: number;
+  /** After midnight, but the day hasn't ended yet. */
+  pastMidnight: boolean;
+};
+
+/** Where an instant sits in the app day. Days with a clock change are 23 or 25 hours long. */
+export function dayClock(now: Date, dayEndHour: number): DayClock {
+  const { date, hour, minute } = dublinParts(now);
+  const day = dayFor(now, dayEndHour);
+  const boundary = `${String(dayEndHour).padStart(2, "0")}:00`;
+  const start = dublinInstant(day, boundary).getTime();
+  const end = dublinInstant(addDays(day, 1), boundary).getTime();
+  return {
+    day,
+    time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    fraction: Math.min(1, Math.max(0, (now.getTime() - start) / (end - start))),
+    minutesLeft: Math.max(0, Math.ceil((end - now.getTime()) / 60_000)),
+    pastMidnight: date !== day,
+  };
 }

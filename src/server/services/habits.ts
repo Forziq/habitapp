@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { habitLogs, habits, type Habit } from "@/db/schema";
-import { historyGrid, isDone, isScheduled, streaks, type GridCell } from "@/lib/habits";
+import { isDone, isScheduled, streaks } from "@/lib/habits";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay } from "./settings";
 import { calendarDate, defined, idList, timeOfDay } from "./validation";
@@ -72,18 +72,24 @@ function requireHabit(habitId: number): Habit {
   return row;
 }
 
-function logsByHabit(ids: number[]): Map<number, Map<string, number>> {
-  const map = new Map<number, Map<string, number>>();
-  if (ids.length === 0) return map;
-  const rows = getDb().select().from(habitLogs).where(inArray(habitLogs.habitId, ids)).all();
-  for (const r of rows) {
-    if (!map.has(r.habitId)) map.set(r.habitId, new Map());
-    map.get(r.habitId)!.set(r.date, r.value);
+export type HabitWithLogs = { row: Habit; logs: Map<string, number> };
+
+/** One habit, or every habit (archived ones included) in the user's order, with all their logs. */
+export function habitsWithLogs(habitId?: number): HabitWithLogs[] {
+  const db = getDb();
+  const rows =
+    habitId === undefined
+      ? db.select().from(habits).orderBy(asc(habits.sortOrder), asc(habits.id)).all()
+      : [requireHabit(habitId)];
+  const logs = new Map(rows.map((h) => [h.id, new Map<string, number>()]));
+  if (rows.length === 0) return [];
+  for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, [...logs.keys()])).all()) {
+    logs.get(log.habitId)!.set(log.date, log.value);
   }
-  return map;
+  return rows.map((row) => ({ row, logs: logs.get(row.id)! }));
 }
 
-function summarise(h: Habit, logs: Map<string, number>, today: string): HabitSummary {
+export function summarise({ row: h, logs }: HabitWithLogs, today: string): HabitSummary {
   const s = streaks(h, logs, today);
   return {
     id: h.id,
@@ -106,20 +112,11 @@ function summarise(h: Habit, logs: Map<string, number>, today: string): HabitSum
 
 /** Every habit, archived ones included, in the user's order. */
 export function listHabits(today = currentDay()): HabitSummary[] {
-  const rows = getDb().select().from(habits).orderBy(asc(habits.sortOrder), asc(habits.id)).all();
-  const logs = logsByHabit(rows.map((h) => h.id));
-  return rows.map((h) => summarise(h, logs.get(h.id) ?? new Map(), today));
+  return habitsWithLogs().map((entry) => summarise(entry, today));
 }
 
 export function getHabit(habitId: number, today = currentDay()): HabitSummary {
-  const row = requireHabit(habitId);
-  return summarise(row, logsByHabit([habitId]).get(habitId) ?? new Map(), today);
-}
-
-export function getHabitWithHistory(habitId: number, today = currentDay()): { habit: HabitSummary; grid: GridCell[][] } {
-  const row = requireHabit(habitId);
-  const logs = logsByHabit([habitId]).get(habitId) ?? new Map<string, number>();
-  return { habit: summarise(row, logs, today), grid: historyGrid(row, logs, today) };
+  return summarise(habitsWithLogs(habitId)[0], today);
 }
 
 export function createHabit(input: HabitInput): HabitSummary {

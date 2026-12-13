@@ -59,3 +59,8 @@ export function currentDay(now = new Date()): string {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
   return dayFor(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
 }
+
+/** The first day of the week, for figures that go by week. */
+export function currentWeekStart(): Settings["weekStart"] {
+  return getDb().select({ weekStart: settings.weekStart }).from(settings).get()?.weekStart ?? "monday";
+}

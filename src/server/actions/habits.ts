@@ -1,10 +1,11 @@
 "use server";
 
 import * as habits from "@/server/services/habits";
-import { runService, type ActionResult } from "./result";
+import { runService, runServiceFor, type ActionResult } from "./result";
 
-export async function createHabit(input: habits.HabitInput): Promise<ActionResult> {
-  return runService(() => habits.createHabit(input));
+/** Returns the new habit's id, so the screen can offer Undo. */
+export async function createHabit(input: habits.HabitInput): Promise<ActionResult<number>> {
+  return runServiceFor(() => habits.createHabit(input).id);
 }
 
 export async function updateHabit(habitId: number, input: habits.HabitPatch): Promise<ActionResult> {

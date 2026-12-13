@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   appDayInstant,
+  dayClock,
   dayFor,
   daysBetween,
   dublinInstant,
@@ -87,6 +88,8 @@ describe("weekdayIndex and startOfWeek", () => {
   it("finds the Monday of the week", () => {
     expect(startOfWeek("2026-12-13")).toBe("2026-12-07");
     expect(startOfWeek("2026-12-07")).toBe("2026-12-07");
+    expect(startOfWeek("2026-12-13", "sunday")).toBe("2026-12-13");
+    expect(startOfWeek("2026-12-12", "sunday")).toBe("2026-12-06");
   });
 });
 
@@ -112,5 +115,30 @@ describe("dublinInstant and appDayInstant", () => {
   it("puts times before the day end on the next calendar date", () => {
     expect(appDayInstant("2026-12-11", "01:00", 4).toISOString()).toBe("2026-12-12T01:00:00.000Z");
     expect(appDayInstant("2026-12-11", "08:00", 4).toISOString()).toBe("2026-12-11T08:00:00.000Z");
+  });
+});
+
+describe("dayClock", () => {
+  const clock = (iso: string, hour = 4) => dayClock(new Date(iso), hour);
+
+  it("says how far through the day it is", () => {
+    const evening = clock("2026-12-13T21:40:00Z");
+    expect(evening).toMatchObject({ day: "2026-12-13", time: "21:40", minutesLeft: 380, pastMidnight: false });
+    expect(evening.fraction).toBeCloseTo(0.736, 3);
+  });
+
+  it("stays on the same day past midnight", () => {
+    expect(clock("2026-12-14T01:30:00Z")).toMatchObject({ day: "2026-12-13", time: "01:30", minutesLeft: 150, pastMidnight: true });
+  });
+
+  it("starts again when the day ends", () => {
+    expect(clock("2026-12-14T04:00:00Z")).toMatchObject({ day: "2026-12-14", fraction: 0, minutesLeft: 1440, pastMidnight: false });
+    expect(clock("2026-12-14T00:00:00Z", 0)).toMatchObject({ day: "2026-12-14", fraction: 0, pastMidnight: false });
+  });
+
+  it("counts the real length of days with a clock change", () => {
+    // Clocks go forward on 28 March 2027 at 01:00, so the app day of the 27th has 23 hours.
+    expect(clock("2027-03-27T04:00:00Z").minutesLeft).toBe(23 * 60);
+    expect(clock("2027-10-30T03:00:00Z").minutesLeft).toBe(25 * 60);
   });
 });

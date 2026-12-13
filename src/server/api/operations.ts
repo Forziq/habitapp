@@ -5,9 +5,11 @@ import { getDb } from "@/db/client";
 import type { Activity, ApiToken } from "@/db/schema";
 import { recordActivity } from "@/server/services/activity";
 import { invalid, ServiceError } from "@/server/services/errors";
+import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import * as lists from "@/server/services/lists";
-import { changeOwnerSettings, currentDay, settingsFields, settingsInput } from "@/server/services/settings";
+import { search } from "@/server/services/search";
+import { changeOwnerSettings, currentDay, currentWeekStart, settingsFields, settingsInput } from "@/server/services/settings";
 import * as tasks from "@/server/services/tasks";
 import { getToday } from "@/server/services/today";
 import { calendarDate, id } from "@/server/services/validation";
@@ -146,6 +148,20 @@ export const operations: Operation[] = [
     run: () => getToday(currentDay()),
   }),
   operation({
+    name: "search",
+    title: "Search",
+    description: "Find active habits, open tasks (title and notes) and lists that contain some text. At most 8 of each.",
+    method: "GET",
+    path: "/search",
+    input: z.strictObject({ q: z.string().trim().min(1).max(200).describe("Text to look for, upper or lower case.") }),
+    output: z.object({
+      habits: z.array(z.object({ id, name: z.string() })),
+      tasks: z.array(z.object({ id, title: z.string(), listId: id, listName: z.string(), dueDate: z.string().nullable() })),
+      lists: z.array(z.object({ id, name: z.string(), isInbox: z.boolean() })),
+    }),
+    run: ({ q }) => search(q),
+  }),
+  operation({
     name: "list_habits",
     title: "List habits",
     description: "All habits with today's value and streaks.",
@@ -154,6 +170,27 @@ export const operations: Operation[] = [
     input: z.strictObject({ includeArchived: z.boolean().default(false) }),
     output: z.object({ habits: z.array(habitOutput) }),
     run: ({ includeArchived }) => ({ habits: habits.listHabits().filter((h) => includeArchived || !h.archived) }),
+  }),
+  operation({
+    name: "get_habit_stats",
+    title: "Get habit stats",
+    description:
+      "One habit's figures and its last 30 days: completion over 30 days, average value a day, times done, and each day's value. A day is done, part (a count under its target), missed, or off (not due).",
+    method: "GET",
+    path: "/habits/{id}/stats",
+    input: byId,
+    output: z.object({
+      habit: habitOutput,
+      since: z.string().describe("The first day that counts."),
+      last30: z.object({ done: z.number().int(), due: z.number().int(), percent: z.number().int().nullable() }),
+      average: z.number().nullable(),
+      timesDone: z.number().int(),
+      days: z.array(z.object({ date: z.string(), value: z.number().int(), scheduled: z.boolean(), state: z.enum(["done", "part", "missed", "off"]) })),
+    }),
+    run: ({ id: habitId }) => {
+      const { habit, since, last30, average, timesDone, days } = habitHistory(habitId, currentDay(), currentWeekStart());
+      return { habit, since, last30, average, timesDone, days };
+    },
   }),
   operation({
     name: "create_habit",
