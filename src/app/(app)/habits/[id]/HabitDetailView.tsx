@@ -8,7 +8,7 @@ import { HabitForm, HABIT_FORM_ID } from "@/components/HabitForm";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import { useToast } from "@/components/Toast";
 import type { GridCell } from "@/lib/habits";
 import { deleteHabit, setHabitArchived, setHabitLog, updateHabit } from "@/server/actions/habits";
@@ -62,14 +62,14 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
     startTransition(async () => {
       setCellValue({ date: cell.date, value });
       const result = await setHabitLog(habit.id, cell.date, value);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
   function archive() {
     startTransition(async () => {
       const result = await setHabitArchived(habit.id, !habit.archived);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
@@ -77,38 +77,38 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
     setDeleting(false);
     const result = await deleteHabit(habit.id);
     if (result.ok) router.push("/habits");
-    else toast(result.error);
+    else toast(result.error, { tone: "error" });
   }
 
   const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
   return (
     <div className="space-y-6">
-      <TopBar
+      <PageHeader
         title={`${habit.emoji ? `${habit.emoji} ` : ""}${habit.name}`}
         back={{ href: "/habits", label: "Habits" }}
         actions={
-          <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+          <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.75} className="size-5" />} />
         }
       />
 
       <dl className="grid grid-cols-2 gap-3">
-        <div className="rounded-[20px] bg-surface p-4">
-          <dt className="text-footnote text-label-2">Current streak</dt>
-          <dd className="text-title-2 tabular-nums">{days(habit.currentStreak)}</dd>
+        <div className="rounded-card border border-line bg-surface p-4">
+          <dt className="text-small text-ink-2">Current streak</dt>
+          <dd className="text-title tabular-nums">{days(habit.currentStreak)}</dd>
         </div>
-        <div className="rounded-[20px] bg-surface p-4">
-          <dt className="text-footnote text-label-2">Best streak</dt>
-          <dd className="text-title-2 tabular-nums">{days(habit.bestStreak)}</dd>
+        <div className="rounded-card border border-line bg-surface p-4">
+          <dt className="text-small text-ink-2">Best streak</dt>
+          <dd className="text-title tabular-nums">{days(habit.bestStreak)}</dd>
         </div>
       </dl>
 
       <section aria-labelledby="history-heading" className="space-y-2">
-        <h2 id="history-heading" className="text-footnote px-4 font-semibold text-label-2">
+        <h2 id="history-heading" className="text-small px-4 font-semibold text-ink-2">
           Last 12 weeks
         </h2>
-        <div className="rounded-[20px] bg-surface px-2 py-3">
-          <div aria-hidden className="text-caption grid grid-cols-7 text-center text-label-2">
+        <div className="rounded-card border border-line bg-surface px-2 py-3">
+          <div aria-hidden className="text-small grid grid-cols-7 text-center text-ink-2">
             {WEEKDAYS.map((day) => (
               <span key={day}>{day}</span>
             ))}
@@ -117,7 +117,7 @@ export function HabitDetailView({ today, habit, grid }: { today: string; habit: 
             const month = monthLabel(week, index);
             return (
               <div key={week[0].date}>
-                {month && <p className="text-footnote mt-3 px-2 font-semibold text-label-2">{month}</p>}
+                {month && <p className="text-small mt-3 px-2 font-semibold text-ink-2">{month}</p>}
                 <div className="mt-1 grid grid-cols-7">
                   {week.map((cell) => (
                     <DayCell
@@ -199,7 +199,7 @@ function DayCell({
   if (cell.isFuture) return <span aria-hidden className={slot} />;
   if (!cell.scheduled) {
     return (
-      <span role="img" aria-label={label} className={`${slot} text-label-3`}>
+      <span role="img" aria-label={label} className={`${slot} text-ink-3`}>
         {number}
       </span>
     );
@@ -211,7 +211,7 @@ function DayCell({
       aria-label={label}
       aria-pressed={cell.done}
       onClick={onToggle}
-      className={`${slot} text-callout relative text-label ${cell.done ? "bg-accent-fill text-white" : ""} ${
+      className={`${slot} text-body relative text-ink ${cell.done ? "bg-accent text-on-accent" : ""} ${
         cell.date === today ? "outline-2 outline-accent" : ""
       }`}
     >

@@ -10,7 +10,7 @@ import { ListGroup } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { ReorderToggle, SortableGroup } from "@/components/SortableGroup";
 import { TaskRow, shortDate } from "@/components/TaskRow";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import { useToast } from "@/components/Toast";
 import { addDays } from "@/lib/day";
 import { deleteTask, reorderTasks, restoreTask, setTaskCompleted, snoozeTask, updateTask } from "@/server/actions/tasks";
@@ -86,7 +86,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
     startTransition(async () => {
       apply({ type: "toggle", id: task.id });
       const result = await setTaskCompleted(task.id, !task.completed);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
@@ -96,11 +96,10 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
       apply({ type: "remove", id: task.id });
       const result = await deleteTask(task.id);
       if (!result.ok) {
-        toast(result.error);
+        toast(result.error, { tone: "error" });
         return;
       }
       toast("Task deleted", {
-        durationMs: 5000,
         action: {
           label: "Undo",
           onClick: () => {
@@ -120,11 +119,10 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
       apply({ type: "snooze", id: task.id, dueDate: tomorrow, leavesView: view === "today" });
       const result = await snoozeTask(task.id);
       if (!result.ok) {
-        toast(result.error);
+        toast(result.error, { tone: "error" });
         return;
       }
       toast("Moved to tomorrow", {
-        durationMs: 5000,
         action: {
           label: "Undo",
           onClick: () => {
@@ -142,7 +140,7 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
     startTransition(async () => {
       apply({ type: "order", ids });
       const result = await reorderTasks(listId, ids);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
@@ -184,13 +182,13 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
 
   return (
     <div className="space-y-6">
-      <TopBar
+      <PageHeader
         title={title}
         actions={
           <>
             {!isSmart && state.tasks.length > 1 && <ReorderToggle reordering={reordering} onChange={setReordering} />}
-            <IconButton label="Edit lists" onClick={() => setManagingLists(true)} icon={<ListTree aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
-            <IconButton label="Add task" onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+            <IconButton label="Edit lists" onClick={() => setManagingLists(true)} icon={<ListTree aria-hidden strokeWidth={1.75} className="size-5" />} />
+            <IconButton label="Add task" onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />
           </>
         }
       />
@@ -207,27 +205,27 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
               key={item.key}
               href={`/tasks/${item.key}`}
               aria-current={active ? "page" : undefined}
-              className={`text-subhead flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 font-medium ${
-                active ? "bg-accent-fill text-white" : "bg-surface"
+              className={`text-control flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 font-medium ${
+                active ? "bg-accent text-on-accent" : "bg-surface"
               }`}
             >
               {item.name}
-              {item.count ? <span className={`tabular-nums ${active ? "text-white" : "text-label-2"}`}>{item.count}</span> : null}
+              {item.count ? <span className={`tabular-nums ${active ? "text-white" : "text-ink-2"}`}>{item.count}</span> : null}
             </Link>
           );
         })}
       </nav>
 
       {state.tasks.length === 0 ? (
-        <EmptyState message={EMPTY_MESSAGES[view] ?? `No tasks in ${title}`}>
-          <Button variant="tinted" onClick={() => setAdding(true)}>Add a task</Button>
+        <EmptyState title={EMPTY_MESSAGES[view] ?? `No tasks in ${title}`}>
+          <Button variant="quiet" onClick={() => setAdding(true)}>Add a task</Button>
         </EmptyState>
       ) : view === "upcoming" ? (
         upcomingGroups.map(([date, group]) => {
           const heading = date === tomorrow ? "Tomorrow" : shortDate(date);
           return (
             <section key={date} aria-labelledby={`day-${date}`} className="space-y-2">
-              <h2 id={`day-${date}`} className="text-footnote px-4 font-semibold text-label-2">{heading}</h2>
+              <h2 id={`day-${date}`} className="text-small px-4 font-semibold text-ink-2">{heading}</h2>
               <ListGroup label={heading}>{group.map((task) => row(task))}</ListGroup>
             </section>
           );
@@ -258,9 +256,9 @@ export function TasksView({ view, today, title, tasks, completed, lists }: Props
                 >
                   Completed ({state.completed.length})
                   {showCompleted ? (
-                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />
                   ) : (
-                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />
                   )}
                 </button>
               </h2>

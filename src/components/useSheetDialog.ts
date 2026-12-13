@@ -1,17 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
+import { EASE, duration, isDesktop, motionLevel } from "@/lib/motion";
 
-const EXIT_MS = 280;
-const EXIT_REDUCED_MS = 150;
-
-/** Where the panel ends up when it leaves: off the bottom edge on phones, sliding and fading on desktop. */
+/** Where the panel ends up when it leaves: off the bottom edge on phones, sinking and fading on desktop. */
 function exitKeyframes(panel: HTMLElement): Keyframe[] {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return [{ opacity: 0 }];
+  if (motionLevel() === "reduced") return [{ opacity: 0 }];
+  if (isDesktop()) return [{ transform: "translateY(10px)", opacity: 0 }];
   const covered = parseFloat(panel.style.getPropertyValue("--sheet-bottom")) || 0;
-  const distance = panel.offsetHeight + covered;
-  if (window.matchMedia("(min-width: 900px)").matches) return [{ transform: `translateY(${distance / 2}px)`, opacity: 0 }];
-  return [{ transform: `translateY(${distance}px)` }];
+  return [{ transform: `translateY(${panel.offsetHeight + covered}px)` }];
 }
 
 /**
@@ -53,12 +50,7 @@ export function useSheetDialog(open: boolean, onDismiss: () => void) {
       return;
     }
     dialog.dataset.closing = "";
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const animation = panel.animate(exitKeyframes(panel), {
-      duration: reduced ? EXIT_REDUCED_MS : EXIT_MS,
-      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
-      fill: "forwards",
-    });
+    const animation = panel.animate(exitKeyframes(panel), { duration: duration("exit"), easing: EASE.exit, fill: "forwards" });
     animation.finished.then(finish, () => {});
     return () => animation.cancel();
   }, [open]);

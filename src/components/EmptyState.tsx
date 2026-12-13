@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 
-/** A short sentence and, as children, a tinted Button for the next action. */
-export function EmptyState({ message, children }: { message: string; children?: ReactNode }) {
+/** One clear next step: a short title, an optional line of context, and the action. */
+export function EmptyState({ title, message, children }: { title: string; message?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-[20px] bg-surface px-4 py-6 text-center">
-      <p className="text-label-2">{message}</p>
+    <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{title}</p>
+        {message && <p className="text-small text-ink-2">{message}</p>}
+      </div>
       {children}
     </div>
   );

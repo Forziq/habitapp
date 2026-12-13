@@ -17,7 +17,7 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
     setBusy(true);
     const result = await regenerateCalendarLink();
     setBusy(false);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
   }
 
   async function copy() {
@@ -36,19 +36,19 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
       {calendarUrl === null ? (
         <>
           <Row>
-            <p className="text-label-2">Subscribe to your tasks in Apple Calendar.</p>
+            <p className="text-ink-2">Subscribe to your tasks in Apple Calendar.</p>
           </Row>
           <ActionRow label="Create calendar link" disabled={busy} onClick={generate} />
         </>
       ) : (
         <>
           <Row className="flex-col items-stretch gap-1">
-            <span className="text-footnote text-label-2">Calendar link</span>
-            <span className="text-subhead select-all break-all">{calendarUrl}</span>
+            <span className="text-small text-ink-2">Calendar link</span>
+            <span className="text-control select-all break-all">{calendarUrl}</span>
           </Row>
           <Row className="gap-2">
-            <Button variant="tinted" onClick={copy}>Copy link</Button>
-            <Button variant="tinted" href={calendarUrl}>Open in Calendar</Button>
+            <Button variant="quiet" onClick={copy}>Copy link</Button>
+            <Button variant="quiet" href={calendarUrl}>Open in Calendar</Button>
           </Row>
           <ActionRow label="New link" tone="danger" disabled={busy} onClick={() => setConfirming(true)} />
         </>

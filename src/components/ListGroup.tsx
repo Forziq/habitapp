@@ -2,12 +2,12 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-/** Grouped inset list: solid rounded surface, rows divided by hairlines. */
+/** A list on a flat surface, rows divided by 1 px lines. */
 export function ListGroup({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <ul aria-label={label} className="overflow-hidden rounded-[20px] bg-surface">
+    <ul aria-label={label} className="overflow-hidden rounded-card border border-line bg-surface">
       {children}
     </ul>
   );
@@ -15,7 +15,6 @@ export function ListGroup({ children, label }: { children: ReactNode; label?: st
 
 export type SwipeAction = {
   label: string;
-  icon: ReactNode;
   tone: "accent" | "danger" | "neutral";
   onAction: () => void;
 };
@@ -38,18 +37,23 @@ type RowProps = {
   as?: "li" | "div";
   /** Hide the chevron on a row that has a href but also trailing controls. */
   chevron?: boolean;
+  /** Position in the list, so rows rise one after another on a first load. */
+  index?: number;
+  /** Tints the row, e.g. the task open in the side panel. */
+  selected?: boolean;
+  className?: string;
 };
 
 const TONES = {
-  accent: "bg-accent-fill text-white",
-  danger: "bg-danger text-bg",
-  neutral: "bg-label-2 text-bg",
+  accent: "bg-accent text-on-accent",
+  danger: "bg-danger text-on-danger",
+  neutral: "bg-raised text-ink",
 };
-const ACTION_WIDTH = 80;
+const ACTION_WIDTH = 88;
 const FULL_SWIPE = 0.6;
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, href, onClick, swipeActions, as = "li", chevron = true }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, href, onClick, swipeActions, as = "li", chevron = true, index = 0, selected, className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -59,14 +63,14 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
   const maxLeft = leadingActions.length * ACTION_WIDTH;
   const maxRight = trailingActions.length * ACTION_WIDTH;
 
-  const mainClass = "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 py-2 text-left";
+  const mainClass = "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left -outline-offset-2";
   const main = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="text-body line-clamp-2 block break-words">{title}</span>
-        {subtitle && <span className="text-subhead block text-label-2">{subtitle}</span>}
+        <span className="line-clamp-2 block break-words leading-[1.3125rem]">{title}</span>
+        {subtitle && <span className="text-small mt-0.5 block text-ink-2">{subtitle}</span>}
       </span>
-      {href && chevron && <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 shrink-0 text-label-3" />}
+      {href && chevron && <ChevronRight aria-hidden strokeWidth={1.75} className="size-[18px] shrink-0 text-ink-3" />}
     </>
   );
 
@@ -97,10 +101,10 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
     <div className={mainClass}>{main}</div>
   );
   const inner = (
-    <div className="flex items-center gap-3 bg-surface px-4">
-      {leading && <span className="-ml-2 shrink-0">{leading}</span>}
+    <div className={`flex items-center gap-3 px-3.5 transition-colors duration-fast ${selected ? "bg-accent-soft" : href || onClick ? "bg-surface hover:bg-raised" : "bg-surface"}`}>
+      {leading && <span className="shrink-0">{leading}</span>}
       {body}
-      {trailing && <span className="-mr-2 flex shrink-0 items-center">{trailing}</span>}
+      {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
     </div>
   );
 
@@ -113,16 +117,18 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
         setOffset(0);
       }}
       style={{ width: ACTION_WIDTH }}
-      className={`flex flex-col items-center justify-center gap-1 text-caption font-medium ${TONES[action.tone]}`}
+      className={`text-small flex items-center justify-center font-semibold -outline-offset-2 ${TONES[action.tone]}`}
     >
-      {action.icon}
       {action.label}
     </button>
   );
 
   const Root = as;
   return (
-    <Root className={`relative overflow-hidden ${as === "li" ? "border-t border-separator first:border-t-0" : ""}`}>
+    <Root
+      style={{ "--i": index } as CSSProperties}
+      className={`rise relative overflow-hidden ${as === "li" ? "border-t border-line first:border-t-0" : ""} ${className}`}
+    >
       {swipeable && (
         <>
           {leadingActions.length > 0 && (
@@ -178,7 +184,7 @@ export function ListRow({ title, subtitle, leading, trailing, href, onClick, swi
           }
         }}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined, touchAction: swipeable ? "pan-y" : undefined }}
-        className={`relative ${dragging ? "" : "transition-transform duration-300 ease-[var(--ease-spring)] motion-reduce:transition-none"}`}
+        className={`relative ${dragging ? "" : "transition-transform duration-base ease-standard"}`}
       >
         {inner}
       </div>

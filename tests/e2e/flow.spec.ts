@@ -11,14 +11,14 @@ test("habit and task flow", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  await nav.getByRole("link", { name: "Habits", exact: true }).click();
+  await nav.getByRole("link", { name: /^Habits/ }).click();
   await page.getByRole("button", { name: "New habit" }).click();
   await page.getByLabel("Name").fill("Drink water");
   await page.getByText("Tick", { exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: /Drink water/ })).toBeVisible();
 
-  await nav.getByRole("link", { name: "Today", exact: true }).click();
+  await nav.getByRole("link", { name: /^Today/ }).click();
   const tick = page.getByRole("button", { name: "Mark Drink water done" });
   await tick.click();
   await expect(page.getByRole("button", { name: "Mark Drink water not done" })).toHaveAttribute("aria-pressed", "true");
@@ -31,7 +31,7 @@ test("habit and task flow", async ({ page }) => {
   await todayDialog.getByRole("button", { name: "Add task" }).click();
   await expect(page.getByText("Call mum")).toBeVisible();
 
-  await nav.getByRole("link", { name: "Tasks", exact: true }).click();
+  await nav.getByRole("link", { name: /^Inbox/ }).click();
   await page.getByRole("button", { name: "Add task" }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("Buy milk");

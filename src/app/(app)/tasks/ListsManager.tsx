@@ -27,7 +27,7 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
     startTransition(async () => {
       setOrder(ids);
       const result = await reorderLists(ids);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
@@ -35,13 +35,13 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
     event.preventDefault();
     const result = await createList(newName);
     if (result.ok) setNewName("");
-    else toast(result.error);
+    else toast(result.error, { tone: "error" });
   }
 
   async function rename(list: ListItem, name: string) {
     if (name.trim() === list.name) return;
     const result = await renameList(list.id, name);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
   }
 
   async function confirmDelete() {
@@ -50,7 +50,7 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
     setDeleting(null);
     const result = await deleteList(list.id);
     if (!result.ok) {
-      toast(result.error);
+      toast(result.error, { tone: "error" });
       return;
     }
     if (currentView === String(list.id)) router.push("/tasks/inbox");
@@ -68,13 +68,13 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
           onChange={(e) => setNewName(e.target.value)}
           className={`${fieldClass} min-w-0 flex-1`}
         />
-        <Button type="submit" variant="tinted" disabled={newName.trim() === ""}>
+        <Button type="submit" variant="quiet" disabled={newName.trim() === ""}>
           Add list
         </Button>
       </form>
 
       <ListGroup>
-        <ListRow title={<span className="text-label-2">Inbox</span>} />
+        <ListRow title={<span className="text-ink-2">Inbox</span>} />
       </ListGroup>
 
       <SortableGroup

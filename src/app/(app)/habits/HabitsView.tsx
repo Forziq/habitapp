@@ -10,7 +10,7 @@ import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { ReorderToggle, SortableGroup } from "@/components/SortableGroup";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import { useToast } from "@/components/Toast";
 import { createHabit, deleteHabit, reorderHabits, setHabitArchived } from "@/server/actions/habits";
 import type { HabitSummary } from "@/server/services/habits";
@@ -24,7 +24,7 @@ export function scheduleSummary(habit: Pick<HabitSummary, "schedule" | "weekdays
 
 function EmojiBadge({ emoji }: { emoji: string }) {
   return (
-    <span aria-hidden className="flex size-10 items-center justify-center rounded-full bg-fill text-xl">
+    <span aria-hidden className="flex size-10 items-center justify-center rounded-full bg-raised text-xl">
       {emoji}
     </span>
   );
@@ -44,14 +44,14 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
     startTransition(async () => {
       setOrder(ids);
       const result = await reorderHabits(ids);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
   function unarchive(habit: HabitSummary) {
     startTransition(async () => {
       const result = await setHabitArchived(habit.id, false);
-      if (!result.ok) toast(result.error);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
@@ -60,24 +60,24 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
     const habit = deleting;
     setDeleting(null);
     const result = await deleteHabit(habit.id);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
   }
 
   return (
     <div className="space-y-6">
-      <TopBar
+      <PageHeader
         title="Habits"
         actions={
           <>
             {ordered.length > 1 && <ReorderToggle reordering={reordering} onChange={setReordering} />}
-            <IconButton label="New habit" onClick={() => setCreating(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+            <IconButton label="New habit" onClick={() => setCreating(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />
           </>
         }
       />
 
       {ordered.length === 0 ? (
-        <EmptyState message="No habits yet">
-          <Button variant="tinted" onClick={() => setCreating(true)}>Add a habit</Button>
+        <EmptyState title="No habits yet">
+          <Button variant="quiet" onClick={() => setCreating(true)}>Add a habit</Button>
         </EmptyState>
       ) : (
         <SortableGroup
@@ -123,9 +123,9 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
                 >
                   Archived ({archived.length})
                   {showArchived ? (
-                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                    <ChevronDown aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />
                   ) : (
-                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+                    <ChevronRight aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />
                   )}
                 </button>
               </h2>
@@ -140,11 +140,11 @@ export function HabitsView({ active, archived }: { active: HabitSummary[]; archi
                   title={habit.name}
                   trailing={
                     <>
-                      <Button variant="plain" onClick={() => unarchive(habit)} className="px-3">
+                      <Button variant="ghost" onClick={() => unarchive(habit)} className="px-3">
                         Restore
                       </Button>
                       <Button
-                        variant="plain"
+                        variant="ghost"
                         aria-label={`Delete ${habit.name}`}
                         onClick={() => setDeleting(habit)}
                         className="px-3 text-danger!"

@@ -35,8 +35,8 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <div className="w-full max-w-[22rem]">
       {/* eslint-disable-next-line @next/next/no-img-element -- a static SVG needs no optimisation */}
-      <img src="/icons/icon.svg" alt="" width={72} height={72} className="mx-auto size-[72px] rounded-2xl" />
-      <h1 className="text-title-1 mb-6 mt-4 text-center">Habit</h1>
+      <img src="/icons/icon.svg" alt="" width={72} height={72} className="mx-auto size-[72px] rounded-control" />
+      <h1 className="text-title mb-6 mt-4 text-center">Habit</h1>
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="next" value={next} />
         <Field
@@ -48,12 +48,12 @@ export function LoginForm({ next }: { next: string }) {
           autoFocus
           required
         />
-        {error && <p role="alert" className="text-subhead text-danger">{error}</p>}
+        {error && <p role="alert" className="text-control text-danger">{error}</p>}
         <Button type="submit" size="large" disabled={pending} className="w-full">
           Sign in
         </Button>
       </form>
-      <Button variant="tinted" size="large" onClick={usePasskey} disabled={passkeyBusy} className="mt-3 w-full">
+      <Button variant="quiet" size="large" onClick={usePasskey} disabled={passkeyBusy} className="mt-3 w-full">
         Sign in with a passkey
       </Button>
     </div>

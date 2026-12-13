@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt, lte, max, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, lte, max, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { lists, tasks, type Task } from "@/db/schema";
@@ -148,6 +148,10 @@ export function listTasks(filter: TaskFilter = {}): TaskItem[] {
 /** Open tasks due today or earlier, earliest first. */
 export function tasksDueBy(today: string): TaskItem[] {
   return selectTasks().where(and(isOpen, lte(tasks.dueDate, today))).orderBy(...byDue).all().map(toItem);
+}
+
+export function countUpcoming(today: string): number {
+  return getDb().select({ value: count() }).from(tasks).where(and(isOpen, gt(tasks.dueDate, today))).get()!.value;
 }
 
 /** One of the Tasks screens, or null if the list doesn't exist. */

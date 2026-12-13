@@ -84,7 +84,7 @@ export function HabitForm({ initial, onSubmit }: Props) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setWeekdays(weekdays ^ (1 << bit))}
-                  className={`text-footnote min-h-11 rounded-xl ${on ? "bg-accent-fill font-semibold text-white" : "bg-fill"}`}
+                  className={`text-small min-h-11 rounded-control ${on ? "bg-accent font-semibold text-on-accent" : "bg-raised"}`}
                 >
                   {day}
                 </button>
@@ -97,13 +97,13 @@ export function HabitForm({ initial, onSubmit }: Props) {
       <div className="flex items-end gap-2">
         <Field id="habit-reminder" label="Reminder" type="time" value={reminder} onChange={(e) => setReminder(e.target.value)} className="flex-1" />
         {reminder && (
-          <button type="button" onClick={() => setReminder("")} className="text-body min-h-11 shrink-0 rounded-xl px-4 text-accent-text">
+          <button type="button" onClick={() => setReminder("")} className="text-body min-h-11 shrink-0 rounded-control px-4 text-accent-text">
             Clear
           </button>
         )}
       </div>
 
-      {error && <p role="alert" className="text-subhead text-danger">{error}</p>}
+      {error && <p role="alert" className="text-control text-danger">{error}</p>}
     </form>
   );
 }

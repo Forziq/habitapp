@@ -36,7 +36,7 @@ type Props<T extends { id: number }> = {
 export function SortableGroup<T extends { id: number }>({ items, label, onReorder, reordering, nameOf, renderRow }: Props<T>) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 400, tolerance: 8 } }),
   );
   const ids = items.map((item) => item.id);
 
@@ -62,7 +62,7 @@ export function SortableGroup<T extends { id: number }>({ items, label, onReorde
           onClick={() => onReorder(arrayMove(ids, index, index + 1))}
           icon={<ArrowDown aria-hidden strokeWidth={1.75} className="size-5" />}
         />
-        <GripVertical aria-hidden strokeWidth={1.75} className="size-5 text-label-3" />
+        <GripVertical aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />
       </>
     ) : null;
 
@@ -92,8 +92,8 @@ function SortableItem({ id, children }: { id: number; children: ReactNode }) {
       ref={setNodeRef}
       style={style}
       {...listeners}
-      className={`select-none border-t border-separator bg-surface first:border-t-0 [-webkit-touch-callout:none] motion-reduce:transition-none! ${
-        isDragging ? "relative z-10 rounded-[14px] shadow-lg" : ""
+      className={`select-none border-t border-line bg-surface first:border-t-0 [-webkit-touch-callout:none]  ${
+        isDragging ? "relative z-10 rounded-control shadow-dialog" : ""
       }`}
     >
       {children}
@@ -104,10 +104,10 @@ function SortableItem({ id, children }: { id: number; children: ReactNode }) {
 /** Top-bar control that switches reorder mode on ("Reorder") and off ("Done"). */
 export function ReorderToggle({ reordering, onChange }: { reordering: boolean; onChange: (on: boolean) => void }) {
   return reordering ? (
-    <Button variant="plain" onClick={() => onChange(false)} className="glass rounded-full">
+    <Button variant="quiet" onClick={() => onChange(false)}>
       Done
     </Button>
   ) : (
-    <IconButton label="Reorder" onClick={() => onChange(true)} icon={<ArrowUpDown aria-hidden strokeWidth={1.75} className="size-[22px]" />} />
+    <IconButton label="Reorder" onClick={() => onChange(true)} icon={<ArrowUpDown aria-hidden strokeWidth={1.75} className="size-5" />} />
   );
 }

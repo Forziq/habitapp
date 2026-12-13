@@ -2,7 +2,7 @@
 
 import { addDays, dublinParts } from "@/lib/day";
 import { EmptyState } from "@/components/EmptyState";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import type { ActivityItem } from "@/server/services/activity";
 import { Row, Section } from "../ui";
 
@@ -37,10 +37,10 @@ export function ActivityView({ today, activity }: { today: string; activity: Act
 
   return (
     <div className="space-y-6">
-      <TopBar title="Activity" back={{ href: "/settings", label: "Settings" }} />
+      <PageHeader title="Activity" back={{ href: "/settings", label: "Settings" }} />
       {groups.length === 0 ? (
-        <EmptyState message="No changes yet">
-          <p className="text-footnote text-label-2">Changes made through the API or Claude show up here.</p>
+        <EmptyState title="No changes yet">
+          <p className="text-small text-ink-2">Changes made through the API or Claude show up here.</p>
         </EmptyState>
       ) : (
         groups.map(({ date, items }) => (
@@ -48,7 +48,7 @@ export function ActivityView({ today, activity }: { today: string; activity: Act
             {items.map((item) => (
               <Row key={item.id} className="flex-col items-stretch gap-0.5 py-3">
                 <span className="text-body break-words">{item.summary}</span>
-                <span className="text-footnote text-label-2">
+                <span className="text-small text-ink-2">
                   {item.tokenName} · {item.source === "mcp" ? "MCP" : "API"} · {timeLabel(item.at)}
                 </span>
               </Row>

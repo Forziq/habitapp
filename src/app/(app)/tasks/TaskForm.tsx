@@ -59,7 +59,7 @@ export function TaskForm({ task, defaults, lists, onDone, onDelete, onSnooze }: 
     const result = task ? await updateTask(task.id, input) : await createTask(input);
     setSaving(false);
     if (result.ok) onDone();
-    else toast(result.error);
+    else toast(result.error, { tone: "error" });
   }
 
   return (
@@ -81,7 +81,7 @@ export function TaskForm({ task, defaults, lists, onDone, onDelete, onSnooze }: 
       <div className="flex items-end gap-2">
         <Field id="task-due-date" label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="flex-1" />
         {dueDate && (
-          <button type="button" onClick={() => setDueDate("")} className="text-body min-h-11 shrink-0 rounded-xl px-3 text-accent-text">
+          <button type="button" onClick={() => setDueDate("")} className="text-body min-h-11 shrink-0 rounded-control px-3 text-accent-text">
             Clear
           </button>
         )}
@@ -97,11 +97,11 @@ export function TaskForm({ task, defaults, lists, onDone, onDelete, onSnooze }: 
       {task && (
         <div className="space-y-2 pt-2">
           {onSnooze && (
-            <Button variant="tinted" onClick={onSnooze} className="w-full">
+            <Button variant="quiet" onClick={onSnooze} className="w-full">
               Move to tomorrow
             </Button>
           )}
-          <Button variant="destructive" onClick={onDelete} className="w-full">
+          <Button variant="danger" onClick={onDelete} className="w-full">
             Delete task
           </Button>
         </div>

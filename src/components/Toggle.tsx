@@ -3,7 +3,7 @@ type Props = { id: string; label: string; checked: boolean; onChange: (checked: 
 /** Switch, 51 x 31 visually with a 44 px hit area. */
 export function Toggle({ id, label, checked, onChange }: Props) {
   return (
-    <label htmlFor={id} className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center">
+    <label htmlFor={id} className="relative inline-flex h-11 w-[51px] shrink-0 cursor-pointer items-center justify-center">
       <span className="sr-only">{label}</span>
       <input
         id={id}
@@ -15,9 +15,9 @@ export function Toggle({ id, label, checked, onChange }: Props) {
       />
       <span
         aria-hidden
-        className="relative h-[31px] w-[51px] rounded-full bg-fill transition-colors duration-200 peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent motion-reduce:transition-none peer-checked:[&>span]:translate-x-5"
+        className="relative h-[31px] w-[51px] rounded-full bg-track transition-colors duration-base peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-checked:[&>span]:translate-x-5"
       >
-        <span className="absolute left-0.5 top-0.5 size-[27px] rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none" />
+        <span className="absolute left-[3px] top-[3px] size-[25px] rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-transform duration-base ease-standard" />
       </span>
     </label>
   );

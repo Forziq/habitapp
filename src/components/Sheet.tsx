@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { isDesktop } from "@/lib/motion";
+import { X } from "lucide-react";
+import { Button, buttonClass } from "./Button";
+import { IconButton } from "./IconButton";
 import { useHeldWhileClosing, useSheetDialog } from "./useSheetDialog";
 
 type PrimaryAction = {
@@ -15,6 +19,8 @@ type SheetProps = {
   children: ReactNode;
   primaryAction?: PrimaryAction;
   cancelLabel?: string;
+  /** Ignore drags, Esc and taps outside, e.g. until a token shown once has been copied. */
+  locked?: boolean;
   /** Medium sheets size to their content; large ones fill the space above the keyboard. */
   detent?: "medium" | "large";
 };
@@ -42,10 +48,11 @@ function lockBodyScroll() {
 /**
  * Modal sheet on a native <dialog> (focus trap, inert background, Esc, top layer).
  * The dialog fills the screen; the panel inside follows the visual viewport so it
- * sits above the on-screen keyboard. Drag the header down to dismiss.
+ * sits above the on-screen keyboard. Drag the header down to dismiss. On desktop it is a
+ * centred dialog with its actions in a footer.
  */
-export function Sheet({ open, onClose, title, children, primaryAction, cancelLabel = "Cancel", detent = "medium" }: SheetProps) {
-  const { dialogProps, panelRef, visible } = useSheetDialog(open, onClose);
+export function Sheet({ open, onClose, title, children, primaryAction, cancelLabel = "Cancel", locked = false, detent = "medium" }: SheetProps) {
+  const { dialogProps, panelRef, visible } = useSheetDialog(open, locked ? () => {} : onClose);
   // Keep showing what was open while the sheet slides away, even if the caller has cleared it.
   const shown = useHeldWhileClosing(open, { title, children, primaryAction });
 
@@ -79,7 +86,7 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
   function moveTo(offset: number, animate: boolean) {
     const panel = panelRef.current;
     if (!panel) return;
-    panel.style.transition = animate ? "transform 300ms var(--ease-spring)" : "none";
+    panel.style.transition = animate ? "transform var(--base) var(--ease-standard)" : "none";
     panel.style.transform = offset > 0 ? `translateY(${offset}px)` : "";
   }
 
@@ -87,6 +94,10 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
     const state = drag.current;
     drag.current = null;
     if (!state) return;
+    if (locked) {
+      moveTo(0, true);
+      return;
+    }
     const velocity = state.offset / Math.max(1, performance.now() - state.startTime);
     if (state.offset > DISMISS_DISTANCE || velocity > DISMISS_VELOCITY) {
       // The exit animation carries on from where the finger let go.
@@ -96,26 +107,45 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
     }
   }
 
+  const action = shown.primaryAction;
+  const primary = (className: string) =>
+    action && (
+      <button
+        type={action.form ? "submit" : "button"}
+        form={action.form}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        className={`${buttonClass()} ${className}`}
+      >
+        {action.label}
+      </button>
+    );
+
   return (
     <dialog
       {...dialogProps}
       aria-label={shown.title}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || !action || action.disabled) return;
+        e.preventDefault();
+        if (action.form) document.querySelector<HTMLFormElement>(`#${action.form}`)?.requestSubmit();
+        else action.onClick?.();
+      }}
       // z-50 changes nothing on screen (a modal is in the top layer) but tells axe the tab bar is underneath.
-      className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-label backdrop:bg-black/40"
+      className="z-50 m-0 size-full max-h-none max-w-none bg-transparent p-0 text-ink"
     >
       {visible && (
         <div
           ref={panelRef}
           data-sheet-panel
-          className={`sheet-panel glass glass-thick absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex flex-col overflow-hidden rounded-t-[28px] desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-1/2 desk:w-full desk:max-w-lg desk:-translate-x-1/2 desk:-translate-y-1/2 desk:rounded-[28px] ${
-            detent === "large" ? "h-full" : ""
+          className={`sheet-panel absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[calc(var(--sheet-space,100dvh)-env(safe-area-inset-top)-48px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
+            detent === "large" ? "h-full desk:h-auto" : ""
           }`}
-          style={{ maxHeight: "calc(var(--sheet-space, 100dvh) - env(safe-area-inset-top) - 64px)" }}
         >
           <div
-            className="shrink-0 touch-none select-none"
+            className="shrink-0 touch-none select-none desk:touch-auto desk:border-b desk:border-line"
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
+              if (isDesktop() || (e.target as HTMLElement).closest("button")) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               drag.current = { startY: e.clientY, startTime: performance.now(), offset: 0 };
             }}
@@ -127,29 +157,28 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
           >
-            <div aria-hidden className="mx-auto mt-2 h-1 w-9 rounded-full bg-label-3" />
-            <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1">
-              <button type="button" onClick={onClose} className="text-body min-h-11 min-w-11 rounded-full px-3 text-accent-text">
+            <div aria-hidden className="mx-auto mt-2 h-[5px] w-9 rounded-[3px] bg-line-strong desk:hidden" />
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-2 desk:flex desk:justify-between desk:px-5 desk:py-3">
+              <Button variant="ghost" onClick={onClose} className="-ml-2 justify-self-start desk:hidden">
                 {cancelLabel}
-              </button>
-              <h2 className="text-headline min-w-0 truncate text-center">{shown.title}</h2>
-              {shown.primaryAction ? (
-                <button
-                  type={shown.primaryAction.form ? "submit" : "button"}
-                  form={shown.primaryAction.form}
-                  onClick={shown.primaryAction.onClick}
-                  disabled={shown.primaryAction.disabled}
-                  className="text-headline min-h-11 min-w-11 rounded-full px-3 text-accent-text disabled:text-label-2"
-                >
-                  {shown.primaryAction.label}
-                </button>
-              ) : (
-                <span className="min-w-11" />
-              )}
+              </Button>
+              <h2 className="text-head min-w-0 truncate text-center desk:text-title">{shown.title}</h2>
+              {primary("justify-self-end desk:hidden")}
+              <IconButton
+                variant="plain"
+                label="Close"
+                onClick={onClose}
+                icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
+                className="-mr-2 max-desk:hidden"
+              />
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3.5 desk:p-5">
             {shown.children}
+          </div>
+          <div className="hidden shrink-0 justify-end gap-2 border-t border-line px-5 py-3.5 desk:flex">
+            <Button variant="quiet" onClick={onClose}>{cancelLabel}</Button>
+            {primary("")}
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-test("dragging the tab bar lens onto a tab opens that tab", async ({ page }) => {
+test("dragging along the tab bar onto a tab opens that tab", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -28,12 +28,12 @@ test("dragging the tab bar lens onto a tab opens that tab", async ({ page }) => 
     await fire("nav", "pointermove", from + ((to - from) * step) / 8);
     await page.waitForTimeout(16);
   }
-  await expect(page.locator(".tab-lens")).toHaveAttribute("data-lifted", "");
+  await expect(page.locator(".tab-marker")).toHaveAttribute("data-dragging", "");
   await fire("nav", "pointerup", to);
 
   await expect(page).toHaveURL(/\/tasks\/inbox$/);
   await expect(nav.getByRole("link", { name: "Tasks" })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".tab-lens")).not.toHaveAttribute("data-lifted", "");
+  await expect(page.locator(".tab-marker")).not.toHaveAttribute("data-dragging", "");
 });
 
 test("a sheet animates out before it closes, keeping its content", async ({ page }) => {

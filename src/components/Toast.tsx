@@ -2,11 +2,17 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GlassSurface } from "./GlassSurface";
+import { duration } from "@/lib/motion";
 
-type ToastOptions = { action?: { label: string; onClick: () => void }; durationMs?: number };
-type ToastState = { message: string; options: ToastOptions; key: number; host: HTMLElement | null };
+type ToastOptions = {
+  action?: { label: string; onClick: () => void };
+  /** Errors stay until they are dismissed. */
+  tone?: "error";
+};
+type ToastState = { message: string; options: ToastOptions; key: number; host: HTMLElement | null; leaving?: boolean };
 type ToastFn = (message: string, options?: ToastOptions) => void;
+
+const STAY_MS = 5000;
 
 const ToastContext = createContext<ToastFn>(() => {});
 
@@ -21,7 +27,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback(() => {
     clearTimeout(timer.current);
-    setCurrent(null);
+    setCurrent((state) => state && { ...state, leaving: true });
+    timer.current = setTimeout(() => setCurrent(null), duration("exit"));
   }, []);
 
   const toast = useCallback<ToastFn>(
@@ -39,36 +46,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         { once: true },
       );
       setCurrent({ message, options, key, host });
-      timer.current = setTimeout(() => setCurrent(null), options.durationMs ?? 4000);
+      if (options.tone !== "error") timer.current = setTimeout(dismiss, STAY_MS);
     },
-    [],
+    [dismiss],
   );
 
+  const error = current?.options.tone === "error";
+  const action = current?.options.action ?? (error ? { label: "Dismiss", onClick: () => {} } : undefined);
   const layer = (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 desk:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 desk:bottom-6 desk:left-(--sidebar) desk:justify-start desk:px-6"
     >
       {current && (
-        <GlassSurface
+        <div
           key={current.key}
-          className="toast-capsule text-subhead pointer-events-auto flex max-w-md items-center gap-3 rounded-full py-1 pl-5 pr-2 text-label"
+          inert={current.leaving}
+          data-leaving={current.leaving ? "" : undefined}
+          className={`toast-panel text-control pointer-events-auto flex min-h-14 w-full max-w-md items-center gap-3 rounded-card py-1.5 pl-4 pr-2 desk:w-[360px] ${
+            error ? "bg-danger-soft text-danger" : "bg-ink text-ground shadow-toast"
+          }`}
         >
-          <span className="py-2">{current.message}</span>
-          {current.options.action && (
+          <span className="flex-1 py-1.5">{current.message}</span>
+          {action && (
             <button
               type="button"
-              className="min-h-11 min-w-11 rounded-full px-3 font-semibold text-accent-text"
+              className={`min-h-11 min-w-11 shrink-0 rounded-control px-3 font-semibold outline-current! ${error ? "" : "text-(--toast-action)"}`}
               onClick={() => {
-                current.options.action?.onClick();
+                action.onClick();
                 dismiss();
               }}
             >
-              {current.options.action.label}
+              {action.label}
             </button>
           )}
-        </GlassSurface>
+        </div>
       )}
     </div>
   );

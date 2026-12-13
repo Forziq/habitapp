@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { ListGroup } from "@/components/ListGroup";
 
-export const ROW_BORDER = "border-t border-separator first:border-t-0";
+export const ROW_BORDER = "border-t border-line first:border-t-0";
 
 /** A grouped list with a Footnote header. Children are `<li>` rows. */
 export function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   const id = `section-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-footnote px-4 font-semibold text-label-2">{title}</h2>
+      <h2 id={id} className="text-small px-4 font-semibold text-ink-2">{title}</h2>
       <ListGroup label={title}>{children}</ListGroup>
-      {note && <p className="text-footnote px-4 text-label-2">{note}</p>}
+      {note && <p className="text-small px-4 text-ink-2">{note}</p>}
     </section>
   );
 }
@@ -42,7 +42,7 @@ export function ActionRow({
         type={type}
         onClick={onClick}
         disabled={disabled}
-        className={`text-body min-h-[52px] w-full px-4 text-left disabled:text-label-2 ${TONES[tone]}`}
+        className={`text-body min-h-[52px] w-full px-4 text-left disabled:text-ink-2 ${TONES[tone]}`}
       >
         {label}
       </button>

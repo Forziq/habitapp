@@ -1,6 +1,5 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
@@ -9,7 +8,7 @@ import { ListRow } from "@/components/ListGroup";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import { dublinParts } from "@/lib/day";
 import { createToken, revokeToken } from "@/server/actions/tokens";
 import type { TokenItem } from "@/server/services/tokens";
@@ -66,7 +65,7 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
       setNewToken(result.data.token);
       setCreating(false);
     } else {
-      toast(result.error);
+      toast(result.error, { tone: "error" });
     }
   }
 
@@ -76,12 +75,12 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
     setRevoking(null);
     setSelected(null);
     const result = await revokeToken(token.id);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
   }
 
   return (
     <div className="space-y-6">
-      <TopBar title="Integrations" back={{ href: "/settings", label: "Settings" }} />
+      <PageHeader title="Integrations" back={{ href: "/settings", label: "Settings" }} />
 
       <Section
         title="Access tokens"
@@ -97,7 +96,6 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
               trailing: [
                 {
                   label: "Revoke",
-                  icon: <Trash2 aria-hidden strokeWidth={1.75} className="size-5" />,
                   tone: "danger",
                   onAction: () => setRevoking(token),
                 },
@@ -107,7 +105,7 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
         ))}
         {tokens.length === 0 && (
           <Row>
-            <p className="text-label-2">No tokens yet.</p>
+            <p className="text-ink-2">No tokens yet.</p>
           </Row>
         )}
         <ActionRow
@@ -122,11 +120,11 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
 
       <Section title="Claude Code" note="Replace <token> with a token you've created.">
         <Row className="flex-col items-stretch gap-2 py-3">
-          <p className="text-label-2">Run this in a terminal to let Claude Code use your habits and tasks.</p>
-          <code className="text-subhead select-all break-all font-mono">{command}</code>
+          <p className="text-ink-2">Run this in a terminal to let Claude Code use your habits and tasks.</p>
+          <code className="text-control select-all break-all font-mono">{command}</code>
         </Row>
         <Row>
-          <Button variant="tinted" onClick={() => copy(command, "Command copied.", "Couldn't copy the command.")}>
+          <Button variant="quiet" onClick={() => copy(command, "Command copied.", "Couldn't copy the command.")}>
             Copy command
           </Button>
         </Row>
@@ -169,15 +167,15 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
         cancelLabel="Done"
       >
         <div className="space-y-4">
-          <p className="text-label-2">Copy it now. You won&apos;t be able to see it again.</p>
+          <p className="text-ink-2">Copy it now. You won&apos;t be able to see it again.</p>
           <code
             data-testid="new-token"
-            className="text-subhead block select-all break-all rounded-xl bg-fill p-3 font-mono"
+            className="text-control block select-all break-all rounded-control bg-raised p-3 font-mono"
           >
             {newToken}
           </code>
           <Button
-            variant="tinted"
+            variant="quiet"
             onClick={() => newToken && copy(newToken, "Token copied.", "Couldn't copy the token.")}
           >
             Copy token
@@ -193,7 +191,7 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
               <Detail label="Created" value={dateTimeLabel(selected.createdAt)} />
               <Detail label="Last used" value={selected.lastUsedAt ? dateTimeLabel(selected.lastUsedAt) : "Never"} />
             </dl>
-            <Button variant="destructive" onClick={() => setRevoking(selected)} className="w-full">
+            <Button variant="danger" onClick={() => setRevoking(selected)} className="w-full">
               Revoke token
             </Button>
           </div>
@@ -215,7 +213,7 @@ export function IntegrationsView({ tokens, mcpUrl }: { tokens: TokenItem[]; mcpU
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-label-2">{label}</dt>
+      <dt className="text-ink-2">{label}</dt>
       <dd className="text-right">{value}</dd>
     </div>
   );

@@ -123,7 +123,7 @@ export function NotificationsSection({
         label: deviceLabel(),
       });
       if (result.ok) setEndpoint(subscription.endpoint);
-      else toast(result.error);
+      else toast(result.error, { tone: "error" });
     } catch {
       toast("Couldn't enable notifications on this device.");
     } finally {
@@ -137,7 +137,7 @@ export function NotificationsSection({
     setRemoving(null);
     const result = await removePushSubscription(device.id);
     if (!result.ok) {
-      toast(result.error);
+      toast(result.error, { tone: "error" });
       return;
     }
     if (device.endpoint === endpoint) {
@@ -155,7 +155,7 @@ export function NotificationsSection({
     setBusy(true);
     const result = await sendTestNotification();
     setBusy(false);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
     else toast(`Sent to ${result.data.sent} device${result.data.sent === 1 ? "" : "s"}.`);
   }
 
@@ -172,7 +172,7 @@ export function NotificationsSection({
         {children}
         {message[support] && (
           <Row>
-            <p className="text-label-2">{message[support]}</p>
+            <p className="text-ink-2">{message[support]}</p>
           </Row>
         )}
         {support === "ready" && !enabledHere && (
@@ -185,14 +185,14 @@ export function NotificationsSection({
               <>
                 {device.label || "Device"}
                 {device.endpoint === endpoint && (
-                  <span className="text-caption ml-2 rounded-full bg-fill px-2 py-0.5 text-label-2">This device</span>
+                  <span className="text-small ml-2 rounded-full bg-raised px-2 py-0.5 text-ink-2">This device</span>
                 )}
               </>
             }
             subtitle={addedLabel(device.createdAt)}
             trailing={
               <Button
-                variant="plain"
+                variant="ghost"
                 aria-label={`Remove ${device.label || "device"}`}
                 onClick={() => setRemoving(device)}
                 className="px-3 text-danger!"
@@ -204,7 +204,7 @@ export function NotificationsSection({
         ))}
         {devices.length === 0 && (
           <Row>
-            <p className="text-label-2">No devices yet.</p>
+            <p className="text-ink-2">No devices yet.</p>
           </Row>
         )}
         <ActionRow label="Send test notification" disabled={busy || devices.length === 0} onClick={sendTest} />

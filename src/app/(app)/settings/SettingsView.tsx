@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Trash2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { startTransition, useOptimistic, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
 import { Button } from "@/components/Button";
@@ -9,7 +9,7 @@ import { Field, fieldClass } from "@/components/Field";
 import { ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { Toggle } from "@/components/Toggle";
-import { TopBar } from "@/components/TopBar";
+import { PageHeader } from "@/components/PageHeader";
 import { accentStyle } from "@/lib/accent";
 import { useToast } from "@/components/Toast";
 import { ActionRow, Row, Section, addedLabel } from "./ui";
@@ -68,7 +68,7 @@ export function SettingsView({
       if (change.accent) setAccentStyle(change.accent);
       const result = await updateSettings(change);
       if (!result.ok) {
-        toast(result.error);
+        toast(result.error, { tone: "error" });
         if (change.accent) setAccentStyle(settings.accent);
       }
     });
@@ -78,7 +78,7 @@ export function SettingsView({
 
   return (
     <div className="space-y-6">
-      <TopBar title="Settings" />
+      <PageHeader title="Settings" />
 
       <Section title="Day" note="Ticks before this time count for the previous day.">
         <Row className="justify-between">
@@ -114,8 +114,8 @@ export function SettingsView({
       </NotificationsSection>
 
       <section aria-labelledby="section-appearance" className="space-y-2">
-        <h2 id="section-appearance" className="text-footnote px-4 font-semibold text-label-2">Appearance</h2>
-        <div className="space-y-3 rounded-[20px] bg-surface p-4">
+        <h2 id="section-appearance" className="text-small px-4 font-semibold text-ink-2">Appearance</h2>
+        <div className="space-y-3 rounded-card border border-line bg-surface p-4">
           <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-3">
             {SWATCHES.map(([name, hex]) => {
               const selected = accent === hex;
@@ -129,7 +129,7 @@ export function SettingsView({
                   onClick={() => save({ accent: hex })}
                   style={{ backgroundColor: hex }}
                   className={`flex size-11 items-center justify-center rounded-full text-white ${
-                    selected ? "outline-2 outline-offset-2 outline-label" : ""
+                    selected ? "outline-2 outline-offset-2 outline-ink" : ""
                   }`}
                 >
                   {selected && <Check aria-hidden strokeWidth={3} className="size-5 drop-shadow" />}
@@ -144,7 +144,7 @@ export function SettingsView({
               type="color"
               value={current.accent}
               onChange={(e) => save({ accent: e.target.value })}
-              className="h-11 w-16 rounded-xl border-0 bg-fill p-1"
+              className="h-11 w-16 rounded-control border-0 bg-raised p-1"
             />
           </div>
         </div>
@@ -161,14 +161,14 @@ export function SettingsView({
       <PasswordSection />
 
       <Section title="Data">
-        <li className="border-t border-separator first:border-t-0">
+        <li className="border-t border-line first:border-t-0">
           <a href="/api/export" download className="text-body flex min-h-[52px] items-center px-4 text-accent-text">
             Export data (JSON)
           </a>
         </li>
       </Section>
 
-      <ul className="overflow-hidden rounded-[20px] bg-surface" aria-label="Account">
+      <ul className="overflow-hidden rounded-card border border-line bg-surface" aria-label="Account">
         <ActionRow label="Sign out" tone="danger" onClick={() => setSigningOut(true)} />
       </ul>
       <ConfirmSheet
@@ -224,7 +224,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
       const response = await startRegistration({ optionsJSON: options });
       const result = await registerPasskey(response, name);
       if (result.ok) setAdding(false);
-      else toast(result.error);
+      else toast(result.error, { tone: "error" });
     } catch (error) {
       toast(error instanceof Error && error.name === "NotAllowedError" ? "Passkey setup was cancelled." : "Passkey setup failed.");
     }
@@ -236,7 +236,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
     if (!renaming) return;
     const result = await renamePasskey(renaming.id, name);
     if (result.ok) setRenaming(null);
-    else toast(result.error);
+    else toast(result.error, { tone: "error" });
   }
 
   async function remove() {
@@ -245,7 +245,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
     setRemoving(null);
     setRenaming(null);
     const result = await removePasskey(key.id);
-    if (!result.ok) toast(result.error);
+    if (!result.ok) toast(result.error, { tone: "error" });
   }
 
   return (
@@ -264,7 +264,6 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
               trailing: [
                 {
                   label: "Remove",
-                  icon: <Trash2 aria-hidden strokeWidth={1.75} className="size-5" />,
                   tone: "danger",
                   onAction: () => setRemoving(key),
                 },
@@ -274,7 +273,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
         ))}
         {passkeys.length === 0 && (
           <Row>
-            <p className="text-label-2">No passkeys yet.</p>
+            <p className="text-ink-2">No passkeys yet.</p>
           </Row>
         )}
         <ActionRow
@@ -305,7 +304,7 @@ function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
       >
         <form id="passkey-rename-form" onSubmit={rename} className="space-y-4">
           <Field id="passkey-rename" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          <Button variant="destructive" onClick={() => setRemoving(renaming)} className="w-full">
+          <Button variant="danger" onClick={() => setRemoving(renaming)} className="w-full">
             Remove passkey
           </Button>
         </form>
@@ -341,18 +340,18 @@ function PasswordSection() {
       setConfirm("");
       toast("Password changed. Other devices are signed out.");
     } else {
-      toast(result.error);
+      toast(result.error, { tone: "error" });
     }
   }
 
   return (
     <section aria-labelledby="section-password" className="space-y-2">
-      <h2 id="section-password" className="text-footnote px-4 font-semibold text-label-2">Password</h2>
-      <form onSubmit={submit} className="space-y-3 rounded-[20px] bg-surface p-4">
+      <h2 id="section-password" className="text-small px-4 font-semibold text-ink-2">Password</h2>
+      <form onSubmit={submit} className="space-y-3 rounded-card border border-line bg-surface p-4">
         <Field id="password-current" label="Current" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         <Field id="password-new" label="New" type="password" required autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
         <Field id="password-confirm" label="Repeat new" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        <Button type="submit" variant="tinted" disabled={busy} className="w-full">
+        <Button type="submit" variant="quiet" disabled={busy} className="w-full">
           Change password
         </Button>
       </form>

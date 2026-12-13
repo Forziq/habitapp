@@ -1,9 +1,10 @@
 "use client";
 
-import { CalendarClock, Check, Trash2 } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { addDays } from "@/lib/day";
 import type { TaskItem } from "@/server/services/tasks";
+import { Badge } from "./Badge";
 import { ListRow } from "./ListGroup";
 
 type TaskRowProps = {
@@ -17,6 +18,7 @@ type TaskRowProps = {
   /** Move up/down controls while reordering. */
   reorderControls?: ReactNode;
   as?: "li" | "div";
+  index?: number;
 };
 
 /** "Tue 8 Dec" from a YYYY-MM-DD string, independent of the viewer's time zone. */
@@ -37,15 +39,46 @@ function dueLabel(date: string, today: string): { text: string; overdue: boolean
 }
 
 const PRIORITIES = [
-  { mark: "", name: "", colour: "" },
-  { mark: "!", name: "Low priority", colour: "text-accent-text" },
-  { mark: "!!", name: "Medium priority", colour: "text-warning" },
-  { mark: "!!!", name: "High priority", colour: "text-danger" },
+  { mark: "—", name: "No priority" },
+  { mark: "! Low", name: "Low priority" },
+  { mark: "!! Med", name: "Medium priority" },
+  { mark: "!!! High", name: "High priority" },
 ];
 
-export function TaskRow({ task, today, onToggle, onOpen, showList, swipe, reorderControls, as }: TaskRowProps) {
+export function PriorityBadge({ priority, className }: { priority: number; className?: string }) {
+  const { mark, name } = PRIORITIES[priority];
+  return (
+    <Badge figure className={className}>
+      <span aria-hidden>{mark}</span>
+      <span className="sr-only">{name}</span>
+    </Badge>
+  );
+}
+
+/** The 24 px box in a 44 px target that completes or reopens a task. */
+export function TaskCheckbox({ task, onToggle }: { task: Pick<TaskItem, "title" | "completed">; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={task.completed}
+      aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.title}`}
+      onClick={onToggle}
+      className="flex size-11 shrink-0 items-center justify-center rounded-control"
+    >
+      <span
+        className={`flex size-6 items-center justify-center rounded-[6px] border-[1.75px] transition-colors duration-fast ${
+          task.completed ? "border-accent bg-accent text-on-accent" : "border-line-strong"
+        }`}
+      >
+        {task.completed && <Check aria-hidden strokeWidth={2.5} className="size-4" />}
+      </span>
+    </button>
+  );
+}
+
+export function TaskRow({ task, today, onToggle, onOpen, showList, swipe, reorderControls, as, index }: TaskRowProps) {
   const due = task.dueDate ? dueLabel(task.dueDate, today) : null;
-  const priority = PRIORITIES[task.priority];
   const subtitle =
     due || showList ? (
       <>
@@ -63,58 +96,18 @@ export function TaskRow({ task, today, onToggle, onOpen, showList, swipe, reorde
   return (
     <ListRow
       as={as}
-      title={<span className={task.completed ? "text-label-2 line-through" : ""}>{task.title}</span>}
+      index={index}
+      title={<span className={task.completed ? "strike text-ink-3" : ""}>{task.title}</span>}
       subtitle={subtitle}
       onClick={onOpen}
-      leading={
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={task.completed}
-          aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.title}`}
-          onClick={onToggle}
-          className="flex size-11 items-center justify-center"
-        >
-          <span
-            className={`flex size-6 items-center justify-center rounded-full border-2 ${
-              task.completed ? "border-accent bg-accent text-white" : "border-label-3"
-            }`}
-          >
-            {task.completed && <Check aria-hidden strokeWidth={3} className="size-4" />}
-          </span>
-        </button>
-      }
-      trailing={
-        reorderControls ??
-        (priority.mark && (
-          <span className={`text-headline pr-2 ${priority.colour}`}>
-            <span aria-hidden>{priority.mark}</span>
-            <span className="sr-only">{priority.name}</span>
-          </span>
-        ))
-      }
+      leading={<TaskCheckbox task={task} onToggle={onToggle} />}
+      trailing={reorderControls ?? <PriorityBadge priority={task.priority} />}
       swipeActions={
         swipe && {
-          leading: [
-            {
-              label: task.completed ? "Reopen" : "Complete",
-              icon: <Check aria-hidden strokeWidth={2} className="size-5" />,
-              tone: "accent",
-              onAction: onToggle,
-            },
-          ],
+          leading: [{ label: task.completed ? "Reopen" : "Complete", tone: "accent", onAction: onToggle }],
           trailing: [
-            { label: "Delete", icon: <Trash2 aria-hidden strokeWidth={1.75} className="size-5" />, tone: "danger", onAction: swipe.onDelete },
-            ...(task.completed
-              ? []
-              : [
-                  {
-                    label: "Tomorrow",
-                    icon: <CalendarClock aria-hidden strokeWidth={1.75} className="size-5" />,
-                    tone: "neutral" as const,
-                    onAction: swipe.onSnooze,
-                  },
-                ]),
+            { label: "Delete", tone: "danger", onAction: swipe.onDelete },
+            ...(task.completed ? [] : [{ label: "Tomorrow", tone: "neutral" as const, onAction: swipe.onSnooze }]),
           ],
         }
       }

@@ -4,14 +4,20 @@ import type { ReactNode } from "react";
 type Props = {
   label: string;
   icon: ReactNode;
-  variant?: "glass" | "plain";
+  variant?: "outline" | "plain" | "primary";
   disabled?: boolean;
   className?: string;
 } & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
 
-/** 44 px round icon button. The label becomes its accessible name. */
-export function IconButton({ label, icon, variant = "glass", disabled, className = "", href, onClick }: Props) {
-  const classes = `${variant === "glass" ? "glass" : ""} flex size-11 shrink-0 items-center justify-center rounded-full text-label ${className}`;
+const VARIANTS = {
+  outline: "border border-line bg-surface text-ink hover:bg-raised",
+  plain: "text-ink hover:bg-raised",
+  primary: "bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-press",
+};
+
+/** 44 px square icon button. The label becomes its accessible name. */
+export function IconButton({ label, icon, variant = "outline", disabled, className = "", href, onClick }: Props) {
+  const classes = `flex size-11 shrink-0 items-center justify-center rounded-control transition-[background-color,color,scale] duration-fast ease-standard active:scale-[0.97] ${VARIANTS[variant]} ${className}`;
   if (href !== undefined) {
     return (
       <Link href={href} aria-label={label} className={classes}>
@@ -20,7 +26,7 @@ export function IconButton({ label, icon, variant = "glass", disabled, className
     );
   }
   return (
-    <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className={`${classes} disabled:opacity-40`}>
+    <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className={`${classes} disabled:text-ink-3 disabled:opacity-50`}>
       {icon}
     </button>
   );

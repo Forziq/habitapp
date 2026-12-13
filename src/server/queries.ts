@@ -1,17 +1,18 @@
 // Read side for the screens. Every exported function checks the session.
+import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { dayFor } from "@/lib/day";
 import type { GridCell } from "@/lib/habits";
-import { requireUser } from "@/server/auth/session";
+import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
 import { getHabitWithHistory, listHabits, type HabitSummary } from "@/server/services/habits";
 import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { settingsFor } from "@/server/services/settings";
-import { taskView, type TaskView } from "@/server/services/tasks";
+import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { getToday } from "@/server/services/today";
 import { listActivity, type ActivityItem } from "@/server/services/activity";
 import { listTokens, type TokenItem } from "@/server/services/tokens";
@@ -20,6 +21,32 @@ export async function getAppContext(): Promise<{ settings: Settings; today: stri
   const user = await requireUser();
   const s = settingsFor(user.id);
   return { settings: s, today: dayFor(new Date(), s.dayEndHour) };
+}
+
+export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion">;
+
+/** Theme and motion for <html>, so the first paint is right. Signed out, the app follows the device. */
+export const getAppearance = cache(async (): Promise<Appearance> => {
+  const user = await getCurrentUser();
+  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full" };
+  const { theme, darkStyle, motion } = settingsFor(user.id);
+  return { theme, darkStyle, motion };
+});
+
+/** The accent and the counts in the desktop sidebar. */
+export async function getShell() {
+  const { settings: s, today } = await getAppContext();
+  const day = getToday(today);
+  return {
+    accent: s.accent,
+    dayEndHour: s.dayEndHour,
+    counts: {
+      today: day.overdue.length + day.dueToday.length,
+      habits: listHabits(today).filter((h) => !h.archived).length,
+      upcoming: countUpcoming(today),
+    },
+    lists: listLists(),
+  };
 }
 
 export async function getHabitsView() {
