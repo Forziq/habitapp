@@ -33,13 +33,18 @@ test.describe("sheets", () => {
     await page.goto("/habits");
     await page.getByRole("button", { name: "New habit" }).click();
     await page.getByLabel("Name").fill("Sheet check");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Add habit" }).click();
     await page.getByRole("link", { name: /Sheet check/ }).click();
-    await page.getByRole("button", { name: "Delete habit" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
 
-    const confirm = page.getByRole("alertdialog", { name: "Delete habit" });
+    const confirm = page.getByRole("alertdialog", { name: "Delete Sheet check?" });
     await expect(confirm).toBeVisible();
     await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
     await expect(confirm.getByRole("button", { name: "Delete habit" })).toBeVisible();
+
+    // The safe way out keeps the history.
+    await confirm.getByRole("button", { name: "Archive instead" }).click();
+    await expect(page.getByText("Sheet check archived")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
   });
 });

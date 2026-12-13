@@ -60,7 +60,8 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
 
   useEffect(() => {
     if (!open) return;
-    dialogProps.ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    // Without a field to start in, the panel takes the focus, so no button opens with a ring around it.
+    (dialogProps.ref.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panelRef.current)?.focus();
     const unlock = lockBodyScroll();
 
     const viewport = window.visualViewport;
@@ -140,7 +141,8 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
         <div
           ref={panelRef}
           data-sheet-panel
-          className={`sheet-panel absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[min(100dvh-84px,var(--sheet-space,100dvh)-env(safe-area-inset-top)-32px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
+          tabIndex={-1}
+          className={`sheet-panel outline-hidden! absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[min(100dvh-84px,var(--sheet-space,100dvh)-env(safe-area-inset-top)-32px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
             detent === "large" ? "h-full desk:h-auto" : ""
           }`}
         >

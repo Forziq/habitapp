@@ -11,7 +11,7 @@ export function Toggle({ id, label, checked, onChange }: Props) {
         role="switch"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+        className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0"
       />
       <span
         aria-hidden

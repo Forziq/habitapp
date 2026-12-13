@@ -21,8 +21,11 @@ async function createToken(page: Page, name: string, access: "Read only" | "Read
   const dialog = page.getByRole("dialog", { name: "Create a token" });
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByText(access, { exact: true }).click();
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("dialog", { name: "Your new token" });
+  // Masked until asked for.
+  await expect(shown.getByTestId("new-token")).toContainText("••••");
+  await shown.getByRole("button", { name: "Show" }).click();
   const token = (await shown.getByTestId("new-token").textContent())?.trim() ?? "";
   expect(token.length).toBeGreaterThan(20);
   await shown.getByRole("button", { name: "Done" }).click();
@@ -34,10 +37,9 @@ const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function revokeInUi(page: Page, name: string) {
   await page.goto("/settings/integrations");
-  await page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
-  await page.getByRole("dialog", { name }).getByRole("button", { name: "Revoke token" }).click();
-  await page.getByRole("alertdialog", { name: "Revoke token" }).getByRole("button", { name: "Revoke token" }).click();
-  await expect(page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: new RegExp(`^${name}`) })).toHaveCount(0);
+  await page.getByRole("button", { name: `Revoke ${name}` }).click();
+  await page.getByRole("alertdialog", { name: `Revoke ${name}?` }).getByRole("button", { name: "Revoke token" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Revoked");
 }
 
 test.describe.serial("integrations", () => {
@@ -75,10 +77,10 @@ test.describe.serial("integrations", () => {
     expect(created.status()).toBeLessThan(300);
 
     await page.goto("/");
-    await expect(page.getByText(title)).toBeVisible();
+    await expect(page.getByRole("button", { name: title }).first()).toBeVisible();
 
     await page.goto("/settings/activity");
-    await expect(page.getByText(`Added task “${title}”`)).toBeVisible();
+    await expect(page.getByRole("cell", { name: `Added task “${title}”` })).toBeVisible();
   });
 
   test("Claude can use the MCP endpoint", async () => {

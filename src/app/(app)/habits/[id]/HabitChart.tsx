@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { Card } from "@/components/Card";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { dayMonth } from "@/lib/dates";
+import { capitalise, dayMonth } from "@/lib/dates";
 import { dailyAverage, type HabitDay } from "@/lib/habits";
 import type { HabitSummary } from "@/server/services/habits";
 import { dayTooltip } from "../HabitsTable";
@@ -11,10 +11,6 @@ import { dayTooltip } from "../HabitsTable";
 type Bar = { key: string; value: number; title: string };
 
 const HEIGHT = 150;
-
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /** Desktop: a count habit's value per day against its target. The long range averages each week. */
 export function HabitChart({ habit, days, weeks, today }: { habit: HabitSummary; days: HabitDay[]; weeks: HabitDay[][]; today: string }) {

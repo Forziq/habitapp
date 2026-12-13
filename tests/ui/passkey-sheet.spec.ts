@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 // Runs on every iPhone size in the UI config; the session cookie comes from the
 // fixture because Linux WebKit drops the Secure login cookie on http://localhost.
 test("the passkey sheet sits fully inside the viewport", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/settings/sign-in");
 
   const add = page.getByRole("button", { name: "Add a passkey" });
   await add.scrollIntoViewIfNeeded();

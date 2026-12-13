@@ -4,11 +4,12 @@ import { DEMO_SESSION_TOKEN } from "./tests/ui/env";
 const PORT = 3200;
 const build = process.env.UI_SKIP_BUILD === "1" ? "" : "npx next build && ";
 
+// Requests made under a service worker can't be intercepted by the specs, so only the pwa project runs one.
 const webkit = (name: string, device: (typeof devices)[string]) =>
   (["light", "dark"] as const).map((colorScheme) => ({
     name: `${name}-${colorScheme}`,
-    testIgnore: "pwa.spec.ts",
-    use: { ...device, colorScheme },
+    testIgnore: ["pwa.spec.ts", "desktop.spec.ts"],
+    use: { ...device, colorScheme, serviceWorkers: "block" as const },
   }));
 
 export default defineConfig({
@@ -16,11 +17,17 @@ export default defineConfig({
   workers: 2,
   timeout: 60_000,
   reporter: [["list"], ["html", { outputFolder: "playwright-report-ui", open: "never" }]],
-  use: { baseURL: `http://localhost:${PORT}` },
+  use: { baseURL: `http://localhost:${PORT}`, locale: "en-GB", timezoneId: "Europe/Dublin" },
   projects: [
     ...webkit("se", devices["iPhone SE (3rd gen)"]),
     ...webkit("iphone", devices["iPhone 16"]),
     ...webkit("max", devices["iPhone 16 Pro Max"]),
+    // The phone behaviour specs don't apply to the desktop layout.
+    ...(["light", "dark"] as const).map((colorScheme) => ({
+      name: `desk-${colorScheme}`,
+      testMatch: ["checks.spec.ts", "shots.spec.ts", "desktop.spec.ts"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme, serviceWorkers: "block" as const },
+    })),
     { name: "pwa", testMatch: "pwa.spec.ts", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {

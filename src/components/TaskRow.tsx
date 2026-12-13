@@ -96,7 +96,7 @@ export function TaskRow({ task, today, layout, onToggle, onOpen, swipe, reorderC
     ) : (
       <>
         {layout === "day" ? (
-          <span className={`text-small w-20 truncate text-ink-3 ${column}`}>{listName}</span>
+          <span className={`text-small w-20 truncate ${selected ? "text-ink-2" : "text-ink-3"} ${column}`}>{listName}</span>
         ) : (
           <span className={`mono text-small w-24 ${column} ${tone || "text-ink-2"}`}>{dueDate ? (overdue ? dayMonth(dueDate) : relativeDate(dueDate, today)) : "—"}</span>
         )}

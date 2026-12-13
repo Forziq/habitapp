@@ -17,10 +17,14 @@ function pageKey(pathname: string): string {
   return pathname.replace(/\/\d+$/, "/id");
 }
 
-/** Panes next to a fixed second-level nav crossfade; other pages slide, and slide back when going up. */
+/** Desktop settings panes fade by themselves (settings/template.tsx), so their nav stays still. */
+function isPaneChange(from: string, to: string): boolean {
+  return isDesktop() && from.startsWith("/settings") && to.startsWith("/settings");
+}
+
+/** Views of one screen crossfade; other pages slide, and slide back when going up. */
 function slideFor(from: string, to: string): number {
   if (pageKey(from) === pageKey(to)) return 0;
-  if (isDesktop() && from.startsWith("/settings") && to.startsWith("/settings")) return 0;
   return from.startsWith(`${to}/`) ? -SLIDE : SLIDE;
 }
 
@@ -42,6 +46,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
     const from = previous.current;
     if (from === pathname) return;
     previous.current = pathname;
+    if (isPaneChange(from, pathname)) return;
     const level = motionLevel();
     // Restored scroll positions only fade: moving the page would carry the fixed bar with it.
     const slide = level === "full" && window.scrollY === 0 ? slideFor(from, pathname) : 0;

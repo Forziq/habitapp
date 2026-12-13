@@ -49,6 +49,8 @@ type RowProps = {
   swipeActions?: { leading?: SwipeAction[]; trailing?: SwipeAction[] };
   /** Render a div instead of an li, for rows wrapped by a sortable item that supplies the li. */
   as?: "li" | "div";
+  /** Show the chevron on a button that opens something. */
+  disclosure?: boolean;
   /** Hide the chevron on a row that has a href but also trailing controls. */
   chevron?: boolean;
   /** Position in the list, so rows rise one after another on a first load. */
@@ -76,7 +78,7 @@ const FULL_SWIPE = 0.6;
 const ROW_HEIGHTS = { card: "", inset: "", dense: "desk:min-h-12 desk:py-1", flat: "desk:min-h-[46px] desk:py-0.5" };
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, before, after, href, onClick, swipeActions, as = "li", chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, before, after, href, onClick, swipeActions, as = "li", disclosure = false, chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -95,7 +97,7 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
         {subtitle && <span className="text-small mt-0.5 block text-ink-2">{subtitle}</span>}
       </span>
       {after}
-      {href && chevron && <ChevronRight aria-hidden strokeWidth={1.75} className="size-[18px] shrink-0 text-ink-3" />}
+      {(disclosure || (href && chevron)) && <ChevronRight aria-hidden strokeWidth={1.75} className="size-[18px] shrink-0 text-ink-3" />}
     </>
   );
 

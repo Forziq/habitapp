@@ -143,11 +143,11 @@ export function HabitDetailView({ today, since, last30, average, timesDone, logg
 
         <section aria-labelledby="calendar-heading" className="space-y-2 desk:hidden">
           <SectionLabel id="calendar-heading">Last {PHONE_WEEKS} weeks</SectionLabel>
-          <Card index={2} className="p-2.5">
-            <div aria-hidden className="text-tick mb-1 grid grid-cols-7 gap-1 text-center text-ink-3">
+          <Card index={2} className="p-2">
+            <div aria-hidden className="text-tick mb-0.5 grid grid-cols-7 text-center text-ink-3">
               {weeks[0].map(({ date }) => <span key={date}>{weekdayName(date)[0]}</span>)}
             </div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7">
               {weeks.slice(-PHONE_WEEKS).map((week, row) =>
                 week.map((day) => <CalendarCell key={day.date} habit={habit} day={day} today={today} row={row} onOpen={() => setFixing(day.date)} />),
               )}
@@ -302,24 +302,26 @@ function TodayCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: numbe
 const CELLS: Record<DayState, string> = {
   done: "bg-accent text-on-accent",
   part: "bg-accent-soft text-accent-text inset-ring-[1.5px] inset-ring-accent-ring",
-  missed: "text-ink-2 hover:bg-raised",
-  off: "text-ink-3 hover:bg-raised",
+  missed: "text-ink-2 group-hover:bg-raised",
+  off: "text-ink-3 group-hover:bg-raised",
 };
 
 function CalendarCell({ habit, day, today, row, onOpen }: { habit: HabitSummary; day: HabitDay; today: string; row: number; onOpen: () => void }) {
   const number = Number(day.date.slice(8));
-  const shape = "square mono flex h-11 w-full items-center justify-center rounded-control text-xs";
+  // The gap between days belongs to the button, so it stays 44 px wide on the smallest phones.
+  const slot = "flex h-12 w-full p-0.5";
+  const shape = "square mono flex flex-1 items-center justify-center rounded-control text-xs transition-colors duration-fast";
   const style = { "--i": row } as CSSProperties;
-  if (day.date > today) return <span aria-hidden className={`${shape} text-line-strong`} style={style}>{number}</span>;
+  if (day.date > today) {
+    return (
+      <span aria-hidden className={slot}>
+        <span style={style} className={`${shape} text-line-strong`}>{number}</span>
+      </span>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-label={`${longDate(day.date)}, ${dayTooltip(habit, day).split(" · ")[1]}`}
-      onClick={onOpen}
-      style={style}
-      className={`${shape} transition-colors duration-fast ${CELLS[day.state]} ${day.date === today ? "inset-ring-2! inset-ring-ink!" : ""}`}
-    >
-      {number}
+    <button type="button" aria-label={`${longDate(day.date)}, ${dayTooltip(habit, day).split(" · ")[1]}`} onClick={onOpen} className={`group ${slot} rounded-control`}>
+      <span style={style} className={`${shape} ${CELLS[day.state]} ${day.date === today ? "inset-ring-2! inset-ring-ink!" : ""}`}>{number}</span>
     </button>
   );
 }

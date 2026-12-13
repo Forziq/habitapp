@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { longDate } from "../../src/lib/dates";
+import { addDays, dayFor, dublinInstant } from "../../src/lib/day";
 import { swipeRow } from "./gestures";
 
 export type ScreenEntry = {
@@ -16,7 +18,7 @@ async function openDialog(page: Page, name: string, trigger: () => Promise<void>
 }
 
 async function goToHabitDetail(page: Page) {
-  await page.getByRole("link", { name: /Drink water/ }).click();
+  await page.getByRole("link", { name: /^Drink water/ }).click();
   await page.waitForURL(/\/habits\/\d+$/);
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
@@ -33,12 +35,33 @@ async function goToTaskList(page: Page, name: string) {
 const passkeyRow = (page: Page) => () =>
   page.getByRole("list", { name: "Passkeys" }).getByRole("button", { name: /^iPhone/ }).click();
 
-const click = (page: Page, role: "button", name: string | RegExp) => () =>
-  page.getByRole(role, { name }).click();
+const click = (page: Page, role: "button" | "menuitem" | "radio", name: string | RegExp) => () =>
+  page.getByRole(role, { name, exact: typeof name === "string" }).click();
+
+/** The past-midnight screen: 01:30 on the browser's clock, while the server is still on the same app day. */
+async function afterMidnight(page: Page) {
+  const tomorrow = addDays(dayFor(new Date(), 4), 1);
+  await page.clock.setFixedTime(dublinInstant(tomorrow, "01:30"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.getByText(/^Still /).first().waitFor();
+}
+
+/** Ticks what's left without saving it, so the demo data stays as it is for the next test. */
+async function closeTheDay(page: Page) {
+  // Writes never leave the page and never get an answer, which keeps the optimistic state on screen.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = (input, init) => (init?.method === "POST" ? new Promise(() => {}) : send(input, init));
+  });
+  const open = page.getByRole("button", { name: /^Mark .* done$/, pressed: false });
+  while ((await open.count()) > 0) await open.first().click();
+  await page.getByText("Day closed").first().waitFor();
+}
 
 export const screens: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
   { id: "today", path: "/", signedIn: true },
+  { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
@@ -49,10 +72,22 @@ export const screens: ScreenEntry[] = [
   { id: "settings", path: "/settings", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
+  { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
 ];
 
-/** Dialogs opened on top of a screen. */
+/** Dialogs and states opened on top of a screen. */
 export const openStates: ScreenEntry[] = [
+  { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
+  {
+    id: "today-search",
+    path: "/",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Search or add", click(page, "button", "Search"));
+      await page.getByRole("combobox").fill("re");
+      await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
+    },
+  },
   {
     id: "today-new-task",
     path: "/",
@@ -63,15 +98,25 @@ export const openStates: ScreenEntry[] = [
     id: "habits-new-habit",
     path: "/habits",
     signedIn: true,
-    open: (page) => openDialog(page, "New habit", click(page, "button", "New habit")),
+    open: async (page) => {
+      await openDialog(page, "New habit", click(page, "button", "New habit"));
+      const dialog = page.getByRole("dialog", { name: "New habit" });
+      await dialog.getByLabel("Name").fill("Practise guitar");
+      await dialog.getByText("Count", { exact: true }).click();
+      await dialog.getByLabel("Target").fill("20");
+      await dialog.getByLabel("Unit").fill("minutes");
+      await dialog.getByText("Some days").click();
+      for (const day of ["Tuesday", "Thursday", "Saturday", "Sunday"]) await click(page, "button", day)();
+      await dialog.getByRole("switch", { name: "Reminder on" }).click();
+    },
   },
   {
     id: "habits-delete-archived",
     path: "/habits",
     signedIn: true,
     open: async (page) => {
-      await page.getByRole("button", { name: /^Archived/ }).click();
-      await openDialog(page, "Delete habit", click(page, "button", "Delete Learn Spanish"));
+      await page.getByText(/^Archived · /).click();
+      await openDialog(page, "Delete Learn Spanish?", click(page, "button", "Delete Learn Spanish"));
     },
   },
   {
@@ -84,12 +129,33 @@ export const openStates: ScreenEntry[] = [
     },
   },
   {
+    id: "habit-detail-menu",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page);
+      await click(page, "button", "More actions")();
+      await page.getByRole("menuitem", { name: "Archive" }).waitFor();
+    },
+  },
+  {
+    id: "habit-detail-past-day",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page);
+      const day = addDays(dayFor(new Date(), 4), -1);
+      await openDialog(page, "Change a day", () => page.getByRole("button", { name: new RegExp(`^${longDate(day)}`) }).click());
+    },
+  },
+  {
     id: "habit-detail-delete",
     path: "/habits",
     signedIn: true,
     open: async (page) => {
       await goToHabitDetail(page);
-      await openDialog(page, "Delete habit", click(page, "button", "Delete habit"));
+      await click(page, "button", "More actions")();
+      await openDialog(page, "Delete Drink water?", click(page, "menuitem", "Delete"));
     },
   },
   {
@@ -103,16 +169,16 @@ export const openStates: ScreenEntry[] = [
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "Edit task", click(page, "button", /Book dentist/));
+      await openDialog(page, "Edit task", click(page, "button", /^Book dentist/));
       await page.getByRole("button", { name: "Move to tomorrow" }).scrollIntoViewIfNeeded();
     },
   },
   {
     id: "tasks-swiped-open",
-    path: "/tasks/inbox",
+    path: "/tasks/upcoming",
     signedIn: true,
     open: async (page) => {
-      await swipeRow(page, /Book dentist/, -120);
+      await swipeRow(page, /^Pick up prescription/, -120);
     },
   },
   {
@@ -123,52 +189,66 @@ export const openStates: ScreenEntry[] = [
   },
   {
     id: "tasks-edit-lists",
-    path: "/tasks/inbox",
+    path: "/tasks/upcoming",
     signedIn: true,
-    open: (page) => openDialog(page, "Edit lists", click(page, "button", "Edit lists")),
+    open: (page) => openDialog(page, "Lists", click(page, "button", "Edit lists")),
+  },
+  {
+    id: "tasks-reorder-lists",
+    path: "/tasks/upcoming",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Lists", click(page, "button", "Edit lists"));
+      await click(page, "button", "Reorder")();
+    },
   },
   {
     id: "tasks-delete-list",
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "Edit lists", click(page, "button", "Edit lists"));
-      await openDialog(page, "Delete list", click(page, "button", "Delete Someday"));
+      await openDialog(page, "Lists", click(page, "button", "Edit lists"));
+      await openDialog(page, "Delete Someday?", click(page, "button", "Delete Someday"));
     },
   },
   {
-    id: "settings-add-passkey",
+    id: "settings-change-password",
     path: "/settings",
+    signedIn: true,
+    open: (page) => openDialog(page, "Change password", click(page, "button", "Change password")),
+  },
+  {
+    id: "settings-add-passkey",
+    path: "/settings/sign-in",
     signedIn: true,
     open: (page) => openDialog(page, "Add a passkey", click(page, "button", "Add a passkey")),
   },
   {
     id: "settings-rename-passkey",
-    path: "/settings",
+    path: "/settings/sign-in",
     signedIn: true,
     open: (page) => openDialog(page, "Rename passkey", passkeyRow(page)),
   },
   {
     id: "settings-remove-passkey",
-    path: "/settings",
+    path: "/settings/sign-in",
     signedIn: true,
     open: async (page) => {
       await openDialog(page, "Rename passkey", passkeyRow(page));
-      await openDialog(page, "Remove passkey", click(page, "button", "Remove passkey"));
+      await openDialog(page, "Remove iPhone?", click(page, "button", "Remove passkey"));
     },
   },
   {
     id: "settings-remove-device",
     path: "/settings",
     signedIn: true,
-    open: (page) =>
-      openDialog(page, "Remove device", click(page, "button", /^Remove iPhone/)),
+    open: (page) => openDialog(page, "Remove iPhone?", click(page, "button", "Remove iPhone")),
   },
   {
     id: "settings-regenerate-calendar",
     path: "/settings",
     signedIn: true,
-    open: (page) => openDialog(page, "Create a new link", click(page, "button", "New link")),
+    open: (page) => openDialog(page, "Make a new calendar link?", click(page, "button", "Make a new link")),
   },
   {
     id: "integrations-create-token",
@@ -182,8 +262,9 @@ export const openStates: ScreenEntry[] = [
     signedIn: true,
     open: async (page) => {
       await openDialog(page, "Create a token", click(page, "button", "Create a token"));
-      await page.getByRole("dialog", { name: "Create a token" }).getByLabel("Name").fill("Shortcuts");
-      await openDialog(page, "Your new token", () => page.getByRole("dialog", { name: "Create a token" }).getByRole("button", { name: "Create", exact: true }).click());
+      const dialog = page.getByRole("dialog", { name: "Create a token" });
+      await dialog.getByLabel("Name").fill("Shortcuts");
+      await openDialog(page, "Your new token", () => dialog.getByRole("button", { name: /^Create/ }).click());
     },
   },
   {
@@ -203,12 +284,68 @@ export const openStates: ScreenEntry[] = [
       await openDialog(page, "Widget", () =>
         page.getByRole("list", { name: "Access tokens" }).getByRole("button", { name: /^Widget/ }).click(),
       );
-      await openDialog(page, "Revoke token", click(page, "button", "Revoke token"));
+      await openDialog(page, "Revoke Widget?", click(page, "button", "Revoke token"));
     },
   },
 ];
 
-/** Every captured state, screens first. */
+/** The desktop layout: its own screens, the side panel and the dialogs. */
+export const desktopInventory: ScreenEntry[] = [
+  { id: "login", path: "/login", signedIn: false },
+  { id: "today", path: "/", signedIn: true },
+  { id: "habits", path: "/habits", signedIn: true },
+  { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
+  {
+    id: "tasks-task-open",
+    path: "/tasks/upcoming",
+    signedIn: true,
+    open: async (page) => {
+      await click(page, "button", /^Renew car insurance/)();
+      await page.getByRole("complementary", { name: "Edit task" }).waitFor();
+    },
+  },
+  { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
+  { id: "settings", path: "/settings", signedIn: true },
+  { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
+  { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
+  { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
+  { id: "settings-activity", path: "/settings/activity", signedIn: true },
+  { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
+  { id: "settings-data", path: "/settings/data", signedIn: true },
+  {
+    id: "habits-new-habit",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "New habit", click(page, "button", "New habit"));
+      const dialog = page.getByRole("dialog", { name: "New habit" });
+      await dialog.getByLabel("Name").fill("Practise guitar");
+      await dialog.getByText("Count", { exact: true }).click();
+      await dialog.getByLabel("Target").fill("20");
+      await dialog.getByLabel("Unit").fill("minutes");
+      for (const day of ["Mon", "Wed", "Fri"]) await click(page, "button", day)();
+      await dialog.getByRole("switch", { name: "Reminder on" }).click();
+    },
+  },
+  {
+    id: "today-new-task",
+    path: "/",
+    signedIn: true,
+    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
+  },
+  {
+    id: "search",
+    path: "/",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Search or add", () => page.keyboard.press("ControlOrMeta+k"));
+      await page.getByRole("combobox").fill("re");
+      await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
+    },
+  },
+];
+
+/** Every state captured on phones, screens first. */
 export const inventory: ScreenEntry[] = [...screens, ...openStates];
 
 /** Opens an entry's page, runs its action and waits until the page has settled. */
@@ -217,7 +354,7 @@ export async function showEntry(page: Page, entry: ScreenEntry) {
   await page.goto(entry.path);
   await page.waitForLoadState("networkidle");
   // On a slow machine the route's loading skeleton can still be showing.
-  await page.getByRole("status", { name: "Loading" }).waitFor({ state: "detached" });
+  await page.getByRole("status", { name: /^Loading/ }).waitFor({ state: "detached" });
   await entry.open?.(page);
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

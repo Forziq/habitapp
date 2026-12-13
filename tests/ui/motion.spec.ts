@@ -39,7 +39,7 @@ test("dragging along the tab bar onto a tab opens that tab", async ({ page }) =>
 test("a sheet animates out before it closes, keeping its content", async ({ page }) => {
   await page.goto("/tasks/inbox");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: /Book dentist/ }).click();
+  await page.getByRole("button", { name: /^Book dentist/ }).click();
   const dialog = page.getByRole("dialog", { name: "Edit task" });
   await expect(dialog.getByLabel("Title")).toHaveValue("Book dentist");
 

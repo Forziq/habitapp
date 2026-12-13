@@ -140,7 +140,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
         <div>
           <p className="text-label mb-1.5 text-ink-3 max-desk:hidden">Reminder</p>
           <div className="flex min-h-11 items-center gap-3">
-            <label htmlFor="habit-reminder-on" className="flex-1 desk:hidden">Reminder</label>
+            <span aria-hidden className="flex-1 desk:hidden">Reminder</span>
             {(reminderOn || desktop) && (
               <input
                 id="habit-reminder"
@@ -165,7 +165,8 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
             <div className="min-w-0">
               <p className="truncate font-medium desk:text-small">{name || "Your habit"}</p>
               <p className="text-data truncate text-ink-2">
-                {progress} · {when}
+                {progress}
+                <span className="desk:hidden"> · {when}</span>
               </p>
             </div>
           </div>

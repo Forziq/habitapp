@@ -18,8 +18,8 @@ const DEVICES = [
 ] as const;
 
 const SCHEMES = [
-  { name: "light", background: "#f2f2f7" },
-  { name: "dark", background: "#000000" },
+  { name: "light", background: "#edf0f2" },
+  { name: "dark", background: "#0b0f11" },
 ] as const;
 
 async function main() {

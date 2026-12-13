@@ -36,7 +36,7 @@ export async function savePushSubscription(input: SubscriptionInput): Promise<Ac
       set: { p256dh: keys.p256dh, auth: keys.auth, deviceLabel: label },
     })
     .run();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -44,7 +44,7 @@ export async function removePushSubscription(subscriptionId: number): Promise<Ac
   await requireUser();
   if (!id.safeParse(subscriptionId).success) return fail("Unknown device.");
   getDb().delete(pushSubscriptions).where(eq(pushSubscriptions.id, subscriptionId)).run();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -57,7 +57,7 @@ export async function sendTestNotification(): Promise<ActionResult<{ sent: numbe
     url: "/settings",
     tag: "test",
   });
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   if (result.sent === 0) return fail("No device received it. Enable notifications on this device first.");
   return { ok: true, data: { sent: result.sent } };
 }

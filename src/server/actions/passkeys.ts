@@ -76,7 +76,7 @@ export async function registerPasskey(
   } catch {
     return fail("The passkey couldn't be saved.");
   }
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -89,7 +89,7 @@ export async function renamePasskey(id: number, name: string): Promise<ActionRes
     .set({ name: parsed.data })
     .where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
     .run();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -99,6 +99,6 @@ export async function removePasskey(id: number): Promise<ActionResult> {
     .delete(passkeys)
     .where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
     .run();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }

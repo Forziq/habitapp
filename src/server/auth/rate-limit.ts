@@ -31,6 +31,10 @@ export function lockedForMinutes(ip: string, now = Date.now()): number {
   return Math.ceil((list[0] + WINDOW_MS - now) / 60_000);
 }
 
+export function attemptsLeft(ip: string, now = Date.now()): number {
+  return Math.max(0, MAX_FAILURES - recent(ip, now).length);
+}
+
 export function recordFailure(ip: string, now = Date.now()): void {
   failures.set(ip, [...recent(ip, now), now]);
 }

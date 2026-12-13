@@ -1,9 +1,11 @@
+import { LoadingScreen, SkeletonRows, SkeletonTitle } from "@/components/Skeleton";
+
 export default function Loading() {
   return (
-    <div role="status" className="animate-pulse space-y-4" aria-busy="true" aria-label="Loading">
-      <div className="h-8 w-40 rounded-lg bg-line" />
-      <div className="h-32 rounded-control bg-line" />
-      <div className="h-32 rounded-control bg-line" />
-    </div>
+    <LoadingScreen label="Loading settings">
+      <div className="desk:hidden"><SkeletonTitle /></div>
+      <SkeletonRows rows={1} box="none" />
+      <SkeletonRows rows={4} box="none" />
+    </LoadingScreen>
   );
 }

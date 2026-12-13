@@ -5,9 +5,6 @@ import { swipeRow } from "./gestures";
 const rowOf = (page: Page, title: RegExp) =>
   page.getByRole("listitem").filter({ has: page.getByRole("button", { name: title }) });
 
-// The service worker would hide requests from page.route.
-test.use({ serviceWorkers: "block" });
-
 test.beforeEach(async ({ page }) => {
   await page.goto("/tasks/inbox");
   await page.waitForLoadState("networkidle");
@@ -21,11 +18,11 @@ const isReachable = (locator: Locator) =>
   });
 
 test("swiping a task left reveals Delete and Tomorrow", async ({ page }) => {
-  const row = rowOf(page, /Book dentist/);
+  const row = rowOf(page, /^Book dentist/);
   const del = row.getByRole("button", { name: "Delete" });
   const tomorrow = row.getByRole("button", { name: "Tomorrow" });
   await expect(del).toBeHidden();
-  await swipeRow(page, /Book dentist/, -120);
+  await swipeRow(page, /^Book dentist/, -120);
   await expect(del).toBeVisible();
   expect(await isReachable(del)).toBe(true);
   expect(await isReachable(tomorrow)).toBe(true);
@@ -40,7 +37,7 @@ test("swiping a task right past 60% completes it", async ({ page }) => {
     return route.abort();
   });
   const width = page.viewportSize()!.width;
-  await swipeRow(page, /Book dentist/, width * 0.8);
+  await swipeRow(page, /^Book dentist/, width * 0.8);
   await expect.poll(() => completed).toBe(true);
 });
 
@@ -48,7 +45,7 @@ test("a toast raised while a sheet is open is the topmost element", async ({ pag
   await page.getByRole("button", { name: "Add task" }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("   ");
-  await dialog.getByRole("button", { name: "Add task" }).click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
 
   const toast = page.getByRole("status").getByText("Give the task a title.");
   await expect(toast).toBeVisible();

@@ -15,6 +15,6 @@ export async function regenerateCalendarLink(): Promise<ActionResult<{ url: stri
   settingsFor(user.id);
   const token = newCalendarToken();
   getDb().update(settings).set({ calendarToken: token }).where(eq(settings.userId, user.id)).run();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true, data: { url: calendarFeedUrl(token) } };
 }

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inventory, showEntry } from "./screens";
+import { desktopInventory, inventory, showEntry, type ScreenEntry } from "./screens";
 
 const BLOCKING_IMPACTS = ["serious", "critical"];
 const MIN_TARGET = 44;
@@ -93,7 +93,7 @@ async function overflow(page: Page) {
   }));
 }
 
-for (const entry of inventory) {
+function checkEntry(entry: ScreenEntry, { touch }: { touch: boolean }) {
   test(`checks ${entry.id}`, async ({ page }) => {
     await showEntry(page, entry);
     // Check the settled state: a fade still running (e.g. the compact top-bar title) would
@@ -119,6 +119,7 @@ for (const entry of inventory) {
       expect.soft(o.body, `body.scrollWidth ${o.body} > ${o.innerWidth}`).toBeLessThanOrEqual(o.innerWidth);
     });
 
+    if (!touch) return;
     await test.step("touch targets", async () => {
       const offenders = await page.evaluate(findSmallTargets, MIN_TARGET);
       const message = offenders
@@ -128,3 +129,13 @@ for (const entry of inventory) {
     });
   });
 }
+
+test.describe("phone", () => {
+  test.skip(({ isMobile }) => !isMobile);
+  for (const entry of inventory) checkEntry(entry, { touch: true });
+});
+
+test.describe("desktop", () => {
+  test.skip(({ isMobile }) => isMobile);
+  for (const entry of desktopInventory) checkEntry(entry, { touch: false });
+});

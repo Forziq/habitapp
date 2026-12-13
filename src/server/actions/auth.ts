@@ -12,7 +12,7 @@ import {
 import { getDb } from "@/db/client";
 import { passkeys, users } from "@/db/schema";
 import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from "@/server/auth/password";
-import { clearFailures, clientIp, lockedForMinutes, recordFailure } from "@/server/auth/rate-limit";
+import { attemptsLeft, clearFailures, clientIp, lockedForMinutes, recordFailure } from "@/server/auth/rate-limit";
 import {
   createSession,
   destroyOtherSessions,
@@ -41,7 +41,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     typeof password === "string" && !!user && (await verifyPassword(user.passwordHash, password));
   if (!valid || !user) {
     recordFailure(ip);
-    return { error: "Wrong password." };
+    const left = attemptsLeft(ip);
+    return {
+      error:
+        left === 0
+          ? `Wrong password. Try again in ${lockedForMinutes(ip)} min.`
+          : `Wrong password. ${left} ${left === 1 ? "try" : "tries"} left, then a 15-minute pause.`,
+    };
   }
 
   clearFailures(ip);
@@ -64,10 +70,11 @@ export async function passkeyLoginOptions(): Promise<PublicKeyCredentialRequestO
   return options;
 }
 
+/** Returns where to go next, so the page can show that it worked first. */
 export async function passkeyLogin(
   response: AuthenticationResponseJSON,
   next: string,
-): Promise<ActionResult> {
+): Promise<ActionResult<string>> {
   const ip = await clientIp();
   if (lockedForMinutes(ip) > 0) return fail("Too many attempts. Try again later.");
 
@@ -106,7 +113,7 @@ export async function passkeyLogin(
 
   clearFailures(ip);
   await createSession(passkey.userId);
-  redirect(safeNext(next));
+  return { ok: true, data: safeNext(next) };
 }
 
 const changePasswordSchema = z

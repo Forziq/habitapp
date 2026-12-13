@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { apiTokens, type ApiToken } from "@/db/schema";
@@ -12,6 +12,7 @@ export type TokenItem = {
   scope: TokenScope;
   createdAt: string;
   lastUsedAt: string | null;
+  revokedAt: string | null;
 };
 
 const TOKEN_PREFIX = "habit_";
@@ -37,12 +38,11 @@ export function createToken(input: TokenInput): { token: string } {
   return { token };
 }
 
-/** Tokens that still work, newest first. */
-export function listTokens(): TokenItem[] {
+function selectTokens(where: SQL): TokenItem[] {
   return getDb()
     .select()
     .from(apiTokens)
-    .where(isNull(apiTokens.revokedAt))
+    .where(where)
     .orderBy(desc(apiTokens.id))
     .all()
     .map((t) => ({
@@ -51,7 +51,17 @@ export function listTokens(): TokenItem[] {
       scope: t.scope,
       createdAt: t.createdAt.toISOString(),
       lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+      revokedAt: t.revokedAt?.toISOString() ?? null,
     }));
+}
+
+/** Tokens that still work, newest first. */
+export function listTokens(): TokenItem[] {
+  return selectTokens(isNull(apiTokens.revokedAt));
+}
+
+export function listRevokedTokens(): TokenItem[] {
+  return selectTokens(isNotNull(apiTokens.revokedAt));
 }
 
 /** The row stays, so past activity keeps the token's name. */

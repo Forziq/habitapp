@@ -1,60 +1,112 @@
 "use client";
 
-import { addDays, dublinParts } from "@/lib/day";
+import { useRef, useState } from "react";
+import { Button } from "@/components/Button";
+import { Chip } from "@/components/Chip";
+import { DataTable } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
-import { PageHeader } from "@/components/PageHeader";
-import type { ActivityItem } from "@/server/services/activity";
-import { Row, Section } from "../ui";
+import { dayLabel, instantParts } from "@/lib/dates";
+import { loadActivity } from "@/server/actions/activity";
+import type { ActivityItem, ActivityPage } from "@/server/services/activity";
+import { PhoneHeader, Row, Section } from "../ui";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "Europe/Dublin",
-});
+const COLUMNS = [
+  { label: "When", className: "w-[19%]" },
+  { label: "Change", className: "w-[43%]" },
+  { label: "Token", className: "w-[17%]" },
+  { label: "Via", className: "w-[21%]" },
+];
 
-function dayHeading(date: string, today: string): string {
-  if (date === today) return "Today";
-  if (date === addDays(today, -1)) return "Yesterday";
-  return dateFormat.format(new Date(`${date}T12:00:00Z`));
-}
+type Props = { now: number; page: ActivityPage; tokens: { id: number; name: string }[] };
 
-function timeLabel(iso: string): string {
-  const { hour, minute } = dublinParts(new Date(iso));
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-}
+export function ActivityView({ now, page, tokens }: Props) {
+  const [{ items, more }, setLoaded] = useState(page);
+  const [filter, setFilter] = useState<number | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
 
-export function ActivityView({ today, activity }: { today: string; activity: ActivityItem[] }) {
-  const groups: { date: string; items: ActivityItem[] }[] = [];
-  for (const item of activity) {
-    // After midnight but before the day ends, the calendar date is ahead of the app's today.
-    const calendarDate = dublinParts(new Date(item.at)).date;
-    const date = calendarDate > today ? today : calendarDate;
-    const last = groups[groups.length - 1];
-    if (last && last.date === date) last.items.push(item);
-    else groups.push({ date, items: [item] });
+  async function load(tokenId: number | undefined, before?: number) {
+    const id = ++request.current;
+    setLoading(true);
+    const next = await loadActivity({ tokenId, before });
+    if (id !== request.current) return; // another filter was picked meanwhile
+    setLoaded((current) => (before === undefined ? next : { items: [...current.items, ...next.items], more: next.more }));
+    setLoading(false);
   }
 
+  function choose(tokenId: number | undefined) {
+    setFilter(tokenId);
+    void load(tokenId);
+  }
+
+  const days = new Map<string, ActivityItem[]>();
+  for (const item of items) {
+    const { date } = instantParts(item.at);
+    days.set(date, [...(days.get(date) ?? []), item]);
+  }
+
+  const filters = tokens.length > 1 && (
+    <div role="group" aria-label="Filter by token" className="flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-desk:-mx-4 max-desk:px-4">
+      <Chip selected={filter === undefined} onClick={() => choose(undefined)}>All</Chip>
+      {tokens.map((token) => (
+        <Chip key={token.id} selected={filter === token.id} onClick={() => choose(token.id)}>{token.name}</Chip>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <PageHeader title="Activity" back={{ href: "/settings", label: "Settings" }} />
-      {groups.length === 0 ? (
-        <EmptyState title="No changes yet">
-          <p className="text-small text-ink-2">Changes made through the API or Claude show up here.</p>
-        </EmptyState>
+    <div className="space-y-4">
+      <PhoneHeader title="Activity" />
+      <div className="flex items-end justify-between gap-4">
+        <div className="shrink-0 max-desk:hidden">
+          <h2 className="text-title">Activity</h2>
+          <p className="text-small mt-1 text-ink-2">Changes made through tokens. Times in Irish time.</p>
+        </div>
+        {filters}
+      </div>
+
+      {items.length === 0 ? (
+        <EmptyState title="No changes yet" message="Changes made by Claude or through the API show up here." />
       ) : (
-        groups.map(({ date, items }) => (
-          <Section key={date} title={dayHeading(date, today)}>
-            {items.map((item) => (
-              <Row key={item.id} className="flex-col items-stretch gap-0.5 py-3">
-                <span className="text-body break-words">{item.summary}</span>
-                <span className="text-small text-ink-2">
-                  {item.tokenName} · {item.source === "mcp" ? "MCP" : "API"} · {timeLabel(item.at)}
-                </span>
-              </Row>
+        <>
+          <div className="space-y-4 desk:hidden">
+            {[...days].map(([date, entries]) => (
+              <Section key={date} title={dayLabel(date, now)}>
+                {entries.map((item) => (
+                  <Row key={item.id} className="items-start! py-3!">
+                    <span className="text-data w-11 shrink-0 pt-px text-ink-3">{instantParts(item.at).time}</span>
+                    <span className="text-control min-w-0 flex-1 break-words">
+                      {item.summary}
+                      <span className="text-small mt-0.5 block text-ink-2">{item.tokenName}</span>
+                    </span>
+                  </Row>
+                ))}
+              </Section>
             ))}
-          </Section>
-        ))
+          </div>
+          <DataTable
+            label="Activity"
+            columns={COLUMNS}
+            className="max-desk:hidden"
+            rows={items.map((item) => {
+              const { date, time } = instantParts(item.at);
+              return {
+                key: item.id,
+                cells: [
+                  <span key="when" className="text-data font-normal text-ink-2">{dayLabel(date, now)} {time}</span>,
+                  <span key="change" className="break-words text-ink">{item.summary}</span>,
+                  item.tokenName,
+                  <span key="via" className="text-data">{item.via}</span>,
+                ],
+              };
+            })}
+          />
+          {more && (
+            <Button variant="quiet" disabled={loading} onClick={() => load(filter, items[items.length - 1].id)}>
+              Load older
+            </Button>
+          )}
+        </>
       )}
     </div>
   );

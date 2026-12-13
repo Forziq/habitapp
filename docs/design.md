@@ -1,7 +1,6 @@
 # Design language: "Daybook"
-A daily notebook for one person: clear, steady, light-first. The figure that says where you stand
-leads every screen. Flat surfaces, 1 px lines, one accent, big mono figures; no glass, glow or
-gradients. Components use the tokens below and never raw hex codes or durations.
+A daily notebook for one person: clear, steady, light-first. The figure that says where you stand leads
+every screen. Flat surfaces, 1 px lines, one accent, mono figures. Components use tokens, never raw values.
 
 ## Colour (`src/app/globals.css`)
 | Token | Light | Dark | Use |
@@ -59,15 +58,15 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   border, icon and words. **Segmented** raised track with a sliding surface pill. **Chip** 36 px:
   view chips fill with ink when on, form chips with soft accent. **Toggle** 51 × 31.
 - **Ring** 44 px box, r 18, 3.5 px stroke; done = filled disc with a tick. **TaskBox** 24 px, radius 6.
-- **Card**, **ListGroup / ListRow** (min 56 px, 1 px lines, swipe actions), **Badge** 22 px,
-  **DayBar** 6 px, **WeekSquares** 14 px, **Figure** (rolls or counts up), **Toast** (ink fill, 5 s;
-  errors are soft red and stay until dismissed), **Sheet**, **ConfirmSheet** (names the thing, offers
-  the safe option), **EmptyState** (one clear next step), skeletons shaped like the real content.
-- Icons: Lucide, stroke 1.75, 20 px. Icon-only buttons have an `aria-label`.
+- **Card**, **ListGroup / ListRow** (min 56 px, 1 px lines, swipe actions), **DataTable**, **Menu** (•••),
+  **Badge** 22 px, **DayBar** 6 px, **DaySquare** 14 px, **Figure** (rolls or counts up), **Toast** (ink,
+  5 s; errors are soft red and stay), **Sheet**, **ConfirmSheet** (names the thing, offers the safe
+  option), **EmptyState** (one clear next step), skeletons shaped like the real content.
+- Icons: Lucide, stroke 1.75, 20 px, with an `aria-label` when there's no text.
 
 ## Where the app departs from the mockups
 Same look, adjusted for CI: chips, segments (36 px) and the list handle (32 px) have a 44 px hit area,
-"Add" in sheets is 44 px, week letters are 11 px. Sidebar items stay 40 px: they only exist on desktop.
+"Add" is 44 px, week letters 11 px. A Reorder button stands in for long-press. Later phases' buttons are out.
 
 ## Motion (Owner level, instrument style)
 Tokens: fast 120 · exit 150 · base 200 · step 300 · sheet 320 · page 350 · slow 400 · count 600 ·

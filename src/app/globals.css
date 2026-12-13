@@ -156,6 +156,10 @@ body {
 
 button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
 
+/* Amounts are typed; the spinner arrows only take up room. */
+input[type="number"] { appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button { display: none; }
+
 /* In the base layer, so fields can draw their own focus ring. */
 @layer base {
   :focus-visible {
@@ -244,6 +248,7 @@ dialog::backdrop { background: var(--scrim); }
 
   @media (min-width: 1024px) {
     .sheet-panel { animation: rise var(--base) var(--ease-enter); }
+    .settings-pane { animation: fade var(--base) var(--ease-enter); }
   }
 
   /* Calm keeps counting, rings and charts, and drops the rest. */

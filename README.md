@@ -10,9 +10,11 @@ Screenshots coming soon.
 
 ## Features
 
-- Habits with streaks and a history grid
-- Today view, with the day ending at a configurable hour (default 04:00)
-- Tasks with lists, due dates and reminders
+- Habits with streaks, completion rates, per-day charts and a 12-week history you can correct
+- Today view with the day's progress, ending at a configurable hour (default 04:00)
+- Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
+- Search or add from anywhere (⌘K)
+- Phone and desktop layouts, light, dark and true black themes, accent colours and a calm motion setting
 - Password and passkey login (WebAuthn)
 - Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
 - Subscribable calendar (ICS) feed of tasks

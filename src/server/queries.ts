@@ -11,11 +11,11 @@ import { habitHistory, habitOverview, type HabitHistory } from "@/server/service
 import { listHabits } from "@/server/services/habits";
 import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
-import { settingsFor } from "@/server/services/settings";
+import { publicSettings, settingsFor } from "@/server/services/settings";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { getToday } from "@/server/services/today";
-import { listActivity, type ActivityItem } from "@/server/services/activity";
-import { listTokens, type TokenItem } from "@/server/services/tokens";
+import { activityTokens, listActivity } from "@/server/services/activity";
+import { listRevokedTokens, listTokens } from "@/server/services/tokens";
 
 export async function getAppContext(): Promise<{ settings: Settings; today: string }> {
   const user = await requireUser();
@@ -97,6 +97,8 @@ export async function getTasksView(view: TaskView) {
   };
 }
 
+export type SettingsView = Awaited<ReturnType<typeof getSettingsView>>;
+
 export async function getSettingsView() {
   const user = await requireUser();
   const s = settingsFor(user.id);
@@ -117,14 +119,8 @@ export async function getSettingsView() {
     .orderBy(asc(pushSubscriptions.createdAt))
     .all();
   return {
-    settings: {
-      dayEndHour: s.dayEndHour,
-      morningTime: s.morningTime,
-      morningOn: s.morningOn,
-      eveningTime: s.eveningTime,
-      eveningOn: s.eveningOn,
-      accent: s.accent,
-    },
+    now: Date.now(),
+    settings: publicSettings(s),
     passkeys: keys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString() })),
     notifications: {
       // null when the server has no VAPID keys: the UI then explains push is off.
@@ -132,15 +128,17 @@ export async function getSettingsView() {
       devices: devices.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
     },
     calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
+    tokenNames: listTokens().map((token) => token.name),
+    lastChangeAt: listActivity({}, 1).items[0]?.at ?? null,
   };
 }
 
-export async function getIntegrationsView(): Promise<{ tokens: TokenItem[]; mcpUrl: string }> {
+export async function getIntegrationsView() {
   await requireUser();
-  return { tokens: listTokens(), mcpUrl: new URL("/mcp", env.appUrl).href };
+  return { now: Date.now(), tokens: listTokens(), revoked: listRevokedTokens(), mcpUrl: new URL("/mcp", env.appUrl).href };
 }
 
-export async function getActivityView(): Promise<{ today: string; activity: ActivityItem[] }> {
-  const { today } = await getAppContext();
-  return { today, activity: listActivity() };
+export async function getActivityView() {
+  await requireUser();
+  return { now: Date.now(), page: listActivity(), tokens: activityTokens() };
 }
