@@ -78,6 +78,7 @@ export function HabitDetailView({ today, since, last30, average, timesDone, logg
     <div className="space-y-4 desk:space-y-4.5">
       <PageHeader
         title={habit.name}
+        emoji={habit.emoji}
         back={{ href: "/habits", label: "Habits" }}
         subtitle={
           <>

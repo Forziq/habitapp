@@ -10,6 +10,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { DaySquare } from "@/components/DaySquare";
+import { HabitName } from "@/components/HabitName";
 import { shortDate } from "@/lib/dates";
 import { scheduleLabel, type HabitDay } from "@/lib/habits";
 import type { HabitCard } from "@/server/services/habit-stats";
@@ -134,7 +135,7 @@ function HabitTableRow({ habit, draggable }: { habit: HabitCard; draggable: bool
             <GripVertical aria-hidden strokeWidth={1.75} className="size-4" />
           </button>
           <Badge figure className="mr-2.5">{habit.type === "count" ? "Count" : "Tick"}</Badge>
-          <Link href={`/habits/${habit.id}`} title={habit.name} className="truncate">{habit.name}</Link>
+          <Link href={`/habits/${habit.id}`} title={habit.name} className="truncate"><HabitName habit={habit} /></Link>
         </div>
       </th>
       <td className={`${cell} truncate text-ink-2`}>

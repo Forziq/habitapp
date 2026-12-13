@@ -353,6 +353,7 @@ function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: 
             value={isCount ? habit.todayValue : Number(habit.doneToday)}
             target={isCount ? habit.target : 1}
             index={index}
+            emoji={habit.emoji}
             label={isCount ? amount : habit.doneToday ? "Done" : "Not done"}
           />
         </button>

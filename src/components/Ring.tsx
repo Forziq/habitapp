@@ -11,12 +11,14 @@ type Props = {
   label: string;
   /** Position in a list, so rings draw one after another on a first load. */
   index?: number;
+  /** The habit's emoji, shown inside until the tick is stamped over it. */
+  emoji?: string;
   /** Shown inside instead of the tick, e.g. a percentage. */
   children?: ReactNode;
 };
 
 /** Progress ring. Done is a full ring around a filled disc with a tick, never colour alone. */
-export function Ring({ value, target, label, index = 0, children }: Props) {
+export function Ring({ value, target, label, index = 0, emoji, children }: Props) {
   const fraction = target > 0 ? Math.min(value / target, 1) : 0;
   const done = !children && target > 0 && value >= target;
   const style = { "--ring-length": LENGTH, "--i": index } as CSSProperties;
@@ -42,6 +44,7 @@ export function Ring({ value, target, label, index = 0, children }: Props) {
           <Check strokeWidth={2.5} className="size-[18px]" />
         </span>
       )}
+      {!done && !children && emoji && <span aria-hidden className="relative text-lg leading-none">{emoji}</span>}
       {children && <span aria-hidden className="relative">{children}</span>}
     </span>
   );

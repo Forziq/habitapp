@@ -10,6 +10,8 @@ const LEVEL_TITLE_SLACK = 8;
 
 type Props = {
   title: string;
+  /** Decoration in front of the title. */
+  emoji?: string;
   /** A small line above the title, on desktop. */
   eyebrow?: string;
   /** The desktop title when it differs from the phone's. */
@@ -28,7 +30,7 @@ type Props = {
  * The page title. On phones it sits in the content; once it has scrolled away a solid bar with
  * the small title fades in behind the back button and the actions, which never move.
  */
-export function PageHeader({ title, eyebrow, desktopTitle = title, small, back, subtitle, actions, desktopActions = actions }: Props) {
+export function PageHeader({ title, emoji, eyebrow, desktopTitle = title, small, back, subtitle, actions, desktopActions = actions }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [compact, setCompact] = useState(false);
 
@@ -84,6 +86,7 @@ export function PageHeader({ title, eyebrow, desktopTitle = title, small, back, 
         <div className={`min-w-0 ${!back && actions ? "max-desk:pr-28" : ""}`}>
           {eyebrow && <p className="text-label mb-1 hidden text-ink-3 desk:block">{eyebrow}</p>}
           <h1 ref={heading} className={small ? "text-label text-ink-3 desk:text-display desk:normal-case desk:text-ink" : "text-display break-words"}>
+            {emoji && <span aria-hidden className="mr-[0.3em]">{emoji}</span>}
             {desktopTitle === title ? (
               title
             ) : (

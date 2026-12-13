@@ -57,7 +57,7 @@ unit or total sits next to its figure, smaller and in `ink-3`.
 - **Field** label above, 44 px, `line-strong` border; focus = accent border + 1 px ring; error = red
   border, icon and words. **Segmented** raised track with a sliding surface pill. **Chip** 36 px:
   view chips fill with ink when on, form chips with soft accent. **Toggle** 51 × 31.
-- **Ring** 44 px box, r 18, 3.5 px stroke; done = filled disc with a tick. **TaskBox** 24 px, radius 6.
+- **Ring** 44 px box, r 18, 3.5 px stroke, the habit's emoji inside; done = filled disc with a tick. **TaskBox** 24 px, radius 6.
 - **Card**, **ListGroup / ListRow** (min 56 px, 1 px lines, swipe actions), **DataTable**, **Menu** (•••),
   **Badge** 22 px, **DayBar** 6 px, **DaySquare** 14 px, **Figure** (rolls or counts up), **Toast** (ink,
   5 s; errors are soft red and stay), **Sheet**, **ConfirmSheet** (names the thing, offers the safe

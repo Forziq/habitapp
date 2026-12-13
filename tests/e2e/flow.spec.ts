@@ -14,13 +14,17 @@ test("habit and task flow", async ({ page }) => {
   await nav.getByRole("link", { name: /^Habits/ }).click();
   await page.getByRole("button", { name: "New habit" }).click();
   await page.getByLabel("Name").fill("Drink water");
+  await page.getByLabel("Emoji").fill("💧");
   await page.getByText("Tick once", { exact: true }).first().click();
   await page.getByRole("button", { name: "Add habit" }).click();
   await expect(page.getByRole("link", { name: /Drink water/ })).toBeVisible();
 
   await nav.getByRole("link", { name: /^Today/ }).click();
   const tick = page.getByRole("button", { name: "Mark Drink water done" });
+  // The emoji waits in the ring until the tick covers it.
+  await expect(tick).toContainText("💧");
   await tick.click();
+  await expect(page.getByRole("button", { name: "Mark Drink water not done" })).not.toContainText("💧");
   await expect(page.getByRole("button", { name: "Mark Drink water not done" })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(page.getByRole("button", { name: "Mark Drink water not done" })).toHaveAttribute("aria-pressed", "true");

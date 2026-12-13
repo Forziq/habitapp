@@ -64,11 +64,11 @@ async function main() {
   }
 
   const habitRows = [
-    { name: "Drink water", emoji: "", type: "count" as const, target: 8, unit: "glasses", reminderTime: "10:00" },
-    { name: "Read 20 pages", emoji: "", reminderTime: "22:00" },
-    { name: "Meditate", emoji: "", reminderTime: "07:30" },
+    { name: "Drink water", emoji: "💧", type: "count" as const, target: 8, unit: "glasses", reminderTime: "10:00" },
+    { name: "Read 20 pages", emoji: "📚", reminderTime: "22:00" },
+    { name: "Meditate", emoji: "🧘", reminderTime: "07:30" },
     { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "" },
-    { name: "Walk 8,000 steps", emoji: "", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00" },
+    { name: "Walk 8,000 steps", emoji: "👟", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00" },
     { name: "Learn Spanish", emoji: "", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
   ].map((h, sortOrder) =>
     db.insert(habits).values({ ...h, sortOrder, createdAt: new Date(Date.now() - HISTORY_DAYS * 86_400_000) }).returning().get(),

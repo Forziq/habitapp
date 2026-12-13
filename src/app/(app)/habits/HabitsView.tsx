@@ -8,6 +8,7 @@ import { DeleteHabitSheet } from "@/components/DeleteHabitSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { Figure, FigureUnit } from "@/components/Figure";
 import { NewHabitSheet } from "@/components/HabitForm";
+import { HabitName } from "@/components/HabitName";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
@@ -124,7 +125,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
             {archived.map((habit) => (
               <ListRow
                 key={habit.id}
-                title={<span className="font-medium">{habit.name}</span>}
+                title={<span className="font-medium"><HabitName habit={habit} /></span>}
                 subtitle={summary(habit)}
                 trailing={
                   <>
@@ -162,7 +163,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                         <span className="mono text-[0.6875rem] font-semibold">{habit.last30 ?? "—"}</span>
                       </Ring>
                     }
-                    title={<span className="block truncate font-medium">{habit.name}</span>}
+                    title={<span className="block truncate font-medium"><HabitName habit={habit} /></span>}
                     subtitle={<span className="block truncate">{summary(habit)}</span>}
                     after={
                       !reordering && (

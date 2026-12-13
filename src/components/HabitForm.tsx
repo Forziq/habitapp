@@ -29,6 +29,7 @@ type Props = {
 
 function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
+  const [emoji, setEmoji] = useState(initial?.emoji ?? "");
   const [type, setType] = useState<"check" | "count">(initial?.type ?? "check");
   const [target, setTarget] = useState(String(initial?.target ?? 1));
   const [unit, setUnit] = useState(initial?.unit ?? "");
@@ -50,6 +51,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
     setError(undefined);
     const result = await onSubmit({
       name,
+      emoji,
       type,
       target: isCount ? Number(target) : 1,
       unit: isCount && unit.trim() ? unit : null,
@@ -75,7 +77,10 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
 
   return (
     <form id={HABIT_FORM_ID} onSubmit={submit} className="space-y-3.5 desk:space-y-4">
-      <Field id="habit-name" label="Name" strong data-autofocus={autoFocus || undefined} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="grid grid-cols-[3.75rem_1fr] gap-2.5 desk:gap-3">
+        <Field id="habit-emoji" label="Emoji" maxLength={16} autoComplete="off" value={emoji} onChange={(e) => setEmoji(e.target.value)} className="[&_input]:px-0 [&_input]:text-center" />
+        <Field id="habit-name" label="Name" strong data-autofocus={autoFocus || undefined} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
 
       <div className="grid grid-cols-2 gap-x-2.5 gap-y-3.5 desk:grid-cols-3 desk:gap-x-3">
         <SegmentedControl
@@ -160,7 +165,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
           <p className="text-label mb-1.5 text-ink-3 max-desk:sr-only">Preview</p>
           <div className="flex min-h-11 items-center gap-3 rounded-card border border-line bg-ground p-3 desk:rounded-control desk:px-2.5 desk:py-0">
             <span className="flex desk:-mx-2 desk:scale-[0.55]">
-              <Ring value={0} target={1} label="Not done" />
+              <Ring value={0} target={1} emoji={emoji} label="Not done" />
             </span>
             <div className="min-w-0">
               <p className="truncate font-medium desk:text-small">{name || "Your habit"}</p>
