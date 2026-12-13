@@ -99,6 +99,25 @@ test.describe.serial("integrations", () => {
     }
   });
 
+  // The protocol itself is tested in tests/integration: this is about Next.js letting it through.
+  test("Reminders can reach the CalDAV endpoint", async () => {
+    const basic = { Authorization: `Basic ${Buffer.from(`egor:${token}`).toString("base64")}` };
+    const propfind = (path: string, headers = {}) =>
+      api.fetch(path, { method: "PROPFIND", headers: { Depth: "1", ...headers }, maxRedirects: 0 });
+
+    const wellKnown = await propfind("/.well-known/caldav");
+    expect(wellKnown.status()).toBe(301);
+    expect(wellKnown.headers().location).toBe("/dav/");
+
+    const anonymous = await propfind("/dav/");
+    expect(anonymous.status()).toBe(401);
+    expect(anonymous.headers()["www-authenticate"]).toContain("Basic");
+
+    const lists = await propfind("/dav/lists/", basic);
+    expect(lists.status()).toBe(207);
+    expect(await lists.text()).toContain("<d:displayname>Inbox</d:displayname>");
+  });
+
   test("a revoked token stops working", async ({ page }) => {
     await signIn(page);
     await revokeInUi(page, "E2E writer");

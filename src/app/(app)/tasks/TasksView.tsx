@@ -71,7 +71,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
   // Kept as it was opened, because an edit can move the task out of this view.
   const [opened, setOpened] = useState<TaskItem | null>(null);
   // A search result links to its task as ?task=12.
-  const linked = useSearchParams().get("task");
+  const linked = useSearchParams()!.get("task");
   const [followed, setFollowed] = useState<string | null>(null);
   if (linked !== followed) {
     setFollowed(linked);

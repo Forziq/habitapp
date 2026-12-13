@@ -17,7 +17,7 @@ type Props = {
 
 /** Desktop navigation. Folds to icons below 1280 px and never animates on a page change. */
 export function Sidebar({ dayEndHour, counts, lists }: Props) {
-  const pathname = usePathname();
+  const pathname = usePathname()!;
   const openSearch = useSearch();
   const inbox = lists.find((list) => list.isInbox);
   const own = lists.filter((list) => !list.isInbox);

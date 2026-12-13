@@ -23,7 +23,7 @@ type Press = { id: number; startX: number; dragging: boolean };
  * drag along the bar to carry it, and let go on a tab to switch to it.
  */
 export function TabBar() {
-  const pathname = usePathname();
+  const pathname = usePathname()!;
   const router = useRouter();
   const routeIndex = Math.max(0, TABS.findIndex((tab) => tab.match(pathname)));
   // The marker moves as soon as a tab is chosen; the route catches up when the page arrives.

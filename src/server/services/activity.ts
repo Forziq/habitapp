@@ -18,6 +18,8 @@ export type ActivityFilter = { tokenId?: number; /** Only entries older than thi
 
 export type ActivityEntry = Pick<Activity, "source" | "tokenId" | "action" | "entity" | "entityId" | "summary">;
 
+const SOURCE_NAMES: Record<Activity["source"], string> = { api: "REST", mcp: "MCP", caldav: "Reminders" };
+
 export function recordActivity(entry: ActivityEntry): void {
   getDb().insert(activityLog).values(entry).run();
 }
@@ -49,7 +51,7 @@ export function listActivity({ tokenId, before }: ActivityFilter = {}, pageSize 
     items: rows.slice(0, pageSize).map(({ at, source, action, entity, ...rest }) => ({
       ...rest,
       at: at.toISOString(),
-      via: `${source === "mcp" ? "MCP" : "REST"} · ${action} ${entity}`,
+      via: `${SOURCE_NAMES[source]} · ${action} ${entity}`,
     })),
     more: rows.length > pageSize,
   };

@@ -34,7 +34,7 @@ function slideFor(from: string, to: string): number {
  * It fills the width from the top of the document, so fixed children keep their place while it moves.
  */
 export function PageTransition({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname()!;
   const key = pageKey(pathname);
   const [page, setPage] = useState({ key, first: true });
   if (page.key !== key) setPage({ key, first: !seen.has(key) });

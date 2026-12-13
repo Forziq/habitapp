@@ -207,13 +207,13 @@ export const apiTokens = sqliteTable("api_tokens", {
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 });
 
-/** Every change made through the API or MCP. Changes made in the app aren't logged. */
+/** Every change made through the API, MCP or Apple Reminders (CalDAV). Changes made in the app aren't logged. */
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`),
-  source: text("source", { enum: ["api", "mcp"] }).notNull(),
+  source: text("source", { enum: ["api", "mcp", "caldav"] }).notNull(),
   tokenId: integer("token_id")
     .notNull()
     .references(() => apiTokens.id),

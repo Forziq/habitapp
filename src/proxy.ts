@@ -19,6 +19,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|api/health|api/v1/|mcp$|cal/|manifest\\.webmanifest|sw\\.js|icons/|splash/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
+    "/((?!login|api/health|api/v1/|mcp$|cal/|dav(?:/|$)|\\.well-known/caldav|manifest\\.webmanifest|sw\\.js|icons/|splash/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
   ],
 };
