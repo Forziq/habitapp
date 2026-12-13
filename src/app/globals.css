@@ -171,7 +171,8 @@ input[type="number"]::-webkit-inner-spin-button { display: none; }
 dialog::backdrop { background: var(--scrim); }
 
 /* Motion (docs/design.md › Motion) */
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+/* Starts faint, not invisible: the content is there from the first frame, and browsers count it as painted. */
+@keyframes rise { from { opacity: 0.2; transform: translateY(10px); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet-up { from { transform: translateY(100%); } }

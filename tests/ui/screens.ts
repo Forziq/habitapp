@@ -351,7 +351,9 @@ export const inventory: ScreenEntry[] = [...screens, ...openStates];
 /** Opens an entry's page, runs its action and waits until the page has settled. */
 export async function showEntry(page: Page, entry: ScreenEntry) {
   if (!entry.signedIn) await page.context().clearCookies();
-  await page.goto(entry.path);
+  const response = await page.goto(entry.path);
+  // The not-found screen would pass every check, so a missing page has to fail by itself.
+  if (!response?.ok()) throw new Error(`${entry.path} answered ${response?.status()}`);
   await page.waitForLoadState("networkidle");
   // On a slow machine the route's loading skeleton can still be showing.
   await page.getByRole("status", { name: /^Loading/ }).waitFor({ state: "detached" });

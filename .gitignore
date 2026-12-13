@@ -13,7 +13,7 @@ screenshots/
 # secrets + data
 .env*
 !.env.example
-data/
+/data/
 *.db
 *.db-*
 *.pem
