@@ -20,6 +20,7 @@ Screenshots coming soon.
 - Password and passkey login (WebAuthn)
 - Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
 - Subscribable calendar (ICS) feed of tasks
+- Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
 - REST API and MCP server (e.g. for Claude Code), with access tokens and an activity log
 - Installable PWA
@@ -84,6 +85,17 @@ claude mcp add --transport http habit https://your-host/mcp --header "Authorizat
 ```
 
 Read-only tokens only see the tools that read. Nothing can be permanently deleted through the API or MCP, and every change is listed in Settings → Activity.
+
+## Apple Reminders
+
+The app is a small CalDAV server at `/dav/`, with each list as a list of reminders. Create an app password in Settings → Integrations, then add a CalDAV account with your host as the server, any user name, and that password. An app password only works for Reminders and can be revoked at any time.
+
+- Title, notes, due date and time, priority and completion go both ways. If both sides changed, the later change wins.
+- The app looks after repeats (completing one adds the next), notifications and the lists themselves. A checklist shows as text in the notes.
+- Deletes are soft, and every change made in Reminders is listed in Settings → Activity.
+- "Habits today" is an optional list of today's habits. Habits with a number to reach stay in the app.
+
+The protocol is in `src/server/dav`, the sync in `src/server/services/reminders.ts`. The requests come in through a Pages Router API route because App Router route handlers don't accept WebDAV methods.
 
 ## Local development
 
