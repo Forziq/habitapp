@@ -11,6 +11,7 @@ import * as lists from "@/server/services/lists";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, currentDay, currentWeekStart, settingsFields, settingsInput } from "@/server/services/settings";
 import * as tasks from "@/server/services/tasks";
+import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
 import { calendarDate, id } from "@/server/services/validation";
 
@@ -95,7 +96,11 @@ const taskOutput = z.object({
   dueTime: z.string().nullable(),
   reminderOffsetMin: z.number().int().nullable(),
   completed: z.boolean(),
+  recurrence: tasks.recurrenceRule.nullable(),
+  subtasks: z.array(z.object({ id, title: z.string(), done: z.boolean() })),
 }) satisfies z.ZodType<tasks.TaskItem>;
+
+const templateOutput = z.object({ id, name: z.string(), tasks: z.array(blueprint) }) satisfies z.ZodType<TemplateItem>;
 
 const listOutput = z.object({
   id,
@@ -285,6 +290,18 @@ export const operations: Operation[] = [
     log: taskLog("create", "Added"),
   }),
   operation({
+    name: "quick_add",
+    title: "Quick add",
+    description:
+      "Add a task from one line of plain English, the way the app's quick-add bar does. Understands dates and times (fri 3pm, tomorrow, 18 Dec, in 2 hours), !high, !med or !low, #list, remind 15m, 1h or 1d, and repeats (every day, every mon,wed, every 2 weeks, monthly). What's left is the title. For exact values use add_task.",
+    method: "POST",
+    path: "/tasks/quick",
+    input: z.strictObject({ text: tasks.quickAddText.describe("For example: Hand in essay fri 3pm #college !high remind 1h") }),
+    output: oneTask,
+    run: ({ text }) => ({ task: tasks.quickAddTask(text) }),
+    log: taskLog("create", "Added"),
+  }),
+  operation({
     name: "bulk_add_tasks",
     title: "Add several tasks",
     description: `Add up to ${tasks.MAX_BULK_TASKS} tasks at once. If one is invalid, none are added.`,
@@ -304,37 +321,44 @@ export const operations: Operation[] = [
     name: "update_task",
     title: "Update task",
     description:
-      "Change a task. Fields that are left out stay as they are. Clearing the due date also clears the time and reminder.",
+      "Change a task. Fields that are left out stay as they are. Clearing the due date also clears the time and reminder. For a repeating task, scope says whether the ones after it change too.",
     method: "PATCH",
     path: "/tasks/{id}",
     idempotent: true,
-    input: tasks.taskUpdateInput.extend({ id }).strict(),
+    input: tasks.taskUpdateInput
+      .extend({
+        id,
+        scope: tasks.editScope
+          .optional()
+          .describe("For repeating tasks: this changes just this one, future also the ones after it. this if left out, except that a new recurrence always applies to both."),
+      })
+      .strict(),
     output: oneTask,
-    run: ({ id: taskId, ...patch }) => ({ task: tasks.updateTask(taskId, patch) }),
+    run: ({ id: taskId, scope, ...patch }) => ({ task: tasks.updateTask(taskId, patch, scope) }),
     log: taskLog("update", "Changed"),
   }),
   operation({
     name: "complete_task",
     title: "Complete task",
-    description: "Mark a task as done.",
+    description: "Mark a task as done. If it repeats, the next one is added and returned as next.",
     method: "POST",
     path: "/tasks/{id}/complete",
     idempotent: true,
     input: byId,
-    output: oneTask,
-    run: ({ id: taskId }) => ({ task: tasks.setTaskCompleted(taskId, true) }),
+    output: oneTask.extend({ next: taskOutput.nullable().describe("The next one of a repeating task.") }),
+    run: ({ id: taskId }) => tasks.completeTask(taskId),
     log: taskLog("complete", "Completed"),
   }),
   operation({
     name: "reopen_task",
     title: "Reopen task",
-    description: "Mark a completed task as not done.",
+    description: "Mark a completed task as not done. If completing it had added the next one of a repeating task, that one is removed again.",
     method: "POST",
     path: "/tasks/{id}/reopen",
     idempotent: true,
     input: byId,
     output: oneTask,
-    run: ({ id: taskId }) => ({ task: tasks.setTaskCompleted(taskId, false) }),
+    run: ({ id: taskId }) => ({ task: tasks.reopenTask(taskId) }),
     log: taskLog("reopen", "Reopened"),
   }),
   operation({
@@ -348,6 +372,32 @@ export const operations: Operation[] = [
     output: oneTask,
     run: ({ id: taskId }) => ({ task: tasks.deleteTask(taskId) }),
     log: taskLog("delete", "Deleted"),
+  }),
+  operation({
+    name: "list_templates",
+    title: "List templates",
+    description: "Templates: sets of tasks that are added together, each dated a number of days after the start date.",
+    method: "GET",
+    path: "/templates",
+    input: z.strictObject({}),
+    output: z.object({ templates: z.array(templateOutput) }),
+    run: () => ({ templates: listTemplates() }),
+  }),
+  operation({
+    name: "apply_template",
+    title: "Use a template",
+    description: "Add all of a template's tasks, dated from a start date.",
+    method: "POST",
+    path: "/templates/{id}/apply",
+    input: z.strictObject({ id, startDate: calendarDate.optional().describe("YYYY-MM-DD, today if left out.") }),
+    output: z.object({ template: templateOutput, tasks: z.array(taskOutput) }),
+    run: ({ id: templateId, startDate }) => applyTemplate(templateId, startDate),
+    log: ({ template, tasks: added }) => ({
+      action: "apply",
+      entity: "task",
+      entityId: null,
+      summary: `Added ${added.length === 1 ? "1 task" : `${added.length} tasks`} from “${template.name}”`,
+    }),
   }),
   operation({
     name: "list_lists",

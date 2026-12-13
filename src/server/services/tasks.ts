@@ -1,16 +1,21 @@
-import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, lte, max, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { lists, tasks, type Task } from "@/db/schema";
+import { lists, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
 import { addDays } from "@/lib/day";
+import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
+import { parseQuickAdd } from "@/lib/quick-add";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
-import { inboxId, requireList } from "./lists";
+import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
 import { REMINDER_OFFSETS, calendarDate, defined, id, idList, timeOfDay } from "./validation";
 
 /** Deleted tasks stay in the database this long before they are removed for good. */
 export const DELETED_TASK_TTL_MS = 30 * 86_400_000;
 export const MAX_BULK_TASKS = 200;
+export const MAX_SUBTASKS = 50;
+
+export type Subtask = { id: number; title: string; done: boolean };
 
 export type TaskItem = {
   id: number;
@@ -23,13 +28,52 @@ export type TaskItem = {
   dueTime: string | null;
   reminderOffsetMin: number | null;
   completed: boolean;
+  /** How it repeats, or null. */
+  recurrence: Recurrence | null;
+  subtasks: Subtask[];
 };
+
+/** Whether a change to a repeating task stops at this one or carries on to the ones after it. */
+export const editScope = z.enum(["this", "future"]);
+export type EditScope = z.infer<typeof editScope>;
 
 export type TaskView =
   | { kind: "inbox" }
   | { kind: "today" }
   | { kind: "upcoming" }
   | { kind: "list"; listId: number };
+
+export const recurrenceRule = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("daily") }),
+  z.strictObject({
+    type: z.literal("weekdays"),
+    weekdays: z
+      .number()
+      .int()
+      .min(1, "Pick at least one day.")
+      .max(127)
+      .describe("Bitmask of days: Mon 1, Tue 2, Wed 4, Thu 8, Fri 16, Sat 32, Sun 64. Mon+Wed+Fri is 21."),
+  }),
+  z.strictObject({
+    type: z.literal("monthly"),
+    day: z.number().int().min(1, "Use a day from 1 to 31.").max(31, "Use a day from 1 to 31.").describe("Day of the month. Shorter months use their last day."),
+  }),
+  z.strictObject({
+    type: z.literal("interval"),
+    days: z
+      .number()
+      .int()
+      .min(1, `Repeat every 1 to ${MAX_INTERVAL_DAYS} days.`)
+      .max(MAX_INTERVAL_DAYS, `Repeat every 1 to ${MAX_INTERVAL_DAYS} days.`)
+      .describe("Every N days. 14 is every 2 weeks."),
+  }),
+]) satisfies z.ZodType<Recurrence>;
+
+const subtaskInput = z.strictObject({
+  id: id.optional().describe("An existing step, from the task's subtasks. Leave it out to add a new one."),
+  title: z.string().trim().min(1, "Give the step a name.").max(200),
+  done: z.boolean().optional(),
+});
 
 /** No defaults here, so a partial update never resets a field that was left out. */
 export const taskFields = z.object({
@@ -46,13 +90,25 @@ export const taskFields = z.object({
     .describe(
       "Reminder in minutes before the due time (09:00 for all-day tasks): 0, 15, 60 or 1440. null for none. Needs a due date.",
     ),
+  recurrence: recurrenceRule
+    .nullable()
+    .describe(
+      "How the task repeats, or null for not at all. Completing it adds the next one, counted from the due date. Without a due date it starts on the first day the rule falls on.",
+    ),
+  subtasks: z
+    .array(subtaskInput)
+    .max(MAX_SUBTASKS, `Use at most ${MAX_SUBTASKS} steps.`)
+    .describe("The task's checklist, in order. This replaces the whole list: steps that are left out are removed."),
 });
 export const taskCreateInput = taskFields.partial().required({ title: true });
 export const taskUpdateInput = taskFields.partial();
 
+export const quickAddText = z.string().trim().min(1, "Give the task a title.").max(300);
+
 export type TaskInput = z.input<typeof taskCreateInput>;
 export type TaskPatch = z.input<typeof taskUpdateInput>;
-type TaskValues = z.output<typeof taskFields>;
+type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks">;
+type SubtaskInput = z.output<typeof subtaskInput>;
 
 export type TaskFilter = {
   status?: "open" | "completed" | "all";
@@ -86,16 +142,32 @@ const taskColumns = {
   dueTime: tasks.dueTime,
   reminderOffsetMin: tasks.reminderOffsetMin,
   completedAt: tasks.completedAt,
+  recurrence: taskSeries.rule,
 };
 
-type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed">;
+type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed" | "subtasks">;
 
-function toItem({ completedAt, ...rest }: TaskRow): TaskItem {
-  return { ...rest, completed: completedAt !== null };
+function toItems(rows: TaskRow[]): TaskItem[] {
+  if (rows.length === 0) return [];
+  const steps = new Map<number, Subtask[]>();
+  const found = getDb()
+    .select()
+    .from(subtasks)
+    .where(and(isNull(subtasks.deletedAt), inArray(subtasks.taskId, rows.map((row) => row.id))))
+    .orderBy(asc(subtasks.sortOrder), asc(subtasks.id))
+    .all();
+  for (const { taskId, id: stepId, title, done } of found) {
+    steps.set(taskId, [...(steps.get(taskId) ?? []), { id: stepId, title, done }]);
+  }
+  return rows.map(({ completedAt, ...rest }) => ({ ...rest, completed: completedAt !== null, subtasks: steps.get(rest.id) ?? [] }));
 }
 
 function selectTasks() {
-  return getDb().select(taskColumns).from(tasks).innerJoin(lists, eq(lists.id, tasks.listId));
+  return getDb()
+    .select(taskColumns)
+    .from(tasks)
+    .innerJoin(lists, eq(lists.id, tasks.listId))
+    .leftJoin(taskSeries, eq(taskSeries.id, tasks.seriesId));
 }
 
 function requireTask(taskId: number): Task {
@@ -105,7 +177,64 @@ function requireTask(taskId: number): Task {
 }
 
 function getTask(taskId: number): TaskItem {
-  return toItem(selectTasks().where(eq(tasks.id, taskId)).get()!);
+  return toItems(selectTasks().where(eq(tasks.id, taskId)).all())[0];
+}
+
+function getSeries(seriesId: number): TaskSeries {
+  return getDb().select().from(taskSeries).where(eq(taskSeries.id, seriesId)).get()!;
+}
+
+/** Replaces the checklist. Steps that are left out are soft deleted, like tasks. */
+function saveSubtasks(taskId: number, steps: SubtaskInput[]): void {
+  const db = getDb();
+  const ofTask = and(eq(subtasks.taskId, taskId), isNull(subtasks.deletedAt));
+  const existing = new Set(db.select({ id: subtasks.id }).from(subtasks).where(ofTask).all().map((row) => row.id));
+  const kept = steps.flatMap((step) => (step.id === undefined ? [] : [step.id]));
+  if (kept.some((stepId) => !existing.has(stepId))) throw notFound("Unknown step.");
+  if (new Set(kept).size !== kept.length) throw invalid("Each step can only be listed once.");
+  db.update(subtasks).set({ deletedAt: new Date() }).where(and(ofTask, notInArray(subtasks.id, kept))).run();
+  steps.forEach(({ id: stepId, title, done }, sortOrder) => {
+    if (stepId === undefined) db.insert(subtasks).values({ taskId, title, done, sortOrder }).run();
+    else db.update(subtasks).set({ title, done, sortOrder }).where(eq(subtasks.id, stepId)).run();
+  });
+}
+
+type SeriesValues = Omit<TaskValues, "dueDate">;
+
+function startSeries(taskId: number, rule: Recurrence, { dueDate, ...values }: TaskValues): void {
+  const db = getDb();
+  const series = db.insert(taskSeries).values({ ...values, rule }).returning({ id: taskSeries.id }).get();
+  db.update(tasks).set({ seriesId: series.id, seriesDate: dueDate }).where(eq(tasks.id, taskId)).run();
+}
+
+/** The tasks stay, but none of them repeats any more. */
+function endSeries(seriesId: number): void {
+  const db = getDb();
+  db.update(tasks).set({ seriesId: null, seriesDate: null }).where(eq(tasks.seriesId, seriesId)).run();
+  db.delete(taskSeries).where(eq(taskSeries.id, seriesId)).run();
+}
+
+/** Tasks of the same series for later dates. */
+function laterInSeries(task: Task) {
+  return getDb()
+    .select({ id: tasks.id, completedAt: tasks.completedAt })
+    .from(tasks)
+    .where(and(notDeleted, eq(tasks.seriesId, task.seriesId!), gt(tasks.seriesDate, task.seriesDate!)))
+    .all();
+}
+
+/** Adds the task that follows a completed one, with its checklist unticked. null if there is nothing to add. */
+function addNextInSeries(task: Task): TaskItem | null {
+  if (task.seriesId === null || task.seriesDate === null || laterInSeries(task).length > 0) return null;
+  const { rule, listId, title, notes, priority, dueTime, reminderOffsetMin } = getSeries(task.seriesId);
+  const date = nextOccurrence(rule, task.seriesDate, currentDay());
+  const next = getDb()
+    .insert(tasks)
+    .values({ listId, title, notes, priority, dueDate: date, dueTime, reminderOffsetMin, sortOrder: task.sortOrder, seriesId: task.seriesId, seriesDate: date })
+    .returning({ id: tasks.id })
+    .get();
+  saveSubtasks(next.id, getTask(task.id).subtasks.map((step) => ({ title: step.title })));
+  return getTask(next.id);
 }
 
 /** A due time or reminder only makes sense with a due date; clearing the date clears them. */
@@ -121,10 +250,12 @@ function checkDue<T extends Pick<TaskValues, "dueDate" | "dueTime" | "reminderOf
 }
 
 function purgeDeletedTasks(): void {
-  getDb()
-    .delete(tasks)
-    .where(lt(tasks.deletedAt, new Date(Date.now() - DELETED_TASK_TTL_MS)))
-    .run();
+  const db = getDb();
+  const before = new Date(Date.now() - DELETED_TASK_TTL_MS);
+  db.delete(tasks).where(lt(tasks.deletedAt, before)).run();
+  db.delete(subtasks).where(lt(subtasks.deletedAt, before)).run();
+  const inUse = db.select({ id: tasks.seriesId }).from(tasks).where(isNotNull(tasks.seriesId));
+  db.delete(taskSeries).where(notInArray(taskSeries.id, inUse)).run();
 }
 
 export function listTasks(filter: TaskFilter = {}): TaskItem[] {
@@ -137,17 +268,18 @@ export function listTasks(filter: TaskFilter = {}): TaskItem[] {
     dueTo === undefined ? undefined : lte(tasks.dueDate, dueTo),
     search ? sql`instr(lower(${tasks.title} || char(10) || ${tasks.notes}), lower(${search})) > 0` : undefined,
   ];
-  return selectTasks()
-    .where(and(...conditions))
-    .orderBy(sql`${tasks.dueDate} IS NULL`, ...byDue)
-    .limit(limit)
-    .all()
-    .map(toItem);
+  return toItems(
+    selectTasks()
+      .where(and(...conditions))
+      .orderBy(sql`${tasks.dueDate} IS NULL`, ...byDue)
+      .limit(limit)
+      .all(),
+  );
 }
 
 /** Open tasks due today or earlier, earliest first. */
 export function tasksDueBy(today: string): TaskItem[] {
-  return selectTasks().where(and(isOpen, lte(tasks.dueDate, today))).orderBy(...byDue).all().map(toItem);
+  return toItems(selectTasks().where(and(isOpen, lte(tasks.dueDate, today))).orderBy(...byDue).all());
 }
 
 export function countUpcoming(today: string): number {
@@ -159,7 +291,7 @@ export function taskView(view: TaskView, today: string): { title: string; tasks:
   if (view.kind === "today") return { title: "Today", tasks: tasksDueBy(today), completed: [] };
   if (view.kind === "upcoming") {
     const upcoming = selectTasks().where(and(isOpen, gt(tasks.dueDate, today))).orderBy(...byDue).all();
-    return { title: "Upcoming", tasks: upcoming.map(toItem), completed: [] };
+    return { title: "Upcoming", tasks: toItems(upcoming), completed: [] };
   }
   const listId = view.kind === "inbox" ? inboxId() : view.listId;
   const list = getDb().select().from(lists).where(eq(lists.id, listId)).get();
@@ -167,22 +299,14 @@ export function taskView(view: TaskView, today: string): { title: string; tasks:
   const inList = eq(tasks.listId, listId);
   return {
     title: list.name,
-    tasks: selectTasks()
-      .where(and(isOpen, inList))
-      .orderBy(asc(tasks.sortOrder), asc(tasks.id))
-      .all()
-      .map(toItem),
-    completed: selectTasks()
-      .where(and(isCompleted, inList))
-      .orderBy(desc(tasks.completedAt))
-      .limit(50)
-      .all()
-      .map(toItem),
+    tasks: toItems(selectTasks().where(and(isOpen, inList)).orderBy(asc(tasks.sortOrder), asc(tasks.id)).all()),
+    completed: toItems(selectTasks().where(and(isCompleted, inList)).orderBy(desc(tasks.completedAt)).limit(50).all()),
   };
 }
 
 export function createTask(input: TaskInput): TaskItem {
-  const given = defined(parseInput(taskCreateInput, input));
+  const { recurrence = null, subtasks: steps = [], ...given } = defined(parseInput(taskCreateInput, input));
+  if (recurrence) given.dueDate ??= firstOccurrence(recurrence, currentDay());
   const values = checkDue(
     {
       notes: "",
@@ -197,15 +321,30 @@ export function createTask(input: TaskInput): TaskItem {
   );
   requireList(values.listId);
 
-  const db = getDb();
-  const last =
-    db.select({ value: max(tasks.sortOrder) }).from(tasks).where(eq(tasks.listId, values.listId)).get()?.value ?? -1;
-  const row = db
-    .insert(tasks)
-    .values({ ...values, sortOrder: last + 1 })
-    .returning({ id: tasks.id })
-    .get();
-  return getTask(row.id);
+  return getDb().transaction((tx) => {
+    const last =
+      tx.select({ value: max(tasks.sortOrder) }).from(tasks).where(eq(tasks.listId, values.listId)).get()?.value ?? -1;
+    const row = tx
+      .insert(tasks)
+      .values({ ...values, sortOrder: last + 1 })
+      .returning({ id: tasks.id })
+      .get();
+    saveSubtasks(row.id, steps);
+    if (recurrence) startSeries(row.id, recurrence, values);
+    return getTask(row.id);
+  });
+}
+
+/** Adds a task typed in one line, e.g. "Hand in essay fri 3pm #college !high". Anything not typed comes from the defaults. */
+export function quickAddTask(text: string, defaults: { listId?: number; dueDate?: string | null } = {}): TaskItem {
+  const { title, listId, understood, ...fields } = parseQuickAdd(parseInput(quickAddText, text), {
+    now: new Date(),
+    today: currentDay(),
+    lists: listLists(),
+    defaultDate: defaults.dueDate,
+  });
+  if (title === "" && understood !== "") throw invalid("Say what the task is as well as when.");
+  return createTask({ ...fields, title, listId: listId ?? defaults.listId });
 }
 
 /** Adds every task or, if one is invalid, none of them. */
@@ -223,33 +362,84 @@ export function createTasks(inputs: TaskInput[]): TaskItem[] {
   );
 }
 
-/** Changes the given fields and leaves the others as they are. */
-export function updateTask(taskId: number, patch: TaskPatch): TaskItem {
-  const changes = defined(parseInput(taskUpdateInput, patch));
-  if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
-  const { title, notes, listId, priority, dueDate, dueTime, reminderOffsetMin } = requireTask(taskId);
-  const values = checkDue(
-    { title, notes, listId, priority, dueDate, dueTime, reminderOffsetMin, ...changes },
-    changes,
-  );
+/**
+ * Changes the given fields and leaves the others as they are. For a repeating task `scope` says
+ * whether the ones after it change too; by default only a new rule does that. The checklist is
+ * always this task's own, and the next one starts from it.
+ */
+export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope): TaskItem {
+  const { recurrence, subtasks: steps, ...changes } = defined(parseInput(taskUpdateInput, patch));
+  if (Object.keys(changes).length === 0 && recurrence === undefined && steps === undefined) throw invalid("Nothing to change.");
+
+  const task = requireTask(taskId);
+  const series = task.seriesId === null ? null : getSeries(task.seriesId);
+  const newRule = recurrence !== undefined && !sameRule(recurrence, series?.rule ?? null) ? recurrence : undefined;
+  const forward = series !== null && (scope === "future" || newRule !== undefined);
+  if (newRule !== undefined && series && scope === "this") throw invalid("A new repeat rule also changes the ones after this.");
+  if (task.completedAt && (forward || newRule)) throw invalid("This one is done. Change the next one instead.");
+
+  const { title, notes, listId, priority, dueDate, dueTime, reminderOffsetMin } = task;
+  const before: TaskValues = { title, notes, listId, priority, dueDate, dueTime, reminderOffsetMin };
+  const merged = { ...before, ...changes };
+  if (newRule) merged.dueDate ??= firstOccurrence(newRule, currentDay());
+  const values = checkDue(merged, changes);
   requireList(values.listId);
-  getDb()
-    .update(tasks)
-    .set({ ...values, updatedAt: new Date() })
-    .where(eq(tasks.id, taskId))
-    .run();
-  return getTask(taskId);
+
+  return getDb().transaction((tx) => {
+    tx.update(tasks)
+      .set({ ...values, updatedAt: new Date() })
+      .where(eq(tasks.id, taskId))
+      .run();
+    if (steps) saveSubtasks(taskId, steps);
+
+    if (newRule && !series) startSeries(taskId, newRule, values);
+    else if (series && forward) {
+      if (newRule === null || values.dueDate === null) endSeries(series.id);
+      else changeSeries(series, task, before, values, newRule);
+    }
+    return getTask(taskId);
+  });
 }
 
-export function setTaskCompleted(taskId: number, completed: boolean): TaskItem {
-  const { completedAt } = requireTask(taskId);
-  const now = new Date();
-  getDb()
-    .update(tasks)
-    .set({ completedAt: completed ? (completedAt ?? now) : null, updatedAt: now })
-    .where(eq(tasks.id, taskId))
-    .run();
-  return getTask(taskId);
+/** Passes on what changed in this task. Anything else keeps what the series had, not what just this one had. */
+function changeSeries(series: TaskSeries, task: Task, before: TaskValues, after: TaskValues, newRule?: Recurrence): void {
+  const changed = Object.fromEntries(
+    Object.entries(after).filter(([key, value]) => key !== "dueDate" && value !== before[key as keyof TaskValues]),
+  ) as Partial<SeriesValues>;
+  const moved = after.dueDate !== before.dueDate;
+  const rule = newRule ?? (moved ? followDate(series.rule, task.seriesDate, after.dueDate!) : series.rule);
+  const db = getDb();
+  db.update(taskSeries).set({ ...changed, rule }).where(eq(taskSeries.id, series.id)).run();
+  if (moved || newRule) db.update(tasks).set({ seriesDate: after.dueDate }).where(eq(tasks.id, task.id)).run();
+}
+
+/** Completes a task. A repeating one adds the next, which is returned too. */
+export function completeTask(taskId: number): { task: TaskItem; next: TaskItem | null } {
+  return getDb().transaction((tx) => {
+    const task = requireTask(taskId);
+    if (task.completedAt) return { task: getTask(taskId), next: null };
+    const now = new Date();
+    tx.update(tasks).set({ completedAt: now, updatedAt: now }).where(eq(tasks.id, taskId)).run();
+    const next = addNextInSeries(task);
+    return { task: getTask(taskId), next };
+  });
+}
+
+/** Reopens a task. If completing it had added the next one of its series, that one goes again. */
+export function reopenTask(taskId: number): TaskItem {
+  return getDb().transaction((tx) => {
+    const task = requireTask(taskId);
+    if (!task.completedAt) return getTask(taskId);
+    const now = new Date();
+    tx.update(tasks).set({ completedAt: null, updatedAt: now }).where(eq(tasks.id, taskId)).run();
+    if (task.seriesId !== null) {
+      const later = laterInSeries(task);
+      if (later.length === 1 && !later[0].completedAt) {
+        tx.update(tasks).set({ deletedAt: now }).where(eq(tasks.id, later[0].id)).run();
+      }
+    }
+    return getTask(taskId);
+  });
 }
 
 /** Moves the task to tomorrow (the app day after today), keeping its time and reminder. */

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { lists, tasks } from "@/db/schema";
+import { lists, taskSeries, tasks } from "@/db/schema";
 import { invalid, notFound, parseInput } from "./errors";
 import { idList } from "./validation";
 
@@ -74,6 +74,7 @@ export function deleteList(listId: number): void {
   if (listId === inbox) throw invalid("The Inbox can't be deleted.");
   getDb().transaction((tx) => {
     tx.update(tasks).set({ listId: inbox }).where(eq(tasks.listId, listId)).run();
+    tx.update(taskSeries).set({ listId: inbox }).where(eq(taskSeries.listId, listId)).run();
     tx.delete(lists).where(eq(lists.id, listId)).run();
   });
 }

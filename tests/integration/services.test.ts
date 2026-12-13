@@ -156,12 +156,12 @@ describe("tasks", () => {
 
   it("keeps the first completedAt and reopens", () => {
     const t = taskService.createTask({ title: "x" });
-    expect(taskService.setTaskCompleted(t.id, true).completed).toBe(true);
+    expect(taskService.completeTask(t.id).task.completed).toBe(true);
     const first = row(t.id)!.completedAt!;
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
-    taskService.setTaskCompleted(t.id, true);
+    taskService.completeTask(t.id);
     expect(row(t.id)!.completedAt!.getTime()).toBe(first.getTime());
-    expect(taskService.setTaskCompleted(t.id, false).completed).toBe(false);
+    expect(taskService.reopenTask(t.id).completed).toBe(false);
     expect(row(t.id)!.completedAt).toBeNull();
   });
 
@@ -170,7 +170,7 @@ describe("tasks", () => {
     taskService.deleteTask(t.id);
     expect(row(t.id)!.deletedAt).toBeInstanceOf(Date);
     fails(() => taskService.updateTask(t.id, { title: "y" }), "not_found");
-    fails(() => taskService.setTaskCompleted(t.id, true), "not_found");
+    fails(() => taskService.completeTask(t.id), "not_found");
     fails(() => taskService.deleteTask(t.id), "not_found");
     expect(taskService.listTasks({ status: "all" })).toHaveLength(0);
     taskService.restoreTask(t.id);
@@ -208,7 +208,7 @@ describe("tasks", () => {
     it("filters by status", () => {
       const a = taskService.createTask({ title: "open" });
       const b = taskService.createTask({ title: "done" });
-      taskService.setTaskCompleted(b.id, true);
+      taskService.completeTask(b.id);
       expect(taskService.listTasks().map((t) => t.id)).toEqual([a.id]);
       expect(taskService.listTasks({ status: "completed" }).map((t) => t.id)).toEqual([b.id]);
       expect(taskService.listTasks({ status: "all" })).toHaveLength(2);
@@ -244,7 +244,7 @@ describe("tasks", () => {
     const t = taskService.createTask({ title: "x", dueDate: "2026-12-10", dueTime: "09:00" });
     taskService.snoozeTask(t.id);
     expect(row(t.id)).toMatchObject({ dueDate: "2026-12-14", dueTime: "09:00" });
-    taskService.setTaskCompleted(t.id, true);
+    taskService.completeTask(t.id);
     vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
     taskService.snoozeTask(t.id);
     expect(row(t.id)!.dueDate).toBe("2026-12-14");
@@ -272,7 +272,7 @@ describe("lists", () => {
     taskService.createTask({ title: "a", listId: l.id });
     const b = taskService.createTask({ title: "b", listId: l.id });
     const c = taskService.createTask({ title: "c", listId: l.id });
-    taskService.setTaskCompleted(b.id, true);
+    taskService.completeTask(b.id);
     taskService.deleteTask(c.id);
     expect(lists.listLists().find((x) => x.id === l.id)!.openCount).toBe(1);
   });

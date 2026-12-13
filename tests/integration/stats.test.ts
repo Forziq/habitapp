@@ -80,7 +80,7 @@ describe("search", () => {
     habits.createHabit({ name: "Read 20 pages" });
     habits.setHabitArchived(habits.createHabit({ name: "Read news" }).id, true);
     tasks.createTask({ title: "Return books", notes: "Already READ", listId: work });
-    tasks.setTaskCompleted(tasks.createTask({ title: "Read the lease" }).id, true);
+    tasks.completeTask(tasks.createTask({ title: "Read the lease" }).id);
   });
 
   it("finds active habits, open tasks and lists whatever the case", () => {

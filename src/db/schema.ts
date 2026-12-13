@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -98,6 +99,24 @@ export const lists = sqliteTable("lists", {
   isInbox: integer("is_inbox", { mode: "boolean" }).notNull().default(false),
 });
 
+/**
+ * What a repeating task looks like next time. The next task is made from this row when the
+ * current one is completed, so a change to "just this one" never reaches the ones after it.
+ */
+export const taskSeries = sqliteTable("task_series", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  rule: text("rule", { mode: "json" }).$type<Recurrence>().notNull(),
+  listId: integer("list_id")
+    .notNull()
+    .references(() => lists.id),
+  title: text("title").notNull(),
+  notes: text("notes").notNull().default(""),
+  priority: integer("priority").notNull().default(0),
+  dueTime: text("due_time"),
+  reminderOffsetMin: integer("reminder_offset_min"),
+  createdAt: createdAt(),
+});
+
 export const tasks = sqliteTable(
   "tasks",
   {
@@ -114,6 +133,9 @@ export const tasks = sqliteTable(
     completedAt: integer("completed_at", { mode: "timestamp_ms" }),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     sortOrder: integer("sort_order").notNull().default(0),
+    seriesId: integer("series_id").references(() => taskSeries.id),
+    // The date in the series this task stands for. It stays when just this one is moved.
+    seriesDate: text("series_date"),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
@@ -122,8 +144,43 @@ export const tasks = sqliteTable(
   (t) => [
     index("tasks_list_idx").on(t.listId),
     index("tasks_due_idx").on(t.dueDate),
+    index("tasks_series_idx").on(t.seriesId),
   ],
 );
+
+export const subtasks = sqliteTable(
+  "subtasks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("subtasks_task_idx").on(t.taskId)],
+);
+
+/** One task of a template. Dates count from the day the template is used. */
+export type TaskBlueprint = {
+  title: string;
+  /** Days after the start date, or null for a task without a due date. */
+  offsetDays: number | null;
+  dueTime: string | null;
+  /** null puts it in the Inbox. */
+  listId: number | null;
+  priority: number;
+};
+
+export const templates = sqliteTable("templates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  tasks: text("tasks", { mode: "json" }).$type<TaskBlueprint[]>().notNull(),
+  createdAt: createdAt(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
 
 export const pushSubscriptions = sqliteTable("push_subscriptions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -171,6 +228,8 @@ export type Habit = typeof habits.$inferSelect;
 export type HabitLog = typeof habitLogs.$inferSelect;
 export type List = typeof lists.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+export type TaskSeries = typeof taskSeries.$inferSelect;
+export type Template = typeof templates.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;

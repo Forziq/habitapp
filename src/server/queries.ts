@@ -13,6 +13,7 @@ import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
+import { listTemplates } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
 import { listRevokedTokens, listTokens } from "@/server/services/tokens";
@@ -39,6 +40,7 @@ export async function getShell() {
   const day = getToday(today);
   return {
     accent: s.accent,
+    today,
     dayEndHour: s.dayEndHour,
     counts: {
       today: day.overdue.length + day.dueToday.length,
@@ -93,6 +95,7 @@ export async function getTasksView(view: TaskView) {
     today,
     ...content,
     lists: listLists(),
+    templates: listTemplates(),
     counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
   };
 }

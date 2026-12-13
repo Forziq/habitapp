@@ -21,6 +21,13 @@ export const dayMonthLong = formatter({ day: "numeric", month: "long" });
 /** "13 Dec 2026" */
 export const fullDate = formatter({ day: "numeric", month: "short", year: "numeric" });
 
+/** "Today", "Tomorrow" or "Fri 18 Dec". `today` is the app's day. */
+export function relativeDay(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  return shortDate(date);
+}
+
 /** The Dublin date and HH:MM of an instant. */
 export function instantParts(iso: string): { date: string; time: string } {
   const { date, hour, minute } = dublinParts(new Date(iso));

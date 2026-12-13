@@ -1,6 +1,6 @@
 import { isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { habitLogs, habits, lists, tasks } from "@/db/schema";
+import { habitLogs, habits, lists, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 
 export async function GET() {
@@ -20,6 +20,9 @@ export async function GET() {
     habitLogs: db.select().from(habitLogs).all(),
     lists: db.select().from(lists).all(),
     tasks: db.select().from(tasks).where(isNull(tasks.deletedAt)).all(),
+    subtasks: db.select().from(subtasks).where(isNull(subtasks.deletedAt)).all(),
+    taskSeries: db.select().from(taskSeries).all(),
+    templates: db.select().from(templates).where(isNull(templates.deletedAt)).all(),
   };
   return new Response(JSON.stringify(data, null, 2), {
     headers: {

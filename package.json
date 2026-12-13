@@ -30,6 +30,7 @@
     "@simplewebauthn/server": "^14.2.0",
     "argon2": "^0.45.2",
     "better-sqlite3": "^13.2.0",
+    "chrono-node": "^2.10.3",
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.89.0",

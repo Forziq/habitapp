@@ -43,3 +43,22 @@ describe("0002_appearance_settings", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0003_task_upgrades", () => {
+  it("keeps existing tasks, which don't repeat", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0003").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title, notes, priority, due_date, due_time, reminder_offset_min, completed_at, sort_order)
+      VALUES (1, 1, 'Open', 'n', 2, '2026-12-14', '09:00', 15, NULL, 4), (2, 1, 'Done', '', 0, NULL, NULL, NULL, 1797000000000, 5);
+    `);
+    const before = db.prepare("SELECT * FROM tasks").all() as object[];
+
+    apply(db, files.find((file) => file.startsWith("0003"))!);
+
+    expect(db.prepare("SELECT * FROM tasks").all()).toEqual(before.map((row) => ({ ...row, series_id: null, series_date: null })));
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});
