@@ -1,12 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`buildTaskCalendar > matches the snapshot 1`] = `
+exports[`buildCalendar > matches the snapshot 1`] = `
 "BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//habit.example.com//Habit//EN
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
-X-WR-CALNAME:Habit – Tasks
+X-WR-CALNAME:Habit
 X-WR-TIMEZONE:Europe/Dublin
 X-PUBLISHED-TTL:PT15M
 REFRESH-INTERVAL;VALUE=DURATION:PT15M
@@ -118,6 +118,27 @@ DESCRIPTION:A very long title A very long title A very long title A very lo
  ééééééééééééééé
 TRIGGER:-PT15M
 END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:class-3-2026-12-15@habit.example.com
+DTSTAMP:20261201T100000Z
+LAST-MODIFIED:20261201T100000Z
+DTSTART;TZID=Europe/Dublin:20261216T100000
+DTEND;TZID=Europe/Dublin:20261216T120000
+SUMMARY:CMPU2007 Databases\\, part 2
+DESCRIPTION:Lab · week 13
+LOCATION:Room 4\\; East
+URL:https://habit.example/classes?week=2026-12-16
+END:VEVENT
+BEGIN:VEVENT
+UID:class-4-2026-12-17@habit.example.com
+DTSTAMP:20261201T100000Z
+LAST-MODIFIED:20261201T100000Z
+DTSTART;TZID=Europe/Dublin:20261217T090000
+DTEND;TZID=Europe/Dublin:20261217T100000
+SUMMARY:Study group
+DESCRIPTION:Class · week 13
+URL:https://habit.example/classes?week=2026-12-17
 END:VEVENT
 END:VCALENDAR
 "

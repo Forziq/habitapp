@@ -22,6 +22,11 @@ export function taskUrl({ id, listId }: { id: number; listId: number }): string 
   return new URL(`/tasks/${listId}?task=${id}`, env.appUrl).href;
 }
 
+/** The week of a class in the app, for the calendar feed. */
+export function classUrl(date: string): string {
+  return new URL(`/classes?week=${date}`, env.appUrl).href;
+}
+
 export function calendarHost(): string {
   return new URL(env.appUrl).hostname;
 }

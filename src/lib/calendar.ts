@@ -1,5 +1,6 @@
 import { ALL_DAY_REMINDER_TIME } from "./notifications";
 import { addDays, TIME_ZONE } from "./day";
+import { KIND_LABELS, type ClassKind } from "./classes";
 import { VTIMEZONE, compactDate, duration, escapeText, serialise, utcStamp } from "./ical";
 
 export type CalendarTask = {
@@ -15,11 +16,46 @@ export type CalendarTask = {
   url: string;
 };
 
+/** A class on one day. */
+export type CalendarClass = {
+  classId: number;
+  moduleCode: string;
+  title: string;
+  kind: ClassKind;
+  room: string;
+  plannedDate: string;
+  date: string;
+  start: string;
+  end: string;
+  week: number;
+  updatedAt: Date;
+  url: string;
+};
+
+const localTime = (date: string, time: string) => `TZID=${TIME_ZONE}:${compactDate(date)}T${time.replace(":", "")}00`;
+
+function classEvent(item: CalendarClass, host: string): string[] {
+  const lines = [
+    "BEGIN:VEVENT",
+    // By the planned day, so a class that moves stays the same event.
+    `UID:class-${item.classId}-${item.plannedDate}@${host}`,
+    `DTSTAMP:${utcStamp(item.updatedAt)}`,
+    `LAST-MODIFIED:${utcStamp(item.updatedAt)}`,
+    `DTSTART;${localTime(item.date, item.start)}`,
+    `DTEND;${localTime(item.date, item.end)}`,
+    `SUMMARY:${escapeText([item.moduleCode, item.title].filter(Boolean).join(" "))}`,
+    `DESCRIPTION:${escapeText(`${item.kind === "other" ? "Class" : KIND_LABELS[item.kind]} · week ${item.week}`)}`,
+  ];
+  if (item.room) lines.push(`LOCATION:${escapeText(item.room)}`);
+  lines.push(`URL:${item.url}`, "END:VEVENT");
+  return lines;
+}
+
 function minutesOf(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
-function event(task: CalendarTask, host: string): string[] {
+function taskEvent(task: CalendarTask, host: string): string[] {
   const lines = [
     "BEGIN:VEVENT",
     `UID:task-${task.id}@${host}`,
@@ -28,7 +64,7 @@ function event(task: CalendarTask, host: string): string[] {
   ];
   if (task.dueTime) {
     lines.push(
-      `DTSTART;TZID=${TIME_ZONE}:${compactDate(task.dueDate)}T${task.dueTime.replace(":", "")}00`,
+      `DTSTART;${localTime(task.dueDate, task.dueTime)}`,
       "DURATION:PT30M",
     );
   } else {
@@ -56,20 +92,21 @@ function event(task: CalendarTask, host: string): string[] {
   return lines;
 }
 
-/** The tasks feed as an iCalendar document (CRLF line endings). */
-export function buildTaskCalendar(tasks: CalendarTask[], host: string): string {
+/** The feed of tasks and classes as an iCalendar document (CRLF line endings). */
+export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], host: string): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     `PRODID:-//${host}//Habit//EN`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:Habit – Tasks",
+    "X-WR-CALNAME:Habit",
     `X-WR-TIMEZONE:${TIME_ZONE}`,
     "X-PUBLISHED-TTL:PT15M",
     "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
     ...VTIMEZONE,
-    ...tasks.flatMap((task) => event(task, host)),
+    ...tasks.flatMap((task) => taskEvent(task, host)),
+    ...classes.flatMap((item) => classEvent(item, host)),
     "END:VCALENDAR",
   ];
   return serialise(lines);

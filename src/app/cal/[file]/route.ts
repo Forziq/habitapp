@@ -1,8 +1,15 @@
 import { and, asc, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { settings, tasks } from "@/db/schema";
-import { buildTaskCalendar } from "@/lib/calendar";
-import { calendarHost, taskUrl, tokensMatch } from "@/server/calendar";
+import { buildCalendar } from "@/lib/calendar";
+import { addDays } from "@/lib/day";
+import { calendarHost, classUrl, taskUrl, tokensMatch } from "@/server/calendar";
+import { classesForFeed } from "@/server/services/classes";
+import { currentDay } from "@/server/services/settings";
+
+/** The classes in the feed: about a month back and a term ahead. */
+const CLASS_DAYS_BACK = 4 * 7;
+const CLASS_DAYS_AHEAD = 16 * 7;
 
 // No login: the unguessable token in the URL is the credential.
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
@@ -31,14 +38,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     .orderBy(asc(tasks.dueDate), asc(tasks.id))
     .all();
 
-  const ics = buildTaskCalendar(
+  const today = currentDay();
+  const classes = classesForFeed(addDays(today, -CLASS_DAYS_BACK), addDays(today, CLASS_DAYS_AHEAD));
+
+  const ics = buildCalendar(
     rows.map(({ completedAt, dueDate, ...t }) => ({ ...t, dueDate: dueDate!, completed: completedAt !== null, url: taskUrl(t) })),
+    classes.map((item) => ({ ...item, url: classUrl(item.date) })),
     calendarHost(),
   );
   return new Response(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": 'inline; filename="habit-tasks.ics"',
+      "Content-Disposition": 'inline; filename="habit.ics"',
       "Cache-Control": "private, no-cache",
       "Referrer-Policy": "no-referrer",
     },
