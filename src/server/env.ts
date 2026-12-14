@@ -23,6 +23,10 @@ export const env = {
     if (!publicKey || !privateKey) return null;
     return { publicKey, privateKey, subject: process.env.VAPID_SUBJECT || this.appUrl };
   },
+  /** Where sign-in may send an app back to. Only Claude by default. */
+  get oauthRedirectHosts(): string[] {
+    return (process.env.OAUTH_REDIRECT_HOSTS || "claude.ai,claude.com").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },

@@ -205,17 +205,57 @@ export const notificationLog = sqliteTable("notification_log", {
   sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+/** Apps that may ask to connect by signing in (OAuth), such as Claude. They register themselves. */
+export const oauthClients = sqliteTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUris: text("redirect_uris", { mode: "json" }).$type<string[]>().notNull(),
+  createdAt: createdAt(),
+});
+
 export const apiTokens = sqliteTable("api_tokens", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   // sha256 (hex) of the token; the raw token is shown once and never stored.
   tokenHash: text("token_hash").notNull().unique(),
+  // Set for a connection made by signing in. Its real, short-lived tokens are in oauth_tokens;
+  // token_hash then matches nothing.
+  clientId: text("client_id").references(() => oauthClients.id),
   // caldav: an app password for Apple Reminders, no use for the API or MCP.
   scope: text("scope", { enum: ["read", "write", "caldav"] }).notNull(),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 });
+
+/** Handed to the app after consent and swapped for tokens straight away. */
+export const oauthCodes = sqliteTable("oauth_codes", {
+  hash: text("hash").primaryKey(),
+  clientId: text("client_id")
+    .notNull()
+    .references(() => oauthClients.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  scope: text("scope", { enum: ["read", "write"] }).notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  // The connection it was swapped for. A second try with the same code ends that connection.
+  connectionId: integer("connection_id").references(() => apiTokens.id, { onDelete: "cascade" }),
+});
+
+export const oauthTokens = sqliteTable(
+  "oauth_tokens",
+  {
+    hash: text("hash").primaryKey(),
+    connectionId: integer("connection_id")
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["access", "refresh"] }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    // A refresh token works once. Kept afterwards to notice when it's used again.
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("oauth_tokens_connection_idx").on(t.connectionId)],
+);
 
 /**
  * What Apple Reminders could last see of each list. Comparing it with the tasks as they are now

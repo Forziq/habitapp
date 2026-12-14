@@ -4,6 +4,7 @@ import { habitLogs, habits, notificationLog, settings, tasks } from "@/db/schema
 import { dayFor } from "@/lib/day";
 import { dueNotifications, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
+import { tidyConnections } from "@/server/services/oauth";
 
 const TICK_MS = 60_000;
 const LOG_RETENTION_MS = 60 * 86_400_000;
@@ -80,6 +81,7 @@ export function startScheduler(): void {
     if (running) return;
     running = true;
     try {
+      tidyConnections();
       await runTick();
     } catch (error) {
       console.error("[scheduler] tick failed", error);

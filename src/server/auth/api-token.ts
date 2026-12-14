@@ -20,12 +20,18 @@ export function errorResponse(status: number, code: string, message: string, hea
   return Response.json({ error: { code, message } }, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
 
+type AuthenticateOptions = {
+  verify?: (raw: string) => ApiToken | null;
+  /** The WWW-Authenticate header of a 401. */
+  challenge?: (wrongToken: boolean) => string;
+};
+
 /** The request's token, or the response to send when it is missing, wrong or used too often. */
-export function authenticate(request: Request): ApiToken | Response {
+export function authenticate(request: Request, { verify = verifyToken, challenge = () => "Bearer" }: AuthenticateOptions = {}): ApiToken | Response {
   const [, raw] = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "") ?? [];
-  const token = raw ? verifyToken(raw) : null;
+  const token = raw ? verify(raw) : null;
   if (!token) {
-    return errorResponse(401, "unauthorised", "Missing or invalid token.", { "WWW-Authenticate": "Bearer" });
+    return errorResponse(401, "unauthorised", "Missing or invalid token.", { "WWW-Authenticate": challenge(raw !== undefined) });
   }
   const wait = retryAfter(token.id, Date.now());
   if (wait > 0) {

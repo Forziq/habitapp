@@ -25,10 +25,21 @@ const SCOPE_LABELS: Record<Scope, string> = { read: "Read only", write: "Read an
 const DAY_MS = 86_400_000;
 const API_DOCS = "/api/v1/openapi.json";
 
+const revokeLabel = (token: TokenItem | null) => (token?.signedIn ? "Revoke access" : "Revoke token");
 const dateLabel = (iso: string) => fullDate(instantParts(iso).date);
 
 function ScopeBadge({ scope }: { scope: Scope }) {
   return <Badge tone={scope === "write" ? "warn" : "neutral"}>{SCOPE_LABELS[scope]}</Badge>;
+}
+
+/** Says which ones came from signing in, because those can't be copied and renew themselves. */
+function TokenName({ token }: { token: TokenItem }) {
+  return (
+    <>
+      {token.name}
+      <span className="text-small block text-ink-2">Signed in</span>
+    </>
+  );
 }
 
 type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps };
@@ -47,6 +58,11 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
 
   const command = `claude mcp add --transport http --scope user habit ${mcpUrl} --header "Authorization: Bearer <token>"`;
   const used = (token: TokenItem) => (token.lastUsedAt ? capitalise(timeAgo(token.lastUsedAt, now)) : "Never");
+
+  const lastUsed = ({ signedIn, lastUsedAt }: TokenItem) => {
+    const text = lastUsedAt ? `last used ${timeAgo(lastUsedAt, now)}` : "never used";
+    return signedIn ? `Signed in · ${text}` : capitalise(text);
+  };
 
   // A revoked token stays in place, greyed, for a day, so it's clear what just stopped working.
   const isRecent = (token: TokenItem) => now - Date.parse(token.revokedAt!) < DAY_MS;
@@ -101,7 +117,7 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
         key: token.id,
         muted: off,
         cells: [
-          token.name,
+          token.signedIn ? <TokenName key="name" token={token} /> : token.name,
           <ScopeBadge key="scope" scope={token.scope} />,
           <span key="created" className="text-data">{dateLabel(token.createdAt)}</span>,
           used(token),
@@ -129,13 +145,13 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
       <div className="flex items-end justify-between gap-4 max-desk:hidden">
         <div>
           <h2 className="text-title">Access tokens</h2>
-          <p className="text-small mt-1 text-ink-2">For Claude Code (MCP), Shortcuts and the REST API at /api/v1.</p>
+          <p className="text-small mt-1 text-ink-2">For Claude Code (MCP), Shortcuts and the REST API at /api/v1. Apps you connect by signing in, such as Claude, are listed too.</p>
         </div>
         <Button onClick={startCreating}>Create a token</Button>
       </div>
 
       {listed.length === 0 ? (
-        <Card className="p-4 text-ink-2">No tokens yet. Create one to connect Claude Code or a script.</Card>
+        <Card className="p-4 text-ink-2">No tokens yet. Create one to connect Claude Code or a script, or add Habit as a connector in Claude and sign in.</Card>
       ) : (
         <>
           <section aria-label="Access tokens" className="space-y-1.5 desk:hidden">
@@ -148,7 +164,7 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
                   <ListRow
                     key={token.id}
                     title={token.name}
-                    subtitle={token.lastUsedAt ? `Last used ${timeAgo(token.lastUsedAt, now)}` : "Never used"}
+                    subtitle={lastUsed(token)}
                     after={<ScopeBadge scope={token.scope} />}
                     disclosure
                     onClick={() => setSelected(token)}
@@ -240,10 +256,10 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
           <div className="space-y-4">
             <dl className="divide-y divide-line">
               <Detail label="Access"><ScopeBadge scope={selected.scope} /></Detail>
-              <Detail label="Created">{dateLabel(selected.createdAt)}</Detail>
+              <Detail label={selected.signedIn ? "Signed in" : "Created"}>{dateLabel(selected.createdAt)}</Detail>
               <Detail label="Last used">{used(selected)}</Detail>
             </dl>
-            <Button variant="danger" onClick={() => setRevoking(selected)} className="w-full">Revoke token</Button>
+            <Button variant="danger" onClick={() => setRevoking(selected)} className="w-full">{revokeLabel(selected)}</Button>
           </div>
         )}
       </Sheet>
@@ -251,8 +267,12 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
       <ConfirmSheet
         open={revoking !== null}
         title={`Revoke ${revoking?.name}?`}
-        message="It stops working at once. This can't be undone, but you can make a new token."
-        confirmLabel="Revoke token"
+        message={
+          revoking?.signedIn
+            ? "It loses access at once. To use it again, connect it from the app and sign in."
+            : "It stops working at once. This can't be undone, but you can make a new token."
+        }
+        confirmLabel={revokeLabel(revoking)}
         onConfirm={revoke}
         onCancel={() => setRevoking(null)}
       />

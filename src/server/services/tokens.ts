@@ -10,6 +10,8 @@ export type TokenItem = {
   id: number;
   name: string;
   scope: TokenScope;
+  /** Made by signing in from an app such as Claude, rather than by hand. */
+  signedIn: boolean;
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -83,6 +85,7 @@ function selectTokens(where: SQL): TokenItem[] {
       id: t.id,
       name: t.name,
       scope: t.scope as TokenScope,
+      signedIn: t.clientId !== null,
       createdAt: t.createdAt.toISOString(),
       lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
       revokedAt: t.revokedAt?.toISOString() ?? null,
