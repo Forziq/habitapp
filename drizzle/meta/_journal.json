@@ -57,6 +57,13 @@
       "when": 1797279165050,
       "tag": "0007_class_link",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797281839733,
+      "tag": "0008_class_lecturer",
+      "breakpoints": true
     }
   ]
 }

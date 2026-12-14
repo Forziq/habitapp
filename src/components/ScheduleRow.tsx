@@ -11,7 +11,7 @@ export function ToneBar({ tone, className = "h-9" }: { tone: Tone; className?: s
   return <span aria-hidden data-tone={tone} className={`block w-1 shrink-0 rounded-[2px] bg-tone ${className}`} />;
 }
 
-/** "CMPU2007 · Lab · B-204". A part that doesn't fit the line moves to the next one whole. */
+/** "CMPU2007 · Lab · B-204 · Aoife Byrne". A part that doesn't fit the line moves to the next one whole. */
 export function Details({ parts }: { parts: string[] }) {
   return parts.filter(Boolean).map((part, index) => (
     <Fragment key={index}>
@@ -21,7 +21,7 @@ export function Details({ parts }: { parts: string[] }) {
   ));
 }
 
-export const classDetails = ({ moduleCode, kind, room }: Pick<ClassOnDay, "moduleCode" | "kind" | "room">) => [moduleCode, kind === "other" ? "" : KIND_LABELS[kind], room];
+export const classDetails = ({ moduleCode, kind, room, lecturer }: Pick<ClassOnDay, "moduleCode" | "kind" | "room" | "lecturer">) => [moduleCode, kind === "other" ? "" : KIND_LABELS[kind], room, lecturer];
 
 export function StatusBadge({ status }: { status: ClassOnDay["status"] }) {
   if (status === "on") return null;

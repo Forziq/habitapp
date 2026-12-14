@@ -1,0 +1,1 @@
+ALTER TABLE `class_series` ADD `lecturer` text DEFAULT '' NOT NULL;

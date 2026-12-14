@@ -12,6 +12,8 @@ const COLUMNS: Record<string, string> = {
   kind: "kind",
   type: "kind",
   room: "room",
+  lecturer: "lecturer",
+  staff: "lecturer",
   weekday: "weekday",
   day: "weekday",
   start: "start",

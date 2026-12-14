@@ -3,7 +3,7 @@ import { describeDifference, findDifferences, formatDates, seenOf, type Differen
 import type { AppClass, LinkClass } from "@/lib/class-link";
 
 const WEEKS = ["2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15"];
-const link = (change: Partial<LinkClass> = {}): LinkClass => ({ moduleCode: "CMPU2007", title: "Databases", kind: "lecture", weekday: "monday", start: "09:00", end: "11:00", room: "A-101", weeks: WEEKS, oneOffs: {}, uids: [], ...change });
+const link = (change: Partial<LinkClass> = {}): LinkClass => ({ moduleCode: "CMPU2007", title: "Databases", kind: "lecture", lecturer: "Aoife Byrne", weekday: "monday", start: "09:00", end: "11:00", room: "A-101", weeks: WEEKS, oneOffs: {}, uids: [], ...change });
 const at = { date: "2027-01-24", time: "12:00" };
 const usual = { newDate: null, newStart: null, newEnd: null, newRoom: null };
 

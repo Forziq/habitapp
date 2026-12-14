@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { classExceptions, classSeries } from "@/db/schema";
-import { appWeeks, asClass, sameWeek, scheduleOf, upcoming, weekOneFor, TEXTS, type AppClass, type AppWeeks, type At, type ClassVersion, type OneOff, type Texts } from "@/lib/class-link";
+import { appWeeks, asClass, sameWeek, scheduleOf, upcoming, weekOneFor, TEXTS, type AppClass, type AppWeeks, type At, type ClassVersion, type LinkClass, type OneOff, type Texts } from "@/lib/class-link";
 import { dateInWeek, runsOn } from "@/lib/classes";
 import { addDays, dublinParts, startOfWeek } from "@/lib/day";
 import { exceptionsOf, insertClass, listSeries, pickColour, ranBefore, toItem, type ClassItem, type ClassValues } from "./classes";
@@ -12,6 +12,9 @@ import { exceptionsOf, insertClass, listSeries, pickColour, ranBefore, toItem, t
 /** How far ahead the link is read and compared. */
 export const WEEKS_AHEAD = 53;
 
+/** What the link last said. Links connected before the app kept lecturers have none noted. */
+export const linkValue = (value: LinkClass): LinkClass => ({ ...value, lecturer: value.lecturer ?? "" });
+
 /** One class in the timetable, with the weeks it still has and the ones it answers for. */
 export type Segment = { item: ClassItem; app: AppClass; owns: (week: string) => boolean };
 
@@ -21,7 +24,7 @@ export function dublinNow(now: Date): At {
 }
 
 function appClass(item: ClassItem, at: At): AppClass {
-  const { moduleCode, title, kind, weekday, start, end, room } = item;
+  const { moduleCode, title, kind, lecturer, weekday, start, end, room } = item;
   const weeks: string[] = [];
   const first = startOfWeek(at.date);
   for (let i = 0; i <= WEEKS_AHEAD; i++) {
@@ -32,7 +35,7 @@ function appClass(item: ClassItem, at: At): AppClass {
   for (const { date, kind: change, newDate, newStart, newEnd, newRoom } of exceptionsOf(item.id)) {
     oneOffs[startOfWeek(date)] = change === "cancelled" ? "off" : { newDate, newStart, newEnd, newRoom };
   }
-  return upcoming({ moduleCode, title, kind, weekday, start, end, room, weeks, oneOffs }, at);
+  return upcoming({ moduleCode, title, kind, lecturer, weekday, start, end, room, weeks, oneOffs }, at);
 }
 
 /** The classes that follow one of the link's, in order. "From now on" makes several, one after another. */
@@ -121,8 +124,8 @@ export function changeSegment({ item, app }: Segment, { fields = {}, weeks = app
 
 /** What a class from the link looks like in the timetable. */
 export function valuesOf({ weeks, ...item }: ClassVersion, weekOnes: string[], existing: Pick<ClassItem, "moduleCode" | "title" | "colour">[]): ClassValues {
-  const { moduleCode, title, kind, weekday, start, end, room } = item;
-  return { moduleCode, title, kind, weekday, start, end, room, ...scheduleOf(weeks, weekday, weekOneFor(weekOnes, weeks[0])), colour: pickColour(moduleCode, title, existing) };
+  const { moduleCode, title, kind, lecturer, weekday, start, end, room } = item;
+  return { moduleCode, title, kind, lecturer, weekday, start, end, room, ...scheduleOf(weeks, weekday, weekOneFor(weekOnes, weeks[0])), colour: pickColour(moduleCode, title, existing) };
 }
 
 export function insertLinked(item: ClassVersion & { oneOffs: Record<string, OneOff | null> }, linkClassId: number, weekOnes: string[]): void {

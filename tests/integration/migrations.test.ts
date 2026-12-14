@@ -152,3 +152,23 @@ describe("0007_class_link", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0008_class_lecturer", () => {
+  it("keeps the timetable, with no lecturer yet", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0008").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO class_links (id, encrypted_url) VALUES (1, 'sealed');
+      INSERT INTO link_classes (id, link_id, value, seen) VALUES (1, 1, '{}', '{}');
+      INSERT INTO class_series (id, title, weekday, start, end, valid_from, week_one, colour, link_class_id)
+      VALUES (1, 'Databases', 'monday', '09:00', '11:00', '2026-09-21', '2026-09-21', 'lagoon', 1);
+    `);
+    const before = db.prepare("SELECT * FROM class_series").all() as object[];
+
+    apply(db, files.find((file) => file.startsWith("0008"))!);
+
+    expect(db.prepare("SELECT * FROM class_series").all()).toEqual(before.map((row) => ({ ...row, lecturer: "" })));
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

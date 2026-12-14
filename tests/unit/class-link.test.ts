@@ -13,7 +13,7 @@ let uid = 0;
 const events = (numbers: number[], change: Partial<LinkEvent> & { day?: number } = {}): LinkEvent[] =>
   numbers.map((number) => {
     const { day = 0, ...rest } = change;
-    return { uid: `u${++uid}`, moduleCode: "CMPU2007", title: "Databases", kind: "lecture", start: "09:00", end: "11:00", room: "A-101", date: addDays(week(number), day), ...rest };
+    return { uid: `u${++uid}`, moduleCode: "CMPU2007", title: "Databases", kind: "lecture", lecturer: "Aoife Byrne", start: "09:00", end: "11:00", room: "A-101", date: addDays(week(number), day), ...rest };
   });
 const range = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
@@ -21,6 +21,7 @@ const databases = (change: Partial<LinkClass> = {}): LinkClass => ({
   moduleCode: "CMPU2007",
   title: "Databases",
   kind: "lecture",
+  lecturer: "Aoife Byrne",
   weekday: "monday",
   start: "09:00",
   end: "11:00",
@@ -55,12 +56,25 @@ describe("describeEvent", () => {
   });
 
   it("looks in the description and categories for what the title doesn't say", () => {
-    expect(read("Databases", { description: "Module: CMPU2007 Databases\nEvent type: Practical\nStaff: A. Person", location: " Central Quad, CQ-104 " })).toEqual({ moduleCode: "CMPU2007", title: "Databases", kind: "lab", room: "Central Quad, CQ-104" });
+    expect(read("Databases", { description: "Module: CMPU2007 Databases\nEvent type: Practical\nStaff: A. Person", location: " Central Quad, CQ-104 " })).toEqual({ moduleCode: "CMPU2007", title: "Databases", kind: "lab", lecturer: "A. Person", room: "Central Quad, CQ-104" });
     expect(read("Databases", { categories: ["Lecture"] }).kind).toBe("lecture");
   });
 
+  it.each([
+    ["Staff: Byrne, Aoife\t", "Aoife Byrne"],
+    ["Week Range: 4-16\nStaff: Byrne, Aoife; Ó Briain, Tom\nRoom: A", "Aoife Byrne, Tom Ó Briain"],
+    ["Lecturer: Aoife Byrne", "Aoife Byrne"],
+    ["Staff: Byrne, Aoife, Walsh, Tom", "Byrne, Aoife, Walsh, Tom"],
+    ["Staff: \nWeek Range: 4-16", ""],
+    ["Ask the staff: nobody knows", ""],
+  ])("reads the lecturer in %j", (description, lecturer) => expect(read("Databases", { description }).lecturer).toBe(lecturer));
+
   it("leaves out how many seats a room has", () => {
     expect(["A-101 (C30)", "A-101/2 (L50)", "A-075 Design Lab (T127)", "Hall (North)"].map((location) => read("x", { location }).room)).toEqual(["A-101", "A-101/2", "A-075 Design Lab", "Hall (North)"]);
+  });
+
+  it("doesn't take the next line for a value that's missing", () => {
+    expect(read("Databases", { description: "Module:\nCMPU2007\nType:\nLab" })).toMatchObject({ moduleCode: "", kind: "other" });
   });
 
   it("cuts text to what a class can hold", () => {
@@ -83,6 +97,10 @@ describe("groupEvents", () => {
     expect(monday.oneOffs).toEqual({});
     expect(second.weeks).toEqual(weeks(1, 8));
     expect(second.oneOffs).toEqual({ [week(5)]: { newDate: addDays(week(5), 3), newStart: "15:00", newEnd: "17:00", newRoom: "B-1" } });
+  });
+
+  it("has one lecturer for a class, whoever stood in for a week", () => {
+    expect(groupEvents([...events([1], { lecturer: "Tom Walsh" }), ...events(range(2, 12))])).toMatchObject([{ lecturer: "Aoife Byrne", weeks: weeks(1, 12) }]);
   });
 
   it("keeps two terms of a year together, and the same place next year apart", () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, classLinks, classSeries } from "@/db/schema";
+import { activityLog, classLinks, classSeries, linkClasses } from "@/db/schema";
 import type { ChangeLine } from "@/lib/class-changes";
 import { addDays } from "@/lib/day";
 import { answerClassChanges, listClassChanges } from "@/server/services/class-changes";
@@ -219,6 +219,37 @@ describe("updates", () => {
     // The next semester, through the same link.
     await update(databases({ room: "N-1" }, range(20, 30)));
     expect(inWeek(20)).toEqual(["Mon 09:00 Databases N-1"]);
+  });
+});
+
+describe("lecturers", () => {
+  const taughtBy = (name: string, change: Partial<Event> = {}) => async () => ics(databases(change)).replaceAll("SUMMARY:", `DESCRIPTION:Staff: ${name.replace(",", "\\,")}\r\nSUMMARY:`);
+  const lecturer = () => classesBetween(monday(4), monday(4))[0].lecturer;
+
+  it("come with the link, and a new one is a change to review", async () => {
+    await connectLink(LINK, taughtBy("Byrne, Aoife"));
+    expect(lecturer()).toBe("Aoife Byrne");
+    await refreshLink(taughtBy("Walsh, Tom"));
+    expect(lecturer()).toBe("Tom Walsh");
+    expect(listClassChanges()).toMatchObject([{ status: "applied", current: [{ label: "Lecturer", text: "Aoife Byrne" }], next: [{ label: "Lecturer", text: "Tom Walsh" }] }]);
+    answer("current");
+    expect(lecturer()).toBe("Aoife Byrne");
+  });
+
+  it("are filled in without a question for a link connected before the app kept them", async () => {
+    await connectLink(LINK, taughtBy("Byrne, Aoife"));
+    const db = getDb();
+    for (const row of db.select().from(linkClasses).all()) {
+      const { lecturer: a, ...value } = row.value;
+      const { lecturer: b, ...seen } = row.seen;
+      expect([a, b]).toEqual(["Aoife Byrne", "Aoife Byrne"]);
+      db.update(linkClasses).set({ value: value as typeof row.value, seen: seen as typeof row.seen }).run();
+    }
+    db.update(classSeries).set({ lecturer: "" }).run();
+    expect(listClassChanges()).toEqual([]);
+    await refreshLink(taughtBy("Byrne, Aoife", { room: "C-1" }));
+    expect(lecturer()).toBe("Aoife Byrne");
+    expect(listClassChanges()).toMatchObject([{ next: [{ label: "Room", text: "C-1" }] }]);
   });
 });
 

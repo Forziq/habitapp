@@ -7,7 +7,7 @@ import { describeDifference, findDifferences, markSeen, type ChangeLine, type Di
 import { appWeeks, pickTexts, upcoming, type AppWeeks, type At } from "@/lib/class-link";
 import type { ClassKind, Tone } from "@/lib/classes";
 import { ServiceError, parseInput } from "./errors";
-import { dublinNow, segmentsOf, setTexts, setWeeks } from "./linked-classes";
+import { dublinNow, linkValue, segmentsOf, setTexts, setWeeks } from "./linked-classes";
 
 // What the timetable link changed and the user hasn't looked at yet, and their answers to it.
 
@@ -46,7 +46,11 @@ function linkRows(): Row[] {
     .innerJoin(classLinks, eq(classLinks.id, linkClasses.linkId))
     .where(isNull(classLinks.deletedAt))
     .orderBy(asc(linkClasses.id))
-    .all();
+    .all()
+    .map((row) => {
+      const value = linkValue(row.value);
+      return { ...row, value, seen: { ...row.seen, lecturer: row.seen.lecturer ?? value.lecturer } };
+    });
 }
 
 function openChanges(at: At): Open[] {

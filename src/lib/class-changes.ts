@@ -123,7 +123,7 @@ export function findDifferences(seen: Seen, link: LinkClass, parts: AppClass[], 
 }
 
 const MAX_DATES = 3;
-const TEXT_LABELS: Record<Text, string> = { title: "Title", moduleCode: "Module", kind: "Type" };
+const TEXT_LABELS: Record<Text, string> = { title: "Title", moduleCode: "Module", kind: "Type", lecturer: "Lecturer" };
 
 /** "18 Jan", "18 Jan, 25 Jan and 1 Feb", "18 Jan to 26 Apr (14 weeks)" or "18 Jan, 1 Feb and 4 more". */
 export function formatDates(dates: string[]): string {
@@ -147,7 +147,7 @@ function textLine(text: Text, version: Texts): ChangeLine {
 /** A whole class, for when the other side doesn't have it. */
 function wholeClass(column: Record<string, WeekVersion | null>): ChangeLine[] {
   const weeks = Object.fromEntries(Object.entries(column).filter(([, one]) => one !== null)) as Weeks;
-  const { weekday, start, end, room } = asClass({ title: "", moduleCode: "", kind: "other" }, weeks);
+  const { weekday, start, end, room } = asClass({ title: "", moduleCode: "", kind: "other", lecturer: "" }, weeks);
   return [{ label: "Time", text: `${capitalise(weekday)}s ${start}–${end}` }, ...(room ? [{ label: "Room", text: room }] : []), { label: "Dates", text: formatDates(onDays(column)) }];
 }
 
@@ -208,6 +208,8 @@ export function settle(seen: Seen, before: LinkClass, after: LinkClass, parts: A
 
   const result: Seen = { ...seen, weeks: Object.fromEntries(Object.entries(seen.weeks).filter(([, one]) => isAhead(one, at))), asks: [] };
   for (const text of TEXTS) {
+    // From before the app kept this one: filling it in is no change to review.
+    if (seen[text] === undefined) result[text] = after[text] as never;
     if (parts.every((part) => part[text] === before[text])) continue;
     if (before[text] !== after[text] && parts.every((part) => part[text] === after[text])) result[text] = after[text] as never;
     else if (before[text] !== after[text] || seen.asks.includes(text)) result.asks.push(text);

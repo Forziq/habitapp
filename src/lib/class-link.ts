@@ -6,13 +6,13 @@ import { addDays, startOfWeek, weekdayIndex } from "./day";
 // Monday throughout.
 
 /** An event of the link, in Dublin time. */
-export type LinkEvent = { uid: string; moduleCode: string; title: string; kind: ClassKind; date: string; start: string; end: string; room: string };
+export type LinkEvent = { uid: string; moduleCode: string; title: string; kind: ClassKind; lecturer: string; date: string; start: string; end: string; room: string };
 
 /** How one week differs. null means as usual. */
 export type OneOff = { newDate: string | null; newStart: string | null; newEnd: string | null; newRoom: string | null };
 
 /** What a class is, with the weeks it's on. */
-export type ClassVersion = { moduleCode: string; title: string; kind: ClassKind; weekday: Weekday; start: string; end: string; room: string; weeks: string[] };
+export type ClassVersion = { moduleCode: string; title: string; kind: ClassKind; lecturer: string; weekday: Weekday; start: string; end: string; room: string; weeks: string[] };
 
 /** A class as the link has it. */
 export type LinkClass = ClassVersion & { oneOffs: Record<string, OneOff>; uids: string[] };
@@ -28,7 +28,7 @@ export type At = { date: string; time: string };
 
 /** With fewer weeks than this a class is taken for the exception to another one. */
 const MIN_WEEKS = 3;
-const MAX_LENGTH = { title: 100, moduleCode: 20, room: 60 };
+const MAX_LENGTH = { title: 100, moduleCode: 20, lecturer: 80, room: 60 };
 
 /** With fewer weeks than this between them, two terms are one class. The summer is longer. */
 const MAX_GAP_WEEKS = 10;
@@ -54,13 +54,25 @@ function kindOf(text: string, pattern: (words: string) => RegExp): ClassKind | u
 const whole = (words: string) => new RegExp(`^(?:${words})\\.?(?:\\s*(?:group|grp)?\\s*[A-Z0-9]{1,2})?$`, "i");
 const last = (words: string) => new RegExp(`\\S\\s+(?:${words})$`, "i");
 
+/** "Byrne, Aoife; Walsh, Tom" as "Aoife Byrne, Tom Walsh". A list in any other form stays as it is. */
+function lecturerOf(description: string): string {
+  const names = /^\s*(?:staff|lecturers?|teachers?|tutors?)(?: names?)?\s*:[^\S\n]*([^\n]+)/im.exec(description)?.[1].trim() ?? "";
+  return names
+    .split(/\s*;\s*/)
+    .map((name) => name.replace(/^([^,]+),\s*([^,]+)$/, "$2 $1").trim())
+    .filter(Boolean)
+    .join(", ")
+    .slice(0, MAX_LENGTH.lecturer)
+    .trim();
+}
+
 /**
- * Reads the module, title and type from an event's text. Colleges write these in many ways, such as
+ * Reads the module, title, type and lecturer from an event's text. Colleges write these in many ways, such as
  * "CMPU 2007(10001C)/Databases/Lec/Sem1", "CMPU2007 Databases - Lecture" or "Databases (Lab)". The type is only taken from where it stands on
  * its own, so that "Laboratory Safety" stays a title.
  */
-export function describeEvent(event: { title: string; description: string; categories: string[]; location: string }): Pick<LinkEvent, "moduleCode" | "title" | "kind" | "room"> {
-  const labelled = /\b(?:module|course|code)\b[^:\n]*:\s*([^\n]+)/i.exec(event.description)?.[1] ?? "";
+export function describeEvent(event: { title: string; description: string; categories: string[]; location: string }): Pick<LinkEvent, "moduleCode" | "title" | "kind" | "lecturer" | "room"> {
+  const labelled = /\b(?:module|course|code)\b[^:\n]*:[^\S\n]*([^\n]+)/i.exec(event.description)?.[1] ?? "";
   const code = (CODE.exec(event.title) ?? CODE.exec(labelled))?.[0] ?? "";
   const place = code === "" ? -1 : event.title.indexOf(code);
   const rest = place === -1 ? event.title : `${event.title.slice(0, place)} ${event.title.slice(place + code.length).replace(CODE_ID, " ")}`;
@@ -81,13 +93,14 @@ export function describeEvent(event: { title: string; description: string; categ
     kind = kindOf(title, last);
     if (kind !== undefined) title = title.replace(/\s+\S+$/, "").replace(edge, "");
   }
-  const type = /\btype\b[^:\n]*:\s*([^\n]+)/i.exec(event.description)?.[1] ?? "";
+  const type = /\btype\b[^:\n]*:[^\S\n]*([^\n]+)/i.exec(event.description)?.[1] ?? "";
   for (const text of [...event.categories, type]) kind ??= kindOf(text.trim(), whole);
 
   return {
     moduleCode: code.slice(0, MAX_LENGTH.moduleCode),
     title: (title || code || "Class").slice(0, MAX_LENGTH.title).trim(),
     kind: kind ?? "other",
+    lecturer: lecturerOf(event.description),
     room: event.location.replace(ROOM_SIZE, "").slice(0, MAX_LENGTH.room).trim(),
   };
 }
@@ -118,6 +131,11 @@ export function inWeek({ weekday, start, end, room, oneOffs }: AppClass | LinkCl
   return { date: changed?.newDate ?? dateInWeek(week, weekday), start: changed?.newStart ?? start, end: changed?.newEnd ?? end, room: changed?.newRoom ?? room };
 }
 
+function mostCommon(values: string[]): string {
+  const count = (value: string) => values.filter((other) => other === value).length;
+  return [...new Set(values)].reduce((best, value) => (count(value) > count(best) ? value : best));
+}
+
 /** The same place in the week in another year is another class. */
 function byTerm(item: LinkClass): LinkClass[] {
   const terms: string[][] = [];
@@ -132,16 +150,20 @@ function byTerm(item: LinkClass): LinkClass[] {
 /** Puts events that repeat in the same place of the week together. A stray week or two become changes to the class they stand in for. */
 export function groupEvents(events: LinkEvent[]): LinkClass[] {
   const groups = new Map<string, LinkClass>();
+  const lecturers = new Map<LinkClass, string[]>();
   for (const { uid, date, ...rest } of events) {
     const weekday = WEEKDAYS[weekdayIndex(date)];
     const one: LinkClass = { ...rest, weekday, weeks: [], oneOffs: {}, uids: [] };
     const key = `${identity(one)}\n${weekday}\n${rest.start}\n${rest.end}\n${rest.room.toLowerCase()}`;
     const group = groups.get(key) ?? one;
     groups.set(key, group);
+    lecturers.set(group, [...(lecturers.get(group) ?? []), rest.lecturer]);
     const week = startOfWeek(date);
     if (!group.weeks.includes(week)) group.weeks.push(week);
     if (!group.uids.includes(uid)) group.uids.push(uid);
   }
+  // Someone who stands in for a week doesn't make it another class.
+  for (const [group, names] of lecturers) group.lecturer = mostCommon(names);
   const all = [...groups.values()].flatMap(byTerm);
 
   const strays = new Set(all.filter((group) => group.weeks.length < MIN_WEEKS));
@@ -288,7 +310,7 @@ export const sameTime = (a: Pick<WeekVersion, "date" | "start" | "end">, b: Pick
 export const sameWeek = (a: WeekVersion, b: WeekVersion) => sameTime(a, b) && a.room === b.room;
 
 /** The parts of a class that aren't about a week. */
-export const TEXTS = ["title", "moduleCode", "kind"] as const;
+export const TEXTS = ["title", "moduleCode", "kind", "lecturer"] as const;
 export type Text = (typeof TEXTS)[number];
 export type Texts = Pick<ClassVersion, Text>;
 
@@ -378,7 +400,7 @@ export function asClass(texts: Texts, weeks: AppWeeks, usual?: Pick<ClassVersion
   return { ...pickTexts(texts), weekday: base.weekday, start: base.start, end: base.end, room: base.room, weeks: list, oneOffs };
 }
 
-export const pickTexts = ({ title, moduleCode, kind }: Texts): Texts => ({ title, moduleCode, kind });
+export const pickTexts = ({ title, moduleCode, kind, lecturer }: Texts): Texts => ({ title, moduleCode, kind, lecturer });
 
 /** The year a term belongs to, from August on. */
 const termYear = (date: string) => Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) >= 8 ? 0 : 1);
@@ -390,7 +412,7 @@ const termYear = (date: string) => Number(date.slice(0, 4)) - (Number(date.slice
 export function findWeekOnes(events: { date: string; description: string }[]): string[] {
   const years = new Map<number, { total: number; votes: Map<string, number> }>();
   for (const { date, description } of events) {
-    const numbers = parseWeeks(/\bweek (?:range|s|numbers?)\s*:\s*([^\n]+)/i.exec(description)?.[1].trim() ?? "");
+    const numbers = parseWeeks(/\bweek (?:range|s|numbers?)\s*:[^\S\n]*([^\n]+)/i.exec(description)?.[1].trim() ?? "");
     if (!numbers) continue;
     const year = years.get(termYear(date)) ?? { total: 0, votes: new Map() };
     years.set(termYear(date), year);

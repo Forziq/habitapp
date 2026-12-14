@@ -204,6 +204,7 @@ export const classSeries = sqliteTable("class_series", {
   title: text("title").notNull(),
   kind: text("kind", { enum: CLASS_KINDS }).notNull().default("lecture"),
   room: text("room").notNull().default(""),
+  lecturer: text("lecturer").notNull().default(""),
   weekday: text("weekday", { enum: WEEKDAYS }).notNull(),
   start: text("start").notNull(),
   end: text("end").notNull(),

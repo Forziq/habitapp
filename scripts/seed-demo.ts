@@ -169,13 +169,13 @@ async function main() {
   const todayIndex = weekdayIndex(today);
   const workday = (step: number) => WEEKDAYS[(Math.min(todayIndex, 4) + step) % 5];
   const classRows = [
-    { moduleCode: "CMPU2007", title: "Databases", kind: "lecture" as const, room: "A-101", weekday: WEEKDAYS[todayIndex], start: "09:00", end: "11:00", colour: "lagoon" as const },
-    { moduleCode: "CMPU2012", title: "Operating systems and computer architecture", kind: "lab" as const, room: "B-204", weekday: WEEKDAYS[todayIndex], start: "11:00", end: "13:00", colour: "cobalt" as const },
+    { moduleCode: "CMPU2007", title: "Databases", kind: "lecture" as const, lecturer: "Aoife Byrne", room: "A-101", weekday: WEEKDAYS[todayIndex], start: "09:00", end: "11:00", colour: "lagoon" as const },
+    { moduleCode: "CMPU2012", title: "Operating systems and computer architecture", kind: "lab" as const, lecturer: "Tom Walsh", room: "B-204", weekday: WEEKDAYS[todayIndex], start: "11:00", end: "13:00", colour: "cobalt" as const },
     { moduleCode: "", title: "Study group", kind: "other" as const, room: "Library", weekday: WEEKDAYS[todayIndex], start: "12:00", end: "13:00", colour: "slate" as const },
-    { moduleCode: "CMPU2007", title: "Databases", kind: "lab" as const, room: "B-110", weekday: workday(1), start: "14:00", end: "16:00", colour: "lagoon" as const },
-    { moduleCode: "MATH2301", title: "Statistics", kind: "lecture" as const, room: "A-014", weekday: workday(2), start: "10:00", end: "11:00", colour: "violet" as const },
-    { moduleCode: "MATH2301", title: "Statistics", kind: "tutorial" as const, room: "A-020", weekday: workday(3), start: "09:30", end: "10:00", colour: "violet" as const },
-    { moduleCode: "CMPU2020", title: "Web development", kind: "lecture" as const, room: "A-101", weekday: workday(3), start: "15:00", end: "17:00", colour: "berry" as const, weekRule: "custom" as const, weeks: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12] },
+    { moduleCode: "CMPU2007", title: "Databases", kind: "lab" as const, lecturer: "Aoife Byrne", room: "B-110", weekday: workday(1), start: "14:00", end: "16:00", colour: "lagoon" as const },
+    { moduleCode: "MATH2301", title: "Statistics", kind: "lecture" as const, lecturer: "Maximiliana Featherstonehaugh-Wolstenholme", room: "A-014", weekday: workday(2), start: "10:00", end: "11:00", colour: "violet" as const },
+    { moduleCode: "MATH2301", title: "Statistics", kind: "tutorial" as const, lecturer: "Priya Nair", room: "A-020", weekday: workday(3), start: "09:30", end: "10:00", colour: "violet" as const },
+    { moduleCode: "CMPU2020", title: "Web development", kind: "lecture" as const, lecturer: "Priya Nair", room: "A-101", weekday: workday(3), start: "15:00", end: "17:00", colour: "berry" as const, weekRule: "custom" as const, weeks: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12] },
   ].map((row) => db.insert(classSeries).values({ ...term, ...row }).returning().get());
   const thisWeek = (index: number) => addDays(startOfWeek(today), WEEKDAYS.indexOf(classRows[index].weekday));
   db.insert(classExceptions)
@@ -192,11 +192,11 @@ async function main() {
     const at = dublinNow(new Date());
     const link = db.insert(classLinks).values({ encryptedUrl: seal("https://timetables.example.com/me.ics", "timetable link"), weekOnes: [termStart], skipped: 2, lastTriedAt: new Date(), lastFetchedAt: new Date(Date.now() - 12 * 60_000) }).returning().get();
     const follow = (index: number) => {
-      const texts = { moduleCode: "", title: "", kind: "other" as const };
+      const texts = { moduleCode: "", title: "", kind: "other" as const, lecturer: "" };
       const { id } = db.insert(linkClasses).values({ linkId: link.id, value: { ...texts, weekday: "monday", start: "", end: "", room: "", weeks: [], oneOffs: {}, uids: [] }, seen: { ...texts, weeks: {}, asks: [] } }).returning().get();
       db.update(classSeries).set({ linkClassId: id }).where(eq(classSeries.id, classRows[index].id)).run();
       const { app } = segmentsOf(id, at)[0];
-      return { id, value: { ...app, oneOffs: {}, uids: [] }, texts: { moduleCode: app.moduleCode, title: app.title, kind: app.kind } };
+      return { id, value: { ...app, oneOffs: {}, uids: [] }, texts: { moduleCode: app.moduleCode, title: app.title, kind: app.kind, lecturer: app.lecturer } };
     };
     const save = (id: number, value: typeof linkClasses.$inferInsert.value, seen: typeof linkClasses.$inferInsert.seen) => db.update(linkClasses).set({ value, seen }).where(eq(linkClasses.id, id)).run();
     const each = <T, U>(weeks: Record<string, T>, change: (one: T) => U) => Object.fromEntries(Object.entries(weeks).map(([week, one]) => [week, change(one)]));

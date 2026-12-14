@@ -22,6 +22,7 @@ export type CalendarClass = {
   moduleCode: string;
   title: string;
   kind: ClassKind;
+  lecturer: string;
   room: string;
   plannedDate: string;
   date: string;
@@ -44,7 +45,7 @@ function classEvent(item: CalendarClass, host: string): string[] {
     `DTSTART;${localTime(item.date, item.start)}`,
     `DTEND;${localTime(item.date, item.end)}`,
     `SUMMARY:${escapeText([item.moduleCode, item.title].filter(Boolean).join(" "))}`,
-    `DESCRIPTION:${escapeText(`${item.kind === "other" ? "Class" : KIND_LABELS[item.kind]} · week ${item.week}`)}`,
+    `DESCRIPTION:${escapeText([item.kind === "other" ? "Class" : KIND_LABELS[item.kind], item.lecturer, `week ${item.week}`].filter(Boolean).join(" · "))}`,
   ];
   if (item.room) lines.push(`LOCATION:${escapeText(item.room)}`);
   lines.push(`URL:${item.url}`, "END:VEVENT");

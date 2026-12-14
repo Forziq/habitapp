@@ -35,6 +35,8 @@ export type ClassItem = ClassSchedule & {
   moduleCode: string;
   title: string;
   kind: ClassKind;
+  /** Empty if it isn't known. */
+  lecturer: string;
   colour: Tone;
   /** It follows the timetable link. */
   linked: boolean;
@@ -46,6 +48,7 @@ export type ClassOnDay = {
   moduleCode: string;
   title: string;
   kind: ClassKind;
+  lecturer: string;
   colour: Tone;
   /** The day the timetable says. Names this week's class when changing it. */
   plannedDate: string;
@@ -63,6 +66,7 @@ const classFields = z.object({
   moduleCode: z.string().trim().max(20, "Use at most 20 characters for the module code.").describe("For example: CMPU2007. Empty if there is none."),
   kind: z.enum(CLASS_KINDS, "Use lecture, lab, tutorial or other."),
   room: z.string().trim().max(60, "Use at most 60 characters for the room."),
+  lecturer: z.string().trim().max(80, "Use at most 80 characters for the lecturer.").describe("The lecturer's name, or several. Empty if it isn't known."),
   weekday: z.enum(WEEKDAYS, "Use a day from monday to sunday."),
   start: timeOfDay.describe("HH:MM in Dublin time."),
   end: timeOfDay.describe("HH:MM, after start."),
@@ -142,8 +146,8 @@ export function exceptionsOf(classId?: number): (ClassException & { updatedAt: D
 }
 
 function toDay({ series, ...rest }: Occurrence<ClassItem>): ClassOnDay {
-  const { id: classId, moduleCode, title, kind, colour } = series;
-  return { classId, moduleCode, title, kind, colour, ...rest };
+  const { id: classId, moduleCode, title, kind, lecturer, colour } = series;
+  return { classId, moduleCode, title, kind, lecturer, colour, ...rest };
 }
 
 /** The classes from one day to another, both included, cancelled ones too. */
@@ -192,6 +196,7 @@ function complete(input: z.output<typeof classCreateInput>, existing: Pick<Class
   const moduleCode = given.moduleCode ?? "";
   return checked({
     kind: "lecture",
+    lecturer: "",
     room: "",
     validUntil: null,
     weekOne: validFrom,

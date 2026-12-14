@@ -21,6 +21,7 @@ type Draft = {
   title: string;
   moduleCode: string;
   kind: ClassKind;
+  lecturer: string;
   weekday: Weekday;
   start: string;
   end: string;
@@ -50,6 +51,7 @@ function newDraft(today: string, like?: ClassItem): Draft {
     title: "",
     moduleCode: "",
     kind: "lecture",
+    lecturer: "",
     weekday: weekdayOf(today),
     start: "09:00",
     end: "10:00",
@@ -70,6 +72,7 @@ function draftOf(item: ClassItem, one: ClassOnDay): Draft {
     title: item.title,
     moduleCode: item.moduleCode,
     kind: item.kind,
+    lecturer: item.lecturer,
     weekday: weekdayOf(one.date),
     start: one.start,
     end: one.end,
@@ -114,6 +117,7 @@ function ClassFields({ draft, onChange, isNew, weeksError, onColour }: FieldsPro
         <Field id="class-start" label="Starts" type="time" figure required value={draft.start} onChange={(e) => onChange({ start: e.target.value })} />
         <Field id="class-end" label="Ends" type="time" figure required value={draft.end} onChange={(e) => onChange({ end: e.target.value })} />
       </div>
+      <Field id="class-lecturer" label="Lecturer" maxLength={80} autoComplete="off" autoCapitalize="words" value={draft.lecturer} onChange={(e) => onChange({ lecturer: e.target.value })} />
       <SegmentedControl name="class-weeks" legend="Weeks" options={WEEK_OPTIONS} value={draft.weekRule} onChange={(weekRule) => onChange({ weekRule })} />
       {draft.weekRule !== "all" && (
         <div className="fade-in grid grid-cols-2 items-start gap-2.5">

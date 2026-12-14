@@ -3,11 +3,13 @@ import { KIND_LABELS, assignLanes } from "@/lib/classes";
 import { longDate, weekdayName } from "@/lib/dates";
 import type { ClassOnDay } from "@/server/services/classes";
 
-const HOUR_PX = 60;
+/** An hour fits the title, the details and the lecturer. */
+const HOUR_PX = 72;
 const FIRST_HOUR = 9;
 const LAST_HOUR = 17;
-/** Heights in px from which a block has room for a second line, and for all of them. */
+/** Heights in px from which a block has room for a second line, a third, and for all of them. */
 const ROOMY = 50;
+const THREE_LINES = 70;
 const TALL = 110;
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -73,6 +75,7 @@ export function WeekGrid({ days, today, time, onOpen }: {
                     {changed && size >= ROOMY && <span className="my-0.5 max-w-full shrink-0 overflow-hidden"><StatusBadge status={item.status} /></span>}
                     {changed && size < ROOMY && <span className="sr-only">{`, ${item.status}`}</span>}
                     {(size >= TALL || (size >= ROOMY && !changed)) && <span className="text-small w-full shrink-0 truncate text-ink-2">{gridDetails(item)}</span>}
+                    {item.lecturer && (size >= TALL || (size >= THREE_LINES && !changed)) && <span className="text-small w-full shrink-0 truncate text-ink-2">{item.lecturer}</span>}
                     {size >= TALL && <span aria-hidden className="text-data mt-auto w-full shrink-0 truncate text-ink-2">{`${item.start}–${item.end}`}</span>}
                   </button>
                 </li>

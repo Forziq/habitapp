@@ -29,6 +29,7 @@ const classes: CalendarClass[] = [
     moduleCode: "CMPU2007",
     title: "Databases, part 2",
     kind: "lab",
+    lecturer: "Aoife Byrne",
     room: "Room 4; East",
     plannedDate: "2026-12-15",
     date: "2026-12-16",
@@ -38,7 +39,7 @@ const classes: CalendarClass[] = [
     url: "https://habit.example/classes?week=2026-12-16",
     updatedAt,
   },
-  { classId: 4, moduleCode: "", title: "Study group", kind: "other", room: "", plannedDate: "2026-12-17", date: "2026-12-17", start: "09:00", end: "10:00", week: 13, url: "https://habit.example/classes?week=2026-12-17", updatedAt },
+  { classId: 4, moduleCode: "", title: "Study group", kind: "other", lecturer: "", room: "", plannedDate: "2026-12-17", date: "2026-12-17", start: "09:00", end: "10:00", week: 13, url: "https://habit.example/classes?week=2026-12-17", updatedAt },
 ];
 
 const ics = buildCalendar(tasks, classes, "habit.example.com");

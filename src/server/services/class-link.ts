@@ -10,7 +10,7 @@ import { readEvents } from "@/server/calendar-read";
 import { seal, unseal } from "@/server/secret-box";
 import { MAX_IMPORT, listSeries, type ClassItem, type TimetablePreview } from "./classes";
 import { invalid, notFound, parseInput } from "./errors";
-import { WEEKS_AHEAD, changeSegment, dublinNow, insertLinked, isLive, segmentsOf, setSegment, setWeeks, splitOff, valuesOf } from "./linked-classes";
+import { WEEKS_AHEAD, changeSegment, dublinNow, insertLinked, isLive, linkValue, segmentsOf, setSegment, setWeeks, splitOff, valuesOf } from "./linked-classes";
 
 // The timetable follows the college's calendar link: read every half hour, compared with what it
 // said before, and what changed is carried over to the classes that are still to come.
@@ -53,7 +53,7 @@ function requireLink(): ClassLink {
 }
 
 const addressOf = (link: ClassLink) => unseal(link.encryptedUrl, PURPOSE);
-const rowsOf = (linkId: number) => getDb().select().from(linkClasses).where(eq(linkClasses.linkId, linkId)).orderBy(asc(linkClasses.id)).all();
+const rowsOf = (linkId: number) => getDb().select().from(linkClasses).where(eq(linkClasses.linkId, linkId)).orderBy(asc(linkClasses.id)).all().map((row) => ({ ...row, value: linkValue(row.value) }));
 
 export function linkStatus(now = new Date()): LinkStatus | null {
   const link = currentLink();
