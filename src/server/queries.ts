@@ -3,10 +3,12 @@ import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
-import { dayFor } from "@/lib/day";
+import { addDays, dayFor, startOfWeek } from "@/lib/day";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
+import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/calendars";
+import { classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
 import { inboxId, listLists } from "@/server/services/lists";
@@ -70,7 +72,8 @@ export async function getHabitDetail(id: number): Promise<({ today: string } & H
 export async function getTodayView() {
   const { settings: s, today } = await getAppContext();
   const { habits, thisWeek } = habitOverview(today, s.weekStart);
-  const { overdue, dueToday } = getToday(today);
+  const { overdue, dueToday, classes, events } = getToday(today);
+  const series = listSeries();
   return {
     today,
     now: Date.now(),
@@ -80,9 +83,31 @@ export async function getTodayView() {
     perDay: thisWeek.perDay,
     overdue,
     dueToday,
+    classes,
+    events,
+    // The weekly classes behind today's, for editing them.
+    series: series.filter((item) => classes.some((one) => one.classId === item.id)),
+    hasSchedule: series.length > 0 || listCalendars().length > 0,
+    nextClass: nextClass(today),
     upcoming: countUpcoming(today),
     inboxId: inboxId(),
     lists: listLists(),
+  };
+}
+
+/** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */
+export async function getClassesView(date?: string) {
+  const { settings: s, today } = await getAppContext();
+  const week = startOfWeek(date ?? today);
+  const sunday = addDays(week, 6);
+  return {
+    today,
+    now: Date.now(),
+    dayEndHour: s.dayEndHour,
+    week,
+    classes: classesBetween(week, sunday),
+    series: listSeries(),
+    next: nextClass(sunday),
   };
 }
 
@@ -96,6 +121,7 @@ export async function getTasksView(view: TaskView) {
     ...content,
     lists: listLists(),
     templates: listTemplates(),
+    events: view.kind === "upcoming" ? eventsBetween(addDays(today, 1), addDays(today, UPCOMING_DAYS)) : [],
     counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
   };
 }
@@ -130,6 +156,7 @@ export async function getSettingsView() {
       publicKey: env.vapid?.publicKey ?? null,
       devices: devices.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
     },
+    calendars: listCalendars(),
     calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
     tokenNames: listTokens().map((token) => token.name),
     lastChangeAt: listActivity({}, 1).items[0]?.at ?? null,

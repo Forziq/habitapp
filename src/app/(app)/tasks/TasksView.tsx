@@ -13,6 +13,7 @@ import { ListGroup } from "@/components/ListGroup";
 import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { QuickAdd } from "@/components/QuickAdd";
+import { EventRow } from "@/components/ScheduleRow";
 import { Sheet } from "@/components/Sheet";
 import { SortableGroup } from "@/components/SortableGroup";
 import { TaskRow } from "@/components/TaskRow";
@@ -22,6 +23,7 @@ import { useTaskActions } from "@/components/useTaskActions";
 import { shortDate, weekdayName } from "@/lib/dates";
 import { addDays } from "@/lib/day";
 import { reorderTasks } from "@/server/actions/tasks";
+import type { EventOnDay } from "@/server/services/calendars";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
 import type { TemplateItem } from "@/server/services/templates";
@@ -38,30 +40,37 @@ type Props = {
   completed: TaskItem[];
   lists: ListItem[];
   templates: TemplateItem[];
+  /** Upcoming only: what's in the connected calendars, read-only. */
+  events: EventOnDay[];
   counts: { today: number; upcoming: number };
 };
 
-type Group = { key: string; name: string; date?: string; danger?: boolean; tasks: TaskItem[] };
+type Group = { key: string; name: string; date?: string; danger?: boolean; tasks: TaskItem[]; events: EventOnDay[] };
 
 const EMPTY_TITLES: Record<string, string> = { today: "Nothing due today", upcoming: "Nothing upcoming" };
 
-/** Overdue and due today, or one group per day. */
-function groupTasks(view: string, tasks: TaskItem[], today: string): Group[] {
+/** Overdue and due today, or one group per day that has a task or an event. */
+function groupByDay(view: string, tasks: TaskItem[], events: EventOnDay[], today: string): Group[] {
   const groups = new Map<string, Group>();
-  for (const task of tasks) {
-    const date = task.dueDate!;
+  const groupFor = (date: string): Group => {
     const overdue = view === "today" && date < today;
     const key = overdue ? "overdue" : date;
-    if (!groups.has(key)) {
+    let group = groups.get(key);
+    if (!group) {
       const name = overdue ? "Overdue" : date === today ? "Due today" : date === addDays(today, 1) ? "Tomorrow" : weekdayName(date);
-      groups.set(key, { key, name, date: overdue ? undefined : shortDate(date), danger: overdue, tasks: [] });
+      group = { key, name, date: overdue ? undefined : shortDate(date), danger: overdue, tasks: [], events: [] };
+      groups.set(key, group);
     }
-    groups.get(key)!.tasks.push(task);
-  }
-  return [...groups.values()];
+    return group;
+  };
+  // Tasks come in order already, so only events can open a group out of turn.
+  for (const task of tasks) groupFor(task.dueDate!).tasks.push(task);
+  if (events.length === 0) return [...groups.values()];
+  for (const event of events) groupFor(event.date).events.push(event);
+  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function TasksView({ view, today, title, tasks, completed, lists, templates, counts }: Props) {
+export function TasksView({ view, today, title, tasks, completed, lists, templates, events, counts }: Props) {
   const toast = useToast();
   const desktop = useIsDesktop();
   const actions = useTaskActions();
@@ -230,12 +239,12 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
       <QuickAdd look="field" today={today} lists={lists} defaults={defaults} placeholder="Add a task… “Essay feedback Wed 10am !med”" />
       <QuickAdd look="dock" today={today} lists={lists} defaults={defaults} placeholder={`Add to ${title}… “Fri 3pm”`} />
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && events.length === 0 ? (
         <EmptyState title={EMPTY_TITLES[view] ?? `Nothing in ${title}`}>
           <Button variant="quiet" onClick={() => setAdding(true)}>Add a task</Button>
         </EmptyState>
       ) : isSmart ? (
-        groupTasks(view, shown, today).map((group) => (
+        groupByDay(view, shown, events, today).map((group) => (
           <section key={group.key} aria-label={group.name} className="space-y-1.5">
             <div className="flex items-center justify-between px-1 desk:hidden">
               <SectionLabel tone={group.danger ? "danger" : undefined} trailing={group.danger && <Badge tone="danger" figure>{group.tasks.length}</Badge>}>
@@ -247,7 +256,10 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
               {group.name}
               {group.date && <span className="text-data font-normal text-ink-3">{group.date}</span>}
             </h2>
-            <ListGroup label={group.name} look="flat">{group.tasks.map((task) => row(task))}</ListGroup>
+            <ListGroup label={group.name} look="flat">
+              {group.events.map((event, index) => <EventRow key={`event ${index}`} event={event} look="flat" />)}
+              {group.tasks.map((task) => row(task))}
+            </ListGroup>
           </section>
         ))
       ) : (

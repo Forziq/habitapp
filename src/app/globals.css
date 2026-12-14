@@ -68,6 +68,14 @@
   :root { --sidebar: 248px; }
 }
 
+/* Tells modules and calendars apart, always next to their name. Same hues as the accent palette. */
+[data-tone="lagoon"] { --tone: light-dark(#0a8a82, #3ccfc2); }
+[data-tone="cobalt"] { --tone: light-dark(#1f5fd1, #7ea6ff); }
+[data-tone="violet"] { --tone: light-dark(#6a3fc9, #b39bff); }
+[data-tone="berry"] { --tone: light-dark(#b3367a, #f28cc4); }
+[data-tone="slate"] { --tone: light-dark(#5b6972, #a3b1b9); }
+[data-tone] { --tone-soft: color-mix(in srgb, var(--tone) 13%, var(--surface)); }
+
 /* The quick-add bar sits on the phone's tab bar; content and toasts keep clear of it. */
 @media (max-width: 1023.98px) {
   :root:has([data-dock]) { --dock: 65px; }
@@ -95,6 +103,8 @@
   --color-on-danger: var(--on-danger);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-tone: var(--tone);
+  --color-tone-soft: var(--tone-soft);
   --color-scrim: var(--scrim);
   --shadow-toast: var(--shadow-toast);
   --shadow-sheet: var(--shadow-sheet);

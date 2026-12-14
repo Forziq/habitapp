@@ -16,18 +16,23 @@ import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { QuickAdd } from "@/components/QuickAdd";
 import { Ring } from "@/components/Ring";
+import { ClassRow, EventRow } from "@/components/ScheduleRow";
 import { useSearch } from "@/components/Search";
 import { TaskRow } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { useClock } from "@/components/useClock";
 import { useTaskActions } from "@/components/useTaskActions";
-import { dayMonthLong, hoursAndMinutes, longDate, weekdayName } from "@/lib/dates";
+import { dayMonthLong, hoursAndMinutes, longDate, relativeDay, weekdayName } from "@/lib/dates";
 import type { DayClock } from "@/lib/day";
 import { countStep, dayState, isDone } from "@/lib/habits";
+import { momentOf } from "@/lib/schedule";
 import { setHabitLog } from "@/server/actions/habits";
+import type { EventOnDay } from "@/server/services/calendars";
+import type { ClassItem, ClassOnDay } from "@/server/services/classes";
 import type { HabitCard } from "@/server/services/habit-stats";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
+import { EditClassSheet } from "./classes/ClassSheet";
 import { EditTaskSheet, NewTaskSheet } from "./tasks/TaskForm";
 
 type Props = {
@@ -41,6 +46,12 @@ type Props = {
   perDay: number;
   overdue: TaskItem[];
   dueToday: TaskItem[];
+  classes: ClassOnDay[];
+  events: EventOnDay[];
+  series: ClassItem[];
+  /** There is a timetable or a connected calendar, so an empty day is worth saying. */
+  hasSchedule: boolean;
+  nextClass: ClassOnDay | null;
   upcoming: number;
   inboxId: number;
   lists: ListItem[];
@@ -65,13 +76,14 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, overdue, dueToday, upcoming, inboxId, lists }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
   const [addingTask, setAddingTask] = useState(false);
   const [newHabit, setNewHabit] = useState<{ initial?: HabitDraft } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [openClass, setOpenClass] = useState<number | null>(null);
   const actions = useTaskActions();
 
   const [habitList, setHabitValue] = useOptimistic(habits, (state, change: { id: number; value: number }) =>
@@ -113,6 +125,14 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
         { title: "Done", habits: habitList.filter((h) => h.doneToday) },
       ]
     : [{ title: "Habits", habits: habitList }];
+
+  // All-day things first, then by time.
+  const schedule = [
+    ...classes.map((item) => ({ kind: "class" as const, item, key: `class ${item.classId} ${item.plannedDate}` })),
+    ...events.map((item, index) => ({ kind: "event" as const, item, key: `event ${index}` })),
+  ].sort((a, b) => (a.item.start ?? "").localeCompare(b.item.start ?? ""));
+  // Habits keep the whole left side; the schedule sits above the tasks on the right.
+  const leftColumn = hasSchedule ? "desk:col-start-1 desk:row-span-2 desk:row-start-1 desk:self-start" : "";
 
   const taskRow = (task: TaskItem, index: number) => (
     <TaskRow
@@ -174,9 +194,32 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
         </StatCard>
       </div>
 
-      <div className="space-y-5 desk:grid desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:gap-4 desk:space-y-0">
+      <div className="space-y-5 desk:grid desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:grid-rows-[auto_1fr] desk:gap-4 desk:space-y-0">
+        {hasSchedule && (
+          <Panel title="Schedule" index={4} aside={<Link href="/classes" className={linkClass}>Timetable</Link>} className="desk:col-start-2">
+            <div className="space-y-2 desk:-mt-px desk:space-y-0">
+              <div className="flex items-center justify-between desk:hidden">
+                <SectionLabel>Schedule</SectionLabel>
+                <Link href="/classes" className={linkClass}>Timetable</Link>
+              </div>
+              {classes.length + events.length > 0 ? (
+                <ListGroup label="Schedule" look="inset">
+                  {schedule.map((entry, index) =>
+                    entry.kind === "class" ? (
+                      <ClassRow key={entry.key} item={entry.item} index={index} moment={momentOf(entry.item, today, clock)} onClick={() => setOpenClass(entry.item.classId)} />
+                    ) : (
+                      <EventRow key={entry.key} event={entry.item} index={index} moment={momentOf(entry.item, today, clock)} />
+                    ),
+                  )}
+                </ListGroup>
+              ) : (
+                <EmptyState inset title="Nothing on today" message={nextClass ? `Next class: ${nextClass.title}, ${relativeDay(nextClass.date, today)} at ${nextClass.start}.` : undefined} />
+              )}
+            </div>
+          </Panel>
+        )}
         {anyHabits ? (
-          <Panel title="Habits" index={4} aside={habits[0] && <WeekLetters days={habits[0].week} />}>
+          <Panel title="Habits" index={4} aside={habits[0] && <WeekLetters days={habits[0].week} />} className={leftColumn}>
             {habitList.length === 0 ? (
               <EmptyState inset title="No habits for today" message="Nothing is scheduled. Enjoy the day off.">
                 <Button variant="quiet" href="/habits">Manage</Button>
@@ -198,10 +241,10 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
             )}
           </Panel>
         ) : (
-          <FirstHabit onAdd={(initial) => setNewHabit({ initial })} />
+          <FirstHabit onAdd={(initial) => setNewHabit({ initial })} className={leftColumn} />
         )}
 
-        <Panel title="Tasks" index={5} aside={<Link href="/tasks/upcoming" className={linkClass}>Open Upcoming</Link>}>
+        <Panel title="Tasks" index={5} aside={<Link href="/tasks/upcoming" className={linkClass}>Open Upcoming</Link>} className={hasSchedule ? "desk:col-start-2" : ""}>
           {late.length > 0 && (
             <section aria-label="Overdue" className="space-y-2 desk:space-y-0">
               <div className="desk:px-3 desk:pb-1 desk:pt-2.5">
@@ -250,15 +293,16 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
           if (editing) actions.snooze(editing);
         }}
       />
+      <EditClassSheet one={classes.find((one) => one.classId === openClass) ?? null} series={series} onClose={() => setOpenClass(null)} />
       <NewHabitSheet open={newHabit !== null} initial={newHabit?.initial} onClose={() => setNewHabit(null)} />
     </div>
   );
 }
 
 /** Groups on the page on phones, one card with a heading on desktop. */
-function Panel({ title, aside, index, children }: { title: string; aside?: ReactNode; index: number; children: ReactNode }) {
+function Panel({ title, aside, index, className = "", children }: { title: string; aside?: ReactNode; index: number; className?: string; children: ReactNode }) {
   return (
-    <Card as="section" index={index} aria-label={title} className="space-y-5 max-desk:animate-none! max-desk:border-0 max-desk:bg-transparent desk:flex desk:flex-col desk:space-y-0 desk:overflow-hidden">
+    <Card as="section" index={index} aria-label={title} className={`space-y-5 max-desk:animate-none! max-desk:border-0 max-desk:bg-transparent desk:flex desk:flex-col desk:space-y-0 desk:overflow-hidden ${className}`}>
       <div className="flex items-center justify-between border-b border-line px-4 py-3.5 max-desk:hidden">
         <h2 className="text-head">{title}</h2>
         {aside}
@@ -393,9 +437,9 @@ function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: 
 }
 
 /** No habits at all: one clear first step, and three to start from. */
-function FirstHabit({ onAdd }: { onAdd: (initial?: HabitDraft) => void }) {
+function FirstHabit({ onAdd, className }: { onAdd: (initial?: HabitDraft) => void; className: string }) {
   return (
-    <Card as="section" index={1} aria-label="Habits" className="flex flex-col items-start gap-3 p-5">
+    <Card as="section" index={1} aria-label="Habits" className={`flex flex-col items-start gap-3 p-5 ${className}`}>
       <svg aria-hidden width={56} height={56} viewBox="0 0 56 56" fill="none" className="text-line-strong">
         <circle cx={28} cy={28} r={22} stroke="currentColor" strokeWidth={4} strokeDasharray="4 7.5" />
       </svg>

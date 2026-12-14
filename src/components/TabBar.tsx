@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChecks, SlidersHorizontal, Sun } from "lucide-react";
+import { GraduationCap, ListChecks, SlidersHorizontal, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
@@ -9,6 +9,7 @@ import { HabitsIcon } from "./icons";
 const TABS = [
   { href: "/", label: "Today", match: (p: string) => p === "/", Icon: Sun },
   { href: "/habits", label: "Habits", match: (p: string) => p.startsWith("/habits"), Icon: HabitsIcon },
+  { href: "/classes", label: "Classes", match: (p: string) => p.startsWith("/classes"), Icon: GraduationCap },
   { href: "/tasks/inbox", label: "Tasks", match: (p: string) => p.startsWith("/tasks"), Icon: ListChecks },
   { href: "/settings", label: "Settings", match: (p: string) => p.startsWith("/settings"), Icon: SlidersHorizontal },
 ];
@@ -114,7 +115,7 @@ export function TabBar() {
         <div
           ref={markerRef}
           aria-hidden
-          className="tab-marker absolute -top-[7px] left-0 flex w-1/4 justify-center transition-transform duration-base ease-standard data-dragging:transition-none"
+          className="tab-marker absolute -top-[7px] left-0 flex w-1/5 justify-center transition-transform duration-base ease-standard data-dragging:transition-none"
         >
           <span className="h-0.5 w-14 rounded-[2px] bg-accent" />
         </div>

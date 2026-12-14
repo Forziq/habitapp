@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Inbox, Search, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react";
+import { Calendar, GraduationCap, Inbox, Search, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -45,6 +45,7 @@ export function Sidebar({ dayEndHour, counts, lists }: Props) {
       </button>
       <Item href="/" label="Today" count={counts.today} active={pathname === "/"} icon={icon(Sun)} />
       <Item href="/habits" label="Habits" count={counts.habits} active={pathname.startsWith("/habits")} icon={icon(HabitsIcon)} />
+      <Item href="/classes" label="Classes" active={pathname.startsWith("/classes")} icon={icon(GraduationCap)} />
       <Item href="/tasks/inbox" label="Inbox" count={inbox?.openCount ?? 0} active={pathname === "/tasks/inbox"} icon={icon(Inbox)} />
       <Item href="/tasks/upcoming" label="Upcoming" count={counts.upcoming} active={pathname === "/tasks/upcoming"} icon={icon(Calendar)} />
       {own.length > 0 && (

@@ -175,7 +175,7 @@ export function SignOutButton() {
 
 export function DataSection({ className }: { className?: string }) {
   return (
-    <Section title="Data" note="Every habit, tick, task and list in one file." className={className}>
+    <Section title="Data" note="Every habit, tick, task, list and class in one file." className={className}>
       <li className={ROW_BORDER}>
         <a href="/api/export" download className="flex min-h-14 items-center px-3.5 text-accent-text -outline-offset-2 transition-colors duration-fast hover:bg-raised">
           Export everything (JSON)
