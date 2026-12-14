@@ -87,6 +87,25 @@ async function closeTheDay(page: Page) {
   await page.getByText("Day closed").first().waitFor();
 }
 
+/** A class as it shows in the layout on screen: the phone's list or the desktop's week. */
+const openClass = (page: Page, name: RegExp) => openDialog(page, "Edit class", () => page.getByRole("button", { name }).filter({ visible: true }).first().click());
+
+/** Two classes that are fine and one that isn't. */
+async function previewImport(page: Page) {
+  await click(page, "button", "Start from this example")();
+  const text = page.getByLabel(/^Your timetable/);
+  await text.fill(`${await text.inputValue()}\n,Maths,seminar,,Fri,09:00,10:00,,,`);
+  await click(page, "button", "Check it")();
+  await page.getByText("1 to fix").waitFor();
+}
+
+async function askAboutClass(page: Page) {
+  await openClass(page, /Study group/);
+  const dialog = page.getByRole("dialog", { name: "Edit class" });
+  await dialog.getByLabel("Room").fill("Canteen");
+  await openDialog(page, "Change Study group", () => dialog.getByRole("button", { name: "Save" }).click());
+}
+
 /** Claude, as seeded, asking to connect. */
 const CONSENT = `/oauth/authorize?${new URLSearchParams({
   client_id: "demo-claude",
@@ -105,6 +124,9 @@ export const screens: ScreenEntry[] = [
   { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
+  { id: "classes", path: "/classes", signedIn: true },
+  { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
+  { id: "classes-import", path: "/classes/import", signedIn: true },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
   { id: "tasks-today", path: "/tasks/today", signedIn: true },
   { id: "tasks-upcoming", path: "/tasks/upcoming", signedIn: true },
@@ -199,6 +221,10 @@ export const openStates: ScreenEntry[] = [
       await openDialog(page, "Delete Drink water?", click(page, "menuitem", "Delete"));
     },
   },
+  { id: "classes-new-class", path: "/classes", signedIn: true, open: (page) => openDialog(page, "New class", click(page, "button", "Add class")) },
+  { id: "classes-edit-class", path: "/classes", signedIn: true, open: (page) => openClass(page, /Web development/) },
+  { id: "classes-question", path: "/classes", signedIn: true, open: askAboutClass },
+  { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   {
     id: "tasks-new-task",
     path: "/tasks/inbox",
@@ -333,6 +359,8 @@ export const openStates: ScreenEntry[] = [
     signedIn: true,
     open: (page) => openDialog(page, "Make a new calendar link?", click(page, "button", "Make a new link")),
   },
+  { id: "settings-add-calendar", path: "/settings", signedIn: true, open: (page) => openDialog(page, "Add a calendar", click(page, "button", "Add a calendar")) },
+  { id: "settings-edit-calendar", path: "/settings", signedIn: true, open: (page) => openDialog(page, "Edit calendar", click(page, "button", /^Film society/)) },
   {
     id: "integrations-create-token",
     path: "/settings/integrations",
@@ -405,6 +433,11 @@ export const desktopInventory: ScreenEntry[] = [
       await page.getByRole("complementary", { name: "Edit task" }).waitFor();
     },
   },
+  { id: "classes", path: "/classes", signedIn: true },
+  { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
+  { id: "classes-edit-class", path: "/classes", signedIn: true, open: (page) => openClass(page, /Web development/) },
+  { id: "classes-question", path: "/classes", signedIn: true, open: askAboutClass },
+  { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   {

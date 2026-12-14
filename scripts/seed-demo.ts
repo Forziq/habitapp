@@ -4,7 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { addDays, dayFor } from "../src/lib/day";
+import { WEEKDAYS } from "../src/lib/classes";
+import { addDays, dayFor, startOfWeek, weekdayIndex } from "../src/lib/day";
 import type { Recurrence } from "../src/lib/recurrence";
 
 const DEMO_PASSWORD = "demo-password";
@@ -32,8 +33,11 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, habitLogs, habits, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, apiTokens, classExceptions, classSeries, externalCalendars, externalEvents, habitLogs, habits, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
+  // Only the demo's own made-up links are sealed with this, so any value will do.
+  process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
+  const { seal } = await import("../src/server/secret-box");
   const { hashPassword } = await import("../src/server/auth/password");
   const db = getDb();
 
@@ -159,6 +163,42 @@ async function main() {
     ])
     .run();
 
+  // Week 10 of a term. Three classes fall on today, whichever day that is, and two of them overlap.
+  const termStart = addDays(startOfWeek(today), -9 * 7);
+  const term = { validFrom: termStart, weekOne: termStart, validUntil: addDays(termStart, 15 * 7 - 3) };
+  const todayIndex = weekdayIndex(today);
+  const workday = (step: number) => WEEKDAYS[(Math.min(todayIndex, 4) + step) % 5];
+  const classRows = [
+    { moduleCode: "CMPU2007", title: "Databases", kind: "lecture" as const, room: "A-101", weekday: WEEKDAYS[todayIndex], start: "09:00", end: "11:00", colour: "lagoon" as const },
+    { moduleCode: "CMPU2012", title: "Operating systems and computer architecture", kind: "lab" as const, room: "B-204", weekday: WEEKDAYS[todayIndex], start: "11:00", end: "13:00", colour: "cobalt" as const },
+    { moduleCode: "", title: "Study group", kind: "other" as const, room: "Library", weekday: WEEKDAYS[todayIndex], start: "12:00", end: "13:00", colour: "slate" as const },
+    { moduleCode: "CMPU2007", title: "Databases", kind: "lab" as const, room: "B-110", weekday: workday(1), start: "14:00", end: "16:00", colour: "lagoon" as const },
+    { moduleCode: "MATH2301", title: "Statistics", kind: "lecture" as const, room: "A-014", weekday: workday(2), start: "10:00", end: "11:00", colour: "violet" as const },
+    { moduleCode: "MATH2301", title: "Statistics", kind: "tutorial" as const, room: "A-020", weekday: workday(3), start: "09:30", end: "10:00", colour: "violet" as const },
+    { moduleCode: "CMPU2020", title: "Web development", kind: "lecture" as const, room: "A-101", weekday: workday(3), start: "15:00", end: "17:00", colour: "berry" as const, weekRule: "custom" as const, weeks: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12] },
+  ].map((row) => db.insert(classSeries).values({ ...term, ...row }).returning().get());
+  const thisWeek = (index: number) => addDays(startOfWeek(today), WEEKDAYS.indexOf(classRows[index].weekday));
+  db.insert(classExceptions)
+    .values([
+      { seriesId: classRows[1].id, date: today, kind: "moved", newRoom: "B-310" },
+      { seriesId: classRows[4].id, date: thisWeek(4), kind: "cancelled" },
+    ])
+    .run();
+
+  const fetched = { lastTriedAt: new Date(), lastFetchedAt: new Date(Date.now() - 12 * 60_000) };
+  const [family, society] = [
+    { name: "Family", colour: "berry" as const, encryptedUrl: seal("https://calendar.example.com/family.ics", "calendar link"), ...fetched },
+    { name: "Film society", colour: "cobalt" as const, encryptedUrl: seal("https://films.example.com/events.ics", "calendar link"), ...fetched, lastError: "The calendar's server took too long to answer." },
+  ].map((row) => db.insert(externalCalendars).values(row).returning().get());
+  db.insert(externalEvents)
+    .values([
+      { calendarId: family.id, title: "Recycling collection", date: today, endDate: today },
+      { calendarId: family.id, title: "Dinner at Nan's", location: "Howth", date: today, start: "19:00", endDate: today, end: "21:30" },
+      { calendarId: society.id, title: "Screening: The Third Man", location: "Room A-101", date: ahead(2), start: "18:30", endDate: ahead(2), end: "20:30" },
+      { calendarId: family.id, title: "Weekend in Cork", date: ahead(4), endDate: ahead(5) },
+    ])
+    .run();
+
   db.insert(passkeys)
     .values({
       userId: user.id,
@@ -219,7 +259,7 @@ async function main() {
   for (const row of [...activityRows].reverse()) db.insert(activityLog).values(row).run();
 
   console.log(
-    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
+    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, ${classRows.length} classes, 2 calendars, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
   );
 }
 

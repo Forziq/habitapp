@@ -13,7 +13,7 @@ module.exports = {
       startServerCommand: `DATABASE_PATH=./test-results/lighthouse.db DEMO_SESSION_TOKEN=${TOKEN} SESSION_SECRET=ui-only-secret-ui-only-secret-ui-only-secret APP_URL=http://localhost:${PORT} RP_ID=localhost TZ=Europe/Dublin sh -c 'npx tsx scripts/seed-demo.ts && ${build}npx next start --port ${PORT}'`,
       startServerReadyPattern: "Ready",
       startServerReadyTimeout: 300000,
-      url: ["/login", "/", "/habits", "/tasks/inbox", "/settings"].map((p) => `http://localhost:${PORT}${p}`),
+      url: ["/login", "/", "/habits", "/classes", "/tasks/inbox", "/settings"].map((p) => `http://localhost:${PORT}${p}`),
       numberOfRuns: 2,
       chromePath: process.env.CHROME_PATH || chromium.executablePath(),
       settings: {
