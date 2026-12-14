@@ -4,6 +4,7 @@ import { habitLogs, habits, notificationLog, settings, tasks } from "@/db/schema
 import { dayFor } from "@/lib/day";
 import { dueNotifications, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
+import { refreshDueCalendars } from "@/server/services/calendars";
 import { tidyConnections } from "@/server/services/oauth";
 
 const TICK_MS = 60_000;
@@ -90,7 +91,25 @@ export function startScheduler(): void {
     }
   };
 
-  globalForScheduler.habitScheduler = setInterval(tick, TICK_MS);
+  // On its own, so a slow calendar server never holds up a reminder.
+  let refreshing = false;
+  const refresh = async () => {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      await refreshDueCalendars();
+    } catch (error) {
+      console.error("[scheduler] refreshing calendars failed", error);
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  const everyMinute = () => {
+    void tick();
+    void refresh();
+  };
+  globalForScheduler.habitScheduler = setInterval(everyMinute, TICK_MS);
   globalForScheduler.habitScheduler.unref();
-  setTimeout(tick, 5_000).unref();
+  setTimeout(everyMinute, 5_000).unref();
 }
