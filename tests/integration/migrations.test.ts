@@ -130,3 +130,25 @@ describe("0006_classes_calendars", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0007_class_link", () => {
+  it("keeps the timetable and its one-week changes, with no class following a link", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0007").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO class_series (id, title, weekday, start, end, valid_from, week_one, colour)
+      VALUES (1, 'Databases', 'monday', '09:00', '11:00', '2026-09-21', '2026-09-21', 'lagoon'), (2, 'Networks', 'friday', '10:00', '11:00', '2026-09-21', '2026-09-21', 'cobalt');
+      INSERT INTO class_exceptions (series_id, date, kind, new_room) VALUES (1, '2026-10-05', 'moved', 'B-2'), (2, '2026-10-09', 'cancelled', NULL);
+      INSERT INTO external_calendars (id, name, encrypted_url, colour) VALUES (1, 'Family', 'sealed', 'slate');
+    `);
+    const read = () => ["class_series", "class_exceptions", "external_calendars"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [series, exceptions, calendars] = read();
+
+    apply(db, files.find((file) => file.startsWith("0007"))!);
+
+    expect(read()).toEqual([series.map((row) => ({ ...row, link_class_id: null })), exceptions, calendars]);
+    for (const table of ["class_links", "link_classes"]) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

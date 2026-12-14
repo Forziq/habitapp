@@ -31,7 +31,14 @@ export const MAX_IMPORT = 100;
 const NEXT_CLASS_DAYS = 120;
 
 /** A class as it repeats. */
-export type ClassItem = ClassSchedule & { moduleCode: string; title: string; kind: ClassKind; colour: Tone };
+export type ClassItem = ClassSchedule & {
+  moduleCode: string;
+  title: string;
+  kind: ClassKind;
+  colour: Tone;
+  /** It follows the timetable link. */
+  linked: boolean;
+};
 
 /** A class on one day. */
 export type ClassOnDay = {
@@ -92,7 +99,7 @@ export type ClassPatch = z.input<typeof classPatch> & {
   newDate?: string;
 };
 export type TimetableInput = z.input<typeof timetableInput>;
-type ClassValues = Omit<ClassItem, "id">;
+export type ClassValues = Omit<ClassItem, "id" | "linked">;
 
 /** One row of an import, checked. */
 export type TimetablePreview = {
@@ -103,9 +110,9 @@ export type TimetablePreview = {
 
 const notDeleted = isNull(classSeries.deletedAt);
 
-function toItem({ createdAt, updatedAt, deletedAt, ...item }: ClassSeries): ClassItem {
+export function toItem({ createdAt, updatedAt, deletedAt, linkClassId, ...item }: ClassSeries): ClassItem {
   void [createdAt, updatedAt, deletedAt];
-  return item;
+  return { ...item, linked: linkClassId !== null };
 }
 
 /** Every class, also ones that have ended, in the order of the week. */
@@ -126,7 +133,7 @@ function requireClass(classId: number): ClassItem {
   return toItem(row);
 }
 
-function exceptionsOf(classId?: number): (ClassException & { updatedAt: Date })[] {
+export function exceptionsOf(classId?: number): (ClassException & { updatedAt: Date })[] {
   return getDb()
     .select()
     .from(classExceptions)
@@ -164,7 +171,7 @@ export function classesForFeed(from: string, to: string): (ClassOnDay & { update
 }
 
 /** Classes of one module share a colour; a new module gets the one used least. */
-function pickColour(moduleCode: string, title: string, existing: Pick<ClassItem, "moduleCode" | "title" | "colour">[]): Tone {
+export function pickColour(moduleCode: string, title: string, existing: Pick<ClassItem, "moduleCode" | "title" | "colour">[]): Tone {
   const same = existing.find((item) => (moduleCode ? item.moduleCode.toLowerCase() === moduleCode.toLowerCase() : item.title.toLowerCase() === title.toLowerCase()));
   if (same) return same.colour;
   const modules = new Map(existing.map((item) => [(item.moduleCode || item.title).toLowerCase(), item.colour]));
@@ -203,8 +210,9 @@ function weekValues({ weekRule, weeks }: { weekRule?: ClassItem["weekRule"]; wee
   return { weekRule: rule, weeks: rule === "custom" ? [...new Set(weeks)].sort((a, b) => a - b) : [] };
 }
 
-function insertClass(values: ClassValues): ClassItem {
-  return toItem(getDb().insert(classSeries).values(values).returning().get());
+/** `linkClassId`: what it follows in the timetable link, if anything. */
+export function insertClass(values: ClassValues, linkClassId: number | null = null): ClassItem {
+  return toItem(getDb().insert(classSeries).values({ ...values, linkClassId }).returning().get());
 }
 
 export function createClass(input: ClassInput): ClassItem {
@@ -225,7 +233,8 @@ function plannedFrom(item: ClassItem, date: string): string {
   return planned;
 }
 
-function ranBefore(item: ClassItem, date: string): boolean {
+/** Whether the class has been on before a date. Then changes from that date on need a new one. */
+export function ranBefore(item: ClassItem, date: string): boolean {
   for (let day = nextWeekday(item.validFrom, item.weekday); day < date; day = addDays(day, 7)) if (runsOn(item, day)) return true;
   return false;
 }
@@ -287,7 +296,7 @@ function changeFrom(item: ClassItem, date: string, patch: Partial<z.output<typeo
   const weekday = patch.weekday ?? item.weekday;
   // A class that moves to an earlier weekday is on that day in the first week already.
   const firstDay = dateInWeek(planned, weekday) < planned ? dateInWeek(planned, weekday) : planned;
-  const { id, ...current } = item;
+  const { id, linked, ...current } = item;
   const weeks = "weekRule" in patch || "weeks" in patch ? weekValues({ weeks: item.weeks, ...patch }, item.weekRule) : {};
   const split = ranBefore(item, planned);
   const values = checked({
@@ -299,8 +308,8 @@ function changeFrom(item: ClassItem, date: string, patch: Partial<z.output<typeo
 
   let result: ClassItem;
   if (split) {
-    db.update(classSeries).set({ validUntil: addDays(planned, -1), updatedAt: new Date() }).where(eq(classSeries.id, id)).run();
-    result = insertClass(values);
+    const { linkClassId } = db.update(classSeries).set({ validUntil: addDays(planned, -1), updatedAt: new Date() }).where(eq(classSeries.id, id)).returning().get();
+    result = insertClass(values, linked ? linkClassId : null);
   } else {
     result = toItem(db.update(classSeries).set({ ...values, updatedAt: new Date() }).where(eq(classSeries.id, id)).returning().get());
   }

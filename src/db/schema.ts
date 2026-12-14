@@ -8,6 +8,8 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { Seen } from "@/lib/class-changes";
+import type { LinkClass } from "@/lib/class-link";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import type { Recurrence } from "@/lib/recurrence";
 
@@ -215,11 +217,43 @@ export const classSeries = sqliteTable("class_series", {
   weeks: text("weeks", { mode: "json" }).$type<number[]>().notNull().default([]),
   excludedDates: text("excluded_dates", { mode: "json" }).$type<string[]>().notNull().default([]),
   colour: text("colour", { enum: TONES }).notNull(),
+  // Set when it follows the timetable link. "From now on" splits a class, so several can share one.
+  linkClassId: integer("link_class_id").references(() => linkClasses.id),
   createdAt: createdAt(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`),
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+/** The college's calendar link the timetable follows. At most one isn't deleted. */
+export const classLinks = sqliteTable("class_links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  // As good as a password, so it's encrypted (server/secret-box.ts). Emptied on removal.
+  encryptedUrl: text("encrypted_url").notNull(),
+  // The Monday that counts as week 1. null until the first fetch.
+  weekOne: text("week_one"),
+  // Events of the last fetch that can't be a class, such as whole days.
+  skipped: integer("skipped").notNull().default(0),
+  createdAt: createdAt(),
+  lastTriedAt: integer("last_tried_at", { mode: "timestamp_ms" }),
+  lastFetchedAt: integer("last_fetched_at", { mode: "timestamp_ms" }),
+  lastError: text("last_error"),
+  // It had classes to come and suddenly has none. They stay until the user says otherwise.
+  foundEmpty: integer("found_empty", { mode: "boolean" }).notNull().default(false),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+/** What the link last said about each class. Where a class in the timetable differs, the user changed it. */
+export const linkClasses = sqliteTable("link_classes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  linkId: integer("link_id")
+    .notNull()
+    .references(() => classLinks.id),
+  // Only the weeks that were still to come. None: it's over, or gone from the link.
+  value: text("value", { mode: "json" }).$type<LinkClass>().notNull(),
+  // What it said when the user last looked. Where the link says something else now, there's a change to review.
+  seen: text("seen", { mode: "json" }).$type<Seen>().notNull(),
 });
 
 /** One week in which a class is off, or at another day, time or room. */
@@ -386,6 +420,7 @@ export type Task = typeof tasks.$inferSelect;
 export type TaskSeries = typeof taskSeries.$inferSelect;
 export type Template = typeof templates.$inferSelect;
 export type ClassSeries = typeof classSeries.$inferSelect;
+export type ClassLink = typeof classLinks.$inferSelect;
 export type ExternalCalendar = typeof externalCalendars.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;

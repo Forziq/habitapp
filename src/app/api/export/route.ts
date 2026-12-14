@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { classExceptions, classSeries, habitLogs, habits, lists, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 import { listCalendars } from "@/server/services/calendars";
+import { linkStatus } from "@/server/services/class-link";
 
 export async function GET() {
   const { settings: s, today } = await getAppContext();
@@ -26,7 +27,8 @@ export async function GET() {
     templates: db.select().from(templates).where(isNull(templates.deletedAt)).all(),
     classSeries: db.select().from(classSeries).where(isNull(classSeries.deletedAt)).all(),
     classExceptions: db.select().from(classExceptions).all(),
-    // Without their links, which are secret.
+    // Without the links, which are secret.
+    timetableLink: linkStatus()?.host ?? null,
     calendars: listCalendars().map(({ name, colour, host }) => ({ name, colour, host })),
   };
   return new Response(JSON.stringify(data, null, 2), {

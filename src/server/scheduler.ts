@@ -5,6 +5,7 @@ import { dayFor } from "@/lib/day";
 import { dueNotifications, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { refreshDueCalendars } from "@/server/services/calendars";
+import { refreshDueLink } from "@/server/services/class-link";
 import { tidyConnections } from "@/server/services/oauth";
 
 const TICK_MS = 60_000;
@@ -100,6 +101,11 @@ export function startScheduler(): void {
       await refreshDueCalendars();
     } catch (error) {
       console.error("[scheduler] refreshing calendars failed", error);
+    }
+    try {
+      await refreshDueLink();
+    } catch (error) {
+      console.error("[scheduler] refreshing the timetable failed", error);
     } finally {
       refreshing = false;
     }

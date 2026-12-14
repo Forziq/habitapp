@@ -7,6 +7,8 @@ import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { addDays, startOfWeek } from "@/lib/day";
 import { recordActivity } from "@/server/services/activity";
 import * as calendars from "@/server/services/calendars";
+import { answerClassChanges, classAnswers, listClassChanges, type ClassChange } from "@/server/services/class-changes";
+import * as classLink from "@/server/services/class-link";
 import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { habitHistory } from "@/server/services/habit-stats";
@@ -129,6 +131,7 @@ const classOutput = z.object({
   weeks: z.array(z.number().int()),
   excludedDates: z.array(z.string()),
   colour: z.enum(TONES),
+  linked: z.boolean().describe("It follows the timetable link, see get_timetable_link."),
 }) satisfies z.ZodType<classes.ClassItem>;
 
 const classOnDayOutput = z.object({
@@ -166,6 +169,30 @@ const calendarOutput = z.object({
   error: z.string().nullable().describe("Why the last fetch failed, or null."),
 }) satisfies z.ZodType<calendars.CalendarItem>;
 
+const linkOutput = z.object({
+  host: z.string(),
+  lastFetchedAt: z.string().nullable(),
+  error: z.string().nullable().describe("Why the last fetch failed, or null."),
+  foundEmpty: z.boolean().describe("The link had classes to come and suddenly has none. They stay until the user confirms that in the app."),
+  classes: z.number().int().describe("Weekly classes that follow the link."),
+  skipped: z.number().int().describe("Events that can't be a weekly class, such as whole days."),
+}) satisfies z.ZodType<classLink.LinkStatus>;
+
+const changeLines = z.array(z.object({ label: z.string(), text: z.string() }));
+const classChangeOutput = z.object({
+  id: z.string().describe("Names the change as it is now. It's another one once the link changes it again."),
+  moduleCode: z.string(),
+  title: z.string(),
+  kind: z.enum(CLASS_KINDS),
+  colour: z.enum(TONES),
+  status: z.enum(["applied", "waiting"]).describe("applied: the timetable shows the new side already. waiting: it clashes with the user's own change, so the timetable still shows the current side."),
+  date: z.string().describe("The first day it's about."),
+  scope: z.string().describe("Which days it's about, if the sides don't say."),
+  current: changeLines.describe("What the timetable has, or had before it followed the link."),
+  next: changeLines.describe("What the link says."),
+}) satisfies z.ZodType<ClassChange>;
+
+const oneLink = z.object({ link: linkOutput });
 const oneClass = z.object({ class: classOutput });
 const oneCalendar = z.object({ calendar: calendarOutput });
 const oneHabit = z.object({ habit: habitOutput });
@@ -600,6 +627,73 @@ export const operations: Operation[] = [
     output: z.object({ added: z.array(classOutput), skipped: z.array(z.string()).describe("Names of classes that were there already.") }),
     run: (input) => classes.importTimetable(input),
     log: ({ added }) => ({ action: "import", entity: "class", entityId: null, summary: added.length === 1 ? "Imported 1 class" : `Imported ${added.length} classes` }),
+  }),
+  operation({
+    name: "get_timetable_link",
+    title: "Get the timetable link",
+    description: "The college calendar link the timetable follows, or null. The link itself is secret and never returned.",
+    method: "GET",
+    path: "/timetable-link",
+    input: z.strictObject({}),
+    output: z.object({ link: linkOutput.nullable() }),
+    run: () => ({ link: classLink.linkStatus() }),
+  }),
+  operation({
+    name: "connect_timetable_link",
+    title: "Follow a timetable link",
+    description:
+      "Import the timetable from the college's calendar link and keep following it. It's read within a minute and then every half hour; get_timetable_link says whether that worked. Classes that are here already are linked, not added again. Only one link at a time. The user's own edits are never overwritten.",
+    method: "POST",
+    path: "/timetable-link",
+    input: classLink.linkInput.strict(),
+    output: oneLink,
+    run: ({ url }) => ({ link: classLink.addLink(url) }),
+    log: ({ link }) => ({ action: "create", entity: "calendar", entityId: null, summary: `Connected the timetable to ${link.host}` }),
+  }),
+  operation({
+    name: "refresh_timetable_link",
+    title: "Read the timetable link again",
+    description: "Have the timetable link read within a minute instead of at the next half hour.",
+    method: "POST",
+    path: "/timetable-link/refresh",
+    idempotent: true,
+    input: z.strictObject({}),
+    output: oneLink,
+    run: () => ({ link: classLink.askForRefresh() }),
+    log: ({ link }) => ({ action: "update", entity: "calendar", entityId: null, summary: `Asked for the timetable from ${link.host} again` }),
+  }),
+  operation({
+    name: "disconnect_timetable_link",
+    title: "Stop following the timetable link",
+    description: "Forget the timetable link. With keepClasses its classes stay as ordinary ones, without it they're gone from today on. Earlier weeks stay. Ask the user which.",
+    method: "DELETE",
+    path: "/timetable-link",
+    destructive: true,
+    input: z.strictObject({ keepClasses: z.boolean() }),
+    output: oneLink.describe("The link as it was."),
+    run: ({ keepClasses }) => ({ link: classLink.disconnectLink(keepClasses) }),
+    log: ({ link }, { keepClasses }) => ({ action: "remove", entity: "calendar", entityId: null, summary: `Disconnected the timetable from ${link.host}${keepClasses ? "" : " and removed its classes"}` }),
+  }),
+  operation({
+    name: "list_class_changes",
+    title: "List timetable changes to review",
+    description: "What the timetable link changed and the user hasn't looked at yet, with both sides. Show the user both before answering any.",
+    method: "GET",
+    path: "/timetable-link/changes",
+    input: z.strictObject({}),
+    output: z.object({ changes: z.array(classChangeOutput) }),
+    run: () => ({ changes: listClassChanges() }),
+  }),
+  operation({
+    name: "answer_class_changes",
+    title: "Answer timetable changes",
+    description: "Keep the current side of a change or take the new one, as the user chose. All or nothing: if the link has changed one of them again, none are carried out and the list has to be read again.",
+    method: "POST",
+    path: "/timetable-link/changes",
+    input: z.strictObject({ answers: classAnswers }),
+    output: z.object({ answered: z.number().int() }),
+    run: ({ answers }) => answerClassChanges(answers),
+    log: ({ answered }) => ({ action: "update", entity: "class", entityId: null, summary: answered === 1 ? "Reviewed 1 timetable change" : `Reviewed ${answered} timetable changes` }),
   }),
   operation({
     name: "list_events",
