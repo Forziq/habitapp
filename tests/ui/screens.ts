@@ -93,7 +93,7 @@ const openClass = (page: Page, name: RegExp) => openDialog(page, "Edit class", (
 /** Two classes that are fine and one that isn't. */
 async function previewImport(page: Page) {
   await click(page, "button", "Start from this example")();
-  const text = page.getByLabel(/^Your timetable/);
+  const text = page.getByLabel(/as CSV or JSON$/);
   await text.fill(`${await text.inputValue()}\n,Maths,seminar,,Fri,09:00,10:00,,,`);
   await click(page, "button", "Check it")();
   await page.getByText("1 to fix").waitFor();
@@ -224,6 +224,8 @@ export const openStates: ScreenEntry[] = [
   { id: "classes-new-class", path: "/classes", signedIn: true, open: (page) => openDialog(page, "New class", click(page, "button", "Add class")) },
   { id: "classes-edit-class", path: "/classes", signedIn: true, open: (page) => openClass(page, /Web development/) },
   { id: "classes-question", path: "/classes", signedIn: true, open: askAboutClass },
+  { id: "classes-link-changes", path: "/classes", signedIn: true, open: (page) => openDialog(page, "Timetable changes", click(page, "button", /changes to review/)) },
+  { id: "classes-link-disconnect", path: "/classes/import", signedIn: true, open: (page) => openDialog(page, "Disconnect the timetable link?", click(page, "button", "Disconnect")) },
   { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   {
     id: "tasks-new-task",
@@ -437,6 +439,8 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-edit-class", path: "/classes", signedIn: true, open: (page) => openClass(page, /Web development/) },
   { id: "classes-question", path: "/classes", signedIn: true, open: askAboutClass },
+  { id: "classes-link-changes", path: "/classes", signedIn: true, open: (page) => openDialog(page, "Timetable changes", click(page, "button", /changes to review/)) },
+  { id: "classes-link-disconnect", path: "/classes/import", signedIn: true, open: (page) => openDialog(page, "Disconnect the timetable link?", click(page, "button", "Disconnect")) },
   { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },

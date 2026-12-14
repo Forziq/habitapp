@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, classExceptions, classSeries, externalCalendars, externalEvents, habitLogs, habits, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habits, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -184,6 +184,34 @@ async function main() {
       { seriesId: classRows[4].id, date: thisWeek(4), kind: "cancelled" },
     ])
     .run();
+
+  // DEMO_CLASS_CHANGES=1: the timetable follows a link, which has changed four classes.
+  if (process.env.DEMO_CLASS_CHANGES === "1") {
+    const { dublinNow, segmentsOf } = await import("../src/server/services/linked-classes");
+    const { linkWeeks } = await import("../src/lib/class-link");
+    const at = dublinNow(new Date());
+    const link = db.insert(classLinks).values({ encryptedUrl: seal("https://timetables.example.com/me.ics", "timetable link"), weekOnes: [termStart], skipped: 2, lastTriedAt: new Date(), lastFetchedAt: new Date(Date.now() - 12 * 60_000) }).returning().get();
+    const follow = (index: number) => {
+      const texts = { moduleCode: "", title: "", kind: "other" as const };
+      const { id } = db.insert(linkClasses).values({ linkId: link.id, value: { ...texts, weekday: "monday", start: "", end: "", room: "", weeks: [], oneOffs: {}, uids: [] }, seen: { ...texts, weeks: {}, asks: [] } }).returning().get();
+      db.update(classSeries).set({ linkClassId: id }).where(eq(classSeries.id, classRows[index].id)).run();
+      const { app } = segmentsOf(id, at)[0];
+      return { id, value: { ...app, oneOffs: {}, uids: [] }, texts: { moduleCode: app.moduleCode, title: app.title, kind: app.kind } };
+    };
+    const save = (id: number, value: typeof linkClasses.$inferInsert.value, seen: typeof linkClasses.$inferInsert.seen) => db.update(linkClasses).set({ value, seen }).where(eq(linkClasses.id, id)).run();
+    const each = <T, U>(weeks: Record<string, T>, change: (one: T) => U) => Object.fromEntries(Object.entries(weeks).map(([week, one]) => [week, change(one)]));
+
+    const lab = follow(3);
+    const moved = { ...lab.value, room: "Central Quad, CQ-112" };
+    save(lab.id, moved, { ...lab.texts, weeks: each(linkWeeks(lab.value), (one) => ({ ...one, room: "B-204" })), asks: lab.value.weeks.map((week) => `${week} room`) });
+    const lecture = follow(4);
+    save(lecture.id, lecture.value, { ...lecture.texts, weeks: each(linkWeeks(lecture.value), (one) => ({ ...one, start: "09:00", end: "10:00", room: "A-020" })), asks: [] });
+    const tutorial = follow(5);
+    const [week, one] = Object.entries(linkWeeks(tutorial.value)).at(-1)!;
+    save(tutorial.id, tutorial.value, { ...tutorial.texts, weeks: { ...linkWeeks(tutorial.value), [addDays(week, 7)]: { ...one, date: addDays(one.date, 7) } }, asks: [] });
+    const added = follow(6);
+    save(added.id, added.value, { ...added.texts, weeks: {}, asks: [] });
+  }
 
   const fetched = { lastTriedAt: new Date(), lastFetchedAt: new Date(Date.now() - 12 * 60_000) };
   const [family, society] = [

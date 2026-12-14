@@ -28,10 +28,10 @@ async function expectWeek(page: Page, week: number, text: RegExp) {
 test("import a timetable, change one week, then every week from a date on", async ({ page }) => {
   await page.goto("/classes");
   await page.getByRole("main").getByRole("link", { name: "Import", exact: true }).last().click();
-  await page.getByLabel(/^Your timetable/).fill("title,day\nAlgebra,Tue");
+  await page.getByLabel(/as CSV or JSON$/).fill("title,day\nAlgebra,Tue");
   await page.getByRole("button", { name: "Check it" }).click();
   await expect(page.getByText("There's no start column.")).toBeVisible();
-  await page.getByLabel(/^Your timetable/).fill(timetable);
+  await page.getByLabel(/as CSV or JSON$/).fill(timetable);
   await page.getByRole("button", { name: "Check it" }).click();
   await expect(page.getByRole("list", { name: "Preview" })).toContainText("MATH1001 · Lecture · A-1");
   await page.getByRole("button", { name: "Add 1 class" }).click();

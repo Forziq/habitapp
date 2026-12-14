@@ -38,6 +38,7 @@ export default defineConfig({
     env: {
       DATABASE_PATH: "./test-results/ui.db",
       DEMO_SESSION_TOKEN,
+      DEMO_CLASS_CHANGES: "1",
       SESSION_SECRET: "ui-only-secret-ui-only-secret-ui-only-secret",
       APP_URL: `http://localhost:${PORT}`,
       RP_ID: "localhost",
