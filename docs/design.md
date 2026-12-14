@@ -69,11 +69,11 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   keyboard), on desktop a field at the top of a list and at the foot of Today's tasks. What it
   understood shows as badges before anything is added: accent for the date and repeat, neutral for
   the rest. **Checklist** rows tick, rename in place, drag by the handle, and save at once.
-- **ScheduleRow** (ClassRow, EventRow): start above end in mono, the tone bar, title, then module, type
-  and room. What's on now has a "Now" badge, what's over is `ink-2`, a cancelled class is struck
+- **ScheduleRow** (ClassRow, EventRow): start above end in mono, the tone bar, title, then module, type,
+  room and lecturer. What's on now has a "Now" badge, what's over is `ink-2`, a cancelled class is struck
   through with a badge. Events are read-only, so their rows don't press.
-- **WeekGrid** (Classes, desktop): 60 px an hour from 09:00 to 17:00, longer if needed, weekend only
-  when something is on. Overlaps sit side by side; blocks show less as they get smaller, the room
+- **WeekGrid** (Classes, desktop): 72 px an hour, so an hour fits the title, the details and the
+  lecturer; from 09:00 to 17:00, longer if needed, weekend only when something is on. Overlaps sit side by side; blocks show less as they get smaller, the room
   first. An ink line marks the time. Phones get a list per day.
 - **ClassChanges** (the timetable link's changes): a sheet that opens once each time the app is opened. Each
   change is a pair of radio cards, Current and New, side by side also on phones, naming only what

@@ -133,7 +133,7 @@ CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
 | Field | CSV column | What it holds |
 | --- | --- | --- |
 | `title`, `weekday`, `start`, `end` | the same | Required. Times are HH:MM |
-| `moduleCode`, `room` | `module_code`, `room` | Optional text |
+| `moduleCode`, `room`, `lecturer` | `module_code`, `room`, `lecturer` | Optional text |
 | `kind` | `kind` | `lecture` (default), `lab`, `tutorial` or `other` |
 | `validFrom`, `validUntil` | `valid_from`, `valid_until` | First and last day, YYYY-MM-DD. Today and no end if left out |
 | `weeks`, `weekRule` | `weeks` | CSV: `all`, `odd`, `even` or numbers such as `1-6, 8`. JSON: `weeks` is a list of numbers, `weekRule` is `all`, `odd` or `even` |
@@ -143,7 +143,7 @@ CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
 
 ### From a calendar link
 
-Under Classes → Import, paste the timetable's iCal link. Its dated events become weekly classes: what repeats at the same time and in the same room is one class, and a stray week becomes a one-week change. Module, type and room are read from texts such as `CMPU 2007(10001C)/Databases/Lec/Sem1`, `CMPU2007 Databases - Lecture` or `Databases (Lab)`. If events carry a `Week Range: 4-16`, the app counts weeks the same way.
+Under Classes → Import, paste the timetable's iCal link. Its dated events become weekly classes: what repeats at the same time and in the same room is one class, and a stray week becomes a one-week change. The lecturer comes from a `Staff:` or `Lecturer:` line in the description. Module, type and room are read from texts such as `CMPU 2007(10001C)/Databases/Lec/Sem1`, `CMPU2007 Databases - Lecture` or `Databases (Lab)`. If events carry a `Week Range: 4-16`, the app counts weeks the same way.
 
 The link is read every half hour. Only classes still to come are compared, and each update is a three-way comparison for every week: what the link said, what it says now, and what the timetable has.
 
