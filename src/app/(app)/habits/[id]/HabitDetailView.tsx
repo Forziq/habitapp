@@ -316,7 +316,7 @@ function CalendarCell({ habit, day, today, row, onOpen }: { habit: HabitSummary;
   if (day.date > today) {
     return (
       <span aria-hidden className={slot}>
-        <span style={style} className={`${shape} text-line-strong`}>{number}</span>
+        <span style={style} className={`${shape} text-ink-3`}>{number}</span>
       </span>
     );
   }
