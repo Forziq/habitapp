@@ -233,6 +233,7 @@ function EditClassForm({ item, one, onDone }: { item: ClassItem; one: ClassOnDay
         {longDate(one.date)}, week <span className="mono">{one.week}</span>
         {cancelled && " · cancelled"}
         {one.status === "moved" && ` · changed for this week, usually ${capitalise(item.weekday)} ${item.start}${item.room ? ` in ${item.room}` : ""}`}
+        {item.linked && ". Follows your timetable link, and keeps what you change here"}
       </p>
       <ClassFields isNew={false} draft={draft} onChange={(change) => setDraft((d) => ({ ...d, ...change }))} weeksError={weeksError} onColour={(colour) => setDraft((d) => ({ ...d, colour }))} />
       <div className="flex gap-2 pt-1">

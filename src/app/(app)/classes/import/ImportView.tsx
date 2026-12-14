@@ -13,8 +13,11 @@ import { Details, ToneBar, classDetails } from "@/components/ScheduleRow";
 import { useToast } from "@/components/Toast";
 import { weeksLabel } from "@/lib/classes";
 import { capitalise, fullDate } from "@/lib/dates";
+import { connectLink, previewLink } from "@/server/actions/class-link";
 import { importTimetable, previewTimetable } from "@/server/actions/classes";
+import type { LinkStatus } from "@/server/services/class-link";
 import type { TimetablePreview } from "@/server/services/classes";
+import { LinkCard, LinkForm } from "./TimetableLink";
 
 const EXAMPLE = `module_code,title,kind,room,weekday,start,end,valid_from,valid_until,weeks
 CMPU2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all
@@ -59,23 +62,35 @@ function PreviewRow({ row, index }: { row: Row; index: number }) {
   );
 }
 
-/** Paste or choose a timetable, see what it would add, then add it. */
-export function ImportView() {
+type Preview = TimetablePreview & { from: "text" | "link"; skipped?: number };
+
+/** Give a link, paste or choose a timetable, see what it would add, then add it. */
+export function ImportView({ link, now }: { link: LinkStatus | null; now: number }) {
   const toast = useToast();
   const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [preview, setPreview] = useState<TimetablePreview | null>(null);
+  const [url, setUrl] = useState("");
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
 
   const rows = preview?.rows ?? [];
   const wrong = rows.filter((row) => row.error !== null).length;
   const fresh = rows.filter((row) => row.value && !row.duplicate).length;
   const count = `${fresh} ${fresh === 1 ? "class" : "classes"}`;
+  const fromLink = preview?.from === "link";
+  // A link is worth following even if it has nothing new yet.
+  const ready = rows.length > 0 && wrong === 0 && (fresh > 0 || fromLink);
 
   async function check(value: string) {
     setBusy(true);
-    setPreview(await previewTimetable(value));
+    setPreview({ from: "text", ...(await previewTimetable(value)) });
+    setBusy(false);
+  }
+
+  async function checkLink() {
+    setBusy(true);
+    setPreview({ from: "link", ...(await previewLink(url)) });
     setBusy(false);
   }
 
@@ -85,6 +100,15 @@ export function ImportView() {
     const content = await chosen.text();
     setText(content);
     await check(content);
+  }
+
+  async function follow() {
+    setBusy(true);
+    const result = await connectLink(url);
+    setBusy(false);
+    if (!result.ok) return toast(result.error, { tone: "error" });
+    toast("Your timetable follows the link");
+    router.push("/classes");
   }
 
   async function add() {
@@ -101,21 +125,37 @@ export function ImportView() {
       <PageHeader title="Import a timetable" back={{ href: "/classes", label: "Classes" }} />
       <div className="space-y-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-5 desk:space-y-0">
         <div className="space-y-5">
+          {link ? (
+            <LinkCard link={link} now={now} />
+          ) : (
+            <LinkForm
+              url={url}
+              error={fromLink ? (preview.error ?? undefined) : undefined}
+              busy={busy}
+              quiet={ready || url.trim() === ""}
+              onChange={(value) => {
+                setUrl(value);
+                if (fromLink) setPreview(null);
+              }}
+              onCheck={() => void checkLink()}
+            />
+          )}
           <form
             onSubmit={(event) => {
               event.preventDefault();
               void check(text);
             }}
-            className="space-y-3.5"
+            // On phones the link's preview takes its place.
+            className={`space-y-3.5 ${fromLink && rows.length > 0 ? "max-desk:hidden" : ""}`}
           >
             <Field
               as="textarea"
               id="timetable-text"
-              label="Your timetable, as CSV or JSON"
+              label={link ? "Other classes, as CSV or JSON" : "Or your timetable, as CSV or JSON"}
               rows={9}
               spellCheck={false}
               value={text}
-              error={preview?.error ?? undefined}
+              error={fromLink ? undefined : (preview?.error ?? undefined)}
               onChange={(e) => {
                 setText(e.target.value);
                 setPreview(null);
@@ -123,7 +163,7 @@ export function ImportView() {
             />
             <div className="flex gap-2">
               <Button variant="quiet" onClick={() => file.current?.click()} className="max-desk:flex-1">Choose a file</Button>
-              <Button type="submit" variant={wrong === 0 && fresh > 0 ? "quiet" : "primary"} disabled={busy || text.trim() === ""} className="max-desk:flex-1">Check it</Button>
+              <Button type="submit" variant={ready || text.trim() === "" ? "quiet" : "primary"} disabled={busy || text.trim() === ""} className="max-desk:flex-1">Check it</Button>
             </div>
             <input
               ref={file}
@@ -156,8 +196,10 @@ export function ImportView() {
             </div>
             <p aria-live="polite" className="text-small px-1 text-ink-2">
               {wrong > 0 ? "Nothing is added until every row is right." : fresh === 0 ? "Every class is in your timetable already." : "Nothing is added yet."}
+              {fromLink && " Once added, they're checked against the link every half hour."}
+              {fromLink && Boolean(preview.skipped) && ` ${preview.skipped} ${preview.skipped === 1 ? "event" : "events"} without a start and end time left out.`}
             </p>
-            {wrong === 0 && fresh > 0 && <Button size="large" disabled={busy} onClick={add} className="w-full desk:w-auto">{`Add ${count}`}</Button>}
+            {ready && <Button size="large" disabled={busy} onClick={fromLink ? follow : add} className="w-full desk:w-auto">{fresh > 0 ? `Add ${count}` : "Follow this link"}</Button>}
           </section>
         )}
       </div>

@@ -1,7 +1,6 @@
-import { requireUser } from "@/server/auth/session";
+import { getImportView } from "@/server/queries";
 import { ImportView } from "./ImportView";
 
 export default async function ImportPage() {
-  await requireUser();
-  return <ImportView />;
+  return <ImportView {...await getImportView()} />;
 }

@@ -8,6 +8,8 @@ import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
 import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/calendars";
+import { listClassChanges } from "@/server/services/class-changes";
+import { linkStatus } from "@/server/services/class-link";
 import { classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
@@ -50,7 +52,13 @@ export async function getShell() {
       upcoming: countUpcoming(today),
     },
     lists: listLists(),
+    classChanges: listClassChanges(),
   };
+}
+
+export async function getImportView() {
+  await requireUser();
+  return { link: linkStatus(), now: Date.now() };
 }
 
 export async function getHabitsView() {

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, FileUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { SectionLabel } from "@/components/Card";
+import { ClassChangesRow } from "@/components/ClassChanges";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup } from "@/components/ListGroup";
@@ -81,8 +82,10 @@ export function ClassesView({ today, now, dayEndHour, week, classes, series, nex
         }
       />
 
+      <ClassChangesRow />
+
       {series.length === 0 ? (
-        <EmptyState title="No classes yet" message="Import your timetable, or add classes one at a time.">
+        <EmptyState title="No classes yet" message="Import your timetable from a link or a file, or add classes one at a time.">
           <Button href="/classes/import">Import</Button>
         </EmptyState>
       ) : (
