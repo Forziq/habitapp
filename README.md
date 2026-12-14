@@ -14,12 +14,14 @@ Screenshots coming soon.
 - Today view with the day's progress, ending at a configurable hour (default 04:00)
 - Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - Repeating tasks, checklists, and templates that add a set of tasks from a start date
+- College timetable: weekly classes with odd, even or numbered weeks, changed for one week or from now on, and imported from CSV, JSON or by Claude
+- Other calendars (Google, iCloud and the like) shown read-only on Today and in Upcoming through their private iCal link
 - Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
 - Search or add from anywhere (⌘K)
 - Phone and desktop layouts, light, dark and true black themes, accent colours and a calm motion setting
 - Password and passkey login (WebAuthn)
 - Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
-- Subscribable calendar (ICS) feed of tasks
+- Subscribable calendar (ICS) feed of tasks and classes
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
 - REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
@@ -35,6 +37,7 @@ Screenshots coming soon.
 - web-push for reminders
 - Zod for validation, and as the source of the OpenAPI document and the MCP tool schemas
 - The official MCP TypeScript SDK
+- node-ical for reading other calendars
 - Vitest for unit and integration tests, Playwright for end-to-end tests
 
 ## Architecture
@@ -44,7 +47,7 @@ Screenshots coming soon.
 - The SQLite database lives on a mounted volume.
 - Business logic lives in `src/server/services`. Server actions, the REST API and the MCP tools are thin wrappers around it.
 - Every API operation is defined once in `src/server/api/operations.ts`; the REST routes, the OpenAPI document and the MCP tools all come from that list.
-- An in-process scheduler sends reminders.
+- An in-process scheduler sends reminders and fetches the connected calendars every half hour.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
 - CI runs the tests, builds an image to GHCR and deploys over SSH with a health check.
 
@@ -74,6 +77,10 @@ curl https://your-host/api/v1/tasks \
 | `POST /tasks/quick` | Add a task from one line of plain English |
 | `POST /tasks/bulk` | Add up to 200 tasks, all or none |
 | `GET /lists` | Task lists |
+| `GET` `POST /classes`, `PATCH` `DELETE /classes/{id}` | The timetable: classes per day, and the weekly classes behind them |
+| `POST /classes/{id}/cancel` | Cancel a class for one week, or put it back |
+| `POST /classes/import` | Add up to 100 weekly classes, all or none |
+| `GET /events`, `GET` `POST /calendars`, `PATCH` `DELETE /calendars/{id}` | Events from connected calendars, and the calendars |
 | `GET /templates`, `POST /templates/{id}/apply` | Task templates, and adding one's tasks from a start date |
 
 Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.
@@ -91,6 +98,49 @@ claude mcp add --transport http habit https://your-host/mcp --header "Authorizat
 Signing in is OAuth 2.1 for the one account: the app is its own authorisation server, with PKCE (S256), client ID metadata documents or dynamic registration, access tokens that last an hour and refresh tokens that work once and last 30 days. Only apps on the hosts in `OAUTH_REDIRECT_HOSTS` (Claude's by default) can connect, and the tokens only work on `/mcp`. Connected apps are listed in Settings → Integrations, where you can cut them off.
 
 Read-only tokens only see the tools that read. Nothing can be permanently deleted through the API or MCP, and every change is listed in Settings → Activity.
+
+## Timetable
+
+A class repeats every week between its first and last day. Changing it asks whether that's for this week only (a one-off exception) or from now on (the class ends the day before and a new one starts, so past weeks stay as they were).
+
+Import it under Classes → Import, with a preview first, or give it to Claude and ask it to call `import_timetable`. Importing the same timetable twice adds nothing.
+
+**CSV** (commas, semicolons or tabs), with a line of column names first:
+
+```csv
+module_code,title,kind,room,weekday,start,end,valid_from,valid_until,weeks,excluded_dates
+CMPU2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all,2027-02-01
+CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
+```
+
+**JSON**, which is also the body of `POST /api/v1/classes/import`. Dates next to `classes` apply to every class without its own:
+
+```json
+{
+  "validFrom": "2027-01-25",
+  "validUntil": "2027-04-30",
+  "excludedDates": ["2027-02-01"],
+  "classes": [
+    { "moduleCode": "CMPU2007", "title": "Databases", "kind": "lecture", "room": "A-101", "weekday": "monday", "start": "09:00", "end": "11:00" },
+    { "moduleCode": "CMPU2007", "title": "Databases", "kind": "lab", "room": "B-204", "weekday": "wednesday", "start": "14:00", "end": "16:00", "weeks": [1, 2, 3, 4, 5, 6, 8] }
+  ]
+}
+```
+
+| Field | CSV column | What it holds |
+| --- | --- | --- |
+| `title`, `weekday`, `start`, `end` | the same | Required. Times are HH:MM |
+| `moduleCode`, `room` | `module_code`, `room` | Optional text |
+| `kind` | `kind` | `lecture` (default), `lab`, `tutorial` or `other` |
+| `validFrom`, `validUntil` | `valid_from`, `valid_until` | First and last day, YYYY-MM-DD. Today and no end if left out |
+| `weeks`, `weekRule` | `weeks` | CSV: `all`, `odd`, `even` or numbers such as `1-6, 8`. JSON: `weeks` is a list of numbers, `weekRule` is `all`, `odd` or `even` |
+| `weekOne` | `week_one` | Any day of week 1, if that isn't the week of the first day |
+| `excludedDates` | `excluded_dates` | Days without the class |
+| `colour` | `colour` | `lagoon`, `cobalt`, `violet`, `berry` or `slate`. One per module if left out |
+
+## Other calendars
+
+Add a calendar's private iCal link in Settings → Calendar. The server reads it every half hour and keeps about three months of events. The link is encrypted in the database with a key derived from `SESSION_SECRET` (so after changing that secret, add the calendars again), and never shown or returned again. It's only fetched over https from public addresses, with limits on size and time.
 
 ## Apple Reminders
 

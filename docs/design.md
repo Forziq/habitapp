@@ -22,6 +22,9 @@ Cobalt `#1F5FD1` / `#7EA6FF`, Violet `#6A3FC9` / `#B39BFF`, Berry `#B3367A` / `#
 `#44515A` / `#A3B1B9`, or Custom, where the dark shade is worked out. No red, green or amber in the
 palette, so an accent never looks like a status.
 
+**Tones** (`data-tone` sets `tone` and `tone-soft`) tell modules and calendars apart: the accent
+palette's five hues, as a 4 px bar or a tinted block, always next to the name. Never for a status.
+
 Never colour alone: done = full ring + tick, overdue = the word, priority = "!" marks + a word, part
 done = tint + outline, every square has a label, legends sit next to charts.
 
@@ -66,16 +69,24 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   keyboard), on desktop a field at the top of a list and at the foot of Today's tasks. What it
   understood shows as badges before anything is added: accent for the date and repeat, neutral for
   the rest. **Checklist** rows tick, rename in place, drag by the handle, and save at once.
+- **ScheduleRow** (ClassRow, EventRow): start above end in mono, the tone bar, title, then module, type
+  and room. What's on now has a "Now" badge, what's over is `ink-2`, a cancelled class is struck
+  through with a badge. Events are read-only, so their rows don't press.
+- **WeekGrid** (Classes, desktop): 60 px an hour from 09:00 to 17:00, longer if needed, weekend only
+  when something is on. Overlaps sit side by side; blocks show less as they get smaller, the room
+  first. An ink line marks the time. Phones get a list per day.
+- **TonePicker** five 44 px swatches, a tick and an ink ring on the chosen one.
 - **ConsentPanel** (an app asking to connect) uses the login page's layout: the question as the title, the
   access choice, where it leads back to, then Allow access above Don't allow. Always calm.
 - A row's marks follow its title or details: `1/3` steps, and the repeat arrows. Editing a repeating
   task asks "Just this one" or "This and future": a ConfirmSheet with two equal answers, or an
-  accent-soft card at the top of the side panel, asked once while it's open.
+  accent-soft card at the top of the side panel, asked once while it's open. A class asks "This week
+  only" or "From now on" the same way.
 - Icons: Lucide, stroke 1.75, 20 px, with an `aria-label` when there's no text.
 
 ## Where the app departs from the mockups
 Same look, adjusted for CI: chips, segments (36 px) and the list handle (32 px) have a 44 px hit area,
-"Add" is 44 px, week letters 11 px, days still to come are `ink-3`. The lists button opens a short menu, so Templates has a place. A Reorder button stands in for long-press. Later phases' buttons are out.
+"Add" is 44 px, Classes is a fifth tab, the Schedule card sits above Tasks on the desktop's Today, week letters 11 px, days still to come are `ink-3`. The lists button opens a short menu, so Templates has a place. A Reorder button stands in for long-press. Later phases' buttons are out.
 
 ## Motion (Owner level, instrument style)
 Tokens: fast 120 · exit 150 · base 200 · step 300 · sheet 320 · page 350 · slow 400 · count 600 ·
