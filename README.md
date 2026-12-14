@@ -22,7 +22,7 @@ Screenshots coming soon.
 - Subscribable calendar (ICS) feed of tasks
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
-- REST API and MCP server (e.g. for Claude Code), with access tokens and an activity log
+- REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
 - Installable PWA
 - All dates and times in Europe/Dublin
 
@@ -78,11 +78,17 @@ curl https://your-host/api/v1/tasks \
 
 Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.
 
-The MCP server is at `/mcp` (Streamable HTTP, stateless) and takes the same tokens. To add it to Claude Code:
+The MCP server is at `/mcp` (Streamable HTTP, stateless).
+
+**Claude (web, desktop, phone):** add a custom connector with the URL `https://your-host/mcp`, sign in and choose read only, or read and write.
+
+**Claude Code** takes one of the tokens above:
 
 ```bash
 claude mcp add --transport http habit https://your-host/mcp --header "Authorization: Bearer $HABIT_TOKEN"
 ```
+
+Signing in is OAuth 2.1 for the one account: the app is its own authorisation server, with PKCE (S256), client ID metadata documents or dynamic registration, access tokens that last an hour and refresh tokens that work once and last 30 days. Only apps on the hosts in `OAUTH_REDIRECT_HOSTS` (Claude's by default) can connect, and the tokens only work on `/mcp`. Connected apps are listed in Settings → Integrations, where you can cut them off.
 
 Read-only tokens only see the tools that read. Nothing can be permanently deleted through the API or MCP, and every change is listed in Settings → Activity.
 

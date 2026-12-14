@@ -66,6 +66,8 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   keyboard), on desktop a field at the top of a list and at the foot of Today's tasks. What it
   understood shows as badges before anything is added: accent for the date and repeat, neutral for
   the rest. **Checklist** rows tick, rename in place, drag by the handle, and save at once.
+- **ConsentPanel** (an app asking to connect) uses the login page's layout: the question as the title, the
+  access choice, where it leads back to, then Allow access above Don't allow. Always calm.
 - A row's marks follow its title or details: `1/3` steps, and the repeat arrows. Editing a repeating
   task asks "Just this one" or "This and future": a ConfirmSheet with two equal answers, or an
   accent-soft card at the top of the side panel, asked once while it's open.
@@ -73,7 +75,7 @@ unit or total sits next to its figure, smaller and in `ink-3`.
 
 ## Where the app departs from the mockups
 Same look, adjusted for CI: chips, segments (36 px) and the list handle (32 px) have a 44 px hit area,
-"Add" is 44 px, week letters 11 px. The lists button opens a short menu, so Templates has a place. A Reorder button stands in for long-press. Later phases' buttons are out.
+"Add" is 44 px, week letters 11 px, days still to come are `ink-3`. The lists button opens a short menu, so Templates has a place. A Reorder button stands in for long-press. Later phases' buttons are out.
 
 ## Motion (Owner level, instrument style)
 Tokens: fast 120 · exit 150 · base 200 · step 300 · sheet 320 · page 350 · slow 400 · count 600 ·
