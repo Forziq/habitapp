@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asClass, describeEvent, followLink, groupEvents, matchClasses, scheduleOf, upcoming, withWeeks, type AppClass, type LinkClass, type LinkEvent } from "@/lib/class-link";
+import { asClass, describeEvent, findWeekOnes, followLink, groupEvents, matchClasses, scheduleOf, upcoming, weekOneFor, withWeeks, type AppClass, type LinkClass, type LinkEvent } from "@/lib/class-link";
 import { runsOn, type ClassSchedule } from "@/lib/classes";
 import { addDays } from "@/lib/day";
 
@@ -42,6 +42,10 @@ describe("describeEvent", () => {
     ["Databases Lecture", "", "Databases", "lecture"],
     ["CMPU 2007: Databases: Tutorial Group B", "CMPU 2007", "Databases", "tutorial"],
     ["Lab 2 / Web Development / CMPU1234", "CMPU1234", "Web Development", "lab"],
+    ["CMPU 2007(10001C)/Databases & Design/Lec/Sem1", "CMPU 2007", "Databases & Design", "lecture"],
+    ["CMPU 2007(10001C)/Databases/lab/Sem1&2", "CMPU 2007", "Databases", "lab"],
+    ["CMPU 2007(10001C)/Databases/Sem2", "CMPU 2007", "Databases", "other"],
+    ["CMPU2007 (Lab) Databases", "CMPU2007", "Databases", "lab"],
     ["Laboratory Safety", "", "Laboratory Safety", "other"],
     ["Object-Oriented Programming", "", "Object-Oriented Programming", "other"],
     ["CMPU2007", "CMPU2007", "CMPU2007", "other"],
@@ -53,6 +57,10 @@ describe("describeEvent", () => {
   it("looks in the description and categories for what the title doesn't say", () => {
     expect(read("Databases", { description: "Module: CMPU2007 Databases\nEvent type: Practical\nStaff: A. Person", location: " Central Quad, CQ-104 " })).toEqual({ moduleCode: "CMPU2007", title: "Databases", kind: "lab", room: "Central Quad, CQ-104" });
     expect(read("Databases", { categories: ["Lecture"] }).kind).toBe("lecture");
+  });
+
+  it("leaves out how many seats a room has", () => {
+    expect(["A-101 (C30)", "A-101/2 (L50)", "A-075 Design Lab (T127)", "Hall (North)"].map((location) => read("x", { location }).room)).toEqual(["A-101", "A-101/2", "A-075 Design Lab", "Hall (North)"]);
   });
 
   it("cuts text to what a class can hold", () => {
@@ -75,6 +83,11 @@ describe("groupEvents", () => {
     expect(monday.oneOffs).toEqual({});
     expect(second.weeks).toEqual(weeks(1, 8));
     expect(second.oneOffs).toEqual({ [week(5)]: { newDate: addDays(week(5), 3), newStart: "15:00", newEnd: "17:00", newRoom: "B-1" } });
+  });
+
+  it("keeps two terms of a year together, and the same place next year apart", () => {
+    const years = groupEvents(events([...range(4, 16), ...range(23, 30), ...range(56, 68)]));
+    expect(years.map((item) => item.weeks.length)).toEqual([21, 13]);
   });
 
   it("keeps rooms that alternate, and an extra class in a week that has one, as classes of their own", () => {
@@ -185,6 +198,24 @@ describe("followLink", () => {
     const after = { oneOffs: { [week(3)]: { ...usual, newRoom: "B-1" } } };
     expect(follow(after).class.oneOffs[week(3)]).toEqual({ ...usual, newRoom: "B-1" });
     expect(follow(after, { oneOffs: { [week(3)]: { ...usual, newRoom: "Mine" } } }).weeks[week(3)]).toMatchObject({ room: "Mine" });
+  });
+});
+
+describe("findWeekOnes", () => {
+  const numbered = (numbers: number[], weekRange: string, monday = MONDAY) => numbers.map((number) => ({ date: addDays(monday, (number - 1) * 7 + 2), description: `Module: CMPU 2007\nWeek Range: ${weekRange}\t\n` }));
+
+  it("works out week 1 from the college's own numbers, for each year", () => {
+    const first = [...numbered(range(4, 16), "4-16", "2025-08-25"), ...numbered([23, 24, 33], "23-30, 33-37", "2025-08-25")];
+    const second = numbered(range(4, 16), "4-16", "2026-08-24");
+    expect(findWeekOnes([...first, ...second])).toEqual(["2025-08-25", "2026-08-24"]);
+    expect(weekOneFor(["2025-08-25", "2026-08-24"], "2026-01-26")).toBe("2025-08-25");
+    expect(weekOneFor(["2026-08-24"], "2026-01-26")).toBe("2026-01-26");
+  });
+
+  it("believes no number that could be read in two ways, or that doesn't fit every event", () => {
+    expect(findWeekOnes(numbered([16], "4-16", "2026-08-24"))).toEqual([]);
+    expect(findWeekOnes([...numbered(range(4, 16), "4-16", "2026-08-24"), ...numbered([2], "40", "2026-08-24")])).toEqual([]);
+    expect(findWeekOnes([{ date: "2026-09-14", description: "Week Range: all" }])).toEqual([]);
   });
 });
 

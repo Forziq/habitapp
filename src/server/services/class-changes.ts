@@ -36,18 +36,17 @@ export const classAnswers = z
   .max(1000);
 export type ClassAnswer = z.input<typeof classAnswers>[number];
 
-type Row = { id: number; weekOne: string } & Pick<typeof linkClasses.$inferSelect, "value" | "seen">;
+type Row = { id: number; weekOnes: string[] } & Pick<typeof linkClasses.$inferSelect, "value" | "seen">;
 type Open = { id: string; row: Row; found: Difference };
 
 function linkRows(): Row[] {
   return getDb()
-    .select({ id: linkClasses.id, value: linkClasses.value, seen: linkClasses.seen, weekOne: classLinks.weekOne })
+    .select({ id: linkClasses.id, value: linkClasses.value, seen: linkClasses.seen, weekOnes: classLinks.weekOnes })
     .from(linkClasses)
     .innerJoin(classLinks, eq(classLinks.id, linkClasses.linkId))
     .where(isNull(classLinks.deletedAt))
     .orderBy(asc(linkClasses.id))
-    .all()
-    .map((row) => ({ ...row, weekOne: row.weekOne! }));
+    .all();
 }
 
 function openChanges(at: At): Open[] {
@@ -92,7 +91,7 @@ function carryOut({ row, found }: Open, side: "current" | "next", at: At): void 
       return [week, { date: time.date, start: time.start, end: time.end, room: found.parts.includes("room") ? one.room : own.room }];
     }),
   );
-  setWeeks(row.id, changes, texts, row.weekOne, at);
+  setWeeks(row.id, changes, texts, row.weekOnes, at);
 }
 
 /** Carries out what the user chose, all or nothing. */

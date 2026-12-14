@@ -1,4 +1,4 @@
-import { CLASS_KINDS, MAX_WEEK, WEEKDAYS, dateInWeek, weekNumber, type ClassKind, type ClassSchedule, type Weekday } from "./classes";
+import { CLASS_KINDS, MAX_WEEK, WEEKDAYS, dateInWeek, parseWeeks, weekNumber, type ClassKind, type ClassSchedule, type Weekday } from "./classes";
 import { addDays, startOfWeek, weekdayIndex } from "./day";
 
 // The timetable behind a calendar link: turns its dated events into weekly classes, finds out
@@ -30,11 +30,19 @@ export type At = { date: string; time: string };
 const MIN_WEEKS = 3;
 const MAX_LENGTH = { title: 100, moduleCode: 20, room: 60 };
 
+/** With fewer weeks than this between them, two terms are one class. The summer is longer. */
+const MAX_GAP_WEEKS = 10;
+
 const CODE = /\b[A-Z]{2,5}[ -]?\d{3,5}[A-Z]?\b/;
+/** The college's own number after a module code, as in "CMPU 2007(10001C)". */
+const CODE_ID = /^\s*\((?=[^)]*\d)[A-Z0-9-]{3,12}\)/i;
+const SEMESTER = /^sem(?:ester)?\.?\s*\d(?:\s*[&+-]\s*(?:sem(?:ester)?\.?\s*)?\d)?$/i;
+/** The kind of room and its seats, as in "A-101 (C30)". */
+const ROOM_SIZE = /\s*\([A-Z]\d{1,3}\)$/;
 const KIND_WORDS: Partial<Record<ClassKind, string>> = {
   lecture: "lectures?|lect?",
   lab: "labs?|laborator(?:y|ies)|practicals?|prac?",
-  tutorial: "tutorials?|tut|seminars?|sem",
+  tutorial: "tutorials?|tut|seminars?",
 };
 const SEPARATOR = /(\s[-–—]\s|[|:;,()[\]/])/;
 
@@ -48,16 +56,19 @@ const last = (words: string) => new RegExp(`\\S\\s+(?:${words})$`, "i");
 
 /**
  * Reads the module, title and type from an event's text. Colleges write these in many ways, such as
- * "CMPU2007 Databases - Lecture" or "Databases (Lab)". The type is only taken from where it stands on
+ * "CMPU 2007(10001C)/Databases/Lec/Sem1", "CMPU2007 Databases - Lecture" or "Databases (Lab)". The type is only taken from where it stands on
  * its own, so that "Laboratory Safety" stays a title.
  */
 export function describeEvent(event: { title: string; description: string; categories: string[]; location: string }): Pick<LinkEvent, "moduleCode" | "title" | "kind" | "room"> {
   const labelled = /\b(?:module|course|code)\b[^:\n]*:\s*([^\n]+)/i.exec(event.description)?.[1] ?? "";
   const code = (CODE.exec(event.title) ?? CODE.exec(labelled))?.[0] ?? "";
-  const parts = event.title.replace(code, " ").split(SEPARATOR);
+  const place = code === "" ? -1 : event.title.indexOf(code);
+  const rest = place === -1 ? event.title : `${event.title.slice(0, place)} ${event.title.slice(place + code.length).replace(CODE_ID, " ")}`;
+  const parts = rest.split(SEPARATOR);
 
   let kind: ClassKind | undefined;
   const kept = parts.map((part) => {
+    if (SEMESTER.test(part.trim())) return "";
     const found = kindOf(part.trim(), whole);
     if (found === undefined) return part;
     kind ??= found;
@@ -77,7 +88,7 @@ export function describeEvent(event: { title: string; description: string; categ
     moduleCode: code.slice(0, MAX_LENGTH.moduleCode),
     title: (title || code || "Class").slice(0, MAX_LENGTH.title).trim(),
     kind: kind ?? "other",
-    room: event.location.slice(0, MAX_LENGTH.room).trim(),
+    room: event.location.replace(ROOM_SIZE, "").slice(0, MAX_LENGTH.room).trim(),
   };
 }
 
@@ -107,6 +118,17 @@ export function inWeek({ weekday, start, end, room, oneOffs }: AppClass | LinkCl
   return { date: changed?.newDate ?? dateInWeek(week, weekday), start: changed?.newStart ?? start, end: changed?.newEnd ?? end, room: changed?.newRoom ?? room };
 }
 
+/** The same place in the week in another year is another class. */
+function byTerm(item: LinkClass): LinkClass[] {
+  const terms: string[][] = [];
+  for (const week of [...item.weeks].sort()) {
+    const last = terms.at(-1)?.at(-1);
+    if (last !== undefined && week <= addDays(last, 7 * MAX_GAP_WEEKS)) terms.at(-1)!.push(week);
+    else terms.push([week]);
+  }
+  return terms.map((weeks) => ({ ...item, weeks, oneOffs: {}, uids: [...item.uids] }));
+}
+
 /** Puts events that repeat in the same place of the week together. A stray week or two become changes to the class they stand in for. */
 export function groupEvents(events: LinkEvent[]): LinkClass[] {
   const groups = new Map<string, LinkClass>();
@@ -120,8 +142,7 @@ export function groupEvents(events: LinkEvent[]): LinkClass[] {
     if (!group.weeks.includes(week)) group.weeks.push(week);
     if (!group.uids.includes(uid)) group.uids.push(uid);
   }
-  const all = [...groups.values()];
-  for (const group of all) group.weeks.sort();
+  const all = [...groups.values()].flatMap(byTerm);
 
   const strays = new Set(all.filter((group) => group.weeks.length < MIN_WEEKS));
   const regular = all.filter((group) => !strays.has(group));
@@ -358,6 +379,37 @@ export function asClass(texts: Texts, weeks: AppWeeks, usual?: Pick<ClassVersion
 }
 
 export const pickTexts = ({ title, moduleCode, kind }: Texts): Texts => ({ title, moduleCode, kind });
+
+/** The year a term belongs to, from August on. */
+const termYear = (date: string) => Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) >= 8 ? 0 : 1);
+
+/**
+ * The Mondays that count as week 1, if the college numbers its weeks: "Week Range: 4-16" in an event's
+ * description. Only a Monday that fits every event of its year is believed.
+ */
+export function findWeekOnes(events: { date: string; description: string }[]): string[] {
+  const years = new Map<number, { total: number; votes: Map<string, number> }>();
+  for (const { date, description } of events) {
+    const numbers = parseWeeks(/\bweek (?:range|s|numbers?)\s*:\s*([^\n]+)/i.exec(description)?.[1].trim() ?? "");
+    if (!numbers) continue;
+    const year = years.get(termYear(date)) ?? { total: 0, votes: new Map() };
+    years.set(termYear(date), year);
+    year.total++;
+    for (const number of numbers) {
+      const monday = addDays(startOfWeek(date), -7 * (number - 1));
+      year.votes.set(monday, (year.votes.get(monday) ?? 0) + 1);
+    }
+  }
+  return [...years.values()]
+    .flatMap(({ total, votes }) => {
+      const fitting = [...votes].filter(([, count]) => count === total);
+      return fitting.length === 1 ? [fitting[0][0]] : [];
+    })
+    .sort();
+}
+
+/** The week 1 a class counts from: the last one before it starts. */
+export const weekOneFor = (weekOnes: string[], firstWeek: string) => weekOnes.filter((monday) => monday <= firstWeek).sort().at(-1) ?? firstWeek;
 
 /** The weeks of a class as the app stores them. Numbers count from `weekOne`, or from its own first week if they'd be out of range. */
 export function scheduleOf(weeks: string[], weekday: Weekday, weekOne: string): Pick<ClassSchedule, "validFrom" | "validUntil" | "weekOne" | "weekRule" | "weeks" | "excludedDates"> {

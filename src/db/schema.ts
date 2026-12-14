@@ -231,8 +231,8 @@ export const classLinks = sqliteTable("class_links", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   // As good as a password, so it's encrypted (server/secret-box.ts). Emptied on removal.
   encryptedUrl: text("encrypted_url").notNull(),
-  // The Monday that counts as week 1. null until the first fetch.
-  weekOne: text("week_one"),
+  // The Mondays that count as week 1, one for each college year. Empty until the first fetch.
+  weekOnes: text("week_ones", { mode: "json" }).$type<string[]>().notNull().default([]),
   // Events of the last fetch that can't be a class, such as whole days.
   skipped: integer("skipped").notNull().default(0),
   createdAt: createdAt(),

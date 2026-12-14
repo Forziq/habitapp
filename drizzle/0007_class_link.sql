@@ -1,7 +1,7 @@
 CREATE TABLE `class_links` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`encrypted_url` text NOT NULL,
-	`week_one` text,
+	`week_ones` text DEFAULT '[]' NOT NULL,
 	`skipped` integer DEFAULT 0 NOT NULL,
 	`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,
 	`last_tried_at` integer,

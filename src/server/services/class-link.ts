@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { classLinks, classSeries, linkClasses, type ClassLink } from "@/db/schema";
 import { seenOf, settle, type Seen } from "@/lib/class-changes";
-import { describeEvent, followLink, groupEvents, isEdited, linkWeeks, matchClasses, upcoming, type At, type LinkClass, type LinkEvent } from "@/lib/class-link";
+import { describeEvent, findWeekOnes, followLink, groupEvents, isEdited, linkWeeks, matchClasses, upcoming, type At, type LinkClass, type LinkEvent } from "@/lib/class-link";
 import { addDays, startOfWeek } from "@/lib/day";
 import { CalendarFetchError, calendarUrl, fetchCalendar } from "@/server/calendar-fetch";
 import { readEvents } from "@/server/calendar-read";
@@ -40,7 +40,7 @@ export const linkInput = z.object({
 });
 
 type Fetch = (link: string) => Promise<string>;
-type Read = { classes: LinkClass[]; skipped: number };
+type Read = { classes: LinkClass[]; skipped: number; /** As the college numbers its weeks, if it does. */ weekOnes: string[] };
 
 function currentLink(): ClassLink | undefined {
   return getDb().select().from(classLinks).where(isNull(classLinks.deletedAt)).get();
@@ -96,7 +96,7 @@ async function read(address: string, fetch: Fetch, now: Date): Promise<Read> {
   }
   const classes = groupEvents(events);
   if (classes.length > MAX_IMPORT) throw new CalendarFetchError(`That calendar has more than ${MAX_IMPORT} different classes. Is it your own timetable?`);
-  return { classes, skipped: found.length - events.length };
+  return { classes, skipped: found.length - events.length, weekOnes: findWeekOnes(found) };
 }
 
 /** A class that's in the timetable already, under the name the user gave it. */
@@ -112,12 +112,12 @@ function isSame(item: ClassItem, found: LinkClass, today: string): boolean {
   );
 }
 
-/** The classes of a link that aren't over, and the week to count from. */
-function toImport({ classes }: Read, at: At): { classes: LinkClass[]; weekOne: string } {
+/** The classes of a link that aren't over, and the weeks to count from. */
+function toImport({ classes, weekOnes }: Read, at: At): { classes: LinkClass[]; weekOnes: string[] } {
   const current = classes.filter((item) => upcoming(item, at).weeks.length > 0);
   if (current.length === 0) throw invalid(NO_CLASSES);
   const known = listSeries().find((item) => current.some((found) => isSame(item, found, at.date)));
-  return { classes: current, weekOne: known?.weekOne ?? current.map((item) => item.weeks[0]).sort()[0] };
+  return { classes: current, weekOnes: weekOnes.length > 0 ? weekOnes : [known?.weekOne ?? current.map((item) => item.weeks[0]).sort()[0]] };
 }
 
 /** What connecting a link would add, without doing it. */
@@ -130,14 +130,14 @@ export async function previewLink(url: string, fetch: Fetch = fetchCalendar, now
     throw refused(error);
   }
   const at = dublinNow(now);
-  const { classes, weekOne } = toImport(found, at);
+  const { classes, weekOnes } = toImport(found, at);
   const known: Pick<ClassItem, "moduleCode" | "title" | "colour">[] = listSeries();
   const existing = listSeries();
   return {
     error: null,
     skipped: found.skipped,
     rows: classes.map((item) => {
-      const value = valuesOf(item, weekOne, known);
+      const value = valuesOf(item, weekOnes, known);
       known.push(value);
       return { name: [item.moduleCode, item.title].filter(Boolean).join(" "), value, error: null, duplicate: existing.some((one) => isSame(one, item, at.date)) };
     }),
@@ -150,19 +150,19 @@ const insertLink = (address: string) => getDb().insert(classLinks).values({ encr
 function importAll(link: ClassLink, found: Read, now: Date): void {
   const db = getDb();
   const at = dublinNow(now);
-  const { classes, weekOne } = toImport(found, at);
+  const { classes, weekOnes } = toImport(found, at);
   for (const item of classes) {
     const own = listSeries().filter((one) => isSame(one, item, at.date));
     const { id } = db.insert(linkClasses).values({ linkId: link.id, value: upcoming(item, at), seen: seenOf(upcoming(item, at)) }).returning().get();
     // A class that's here already stays as the user has it, and follows the link from now on.
     for (const one of own) db.update(classSeries).set({ linkClassId: id }).where(eq(classSeries.id, one.id)).run();
-    if (own.length === 0) insertLinked(item, id, weekOne);
+    if (own.length === 0) insertLinked(item, id, weekOnes);
   }
-  saved(link, found, now, weekOne);
+  saved(link, found, now, weekOnes);
 }
 
-function saved(link: ClassLink, { skipped }: Pick<Read, "skipped">, now: Date, weekOne = link.weekOne): void {
-  getDb().update(classLinks).set({ weekOne, skipped, lastTriedAt: now, lastFetchedAt: now, lastError: null, foundEmpty: false }).where(eq(classLinks.id, link.id)).run();
+function saved(link: ClassLink, { skipped }: Pick<Read, "skipped">, now: Date, weekOnes: string[]): void {
+  getDb().update(classLinks).set({ weekOnes, skipped, lastTriedAt: now, lastFetchedAt: now, lastError: null, foundEmpty: false }).where(eq(classLinks.id, link.id)).run();
 }
 
 /** Follows a link once it has been read, so a wrong one is refused straight away. */
@@ -188,14 +188,14 @@ export function addLink(url: string): LinkStatus {
 }
 
 /** Carries one class of the link over to the timetable, except where the user changed it. */
-function follow(linkClassId: number, before: LinkClass, after: LinkClass, seen: Seen, weekOne: string, at: At): void {
+function follow(linkClassId: number, before: LinkClass, after: LinkClass, seen: Seen, weekOnes: string[], at: At): void {
   const segments = segmentsOf(linkClassId, at);
   const parts = segments.map(({ app }) => app).filter((app) => app.weeks.length > 0);
   getDb().update(linkClasses).set({ value: after, seen: settle(seen, before, after, parts, at) }).where(eq(linkClasses.id, linkClassId)).run();
 
   if (parts.length === 0) {
     // Gone from the timetable: the user took it off, unless the link had nothing to come either.
-    if (before.weeks.length === 0) setWeeks(linkClassId, linkWeeks(after), after, weekOne, at);
+    if (before.weeks.length === 0) setWeeks(linkClassId, linkWeeks(after), after, weekOnes, at);
     return;
   }
   const gone = after.weeks.length === 0;
@@ -212,7 +212,8 @@ const NOTHING = { weeks: [], oneOffs: {} };
 function sync(link: ClassLink, found: Read, now: Date): void {
   const db = getDb();
   const at = dublinNow(now);
-  const weekOne = link.weekOne!;
+  // A new college year has its own week 1.
+  const weekOnes = [...new Set([...link.weekOnes, ...found.weekOnes])].sort();
   const rows = rowsOf(link.id);
   const old = rows.map((row) => upcoming(row.value, at));
   const fresh = found.classes.map((item) => upcoming(item, at)).filter((item) => item.weeks.length > 0);
@@ -227,19 +228,19 @@ function sync(link: ClassLink, found: Read, now: Date): void {
     seen[index!] = { ...seen[index!], weeks: Object.fromEntries(Object.entries(seen[index!].weeks).filter(([week]) => !before!.weeks.includes(week))) };
     const { id } = db.insert(linkClasses).values({ linkId: link.id, value: before!, seen: part }).returning().get();
     splitOff(rows[index!].id, id, before!.weeks, at);
-    follow(id, before!, after!, part, weekOne, at);
+    follow(id, before!, after!, part, weekOnes, at);
   }
   for (const { old: index, split, before, after } of matches) {
     if (split) continue;
     if (index === null) {
       const nothing = { ...after!, ...NOTHING };
       const { id } = db.insert(linkClasses).values({ linkId: link.id, value: nothing, seen: seenOf(nothing) }).returning().get();
-      follow(id, nothing, after!, seenOf(nothing), weekOne, at);
+      follow(id, nothing, after!, seenOf(nothing), weekOnes, at);
     } else {
-      follow(rows[index].id, before!, after ?? { ...before!, ...NOTHING }, seen[index], weekOne, at);
+      follow(rows[index].id, before!, after ?? { ...before!, ...NOTHING }, seen[index], weekOnes, at);
     }
   }
-  saved(link, found, now);
+  saved(link, found, now, weekOnes);
 }
 
 /** Reads the link again. When that fails the classes stay as they were, with the reason next to them. */

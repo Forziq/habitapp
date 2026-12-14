@@ -222,6 +222,19 @@ describe("updates", () => {
   });
 });
 
+describe("the college's week numbers", () => {
+  it("are used for this year's classes, and start again for the next", async () => {
+    const numbered = (events: Event[], weeks: string) => async () => ics(events).replaceAll("SUMMARY:", `DESCRIPTION:Module: CMPU2007\\nWeek Range: ${weeks}\\n\r\nSUMMARY:`);
+    await connectLink(LINK, numbered(databases(), "23-34"));
+    expect(classesBetween(monday(4), monday(4))[0].week).toBe(26);
+    // Eight months later the same class is on again, in weeks 4 to 15.
+    goTo(30, 0, "07:00");
+    await refreshLink(numbered(databases({}, range(34, 45)), "4-15"));
+    expect(classesBetween(monday(34), monday(34))[0].week).toBe(4);
+    expect(classesBetween(monday(4), monday(4))[0].week).toBe(26);
+  });
+});
+
 describe("the user's own changes", () => {
   beforeEach(async () => {
     await connect(databases(), networks());

@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { classExceptions, classSeries } from "@/db/schema";
-import { appWeeks, asClass, pickTexts, sameWeek, scheduleOf, upcoming, TEXTS, type AppClass, type AppWeeks, type At, type ClassVersion, type OneOff, type Texts } from "@/lib/class-link";
+import { appWeeks, asClass, sameWeek, scheduleOf, upcoming, weekOneFor, TEXTS, type AppClass, type AppWeeks, type At, type ClassVersion, type OneOff, type Texts } from "@/lib/class-link";
 import { dateInWeek, runsOn } from "@/lib/classes";
 import { addDays, dublinParts, startOfWeek } from "@/lib/day";
 import { exceptionsOf, insertClass, listSeries, pickColour, ranBefore, toItem, type ClassItem, type ClassValues } from "./classes";
@@ -120,15 +120,15 @@ export function changeSegment({ item, app }: Segment, { fields = {}, weeks = app
 }
 
 /** What a class from the link looks like in the timetable. */
-export function valuesOf({ weeks, ...item }: ClassVersion, weekOne: string, existing: Pick<ClassItem, "moduleCode" | "title" | "colour">[]): ClassValues {
+export function valuesOf({ weeks, ...item }: ClassVersion, weekOnes: string[], existing: Pick<ClassItem, "moduleCode" | "title" | "colour">[]): ClassValues {
   const { moduleCode, title, kind, weekday, start, end, room } = item;
-  return { moduleCode, title, kind, weekday, start, end, room, ...scheduleOf(weeks, weekday, weekOne), colour: pickColour(moduleCode, title, existing) };
+  return { moduleCode, title, kind, weekday, start, end, room, ...scheduleOf(weeks, weekday, weekOneFor(weekOnes, weeks[0])), colour: pickColour(moduleCode, title, existing) };
 }
 
-export function insertLinked(item: ClassVersion & { oneOffs: Record<string, OneOff | null> }, linkClassId: number, weekOne: string): void {
+export function insertLinked(item: ClassVersion & { oneOffs: Record<string, OneOff | null> }, linkClassId: number, weekOnes: string[]): void {
   // A class that comes back keeps its colour.
   const before = getDb().select().from(classSeries).where(eq(classSeries.linkClassId, linkClassId)).all().at(-1);
-  const values = valuesOf(item, weekOne, listSeries());
+  const values = valuesOf(item, weekOnes, listSeries());
   const { id } = insertClass(before ? { ...values, colour: before.colour } : values, linkClassId);
   for (const [week, oneOff] of Object.entries(item.oneOffs)) {
     if (oneOff) getDb().insert(classExceptions).values({ seriesId: id, date: dateInWeek(week, item.weekday), kind: "moved", ...oneOff }).run();
@@ -171,14 +171,12 @@ export function setSegment(segment: Segment, texts: Partial<Texts>, weeks: AppWe
  * Sets how a class is in some weeks, null for off. Weeks it doesn't have go to the part they fall in.
  * A class that's gone from the timetable comes back with them.
  */
-export function setWeeks(linkClassId: number, changes: AppWeeks | Record<string, AppWeeks[string] | null>, texts: Texts, weekOne: string, at: At): void {
+export function setWeeks(linkClassId: number, changes: AppWeeks | Record<string, AppWeeks[string] | null>, texts: Texts, weekOnes: string[], at: At): void {
   const segments = segmentsOf(linkClassId, at);
   if (!isLive(segments)) {
     const weeks = Object.fromEntries(Object.entries(changes).filter(([, one]) => one !== null)) as AppWeeks;
-    if (Object.keys(weeks).length === 0) return;
-    const last = segments.at(-1);
-    if (last) setSegment(last, pickTexts(texts), weeks, at);
-    else insertLinked(asClass(texts, weeks), linkClassId, weekOne);
+    // A new class, also if an old one has ended: it can be another college year by now.
+    if (Object.keys(weeks).length > 0) insertLinked(asClass(texts, weeks), linkClassId, weekOnes);
     return;
   }
   const holds = (week: string) => segments.some(({ app }) => app.weeks.includes(week));
