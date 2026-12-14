@@ -43,6 +43,13 @@
       "when": 1797196858994,
       "tag": "0005_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797259745533,
+      "tag": "0006_classes_calendars",
+      "breakpoints": true
     }
   ]
 }

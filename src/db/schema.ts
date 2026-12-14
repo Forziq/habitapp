@@ -8,6 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
@@ -191,6 +192,92 @@ export const templates = sqliteTable("templates", {
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
+/**
+ * A class that repeats every week between two dates. Changing it "from now on" ends this row and
+ * starts a new one, so past weeks keep what they were.
+ */
+export const classSeries = sqliteTable("class_series", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  moduleCode: text("module_code").notNull().default(""),
+  title: text("title").notNull(),
+  kind: text("kind", { enum: CLASS_KINDS }).notNull().default("lecture"),
+  room: text("room").notNull().default(""),
+  weekday: text("weekday", { enum: WEEKDAYS }).notNull(),
+  start: text("start").notNull(),
+  end: text("end").notNull(),
+  validFrom: text("valid_from").notNull(),
+  // null: no end date.
+  validUntil: text("valid_until"),
+  // Any day of week 1. Odd, even and custom weeks count from it, also after valid_from has moved on.
+  weekOne: text("week_one").notNull(),
+  weekRule: text("week_rule", { enum: WEEK_RULES }).notNull().default("all"),
+  // The week numbers of a custom rule.
+  weeks: text("weeks", { mode: "json" }).$type<number[]>().notNull().default([]),
+  excludedDates: text("excluded_dates", { mode: "json" }).$type<string[]>().notNull().default([]),
+  colour: text("colour", { enum: TONES }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+/** One week in which a class is off, or at another day, time or room. */
+export const classExceptions = sqliteTable(
+  "class_exceptions",
+  {
+    seriesId: integer("series_id")
+      .notNull()
+      .references(() => classSeries.id, { onDelete: "cascade" }),
+    // The day it would have been on.
+    date: text("date").notNull(),
+    kind: text("kind", { enum: ["cancelled", "moved"] }).notNull(),
+    // For a moved class: what's different. null means as usual.
+    newDate: text("new_date"),
+    newStart: text("new_start"),
+    newEnd: text("new_end"),
+    newRoom: text("new_room"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [primaryKey({ columns: [t.seriesId, t.date] })],
+);
+
+/** Calendars from elsewhere, read through their private iCal link. */
+export const externalCalendars = sqliteTable("external_calendars", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  // The link is as good as a password, so it's encrypted (server/secret-box.ts). Emptied on removal.
+  encryptedUrl: text("encrypted_url").notNull(),
+  colour: text("colour", { enum: TONES }).notNull(),
+  createdAt: createdAt(),
+  lastTriedAt: integer("last_tried_at", { mode: "timestamp_ms" }),
+  lastFetchedAt: integer("last_fetched_at", { mode: "timestamp_ms" }),
+  // Why the last try failed, in words for the user. null when it worked.
+  lastError: text("last_error"),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+/** What those calendars had on the last fetch, repeats written out. Replaced as a whole each time. */
+export const externalEvents = sqliteTable(
+  "external_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    calendarId: integer("calendar_id")
+      .notNull()
+      .references(() => externalCalendars.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    location: text("location").notNull().default(""),
+    // In Dublin time. Without a start time it lasts all day; the end date is the last day it's on.
+    date: text("date").notNull(),
+    start: text("start"),
+    endDate: text("end_date").notNull(),
+    end: text("end"),
+  },
+  (t) => [index("external_events_date_idx").on(t.date), index("external_events_calendar_idx").on(t.calendarId)],
+);
+
 export const pushSubscriptions = sqliteTable("push_subscriptions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   endpoint: text("endpoint").notNull().unique(),
@@ -286,7 +373,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -298,6 +385,8 @@ export type List = typeof lists.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type TaskSeries = typeof taskSeries.$inferSelect;
 export type Template = typeof templates.$inferSelect;
+export type ClassSeries = typeof classSeries.$inferSelect;
+export type ExternalCalendar = typeof externalCalendars.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
