@@ -39,18 +39,18 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
 
   return (
     <>
-      <Section title="Calendar" note="Anyone with this link can see your tasks. Making a new one stops the old one.">
+      <Section title="Calendar" note="Anyone with this link can see your tasks and classes. Making a new one stops the old one.">
         {calendarUrl === null ? (
           <>
             <Row>
-              <p className="text-ink-2">See tasks with a due date in Apple Calendar.</p>
+              <p className="text-ink-2">See your classes and the tasks with a due date in Apple Calendar.</p>
             </Row>
             <ActionRow label="Create a calendar link" disabled={busy} onClick={generate} />
           </>
         ) : (
           <>
             <Row className="flex-col items-stretch! gap-2! py-3!">
-              <span className="text-small text-ink-2">Subscription link · tasks with a due date</span>
+              <span className="text-small text-ink-2">Subscription link · classes and tasks with a due date</span>
               <span className="text-data break-all text-ink-2">{masked(calendarUrl)}</span>
               <div className="mt-1 flex gap-2">
                 <Button variant="quiet" onClick={copy} className="max-desk:flex-1">Copy link</Button>
