@@ -88,3 +88,23 @@ describe("0004_reminders_sync", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0005_oauth", () => {
+  it("keeps tokens and what they did, none of them connected by signing in", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0005").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO api_tokens (id, name, token_hash, scope, last_used_at, revoked_at)
+      VALUES (1, 'Claude Code', 'h1', 'write', 1797000000000, NULL), (2, 'iPhone', 'h2', 'caldav', NULL, NULL), (3, 'Old', 'h3', 'read', NULL, 1797000000000);
+      INSERT INTO activity_log (id, source, token_id, action, entity, summary) VALUES (1, 'mcp', 1, 'create', 'task', 'Added a task');
+    `);
+    const read = () => ["api_tokens", "activity_log"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [tokens, activity] = read();
+
+    apply(db, files.find((file) => file.startsWith("0005"))!);
+
+    expect(read()).toEqual([tokens.map((row) => ({ ...row, client_id: null })), activity]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

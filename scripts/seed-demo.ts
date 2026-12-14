@@ -32,7 +32,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, habitLogs, habits, lists, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, apiTokens, habitLogs, habits, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   const { hashPassword } = await import("../src/server/auth/password");
   const db = getDb();
@@ -192,6 +192,18 @@ async function main() {
   db.insert(apiTokens)
     .values({ name: "Egor’s iPhone", scope: "caldav", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(1) })
     .run();
+  // Claude, connected by signing in, and the same app asking again: /oauth/authorize?client_id=demo-claude…
+  db.insert(oauthClients)
+    .values({ id: "demo-claude", name: "Claude", redirectUris: ["https://claude.ai/api/mcp/auth_callback"] })
+    .run();
+  const connection = db
+    .insert(apiTokens)
+    .values({ name: "Claude", scope: "write", clientId: "demo-claude", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(5) })
+    .returning()
+    .get();
+  db.insert(oauthTokens)
+    .values({ hash: sha256(randomBytes(32)), connectionId: connection.id, kind: "refresh", expiresAt: new Date(Date.now() + 30 * 86_400_000) })
+    .run();
   const shortDate = (date: string) =>
     new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
       new Date(`${date}T12:00:00Z`),
@@ -207,7 +219,7 @@ async function main() {
   for (const row of [...activityRows].reverse()) db.insert(activityLog).values(row).run();
 
   console.log(
-    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, 2 API tokens, user "owner"${token ? ", demo session" : ""}.`,
+    `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
   );
 }
 

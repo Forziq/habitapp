@@ -5,7 +5,7 @@ import { POST as mcpPost, GET as mcpGet, DELETE as mcpDelete } from "@/app/mcp/r
 import { getDb } from "@/db/client";
 import { createAppPassword, createToken } from "@/server/services/tokens";
 
-type Globals = { habitDb?: { $client: { close(): void } }; apiRequests?: Map<number, number[]>; wrongAppPasswords?: Map<string, unknown> };
+type Globals = { habitDb?: { $client: { close(): void } }; apiRequests?: Map<number, number[]>; wrongAppPasswords?: Map<string, unknown>; oauthClientsFetched?: Map<string, number> };
 
 /** Call in beforeEach: an empty, migrated in-memory database and a clean rate limiter. */
 export function freshDb() {
@@ -15,6 +15,7 @@ export function freshDb() {
   delete g.habitDb;
   g.apiRequests?.clear();
   g.wrongAppPasswords?.clear();
+  g.oauthClientsFetched?.clear();
   getDb();
 }
 

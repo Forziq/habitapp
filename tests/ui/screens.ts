@@ -87,8 +87,20 @@ async function closeTheDay(page: Page) {
   await page.getByText("Day closed").first().waitFor();
 }
 
+/** Claude, as seeded, asking to connect. */
+const CONSENT = `/oauth/authorize?${new URLSearchParams({
+  client_id: "demo-claude",
+  redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+  response_type: "code",
+  code_challenge: "a".repeat(43),
+  code_challenge_method: "S256",
+  scope: "read write",
+})}`;
+
 export const screens: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
+  { id: "connect-app", path: CONSENT, signedIn: true },
+  { id: "connect-app-refused", path: "/oauth/authorize?client_id=unknown", signedIn: true },
   { id: "today", path: "/", signedIn: true },
   { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
@@ -380,6 +392,7 @@ export const openStates: ScreenEntry[] = [
 /** The desktop layout: its own screens, the side panel and the dialogs. */
 export const desktopInventory: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
+  { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "today", path: "/", signedIn: true },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
