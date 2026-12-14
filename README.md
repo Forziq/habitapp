@@ -15,6 +15,7 @@ Screenshots coming soon.
 - Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - Repeating tasks, checklists, and templates that add a set of tasks from a start date
 - College timetable: weekly classes with odd, even or numbered weeks, changed for one week or from now on, and imported from CSV, JSON or by Claude
+- Or let the timetable follow the college's calendar link: it updates by itself, keeps your own changes, and shows what changed side by side
 - Other calendars (Google, iCloud and the like) shown read-only on Today and in Upcoming through their private iCal link
 - Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
 - Search or add from anywhere (⌘K)
@@ -80,6 +81,8 @@ curl https://your-host/api/v1/tasks \
 | `GET` `POST /classes`, `PATCH` `DELETE /classes/{id}` | The timetable: classes per day, and the weekly classes behind them |
 | `POST /classes/{id}/cancel` | Cancel a class for one week, or put it back |
 | `POST /classes/import` | Add up to 100 weekly classes, all or none |
+| `GET` `POST` `DELETE /timetable-link`, `POST /timetable-link/refresh` | The calendar link the timetable follows |
+| `GET` `POST /timetable-link/changes` | What the link changed, and which versions to keep |
 | `GET /events`, `GET` `POST /calendars`, `PATCH` `DELETE /calendars/{id}` | Events from connected calendars, and the calendars |
 | `GET /templates`, `POST /templates/{id}/apply` | Task templates, and adding one's tasks from a start date |
 
@@ -137,6 +140,19 @@ CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
 | `weekOne` | `week_one` | Any day of week 1, if that isn't the week of the first day |
 | `excludedDates` | `excluded_dates` | Days without the class |
 | `colour` | `colour` | `lagoon`, `cobalt`, `violet`, `berry` or `slate`. One per module if left out |
+
+### From a calendar link
+
+Under Classes → Import, paste the timetable's iCal link. Its dated events become weekly classes: what repeats at the same time and in the same room is one class, and a stray week becomes a one-week change. Module, type and room are read from texts such as `CMPU 2007(10001C)/Databases/Lec/Sem1`, `CMPU2007 Databases - Lecture` or `Databases (Lab)`. If events carry a `Week Range: 4-16`, the app counts weeks the same way.
+
+The link is read every half hour. Only classes still to come are compared, and each update is a three-way comparison for every week: what the link said, what it says now, and what the timetable has.
+
+- What you haven't changed follows the link straight away, in the app and in the calendar feed.
+- What you have changed stays, until you choose the link's version.
+- The next time you open the app, everything that changed is shown as Current and New, and you pick one for each. A version you turned down isn't asked about again unless the link changes once more.
+- A link that fails or is suddenly empty changes nothing.
+
+The link is stored like those of other calendars, below. Disconnecting keeps the classes or takes them off from that day on.
 
 ## Other calendars
 

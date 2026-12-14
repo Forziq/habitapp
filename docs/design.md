@@ -75,6 +75,10 @@ unit or total sits next to its figure, smaller and in `ink-3`.
 - **WeekGrid** (Classes, desktop): 60 px an hour from 09:00 to 17:00, longer if needed, weekend only
   when something is on. Overlaps sit side by side; blocks show less as they get smaller, the room
   first. An ink line marks the time. Phones get a list per day.
+- **ClassChanges** (the timetable link's changes): a sheet that opens once each time the app is opened. Each
+  change is a pair of radio cards, Current and New, side by side also on phones, naming only what
+  differs. The chosen one has the accent line, soft fill and a tick. "You edited this" marks a clash,
+  which starts with nothing chosen. Later puts it off; Classes keeps a row to open it.
 - **TonePicker** five 44 px swatches, a tick and an ink ring on the chosen one.
 - **ConsentPanel** (an app asking to connect) uses the login page's layout: the question as the title, the
   access choice, where it leads back to, then Allow access above Don't allow. Always calm.
