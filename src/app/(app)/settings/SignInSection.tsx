@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { startRegistration } from "@simplewebauthn/browser";
 import { startTransition, useState } from "react";
 import { Button } from "@/components/Button";
@@ -8,7 +9,9 @@ import { Field } from "@/components/Field";
 import { ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
+import { sentryDsn } from "@/lib/sentry";
 import { changePassword, logout } from "@/server/actions/auth";
+import { sendTestError } from "@/server/actions/error-reports";
 import { passkeyRegistrationOptions, registerPasskey, removePasskey, renamePasskey } from "@/server/actions/passkeys";
 import { ActionRow, ROW_BORDER, Row, Section, addedLabel } from "./ui";
 
@@ -181,6 +184,31 @@ export function DataSection({ className }: { className?: string }) {
           Export everything (JSON)
         </a>
       </li>
+    </Section>
+  );
+}
+
+/** Only there once error reports are set up (manual §19). */
+export function ErrorReportsSection() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!sentryDsn) return null;
+
+  async function sendTest() {
+    setBusy(true);
+    Sentry.captureException(new Error("Test error from the browser"));
+    const result = await sendTestError();
+    setBusy(false);
+    if (!result.ok) toast(result.error, { tone: "error" });
+    else toast("Sent two test errors, one from this device and one from the server");
+  }
+
+  return (
+    <Section title="Error reports" note="Errors go to Sentry without cookies, tokens, email addresses or what you typed.">
+      <Row>
+        <span className="flex-1">Send to Sentry</span>
+        <Button variant="ghost" disabled={busy} onClick={sendTest}>Send test</Button>
+      </Row>
     </Section>
   );
 }

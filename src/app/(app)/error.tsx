@@ -1,9 +1,16 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
+import { useEffect } from "react";
 import { Button } from "@/components/Button";
 
 /** Takes the place of the page; the navigation around it still works. */
-export default function Error({ reset }: { error: Error; reset: () => void }) {
+export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  // An error from the server has a digest and was already reported there.
+  useEffect(() => {
+    if (!error.digest) Sentry.captureException(error);
+  }, [error]);
+
   return (
     <div role="alert" className="flex flex-col items-start gap-2 rounded-card border border-line bg-surface p-4">
       <h1 className="text-head">Something went wrong loading this page</h1>

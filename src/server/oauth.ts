@@ -1,4 +1,5 @@
 // The HTTP side of src/server/services/oauth.ts.
+import { reportError } from "@/server/report-error";
 import { OAuthError, type AuthorizeParams } from "./services/oauth";
 
 const MAX_BODY_CHARS = 20_000;
@@ -37,7 +38,7 @@ export async function oauthReply(run: () => Promise<Response>): Promise<Response
       const status = { invalid_client: 401, temporarily_unavailable: 503 }[error.code as string] ?? 400;
       return oauthJson({ error: error.code, error_description: error.message }, status);
     }
-    console.error("[oauth] failed", error);
+    reportError("[oauth] failed", error);
     return oauthJson({ error: "server_error" }, 500);
   }
 }

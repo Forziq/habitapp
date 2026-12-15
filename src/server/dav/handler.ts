@@ -3,6 +3,7 @@
 // <name>.ics in it a reminder.
 import type { ApiToken } from "@/db/schema";
 import { checkAppPassword } from "@/server/auth/app-password";
+import { reportError } from "@/server/report-error";
 import { ServiceError, type ServiceErrorCode } from "@/server/services/errors";
 import {
   HABITS,
@@ -319,7 +320,7 @@ export async function handleDav(request: Request): Promise<Response> {
     if (error instanceof ServiceError) {
       response = reply(STATUS[error.code], error.message);
     } else {
-      console.error(`[dav] ${request.method} failed`, error);
+      reportError(`[dav] ${request.method} failed`, error);
       response = reply(500);
     }
   }

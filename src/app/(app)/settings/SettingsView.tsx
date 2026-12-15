@@ -6,7 +6,7 @@ import { CalendarSection } from "./CalendarSection";
 import { ConnectedCalendars } from "./ConnectedCalendars";
 import { GeneralSection } from "./GeneralSection";
 import { NotificationsSection } from "./NotificationsSection";
-import { DataSection, PasswordRow, SignOutButton } from "./SignInSection";
+import { DataSection, ErrorReportsSection, PasswordRow, SignOutButton } from "./SignInSection";
 import { Section } from "./ui";
 
 /** Phones: every setting on one page. On desktop this is the General pane and the nav opens the rest. */
@@ -36,6 +36,7 @@ export function SettingsView({ now, settings, passkeys, notifications, calendarU
           <PasswordRow />
         </Section>
         <DataSection />
+        <ErrorReportsSection />
         <SignOutButton />
       </div>
     </div>

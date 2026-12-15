@@ -9,6 +9,7 @@ import { readCalendar, type CalendarEvent } from "@/server/calendar-read";
 import { seal, unseal } from "@/server/secret-box";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay } from "./settings";
+import { reportError } from "@/server/report-error";
 
 const REFRESH_MS = 30 * 60_000;
 const MAX_CALENDARS = 10;
@@ -157,7 +158,7 @@ export async function refreshCalendar(calendarId: number, fetch: Fetch = fetchCa
     if (link === null) throw new CalendarFetchError("The link can't be read any more. Remove the calendar and add it again.");
     save(calendarId, await load(link, fetch, now), now);
   } catch (error) {
-    if (!(error instanceof CalendarFetchError)) console.error(`[calendars] reading calendar ${calendarId} failed`, error);
+    if (!(error instanceof CalendarFetchError)) reportError(`[calendars] reading calendar ${calendarId} failed`, error);
     const lastError = error instanceof CalendarFetchError ? error.message : "The calendar couldn't be read.";
     getDb().update(externalCalendars).set({ lastTriedAt: now, lastError }).where(eq(externalCalendars.id, calendarId)).run();
   }
@@ -168,7 +169,7 @@ export async function refreshCalendar(calendarId: number, fetch: Fetch = fetchCa
 export async function refreshDueCalendars(now = new Date(), fetch: Fetch = fetchCalendar): Promise<void> {
   for (const { id, lastTriedAt } of rows()) {
     if (lastTriedAt && now.getTime() - lastTriedAt.getTime() < REFRESH_MS) continue;
-    await refreshCalendar(id, fetch, now).catch((error) => console.error(`[calendars] calendar ${id} failed`, error));
+    await refreshCalendar(id, fetch, now).catch((error) => reportError(`[calendars] calendar ${id} failed`, error));
   }
 }
 

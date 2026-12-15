@@ -1,5 +1,5 @@
 import { requireUser } from "@/server/auth/session";
-import { DataSection } from "../SignInSection";
+import { DataSection, ErrorReportsSection } from "../SignInSection";
 import { PhoneHeader } from "../ui";
 
 export default async function DataPage() {
@@ -8,6 +8,7 @@ export default async function DataPage() {
     <div className="space-y-5">
       <PhoneHeader title="Data" />
       <DataSection />
+      <ErrorReportsSection />
     </div>
   );
 }

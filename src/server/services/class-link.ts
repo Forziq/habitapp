@@ -11,6 +11,7 @@ import { seal, unseal } from "@/server/secret-box";
 import { MAX_IMPORT, listSeries, type ClassItem, type TimetablePreview } from "./classes";
 import { invalid, notFound, parseInput } from "./errors";
 import { WEEKS_AHEAD, changeSegment, dublinNow, insertLinked, isLive, linkValue, segmentsOf, setSegment, setWeeks, splitOff, valuesOf } from "./linked-classes";
+import { reportError } from "@/server/report-error";
 
 // The timetable follows the college's calendar link: read every half hour, compared with what it
 // said before, and what changed is carried over to the classes that are still to come.
@@ -259,7 +260,7 @@ export async function refreshLink(fetch: Fetch = fetchCalendar, now = new Date()
     });
   } catch (error) {
     const known = error instanceof CalendarFetchError || (error instanceof Error && error.message === NO_CLASSES);
-    if (!known) console.error("[timetable] reading the link failed", error);
+    if (!known) reportError("[timetable] reading the link failed", error);
     const lastError = known ? error.message : "The timetable couldn't be read.";
     getDb().update(classLinks).set({ lastTriedAt: now, lastError, foundEmpty: lastError === FOUND_EMPTY }).where(and(eq(classLinks.id, link.id), isNull(classLinks.deletedAt))).run();
   }

@@ -7,6 +7,7 @@ import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
 import { tidyConnections } from "@/server/services/oauth";
+import { reportError } from "@/server/report-error";
 
 const TICK_MS = 60_000;
 const LOG_RETENTION_MS = 60 * 86_400_000;
@@ -86,7 +87,7 @@ export function startScheduler(): void {
       tidyConnections();
       await runTick();
     } catch (error) {
-      console.error("[scheduler] tick failed", error);
+      reportError("[scheduler] tick failed", error);
     } finally {
       running = false;
     }
@@ -100,12 +101,12 @@ export function startScheduler(): void {
     try {
       await refreshDueCalendars();
     } catch (error) {
-      console.error("[scheduler] refreshing calendars failed", error);
+      reportError("[scheduler] refreshing calendars failed", error);
     }
     try {
       await refreshDueLink();
     } catch (error) {
-      console.error("[scheduler] refreshing the timetable failed", error);
+      reportError("[scheduler] refreshing the timetable failed", error);
     } finally {
       refreshing = false;
     }

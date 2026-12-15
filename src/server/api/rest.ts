@@ -3,6 +3,7 @@ import type { ApiToken } from "@/db/schema";
 import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { invalid, ServiceError, type ServiceErrorCode } from "@/server/services/errors";
 import { operations, type Operation } from "./operations";
+import { reportError } from "@/server/report-error";
 
 const STATUS: Record<ServiceErrorCode, number> = { invalid: 400, forbidden: 403, not_found: 404, conflict: 409 };
 
@@ -74,7 +75,7 @@ export async function handleRest(request: Request, segments: string[]): Promise<
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof ServiceError) return errorResponse(STATUS[error.code], error.code, error.message);
-    console.error(`[api] ${match.operation.name} failed`, error);
+    reportError(`[api] ${match.operation.name} failed`, error);
     return errorResponse(500, "internal", "Something went wrong.");
   }
 }

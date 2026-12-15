@@ -8,6 +8,7 @@ import { ServiceError } from "@/server/services/errors";
 import { ALL_SCOPES, resourceMetadataUrl, verifyAccessToken } from "@/server/services/oauth";
 import { verifyToken } from "@/server/services/tokens";
 import { operations, type Operation } from "./operations";
+import { reportError } from "@/server/report-error";
 
 const INSTRUCTIONS =
   "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates.";
@@ -17,7 +18,7 @@ function callTool(operation: Operation, input: unknown, token: ApiToken): CallTo
     const result = operation.call(input, { token, source: "mcp" });
     return { content: [{ type: "text", text: JSON.stringify(result) }] };
   } catch (error) {
-    if (!(error instanceof ServiceError)) console.error(`[mcp] ${operation.name} failed`, error);
+    if (!(error instanceof ServiceError)) reportError(`[mcp] ${operation.name} failed`, error);
     const message = error instanceof ServiceError ? error.message : "Something went wrong.";
     return { isError: true, content: [{ type: "text", text: message }] };
   }
