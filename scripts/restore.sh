@@ -89,9 +89,16 @@ result = con.execute("PRAGMA integrity_check").fetchone()[0]
 print(f"integrity_check: {result}")
 if result != "ok":
     sys.exit(1)
-for table in ("habits", "habit_logs", "tasks", "lists"):
-    count = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-    print(f"{table}: {count}")
+tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+for table in ("habits", "habit_logs", "tasks", "lists", "task_series", "class_series", "external_calendars", "class_links", "api_tokens", "activity_log"):
+    if table in tables:
+        count = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+        print(f"{table}: {count}")
+    elif table in ("habits", "habit_logs", "tasks", "lists"):
+        print(f"{table}: missing")
+        sys.exit(1)
+if "__drizzle_migrations" in tables:
+    print("migrations applied:", con.execute("SELECT COUNT(*) FROM __drizzle_migrations").fetchone()[0])
 PY
 
 if [ -n "$TARGET_DIR" ]; then
