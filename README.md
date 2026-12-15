@@ -39,6 +39,7 @@ Screenshots coming soon.
 - Zod for validation, and as the source of the OpenAPI document and the MCP tool schemas
 - The official MCP TypeScript SDK
 - node-ical for reading other calendars
+- Sentry for error reports (optional)
 - Vitest for unit and integration tests, Playwright for end-to-end tests
 
 ## Architecture
@@ -50,7 +51,8 @@ Screenshots coming soon.
 - Every API operation is defined once in `src/server/api/operations.ts`; the REST routes, the OpenAPI document and the MCP tools all come from that list.
 - An in-process scheduler sends reminders and fetches the connected calendars every half hour.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
-- CI runs the tests, builds an image to GHCR and deploys over SSH with a health check.
+- CI runs the tests on every pull request and before each deploy, builds an image to GHCR and deploys over SSH with a health check. Dependabot opens weekly update pull requests; nothing merges by itself.
+- Errors go to Sentry when a DSN is set at build time. The browser sends them through the app's own server (a tunnel), and both sides leave out IP addresses, cookies, headers, bodies, query strings and anything that looks like a token or email address.
 
 ## API and MCP
 
@@ -205,6 +207,8 @@ npm run test:e2e
 Pushing to `main` runs the tests, builds the Docker image and deploys it to the VM. See `.github/workflows/deploy.yml` and the `deploy/` folder.
 
 The workflow needs GitHub Actions secrets for the SSH host, user, private key and known hosts. The VM keeps its runtime settings in a `.env` file next to the Compose file.
+
+Error reports are optional: set the secrets `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN`, and the image is built with the DSN and uploads its source maps. Without them nothing is sent anywhere.
 
 ## Licence
 
