@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM --platform=linux/amd64 node:26-bookworm-slim AS deps
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
@@ -16,7 +17,13 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# Error reports: the DSN is built into the app (it is public by design); the token that uploads
+# source maps is a build secret, so it stays out of every layer. Both are optional.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
+ARG SENTRY_RELEASE
+RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN npm run build
 RUN mkdir -p dist \
     && for name in migrate set-password; do \
     npx esbuild scripts/$name.ts --bundle --platform=node --format=cjs --target=node26 \
