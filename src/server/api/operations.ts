@@ -13,6 +13,8 @@ import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
+import { moodValue, setMood } from "@/server/services/mood";
+import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import * as lists from "@/server/services/lists";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, currentDay, currentWeekStart, settingsFields, settingsInput } from "@/server/services/settings";
@@ -77,19 +79,32 @@ const habitOutput = z.object({
   id,
   name: z.string(),
   emoji: z.string(),
-  type: z.enum(["check", "count"]),
+  type: z.enum(HABIT_TYPES),
   target: z.number().int(),
   unit: z.string().nullable(),
-  schedule: z.enum(["daily", "weekdays"]),
+  schedule: z.enum(SCHEDULES),
   weekdays: z.number().int(),
+  perWeek: z.number().int(),
   reminderTime: z.string().nullable(),
   archived: z.boolean(),
-  todayValue: z.number().int(),
+  todayValue: z.number().int().describe("Today's tick (1), count or minutes."),
   doneToday: z.boolean(),
   scheduledToday: z.boolean(),
-  currentStreak: z.number().int(),
-  bestStreak: z.number().int(),
+  dueToday: z.boolean().describe("On today's list: active, not paused or skipped, and due today (a weekly habit until its week is met)."),
+  skippedToday: z.boolean(),
+  skipsLeft: z.number().int().describe("Days that can still be skipped this week."),
+  pausedUntil: calendarDate.nullable().describe("Last day of the pause today is in, or null."),
+  weekProgress: z.object({ done: z.number().int(), target: z.number().int() }).nullable().describe("This week, for weekly habits."),
+  streakUnit: z.enum(["day", "week"]),
+  currentStreak: z.number().int().describe("For quit habits: days since the last slip."),
+  bestStreak: z.number().int().describe("For quit habits: the longest run between slips."),
+  noteToday: z.string(),
+  timerStartedAt: z.string().nullable().describe("When the running timer started (ISO 8601), or null."),
+  lastSlipDate: calendarDate.nullable().describe("The day of the latest slip."),
+  slips: z.number().int(),
 }) satisfies z.ZodType<habits.HabitSummary>;
+
+const slipOutput = z.object({ id, at: z.string(), date: calendarDate, note: z.string() }) satisfies z.ZodType<habits.SlipItem>;
 
 const taskOutput = z.object({
   id,
@@ -261,6 +276,7 @@ export const operations: Operation[] = [
     output: z.object({
       today: calendarDate,
       habits: z.array(habitOutput),
+      mood: z.number().int().nullable().describe("Today's mood, 1 to 5, if logged."),
       overdue: z.array(taskOutput),
       dueToday: z.array(taskOutput),
       classes: z.array(classOnDayOutput),
@@ -296,7 +312,7 @@ export const operations: Operation[] = [
     name: "get_habit_stats",
     title: "Get habit stats",
     description:
-      "One habit's figures and its last 30 days: completion over 30 days, average value a day, times done, and each day's value. A day is done, part (a count under its target), missed, or off (not due).",
+      "One habit's figures and its last 30 days: completion over 30 days, average value a day, times done, and each day's value and note. A day is done, part (a count under its target), skipped, paused, missed, or off (not due). Weekly habits count by week. Quit habits list their latest slips instead.",
     method: "GET",
     path: "/habits/{id}/stats",
     input: byId,
@@ -306,11 +322,20 @@ export const operations: Operation[] = [
       last30: z.object({ done: z.number().int(), due: z.number().int(), percent: z.number().int().nullable() }),
       average: z.number().nullable(),
       timesDone: z.number().int(),
-      days: z.array(z.object({ date: z.string(), value: z.number().int(), scheduled: z.boolean(), state: z.enum(["done", "part", "missed", "off"]) })),
+      days: z.array(
+        z.object({
+          date: z.string(),
+          value: z.number().int(),
+          scheduled: z.boolean(),
+          state: z.enum(["done", "part", "skipped", "paused", "missed", "off"]),
+          note: z.string().optional(),
+        }),
+      ),
+      slips: z.array(slipOutput),
     }),
     run: ({ id: habitId }) => {
-      const { habit, since, last30, average, timesDone, days } = habitHistory(habitId, currentDay(), currentWeekStart());
-      return { habit, since, last30, average, timesDone, days };
+      const { habit, since, last30, average, timesDone, days, slips } = habitHistory(habitId, currentDay(), currentWeekStart());
+      return { habit, since, last30, average, timesDone, days, slips };
     },
   }),
   operation({
@@ -354,7 +379,7 @@ export const operations: Operation[] = [
     name: "log_habit",
     title: "Log habit",
     description:
-      "Set a habit's value for a day, replacing any earlier value. Tick habits: 1 is done, 0 clears it. Count habits: the day's total, not an amount to add.",
+      "Set a habit's value for a day, replacing any earlier value. Tick habits: 1 is done, 0 clears it. Count habits: the day's total, not an amount to add. Duration habits: the day's minutes. A value undoes a skip. Not for quit habits: use log_slip.",
     method: "PUT",
     path: "/habits/{id}/logs/{date}",
     idempotent: true,
@@ -374,6 +399,128 @@ export const operations: Operation[] = [
       entity: "habit",
       entityId: habit.id,
       summary: `Set “${habit.name}” to ${value} for ${dayLabel.format(new Date(`${date}T00:00:00Z`))}`,
+    }),
+  }),
+  operation({
+    name: "skip_day",
+    title: "Skip a day",
+    description: `Let a habit off for a day: a skipped day is neither done nor missed, so the streak carries on. At most ${habits.SKIPS_PER_WEEK} a week per habit, and not on a day that's already done. Set skipped to false to take it back.`,
+    method: "PUT",
+    path: "/habits/{id}/skips/{date}",
+    idempotent: true,
+    input: z.strictObject({
+      id,
+      date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
+      skipped: z.boolean().default(true),
+    }),
+    output: z.object({ habit: habitOutput, date: calendarDate, skipped: z.boolean() }),
+    run: ({ id: habitId, date = currentDay(), skipped }) => ({ habit: habits.skipDay(habitId, date, skipped), date, skipped }),
+    log: ({ habit, date, skipped }) => ({
+      action: skipped ? "skip" : "unskip",
+      entity: "habit",
+      entityId: habit.id,
+      summary: `${skipped ? "Skipped" : "Took back the skip of"} “${habit.name}” on ${onDay(date)}`,
+    }),
+  }),
+  operation({
+    name: "pause_habit",
+    title: "Pause habit",
+    description: "Pause a habit from today until a day (included): it leaves Today and reminders, and its streak is kept. Set until to null to end the pause now.",
+    method: "POST",
+    path: "/habits/{id}/pause",
+    idempotent: true,
+    input: z.strictObject({ id, until: calendarDate.nullable().describe("Last paused day, YYYY-MM-DD, at most a year away. null resumes the habit.") }),
+    output: oneHabit,
+    run: ({ id: habitId, until }) => ({ habit: habits.pauseHabit(habitId, until) }),
+    log: ({ habit }, { until }) => ({
+      action: until ? "pause" : "resume",
+      entity: "habit",
+      entityId: habit.id,
+      summary: until ? `Paused “${habit.name}” until ${onDay(until)}` : `Resumed “${habit.name}”`,
+    }),
+  }),
+  operation({
+    name: "set_checkin_note",
+    title: "Set check-in note",
+    description: `One line about a habit on a day, up to ${habits.NOTE_MAX} characters. An empty note removes it.`,
+    method: "PUT",
+    path: "/habits/{id}/notes/{date}",
+    idempotent: true,
+    input: z.strictObject({
+      id,
+      date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
+      note: z.string().max(habits.NOTE_MAX * 2),
+    }),
+    output: z.object({ habit: habitOutput, date: calendarDate }),
+    run: ({ id: habitId, date = currentDay(), note }) => ({ habit: habits.setCheckinNote(habitId, date, note), date }),
+    log: ({ habit, date }, { note }) => ({
+      action: "note",
+      entity: "habit",
+      entityId: habit.id,
+      summary: `${note.trim() ? "Wrote a note on" : "Removed the note from"} “${habit.name}” for ${onDay(date)}`,
+    }),
+  }),
+  operation({
+    name: "start_timer",
+    title: "Start timer",
+    description: "Start the timer of a duration habit. It runs on the server until stop_timer.",
+    method: "POST",
+    path: "/habits/{id}/timer/start",
+    input: byId,
+    output: oneHabit,
+    run: ({ id: habitId }) => ({ habit: habits.startTimer(habitId) }),
+    log: habitLog("timer", "Started the timer of"),
+  }),
+  operation({
+    name: "stop_timer",
+    title: "Stop timer",
+    description: `Stop the timer of a duration habit and add its whole minutes (at most ${habits.MAX_TIMER_MINUTES}) to the day it started. With save false the time is thrown away.`,
+    method: "POST",
+    path: "/habits/{id}/timer/stop",
+    input: z.strictObject({ id, save: z.boolean().default(true) }),
+    output: z.object({ habit: habitOutput, minutes: z.number().int(), date: calendarDate }),
+    run: ({ id: habitId, save }) => habits.stopTimer(habitId, save),
+    log: ({ habit, minutes, date }) => ({
+      action: "timer",
+      entity: "habit",
+      entityId: habit.id,
+      summary: minutes > 0 ? `Added ${minutes} min to “${habit.name}” for ${onDay(date)}` : `Stopped the timer of “${habit.name}”`,
+    }),
+  }),
+  operation({
+    name: "log_slip",
+    title: "Log slip",
+    description: "Record a slip of a quit habit, with an optional note. It resets the days since the last slip.",
+    method: "POST",
+    path: "/habits/{id}/slips",
+    input: habits.slipInput.extend({ id }).strict(),
+    output: z.object({ habit: habitOutput, slip: slipOutput }),
+    run: ({ id: habitId, ...slip }) => habits.logSlip(habitId, slip),
+    log: ({ habit, slip }) => ({
+      action: "slip",
+      entity: "habit",
+      entityId: habit.id,
+      summary: `Logged a slip of “${habit.name}” on ${onDay(slip.date)}`,
+    }),
+  }),
+  operation({
+    name: "log_mood",
+    title: "Log mood",
+    description: "Set the day's mood from 1 (low) to 5 (great), or clear it with null.",
+    method: "PUT",
+    path: "/moods/{date}",
+    idempotent: true,
+    input: z.strictObject({
+      date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
+      value: moodValue.nullable(),
+    }),
+    output: z.object({ date: calendarDate, value: z.number().int().nullable() }),
+    run: ({ date = currentDay(), value }) => ({ date, value: setMood(date, value)?.value ?? null }),
+    log: ({ date, value }) => ({
+      action: "mood",
+      entity: "mood",
+      entityId: null,
+      summary: value === null ? `Cleared the mood for ${onDay(date)}` : `Set the mood for ${onDay(date)} to ${value}`,
     }),
   }),
   operation({

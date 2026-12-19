@@ -11,6 +11,8 @@ Screenshots coming soon.
 ## Features
 
 - Habits with streaks, completion rates, per-day charts and a 12-week history you can correct
+- Tick, count, timed (with a timer that keeps running on the server) and quit habits; daily, chosen days or a number of times a week
+- Skip a day (once a week) or pause a habit without breaking its streak, a note per day, an optional daily mood, and a late "streak at risk" reminder
 - Today view with the day's progress, ending at a configurable hour (default 04:00)
 - Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - Repeating tasks, checklists, and templates that add a set of tasks from a start date
@@ -75,6 +77,11 @@ curl https://your-host/api/v1/tasks \
 | `GET` `POST /habits`, `PATCH /habits/{id}` | List, create and change habits |
 | `POST /habits/{id}/archive` | Archive a habit, or restore it with `{"archived": false}` |
 | `PUT /habits/{id}/logs/{date}` | Set a habit's value for a day |
+| `PUT /habits/{id}/skips/{date}`, `POST /habits/{id}/pause` | Skip a day, or pause until a date |
+| `PUT /habits/{id}/notes/{date}` | One line about a day |
+| `POST /habits/{id}/timer/start`, `.../timer/stop` | Time a timed habit |
+| `POST /habits/{id}/slips` | Log a slip of a quit habit |
+| `PUT /moods/{date}` | The day's mood, 1 to 5 |
 | `GET` `POST /tasks`, `PATCH` `DELETE /tasks/{id}` | List (with filters), add, change and delete tasks |
 | `POST /tasks/{id}/complete`, `POST /tasks/{id}/reopen` | Complete or reopen a task |
 | `POST /tasks/quick` | Add a task from one line of plain English |
