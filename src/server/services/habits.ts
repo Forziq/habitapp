@@ -1,44 +1,84 @@
-import { and, asc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { habitLogs, habits, type Habit } from "@/db/schema";
-import { isDone, isScheduled, streaks } from "@/lib/habits";
+import { habitLogs, habitPauses, habitSlips, habits, settings, type Habit, type HabitSlip } from "@/db/schema";
+import { addDays, dayFor, dublinParts, startOfWeek, type WeekStart } from "@/lib/day";
+import {
+  firstDay,
+  HABIT_TYPES,
+  isDone,
+  isPaused,
+  isScheduled,
+  NOTE_MAX_LENGTH,
+  quitRuns,
+  SCHEDULES,
+  skipsInWeek,
+  streaks,
+  weekProgress,
+  type DaysOff,
+  type Pause,
+  type WeekProgress,
+} from "@/lib/habits";
 import { invalid, notFound, parseInput } from "./errors";
-import { currentDay } from "./settings";
+import { currentDay, currentWeekStart } from "./settings";
 import { calendarDate, defined, idList, timeOfDay } from "./validation";
+
+/** Skip today: at most this many days a week per habit (Egor's choice). */
+export const SKIPS_PER_WEEK = 1;
+/** A timer left running longer than this only adds this much. */
+export const MAX_TIMER_MINUTES = 600;
+export const NOTE_MAX = NOTE_MAX_LENGTH;
 
 export type HabitSummary = {
   id: number;
   name: string;
   emoji: string;
-  type: "check" | "count";
+  type: (typeof HABIT_TYPES)[number];
   target: number;
   unit: string | null;
-  schedule: "daily" | "weekdays";
+  schedule: (typeof SCHEDULES)[number];
   weekdays: number;
+  perWeek: number;
   reminderTime: string | null;
   archived: boolean;
   todayValue: number;
   doneToday: boolean;
   scheduledToday: boolean;
+  /** On today's list and reminded: active, not paused or skipped, and due (a weekly habit until its week is met). */
+  dueToday: boolean;
+  skippedToday: boolean;
+  skipsLeft: number;
+  /** The last day of the pause today is in. */
+  pausedUntil: string | null;
+  /** This week, for "times a week" habits. */
+  weekProgress: WeekProgress | null;
+  /** Weeks for "times a week" habits; for quit habits, days since the last slip. */
+  streakUnit: "day" | "week";
   currentStreak: number;
   bestStreak: number;
+  noteToday: string;
+  timerStartedAt: string | null;
+  lastSlipDate: string | null;
+  slips: number;
 };
 
 /** No defaults here, so a partial update never resets a field that was left out. */
 export const habitFields = z.object({
   name: z.string().trim().min(1, "Give the habit a name.").max(60),
   emoji: z.string().trim().max(16).describe("One emoji, or an empty string."),
-  type: z.enum(["check", "count"]).describe("check: done or not done. count: a number towards a daily target."),
-  target: z.number().int().min(1).max(10_000).describe("Daily target. Only used by count habits."),
+  type: z
+    .enum(HABIT_TYPES)
+    .describe("check: done or not done. count: a number towards a daily target. duration: minutes towards a daily target, typed in or timed. quit: something to stop doing; no ticks, only slips (see log_slip)."),
+  target: z.number().int().min(1).max(10_000).describe("Daily target of a count habit, or minutes of a duration habit."),
   unit: z.string().trim().max(20).nullable().describe("Unit of a count habit, e.g. glasses."),
-  schedule: z.enum(["daily", "weekdays"]).describe("daily, or only on the days set in weekdays."),
+  schedule: z.enum(SCHEDULES).describe("daily; weekdays: only on the days set in weekdays; weekly: any perWeek days each week."),
   weekdays: z
     .number()
     .int()
     .min(0)
     .max(127)
     .describe("Bitmask of days, used when schedule is weekdays: Mon 1, Tue 2, Wed 4, Thu 8, Fri 16, Sat 32, Sun 64. Mon+Wed+Fri is 21."),
+  perWeek: z.number().int().min(1).max(6).describe("Days a week, used when schedule is weekly. The streak counts weeks that hit it."),
   reminderTime: timeOfDay.nullable().describe("Daily reminder as HH:MM in Dublin time, or null for none."),
 });
 export const habitCreateInput = habitFields.partial().required({ name: true });
@@ -55,15 +95,24 @@ const HABIT_DEFAULTS = {
   unit: null,
   schedule: "daily",
   weekdays: 127,
+  perWeek: 3,
   reminderTime: null,
 } as const satisfies Omit<HabitValues, "name">;
 
 export const habitLogValue = z.number().int().min(0).max(100_000);
+export const checkinNote = z
+  .string()
+  .max(NOTE_MAX * 2)
+  .transform((note) => note.replace(/\s+/g, " ").trim())
+  .refine((note) => note.length <= NOTE_MAX, `Keep the note to ${NOTE_MAX} characters.`);
 
 /** Rules that depend on more than one field. */
 function normalise(h: HabitValues): HabitValues {
+  if (h.type === "quit") return { ...h, target: 1, unit: null, schedule: "daily", weekdays: 127, reminderTime: null };
   if (h.schedule === "weekdays" && h.weekdays === 0) throw invalid("Pick at least one day.");
-  return h.type === "check" ? { ...h, target: 1, unit: null } : { ...h, unit: h.unit || null };
+  if (h.type === "check") return { ...h, target: 1, unit: null };
+  if (h.type === "duration") return { ...h, unit: null };
+  return { ...h, unit: h.unit || null };
 }
 
 function requireHabit(habitId: number): Habit {
@@ -72,25 +121,65 @@ function requireHabit(habitId: number): Habit {
   return row;
 }
 
-export type HabitWithLogs = { row: Habit; logs: Map<string, number> };
+export type HabitData = {
+  row: Habit;
+  /** date → value, days with something logged only. */
+  logs: Map<string, number>;
+  skipped: Set<string>;
+  notes: Map<string, string>;
+  pauses: Pause[];
+  /** Newest first. */
+  slips: HabitSlip[];
+};
 
-/** One habit, or every habit (archived ones included) in the user's order, with all their logs. */
-export function habitsWithLogs(habitId?: number): HabitWithLogs[] {
+/** One habit, or every habit (archived ones included) in the user's order, with everything logged for them. */
+export function habitsWithLogs(habitId?: number): HabitData[] {
   const db = getDb();
   const rows =
     habitId === undefined
       ? db.select().from(habits).orderBy(asc(habits.sortOrder), asc(habits.id)).all()
       : [requireHabit(habitId)];
-  const logs = new Map(rows.map((h) => [h.id, new Map<string, number>()]));
   if (rows.length === 0) return [];
-  for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, [...logs.keys()])).all()) {
-    logs.get(log.habitId)!.set(log.date, log.value);
+  const data = new Map<number, HabitData>(
+    rows.map((row) => [row.id, { row, logs: new Map(), skipped: new Set(), notes: new Map(), pauses: [], slips: [] }]),
+  );
+  const ids = [...data.keys()];
+  for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, ids)).all()) {
+    const entry = data.get(log.habitId)!;
+    if (log.status === "skipped") entry.skipped.add(log.date);
+    else if (log.value > 0) entry.logs.set(log.date, log.value);
+    if (log.note) entry.notes.set(log.date, log.note);
   }
-  return rows.map((row) => ({ row, logs: logs.get(row.id)! }));
+  for (const p of db.select().from(habitPauses).where(inArray(habitPauses.habitId, ids)).orderBy(asc(habitPauses.fromDate)).all()) {
+    data.get(p.habitId)!.pauses.push({ from: p.fromDate, to: p.toDate });
+  }
+  for (const slip of db.select().from(habitSlips).where(inArray(habitSlips.habitId, ids)).orderBy(desc(habitSlips.at)).all()) {
+    data.get(slip.habitId)!.slips.push(slip);
+  }
+  return [...data.values()];
 }
 
-export function summarise({ row: h, logs }: HabitWithLogs, today: string): HabitSummary {
-  const s = streaks(h, logs, today);
+export function daysOff({ skipped, pauses }: HabitData, weekStart: WeekStart): DaysOff {
+  return { skipped, pauses, weekStart };
+}
+
+/** The first day that counts: when it was added, or its first log or slip if that's earlier. */
+export function sinceOf({ row, logs, slips }: HabitData): string {
+  const since = firstDay(dublinParts(row.createdAt).date, logs);
+  return slips.reduce((first, slip) => (slip.date < first ? slip.date : first), since);
+}
+
+export function summarise(entry: HabitData, today: string, weekStart: WeekStart = "monday"): HabitSummary {
+  const { row: h, logs, skipped, notes, pauses, slips } = entry;
+  const off = daysOff(entry, weekStart);
+  const weekFrom = startOfWeek(today, weekStart);
+  const quit = h.type === "quit";
+  const s = quit ? quitRuns(slips.map((slip) => slip.date), sinceOf(entry), today) : streaks(h, logs, today, off);
+  const pause = pauses.find((p) => p.from <= today && today <= p.to);
+  const week = h.schedule === "weekly" && !quit ? weekProgress(h, logs, weekFrom, today, off) : null;
+  const doneToday = isDone(h, logs.get(today));
+  const skippedToday = skipped.has(today);
+  const active = h.archivedAt === null && !quit && !pause && !skippedToday;
   return {
     id: h.id,
     name: h.name,
@@ -100,23 +189,34 @@ export function summarise({ row: h, logs }: HabitWithLogs, today: string): Habit
     unit: h.unit,
     schedule: h.schedule,
     weekdays: h.weekdays,
+    perWeek: h.perWeek,
     reminderTime: h.reminderTime,
     archived: h.archivedAt !== null,
     todayValue: logs.get(today) ?? 0,
-    doneToday: isDone(h, logs.get(today)),
+    doneToday,
     scheduledToday: isScheduled(h, today),
+    dueToday: active && (week ? doneToday || week.done < week.target : isScheduled(h, today)),
+    skippedToday,
+    skipsLeft: quit ? 0 : Math.max(0, SKIPS_PER_WEEK - skipsInWeek(skipped, weekFrom)),
+    pausedUntil: pause?.to ?? null,
+    weekProgress: week,
+    streakUnit: week ? "week" : "day",
     currentStreak: s.current,
     bestStreak: s.best,
+    noteToday: notes.get(today) ?? "",
+    timerStartedAt: h.timerStartedAt?.toISOString() ?? null,
+    lastSlipDate: slips[0]?.date ?? null,
+    slips: slips.length,
   };
 }
 
 /** Every habit, archived ones included, in the user's order. */
-export function listHabits(today = currentDay()): HabitSummary[] {
-  return habitsWithLogs().map((entry) => summarise(entry, today));
+export function listHabits(today = currentDay(), weekStart = currentWeekStart()): HabitSummary[] {
+  return habitsWithLogs().map((entry) => summarise(entry, today, weekStart));
 }
 
 export function getHabit(habitId: number, today = currentDay()): HabitSummary {
-  return summarise(habitsWithLogs(habitId)[0], today);
+  return summarise(habitsWithLogs(habitId)[0], today, currentWeekStart());
 }
 
 export function createHabit(input: HabitInput): HabitSummary {
@@ -125,7 +225,7 @@ export function createHabit(input: HabitInput): HabitSummary {
   const last = db.select({ value: max(habits.sortOrder) }).from(habits).get()?.value ?? -1;
   const row = db
     .insert(habits)
-    .values({ ...values, sortOrder: last + 1 })
+    .values({ ...values, sortOrder: last + 1, createdAt: new Date() })
     .returning({ id: habits.id })
     .get();
   return getHabit(row.id);
@@ -135,12 +235,15 @@ export function createHabit(input: HabitInput): HabitSummary {
 export function updateHabit(habitId: number, patch: HabitPatch): HabitSummary {
   const changes = defined(parseInput(habitUpdateInput, patch));
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
-  const { name, emoji, type, target, unit, schedule, weekdays, reminderTime } = requireHabit(habitId);
-  const values = normalise({ name, emoji, type, target, unit, schedule, weekdays, reminderTime, ...changes });
-  getDb().update(habits).set(values).where(eq(habits.id, habitId)).run();
+  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, timerStartedAt } = requireHabit(habitId);
+  const values = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, ...changes });
+  getDb()
+    .update(habits)
+    .set({ ...values, timerStartedAt: values.type === "duration" ? timerStartedAt : null })
+    .where(eq(habits.id, habitId))
+    .run();
   return getHabit(habitId);
 }
-
 export function setHabitArchived(habitId: number, archived: boolean): HabitSummary {
   const { archivedAt } = requireHabit(habitId);
   getDb()
@@ -165,23 +268,167 @@ export function reorderHabits(ids: number[]): void {
   });
 }
 
-/** Sets the logged value for a day. 0 clears it. Future days are refused. */
+function requireDay(date: string, today: string): void {
+  if (!calendarDate.safeParse(date).success || date > today) throw invalid("You can't log that day.");
+}
+
+function logRow(habitId: number, date: string) {
+  return getDb()
+    .select()
+    .from(habitLogs)
+    .where(and(eq(habitLogs.habitId, habitId), eq(habitLogs.date, date)))
+    .get();
+}
+
+/** Writes a day's row, or removes it once it holds nothing. */
+function saveDay(habitId: number, date: string, day: { value: number; status: "done" | "skipped"; note: string }): void {
+  const db = getDb();
+  const where = and(eq(habitLogs.habitId, habitId), eq(habitLogs.date, date));
+  if (day.value === 0 && day.status === "done" && day.note === "") {
+    db.delete(habitLogs).where(where).run();
+    return;
+  }
+  db.insert(habitLogs)
+    .values({ habitId, date, ...day })
+    .onConflictDoUpdate({ target: [habitLogs.habitId, habitLogs.date], set: day })
+    .run();
+}
+
+/** Sets the logged value for a day. 0 clears it. A value undoes a skip. Future days are refused. */
 export function setHabitLog(habitId: number, date: string, value: number): HabitSummary {
   const today = currentDay();
-  if (!calendarDate.safeParse(date).success || date > today) throw invalid("You can't log that day.");
+  requireDay(date, today);
   if (!habitLogValue.safeParse(value).success) throw invalid("Invalid value.");
-  requireHabit(habitId);
-
-  const db = getDb();
-  if (value === 0) {
-    db.delete(habitLogs)
-      .where(and(eq(habitLogs.habitId, habitId), eq(habitLogs.date, date)))
-      .run();
-  } else {
-    db.insert(habitLogs)
-      .values({ habitId, date, value })
-      .onConflictDoUpdate({ target: [habitLogs.habitId, habitLogs.date], set: { value } })
-      .run();
-  }
+  if (requireHabit(habitId).type === "quit") throw invalid("A quit habit has no ticks: log a slip instead.");
+  saveDay(habitId, date, { value, status: "done", note: logRow(habitId, date)?.note ?? "" });
   return getHabit(habitId, today);
+}
+
+/**
+ * Lets a day off, so it neither counts nor breaks the streak, or takes that back. At most
+ * SKIPS_PER_WEEK days a week. A day that's already done can't be skipped.
+ */
+export function skipDay(habitId: number, date: string, skipped = true): HabitSummary {
+  const today = currentDay();
+  requireDay(date, today);
+  const habit = requireHabit(habitId);
+  if (habit.type === "quit") throw invalid("A quit habit has no days to skip.");
+  const row = logRow(habitId, date);
+  const note = row?.note ?? "";
+  if (!skipped) {
+    if (row?.status === "skipped") saveDay(habitId, date, { value: row.value, status: "done", note });
+    return getHabit(habitId, today);
+  }
+  if (row?.status === "skipped") return getHabit(habitId, today);
+  if (isDone(habit, row?.value)) throw invalid("That day is already done.");
+  const weekFrom = startOfWeek(date, currentWeekStart());
+  const skips = getDb()
+    .select({ date: habitLogs.date })
+    .from(habitLogs)
+    .where(and(eq(habitLogs.habitId, habitId), eq(habitLogs.status, "skipped"), gte(habitLogs.date, weekFrom), lte(habitLogs.date, addDays(weekFrom, 6))))
+    .all();
+  if (skips.length >= SKIPS_PER_WEEK) throw invalid("You've already skipped a day this week.");
+  // Any part done is kept, and comes back if the skip is taken back.
+  saveDay(habitId, date, { value: row?.value ?? 0, status: "skipped", note });
+  return getHabit(habitId, today);
+}
+
+/** One line about a day. An empty note removes it. */
+export function setCheckinNote(habitId: number, date: string, note: string): HabitSummary {
+  const today = currentDay();
+  requireDay(date, today);
+  const text = parseInput(checkinNote, note);
+  requireHabit(habitId);
+  const row = logRow(habitId, date);
+  saveDay(habitId, date, { value: row?.value ?? 0, status: row?.status ?? "done", note: text });
+  return getHabit(habitId, today);
+}
+
+/** Hides the habit and keeps its streak from today to `until` (included). null ends a pause now. */
+export function pauseHabit(habitId: number, until: string | null): HabitSummary {
+  const today = currentDay();
+  requireHabit(habitId);
+  if (until !== null) {
+    if (!calendarDate.safeParse(until).success || until < today) throw invalid("Pick today or a later day.");
+    if (until > addDays(today, 365)) throw invalid("Pause for a year at most.");
+  }
+  const db = getDb();
+  db.transaction((tx) => {
+    // The pause today is in ends yesterday, or goes if it started today; pauses still to come go.
+    const current = tx.select().from(habitPauses).where(and(eq(habitPauses.habitId, habitId), gte(habitPauses.toDate, today))).all();
+    for (const pause of current) {
+      if (pause.fromDate >= today) tx.delete(habitPauses).where(eq(habitPauses.id, pause.id)).run();
+      else tx.update(habitPauses).set({ toDate: addDays(today, -1) }).where(eq(habitPauses.id, pause.id)).run();
+    }
+    if (until !== null) tx.insert(habitPauses).values({ habitId, fromDate: today, toDate: until }).run();
+  });
+  return getHabit(habitId, today);
+}
+
+function requireDuration(habitId: number): Habit {
+  const habit = requireHabit(habitId);
+  if (habit.type !== "duration") throw invalid("Only timed habits have a timer.");
+  return habit;
+}
+
+/** Starts the timer of a duration habit. It runs on the server, so closing the app doesn't stop it. */
+export function startTimer(habitId: number, now = new Date()): HabitSummary {
+  const habit = requireDuration(habitId);
+  if (habit.timerStartedAt) throw invalid("The timer is already running.");
+  getDb().update(habits).set({ timerStartedAt: now }).where(eq(habits.id, habitId)).run();
+  return getHabit(habitId);
+}
+
+/**
+ * Stops the timer and adds the whole minutes to the day it was started on (up to
+ * MAX_TIMER_MINUTES). With save false the time is thrown away.
+ */
+export function stopTimer(habitId: number, save = true, now = new Date()): { habit: HabitSummary; minutes: number; date: string } {
+  const habit = requireDuration(habitId);
+  const started = habit.timerStartedAt;
+  if (!started) throw invalid("The timer isn't running.");
+  const minutes = save ? Math.min(MAX_TIMER_MINUTES, Math.max(0, Math.round((now.getTime() - started.getTime()) / 60_000))) : 0;
+  const date = dayFor(started, getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? 4);
+  getDb().transaction((tx) => {
+    tx.update(habits).set({ timerStartedAt: null }).where(eq(habits.id, habitId)).run();
+    if (minutes === 0) return;
+    const row = logRow(habitId, date);
+    saveDay(habitId, date, { value: (row?.value ?? 0) + minutes, status: "done", note: row?.note ?? "" });
+  });
+  return { habit: getHabit(habitId), minutes, date };
+}
+
+export const slipInput = z.object({
+  at: z.iso.datetime({ offset: true }).optional().describe("When it happened, ISO 8601. Now if left out."),
+  note: checkinNote.optional().describe(`Optional, up to ${NOTE_MAX} characters.`),
+});
+
+/** Records a slip of a quit habit. It counts for the app day it happened on. */
+export function logSlip(habitId: number, input: z.input<typeof slipInput>, now = new Date()): { habit: HabitSummary; slip: SlipItem } {
+  const { at: atText, note = "" } = parseInput(slipInput, input);
+  if (requireHabit(habitId).type !== "quit") throw invalid("Only quit habits have slips.");
+  const at = atText ? new Date(atText) : now;
+  if (at.getTime() > now.getTime() + 60_000) throw invalid("That time hasn't come yet.");
+  const dayEndHour = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? 4;
+  const row = getDb()
+    .insert(habitSlips)
+    .values({ habitId, at, date: dayFor(at, dayEndHour), note })
+    .returning()
+    .get();
+  return { habit: getHabit(habitId), slip: slipItem(row) };
+}
+
+export type SlipItem = { id: number; at: string; date: string; note: string };
+
+export function slipItem(slip: HabitSlip): SlipItem {
+  return { id: slip.id, at: slip.at.toISOString(), date: slip.date, note: slip.note };
+}
+
+/** Permanent. Only the app offers this, for a slip logged by mistake. */
+export function deleteSlip(slipId: number): void {
+  getDb().delete(habitSlips).where(eq(habitSlips.id, slipId)).run();
+}
+
+export function isPausedOn(entry: HabitData, date: string): boolean {
+  return isPaused(entry.pauses, date);
 }

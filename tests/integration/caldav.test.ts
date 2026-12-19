@@ -417,7 +417,7 @@ describe("Habits today", () => {
     expect((await dav("GET", item(name(read), "habits"))).body).toContain("SUMMARY:📚 Read");
 
     expect((await edit(name(read), tick, undefined, "habits")).status).toBe(204);
-    expect(logged(read)).toEqual([{ habitId: read, date: "2026-12-13", value: 1 }]);
+    expect(logged(read)).toEqual([{ habitId: read, date: "2026-12-13", value: 1, status: "done", note: "" }]);
     expect(summaries()).toEqual(["Ticked habit “Read” for Sun 13 Dec"]);
     const ticked = await sync(first.token, HABITS);
     expect(ticked.changed).toEqual([name(read)]);

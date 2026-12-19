@@ -11,6 +11,7 @@ import {
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
+import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
@@ -66,20 +67,30 @@ export const settings = sqliteTable("settings", {
   calendarToken: text("calendar_token"),
   /** Shows today's check habits as a list in Apple Reminders. */
   habitsInReminders: integer("habits_in_reminders", { mode: "boolean" }).notNull().default(false),
+  /** Asks for a mood (1 to 5) each day on Today. */
+  moodOn: integer("mood_on", { mode: "boolean" }).notNull().default(false),
+  /** One push late in the day when a habit with a streak is still open. */
+  streakAlertOn: integer("streak_alert_on", { mode: "boolean" }).notNull().default(true),
+  streakAlertTime: text("streak_alert_time").notNull().default("22:30"),
 });
 
 export const habits = sqliteTable("habits", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   emoji: text("emoji").notNull().default(""),
-  type: text("type", { enum: ["check", "count"] }).notNull().default("check"),
+  type: text("type", { enum: HABIT_TYPES }).notNull().default("check"),
+  // A day's count, or minutes for a duration habit.
   target: integer("target").notNull().default(1),
   unit: text("unit"),
-  schedule: text("schedule", { enum: ["daily", "weekdays"] })
+  schedule: text("schedule", { enum: SCHEDULES })
     .notNull()
     .default("daily"),
   // Bit 0 = Monday … bit 6 = Sunday. Only used when schedule = 'weekdays'.
   weekdays: integer("weekdays").notNull().default(127),
+  // Days a week. Only used when schedule = 'weekly'.
+  perWeek: integer("per_week").notNull().default(3),
+  // A running timer of a duration habit. Kept here so it survives closing the app.
+  timerStartedAt: integer("timer_started_at", { mode: "timestamp_ms" }),
   reminderTime: text("reminder_time"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
@@ -94,9 +105,50 @@ export const habitLogs = sqliteTable(
       .references(() => habits.id, { onDelete: "cascade" }),
     date: text("date").notNull(),
     value: integer("value").notNull(),
+    // skipped: let off that day, so it neither counts nor breaks a streak. Its value is kept but doesn't count.
+    status: text("status", { enum: ["done", "skipped"] }).notNull().default("done"),
+    // One line about the day. A row may hold only a note.
+    note: text("note").notNull().default(""),
   },
   (t) => [primaryKey({ columns: [t.habitId, t.date] })],
 );
+
+/** "Pause until": the habit is hidden and its streak kept. Kept after it ends, so those days stay let off. */
+export const habitPauses = sqliteTable(
+  "habit_pauses",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    habitId: integer("habit_id")
+      .notNull()
+      .references(() => habits.id, { onDelete: "cascade" }),
+    // Both days included.
+    fromDate: text("from_date").notNull(),
+    toDate: text("to_date").notNull(),
+  },
+  (t) => [index("habit_pauses_habit").on(t.habitId)],
+);
+
+/** A slip of a quit habit. */
+export const habitSlips = sqliteTable(
+  "habit_slips",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    habitId: integer("habit_id")
+      .notNull()
+      .references(() => habits.id, { onDelete: "cascade" }),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    // The app day it counts for, fixed when it's logged.
+    date: text("date").notNull(),
+    note: text("note").notNull().default(""),
+  },
+  (t) => [index("habit_slips_habit").on(t.habitId, t.date)],
+);
+
+/** How the day felt, 1 (low) to 5 (great). Asked only when settings.mood_on. */
+export const moods = sqliteTable("moods", {
+  date: text("date").primaryKey(),
+  value: integer("value").notNull(),
+});
 
 export const lists = sqliteTable("lists", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -408,7 +460,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -416,6 +468,7 @@ export const activityLog = sqliteTable("activity_log", {
 
 export type Habit = typeof habits.$inferSelect;
 export type HabitLog = typeof habitLogs.$inferSelect;
+export type HabitSlip = typeof habitSlips.$inferSelect;
 export type List = typeof lists.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type TaskSeries = typeof taskSeries.$inferSelect;

@@ -172,3 +172,31 @@ describe("0008_class_lecturer", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0009_habit_upgrades", () => {
+  it("keeps habits, their logs and settings, with logs done, no notes and the new settings at their defaults", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0009").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, week_start) VALUES (1, 'sunday');
+      INSERT INTO habits (id, name, type, target, unit) VALUES (1, 'Read', 'check', 1, NULL), (2, 'Water', 'count', 8, 'glasses');
+      INSERT INTO habit_logs (habit_id, date, value) VALUES (1, '2026-12-10', 1), (2, '2026-12-10', 5);
+    `);
+    const read = () => ["habits", "habit_logs", "settings"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [habits, logs, settings] = read();
+
+    apply(db, files.find((file) => file.startsWith("0009"))!);
+
+    expect(read()).toEqual([
+      habits.map((row) => ({ ...row, per_week: 3, timer_started_at: null })),
+      logs.map((row) => ({ ...row, status: "done", note: "" })),
+      settings.map((row) => ({ ...row, mood_on: 0, streak_alert_on: 1, streak_alert_time: "22:30" })),
+    ]);
+    for (const table of ["habit_pauses", "habit_slips", "moods"]) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    db.exec("DELETE FROM habits WHERE id = 1");
+    expect(db.prepare("SELECT habit_id FROM habit_logs").all()).toEqual([{ habit_id: 2 }]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

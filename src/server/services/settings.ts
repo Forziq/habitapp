@@ -20,6 +20,9 @@ export const settingsFields = z.object({
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
   weekStart: z.enum(["monday", "sunday"]),
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
+  moodOn: z.boolean().describe("Ask for a mood, 1 to 5, each day on Today."),
+  streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
+  streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
 });
 export const settingsInput = settingsFields.partial();
 

@@ -64,6 +64,13 @@
       "when": 1797281839733,
       "tag": "0008_class_lecturer",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797715260784,
+      "tag": "0009_habit_upgrades",
+      "breakpoints": true
     }
   ]
 }

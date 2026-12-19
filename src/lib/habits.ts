@@ -1,39 +1,68 @@
-import { addDays, startOfWeek, weekdayIndex, type WeekStart } from "./day";
+import { addDays, daysBetween, startOfWeek, weekdayIndex, type WeekStart } from "./day";
+
+/** A check-in note is one short line. */
+export const NOTE_MAX_LENGTH = 140;
+
+export const HABIT_TYPES = ["check", "count", "duration", "quit"] as const;
+export const SCHEDULES = ["daily", "weekdays", "weekly"] as const;
 
 export type HabitRule = {
-  type: "check" | "count";
+  /** duration: minutes towards a target. quit: no ticks, only slips. */
+  type: (typeof HABIT_TYPES)[number];
   target: number;
-  schedule: "daily" | "weekdays";
+  /** weekly: any days, perWeek of them each week. */
+  schedule: (typeof SCHEDULES)[number];
   /** Bit 0 = Monday … bit 6 = Sunday. */
   weekdays: number;
+  perWeek?: number;
 };
 
 /** date → logged value */
 export type LogMap = ReadonlyMap<string, number>;
 
+/** A stretch of days off, both ends included. */
+export type Pause = { from: string; to: string };
+
+/** Days that neither count nor break a streak, and how weeks are cut. */
+export type DaysOff = { skipped?: ReadonlySet<string>; pauses?: readonly Pause[]; weekStart?: WeekStart };
+
 export const ALL_WEEKDAYS = 0b1111111;
 
+/** Due on that day. Never for "times a week" habits, which can be done on any day, or quit habits. */
 export function isScheduled(habit: HabitRule, date: string): boolean {
+  if (habit.type === "quit" || habit.schedule === "weekly") return false;
   if (habit.schedule === "daily") return true;
   return (habit.weekdays & (1 << weekdayIndex(date))) !== 0;
 }
 
 export function isDone(habit: HabitRule, value: number | undefined): boolean {
-  if (value === undefined) return false;
-  return habit.type === "count" ? value >= Math.max(1, habit.target) : value >= 1;
+  if (value === undefined || habit.type === "quit") return false;
+  return habit.type === "check" ? value >= 1 : value >= Math.max(1, habit.target);
+}
+
+export function isPaused(pauses: readonly Pause[] | undefined, date: string): boolean {
+  return pauses?.some((p) => p.from <= date && date <= p.to) ?? false;
+}
+
+/** Why a day is let off, if it is. */
+function dayOff(off: DaysOff, date: string): "skipped" | "paused" | null {
+  if (off.skipped?.has(date)) return "skipped";
+  return isPaused(off.pauses, date) ? "paused" : null;
 }
 
 export type Streaks = { current: number; best: number };
 
 /**
- * Streaks count scheduled days only. Unscheduled days neither add to nor
- * break a streak. Today, if not done yet, doesn't break the current streak.
+ * Streaks count scheduled days only (weeks for "times a week" habits). Unscheduled, skipped and
+ * paused days neither add to nor break a streak. Today, if not done yet, doesn't break the current
+ * streak, nor does the week of today.
  */
-export function streaks(habit: HabitRule, logs: LogMap, today: string): Streaks {
+export function streaks(habit: HabitRule, logs: LogMap, today: string, off: DaysOff = {}): Streaks {
   const doneDates = [...logs.keys()]
     .filter((d) => d <= today && isDone(habit, logs.get(d)))
     .sort();
   if (doneDates.length === 0 || !hasScheduledDay(habit)) return { current: 0, best: 0 };
+  if (habit.schedule === "weekly") return weeklyStreaks(habit, logs, doneDates[0], today, off);
 
   let best = 0;
   let run = 0;
@@ -42,7 +71,7 @@ export function streaks(habit: HabitRule, logs: LogMap, today: string): Streaks 
     if (isDone(habit, logs.get(d))) {
       run += 1;
       best = Math.max(best, run);
-    } else if (d !== today) {
+    } else if (d !== today && !dayOff(off, d)) {
       run = 0;
     }
   }
@@ -50,19 +79,60 @@ export function streaks(habit: HabitRule, logs: LogMap, today: string): Streaks 
   return { current: run, best };
 }
 
+function weeklyStreaks(habit: HabitRule, logs: LogMap, first: string, today: string, off: DaysOff): Streaks {
+  let best = 0;
+  let run = 0;
+  for (let from = startOfWeek(first, off.weekStart); from <= today; from = addDays(from, 7)) {
+    const { done, target } = weekProgress(habit, logs, from, today, off);
+    if (target === 0) continue;
+    if (done >= target) {
+      run += 1;
+      best = Math.max(best, run);
+    } else if (addDays(from, 6) < today) {
+      run = 0;
+    }
+  }
+  return { current: run, best };
+}
+
 function hasScheduledDay(habit: HabitRule): boolean {
-  return habit.schedule === "daily" || (habit.weekdays & ALL_WEEKDAYS) !== 0;
+  if (habit.type === "quit") return false;
+  return habit.schedule !== "weekdays" || (habit.weekdays & ALL_WEEKDAYS) !== 0;
+}
+
+export function skipsInWeek(skipped: ReadonlySet<string>, weekFrom: string): number {
+  const to = addDays(weekFrom, 6);
+  return [...skipped].filter((d) => weekFrom <= d && d <= to).length;
+}
+
+export type WeekProgress = { done: number; target: number };
+
+/**
+ * Days done in the week starting `weekFrom` (up to today), and the week's target: perWeek, less
+ * each skip, and never more than the days that weren't paused. A target of 0 leaves the week out.
+ */
+export function weekProgress(habit: HabitRule, logs: LogMap, weekFrom: string, today: string, off: DaysOff = {}, since?: string): WeekProgress {
+  let done = 0;
+  let open = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(weekFrom, i);
+    if (date <= today && isDone(habit, logs.get(date))) done += 1;
+    if (!isPaused(off.pauses, date) && (since === undefined || date >= since)) open += 1;
+  }
+  const skips = off.skipped ? skipsInWeek(off.skipped, weekFrom) : 0;
+  return { done, target: Math.max(0, Math.min((habit.perWeek ?? 1) - skips, open)) };
 }
 
 /** off: not due that day, still to come, or before the habit existed. */
-export type DayState = "done" | "part" | "missed" | "off";
+export type DayState = "done" | "part" | "skipped" | "paused" | "missed" | "off";
 
-export type HabitDay = { date: string; value: number; scheduled: boolean; state: DayState };
+export type HabitDay = { date: string; value: number; scheduled: boolean; state: DayState; note?: string };
 
 /** The state of a day that has been reached. Ticking a day that wasn't due still counts as done. */
-export function dayState(habit: HabitRule, value: number, scheduled: boolean): DayState {
+export function dayState(habit: HabitRule, value: number, scheduled: boolean, letOff: "skipped" | "paused" | null = null): DayState {
   if (isDone(habit, value)) return "done";
   if (value > 0) return "part";
+  if (letOff) return letOff;
   return scheduled ? "missed" : "off";
 }
 
@@ -71,21 +141,26 @@ export function firstDay(createdOn: string, logs: LogMap): string {
   return [...logs.keys()].reduce((first, date) => (date < first ? date : first), createdOn);
 }
 
-/** Every day from `from` to `to`, oldest first. `since` is the habit's first day. */
-export function habitDays(habit: HabitRule, logs: LogMap, from: string, to: string, today: string, since: string): HabitDay[] {
+/**
+ * Every day from `from` to `to`, oldest first. `since` is the habit's first day. Skipped and paused
+ * days aren't due. Pauses still to come show too.
+ */
+export function habitDays(habit: HabitRule, logs: LogMap, from: string, to: string, today: string, since: string, off: DaysOff = {}): HabitDay[] {
   const days: HabitDay[] = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const value = logs.get(date) ?? 0;
-    const scheduled = isScheduled(habit, date) && date >= since;
-    days.push({ date, value, scheduled, state: date > today ? "off" : dayState(habit, value, scheduled) });
+    const letOff = dayOff(off, date);
+    const scheduled = isScheduled(habit, date) && date >= since && !letOff;
+    const state = date > today ? (letOff === "paused" ? "paused" : "off") : dayState(habit, value, scheduled, letOff);
+    days.push({ date, value, scheduled, state });
   }
   return days;
 }
 
 /** The last `weeks` weeks (oldest first), seven days each. The last one contains today, so it may end with days to come. */
-export function historyWeeks(habit: HabitRule, logs: LogMap, today: string, since: string, weekStart: WeekStart, weeks = 12): HabitDay[][] {
+export function historyWeeks(habit: HabitRule, logs: LogMap, today: string, since: string, weekStart: WeekStart, weeks = 12, off: DaysOff = {}): HabitDay[][] {
   const first = addDays(startOfWeek(today, weekStart), -7 * (weeks - 1));
-  const days = habitDays(habit, logs, first, addDays(first, weeks * 7 - 1), today, since);
+  const days = habitDays(habit, logs, first, addDays(first, weeks * 7 - 1), today, since, off);
   return Array.from({ length: weeks }, (_, week) => days.slice(week * 7, week * 7 + 7));
 }
 
@@ -95,6 +170,25 @@ export type Completion = { done: number; due: number };
 export function completion(days: HabitDay[], today: string): Completion {
   const due = days.filter((d) => d.scheduled && (d.date < today || (d.date === today && d.state === "done")));
   return { done: due.filter((d) => d.state === "done").length, due: due.length };
+}
+
+/**
+ * Completion of a "times a week" habit over the weeks that start between `from` and `to`: each
+ * week that has ended is due its target; the week of today only once it's met.
+ */
+export function weeklyCompletion(habit: HabitRule, logs: LogMap, from: string, to: string, today: string, since: string, off: DaysOff = {}): Completion {
+  let done = 0;
+  let due = 0;
+  for (let week = startOfWeek(from, off.weekStart); week <= to && week <= today; week = addDays(week, 7)) {
+    if (week < from) continue;
+    const progress = weekProgress(habit, logs, week, today, off, since);
+    const met = Math.min(progress.done, progress.target);
+    if (addDays(week, 6) < today || met === progress.target) {
+      done += met;
+      due += progress.target;
+    }
+  }
+  return { done, due };
 }
 
 export function sumCompletion(parts: Completion[]): Completion {
@@ -123,7 +217,8 @@ export function countStep(target: number): number {
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** "Every day", "Mon to Sat" or "Mon, Wed, Fri". */
-export function scheduleLabel({ schedule, weekdays }: Pick<HabitRule, "schedule" | "weekdays">): string {
+export function scheduleLabel({ schedule, weekdays, perWeek = 1 }: Pick<HabitRule, "schedule" | "weekdays" | "perWeek">): string {
+  if (schedule === "weekly") return perWeek === 1 ? "Once a week" : perWeek === 2 ? "Twice a week" : `${perWeek} times a week`;
   if (schedule === "daily" || weekdays === ALL_WEEKDAYS) return "Every day";
   const on = DAY_NAMES.map((_, bit) => bit).filter((bit) => weekdays & (1 << bit));
   const isRun = on.length > 2 && on[on.length - 1] - on[0] === on.length - 1;
@@ -134,4 +229,43 @@ export function scheduleLabel({ schedule, weekdays }: Pick<HabitRule, "schedule"
 export function singular(unit: string): string {
   if (/(ss|sh|ch|x)es$/i.test(unit)) return unit.slice(0, -2);
   return /[^s]s$/i.test(unit) ? unit.slice(0, -1) : unit;
+}
+
+export type QuitRuns = { current: number; best: number };
+
+/** Days since the last slip (or since the start), and the longest stretch between slips. */
+export function quitRuns(slipDays: readonly string[], since: string, today: string): QuitRuns {
+  const slips = [...new Set(slipDays)].filter((d) => d <= today).sort();
+  let best = 0;
+  let previous = slips.length > 0 && slips[0] < since ? slips[0] : since;
+  for (const day of slips) {
+    best = Math.max(best, daysBetween(previous, day));
+    previous = day;
+  }
+  const current = Math.max(0, daysBetween(previous, today));
+  return { current, best: Math.max(best, current) };
+}
+
+/** Slips in each of the last `weeks` weeks, oldest first, the week of today last. */
+export function slipsPerWeek(slipDays: readonly string[], today: string, weekStart: WeekStart, weeks = 12): { from: string; slips: number }[] {
+  const last = startOfWeek(today, weekStart);
+  return Array.from({ length: weeks }, (_, i) => {
+    const from = addDays(last, -7 * (weeks - 1 - i));
+    const to = addDays(from, 6);
+    return { from, slips: slipDays.filter((d) => from <= d && d <= to).length };
+  });
+}
+
+/** "8 glasses", "30 min", or "" for habits that tick once. */
+export function targetLabel({ type, target, unit }: Pick<HabitRule, "type" | "target"> & { unit: string | null }): string {
+  if (type === "duration") return `${target.toLocaleString("en-GB")} min`;
+  if (type !== "count") return "";
+  return `${target.toLocaleString("en-GB")}${unit ? ` ${unit}` : ""}`;
+}
+
+export const TYPE_NAMES: Record<HabitRule["type"], string> = { check: "Tick once", count: "Count", duration: "Timed", quit: "Quit" };
+
+/** "4 days", "1 week": a streak with its unit. */
+export function streakText(value: number, unit: "day" | "week"): string {
+  return `${value} ${unit}${value === 1 ? "" : "s"}`;
 }
