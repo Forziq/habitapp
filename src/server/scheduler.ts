@@ -1,11 +1,12 @@
-import { and, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, isNotNull, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { habitLogs, habits, notificationLog, settings, tasks } from "@/db/schema";
+import { notificationLog, settings, tasks } from "@/db/schema";
 import { dayFor } from "@/lib/day";
 import { dueNotifications, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
+import { listHabits } from "@/server/services/habits";
 import { tidyConnections } from "@/server/services/oauth";
 import { reportError } from "@/server/report-error";
 
@@ -18,6 +19,8 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   morningOn: true,
   eveningTime: "21:00",
   eveningOn: true,
+  streakAlertOn: true,
+  streakAlertTime: "22:30",
 };
 
 /** One pass: work out what is due, record it in notification_log, send what is new. */
@@ -27,20 +30,9 @@ export async function runTick(now = new Date()): Promise<void> {
   db.delete(notificationLog).where(lt(notificationLog.sentAt, new Date(now.getTime() - LOG_RETENTION_MS))).run();
 
   // Single user: the one settings row (or the defaults before it exists).
-  const s = db.select().from(settings).get() ?? DEFAULT_SETTINGS;
+  const row = db.select().from(settings).get();
+  const s = row ?? DEFAULT_SETTINGS;
   const today = dayFor(now, s.dayEndHour);
-
-  const activeHabits = db.select().from(habits).where(isNull(habits.archivedAt)).all();
-  const todayLogs = new Map(
-    activeHabits.length === 0
-      ? []
-      : db
-          .select({ habitId: habitLogs.habitId, value: habitLogs.value })
-          .from(habitLogs)
-          .where(and(eq(habitLogs.date, today), inArray(habitLogs.habitId, activeHabits.map((h) => h.id))))
-          .all()
-          .map((r) => [r.habitId, r.value]),
-  );
   const openTasks = db
     .select({
       id: tasks.id,
@@ -56,7 +48,8 @@ export async function runTick(now = new Date()): Promise<void> {
   const due = dueNotifications({
     now,
     settings: s,
-    habits: activeHabits.map((h) => ({ ...h, todayValue: todayLogs.get(h.id) ?? 0 })),
+    // Paused, skipped, archived and quit habits are never due.
+    habits: listHabits(today, row?.weekStart ?? "monday"),
     tasks: openTasks,
   });
 

@@ -1,5 +1,4 @@
 import { addDays, appDayInstant, dayFor, dublinInstant } from "./day";
-import { isDone, isScheduled, type HabitRule } from "./habits";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
 export const CATCH_UP_MS = 15 * 60_000;
@@ -13,16 +12,25 @@ export type NotificationSettings = {
   morningOn: boolean;
   eveningTime: string;
   eveningOn: boolean;
+  streakAlertOn: boolean;
+  streakAlertTime: string;
 };
 
-export type ReminderHabit = HabitRule & {
+export type ReminderHabit = {
   id: number;
   name: string;
   emoji: string;
+  type: "check" | "count" | "duration" | "quit";
+  target: number;
   unit: string | null;
   reminderTime: string | null;
   /** Value logged for the app day that contains `now` (0 if none). */
   todayValue: number;
+  /** On today's list: active, not paused or skipped, and due. */
+  dueToday: boolean;
+  doneToday: boolean;
+  streakUnit: "day" | "week";
+  currentStreak: number;
 };
 
 /** Open tasks only: not completed and not deleted. */
@@ -45,7 +53,6 @@ export type DueNotification = {
 type Input = {
   now: Date;
   settings: NotificationSettings;
-  /** Active (not archived) habits. */
   habits: ReminderHabit[];
   tasks: ReminderTask[];
 };
@@ -76,8 +83,8 @@ function listNames(names: string[], max = 4): string {
 export function dueNotifications({ now, settings, habits, tasks }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
-  const scheduled = habits.filter((h) => isScheduled(h, today));
-  const undone = scheduled.filter((h) => !isDone(h, h.todayValue));
+  const scheduled = habits.filter((h) => h.dueToday);
+  const undone = scheduled.filter((h) => !h.doneToday);
   const out: DueNotification[] = [];
 
   if (settings.morningOn && isDueNow(at(settings.morningTime), now)) {
@@ -114,9 +121,17 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
       body:
         h.type === "count"
           ? `${h.todayValue} of ${h.target}${h.unit ? ` ${h.unit}` : ""} so far today.`
-          : "Time for this habit.",
+          : h.type === "duration"
+            ? `${h.todayValue} of ${h.target} min so far today.`
+            : "Time for this habit.",
       url: "/",
     });
+  }
+
+  const atRisk = streaksAtRisk(habits);
+  if (settings.streakAlertOn && atRisk.length > 0 && isDueNow(at(settings.streakAlertTime), now)) {
+    const { lead, rest } = streakRiskSentence(atRisk, settings.dayEndHour);
+    out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/" });
   }
 
   for (const t of tasks) {
@@ -149,4 +164,22 @@ function taskWhen(dueDate: string, dueTime: string | null, today: string): strin
           timeZone: "UTC",
         }).format(new Date(`${dueDate}T00:00:00Z`));
   return dueTime ? `Due ${day} at ${dueTime}` : `Due ${day}`;
+}
+
+/** Habits due today and still open whose streak of days would end tonight. */
+export function streaksAtRisk<H extends ReminderHabit>(habits: H[]): H[] {
+  return habits.filter((h) => h.dueToday && !h.doneToday && h.streakUnit === "day" && h.currentStreak > 0);
+}
+
+/** "Meditate" + " is still open. Tick it before 04:00 to keep your 4-day streak." The names go first, so they can be bold. */
+export function streakRiskSentence(atRisk: Pick<ReminderHabit, "name" | "type" | "currentStreak">[], dayEndHour: number): { lead: string; rest: string } {
+  const names = atRisk.map((h) => h.name);
+  const lead = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const verb = atRisk.every((h) => h.type === "check") ? "Tick" : "Finish";
+  const end = `${String(dayEndHour).padStart(2, "0")}:00`;
+  const rest =
+    atRisk.length === 1
+      ? ` is still open. ${verb} it before ${end} to keep your ${atRisk[0].currentStreak}-day streak.`
+      : ` are still open. ${verb} them before ${end} to keep their streaks.`;
+  return { lead, rest };
 }

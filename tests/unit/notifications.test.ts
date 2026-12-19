@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dueNotifications,
+  streakRiskSentence,
   type NotificationSettings,
   type ReminderHabit,
   type ReminderTask,
@@ -12,6 +13,8 @@ const settings: NotificationSettings = {
   morningOn: true,
   eveningTime: "21:00",
   eveningOn: true,
+  streakAlertOn: false,
+  streakAlertTime: "22:30",
 };
 
 const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({
@@ -21,10 +24,12 @@ const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({
   unit: null,
   type: "check",
   target: 1,
-  schedule: "daily",
-  weekdays: 0b1111111,
   reminderTime: null,
   todayValue: 0,
+  dueToday: true,
+  doneToday: false,
+  streakUnit: "day",
+  currentStreak: 0,
   ...over,
 });
 
@@ -60,11 +65,11 @@ describe("habit reminders", () => {
   });
 
   it("is not sent when a check habit is done", () => {
-    expect(run("2026-12-11T18:00:00Z", { habits: [habit({ reminderTime: "18:00", todayValue: 1 })] })).toHaveLength(0);
+    expect(run("2026-12-11T18:00:00Z", { habits: [habit({ reminderTime: "18:00", todayValue: 1, doneToday: true })] })).toHaveLength(0);
   });
 
   it("is not sent when a count habit reached its target", () => {
-    const h = habit({ type: "count", target: 8, unit: "glasses", reminderTime: "18:00", todayValue: 8 });
+    const h = habit({ type: "count", target: 8, unit: "glasses", reminderTime: "18:00", todayValue: 8, doneToday: true });
     expect(run("2026-12-11T18:00:00Z", { habits: [h] })).toHaveLength(0);
   });
 
@@ -75,7 +80,7 @@ describe("habit reminders", () => {
 
   it("is not sent when unscheduled today", () => {
     // 2026-12-11 is a Friday (bit 4); allow Monday only.
-    const h = habit({ reminderTime: "18:00", schedule: "weekdays", weekdays: 0b0000001 });
+    const h = habit({ reminderTime: "18:00", dueToday: false });
     expect(run("2026-12-11T18:00:00Z", { habits: [h] })).toHaveLength(0);
   });
 
@@ -136,6 +141,35 @@ describe("summaries", () => {
   it("sends the evening summary only while a habit is undone", () => {
     const on = { settings: { eveningOn: true } };
     expect(run("2026-12-11T21:00:00Z", { ...on, habits: [habit()] }).map((n) => n.key)).toEqual(["evening:2026-12-11"]);
-    expect(run("2026-12-11T21:00:00Z", { ...on, habits: [habit({ todayValue: 1 })] })).toHaveLength(0);
+    expect(run("2026-12-11T21:00:00Z", { ...on, habits: [habit({ todayValue: 1, doneToday: true })] })).toHaveLength(0);
+  });
+});
+
+describe("streak at risk", () => {
+  const on = { settings: { streakAlertOn: true } };
+  const meditate = habit({ name: "Meditate", currentStreak: 4 });
+
+  it("sends one push at the time when a habit with a streak is still open", () => {
+    const sent = run("2026-12-11T22:30:00Z", { ...on, habits: [meditate, habit({ id: 2, name: "Read", currentStreak: 0 })] });
+    expect(sent.map((n) => [n.key, n.body])).toEqual([
+      ["streak:2026-12-11", "Meditate is still open. Tick it before 04:00 to keep your 4-day streak."],
+    ]);
+    expect(run("2026-12-11T22:29:00Z", { ...on, habits: [meditate] })).toHaveLength(0);
+  });
+
+  it("leaves out done, skipped or paused habits, weekly ones, and is off when turned off", () => {
+    const at = "2026-12-11T22:30:00Z";
+    expect(run(at, { ...on, habits: [{ ...meditate, doneToday: true }] })).toHaveLength(0);
+    expect(run(at, { ...on, habits: [{ ...meditate, dueToday: false }] })).toHaveLength(0);
+    expect(run(at, { ...on, habits: [{ ...meditate, streakUnit: "week" }] })).toHaveLength(0);
+    expect(run(at, { habits: [meditate] })).toHaveLength(0);
+  });
+
+  it("names several habits", () => {
+    const water = habit({ name: "Drink water", type: "count", currentStreak: 2 });
+    expect(streakRiskSentence([meditate, water, { ...meditate, name: "Read" }], 4)).toEqual({
+      lead: "Meditate, Drink water and Read",
+      rest: " are still open. Finish them before 04:00 to keep their streaks.",
+    });
   });
 });
