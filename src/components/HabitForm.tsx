@@ -10,7 +10,7 @@ import { Toggle } from "@/components/Toggle";
 import { useToast } from "@/components/Toast";
 import { useIsDesktop } from "@/components/useIsDesktop";
 import { DAYS, WeekdayPicker } from "@/components/WeekdayPicker";
-import { ALL_WEEKDAYS, scheduleLabel } from "@/lib/habits";
+import { ALL_WEEKDAYS, scheduleLabel, type HabitRule } from "@/lib/habits";
 import { createHabit, deleteHabit, updateHabit } from "@/server/actions/habits";
 import type { HabitInput, HabitSummary } from "@/server/services/habits";
 
@@ -30,11 +30,12 @@ type Props = {
 function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [emoji, setEmoji] = useState(initial?.emoji ?? "");
-  const [type, setType] = useState<"check" | "count">(initial?.type ?? "check");
+  const [type, setType] = useState<HabitRule["type"]>(initial?.type ?? "check");
   const [target, setTarget] = useState(String(initial?.target ?? 1));
   const [unit, setUnit] = useState(initial?.unit ?? "");
-  const [schedule, setSchedule] = useState<"daily" | "weekdays">(initial?.schedule ?? "daily");
+  const [schedule, setSchedule] = useState<HabitRule["schedule"]>(initial?.schedule ?? "daily");
   const [weekdays, setWeekdays] = useState(initial?.schedule === "weekdays" ? (initial.weekdays ?? ALL_WEEKDAYS) : ALL_WEEKDAYS);
+  const [perWeek, setPerWeek] = useState(String(initial?.perWeek ?? 3));
   const [reminderOn, setReminderOn] = useState(Boolean(initial?.reminderTime));
   const [reminder, setReminder] = useState(initial?.reminderTime ?? DEFAULT_REMINDER);
   const desktop = useIsDesktop();
@@ -42,7 +43,16 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [saving, setSaving] = useState(false);
 
   const isCount = type === "count";
+  const isTimed = type === "duration";
+  const isQuit = type === "quit";
   const someDays = schedule === "weekdays";
+  const weekly = schedule === "weekly";
+
+  /** A new timed habit starts at 30 minutes rather than 1. */
+  function pickType(next: HabitRule["type"]) {
+    if (next === "duration" && type !== "duration" && Number(target) <= 1) setTarget("30");
+    setType(next);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,11 +63,12 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
       name,
       emoji,
       type,
-      target: isCount ? Number(target) : 1,
+      target: isCount || isTimed ? Number(target) : 1,
       unit: isCount && unit.trim() ? unit : null,
-      schedule,
+      schedule: isQuit ? "daily" : schedule,
       weekdays: someDays ? weekdays : ALL_WEEKDAYS,
-      reminderTime: reminderOn && reminder ? reminder : null,
+      perWeek: Number(perWeek) || 3,
+      reminderTime: !isQuit && reminderOn && reminder ? reminder : null,
     });
     setSaving(false);
     if (!result.ok) setError(result.error);
@@ -72,8 +83,9 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
     }
   }
 
-  const progress = isCount ? `0 / ${Number(target || 0).toLocaleString("en-GB")} ${unit}`.trim() : "Tick once";
-  const when = someDays && weekdays === 0 ? "Pick at least one day" : scheduleLabel({ schedule, weekdays });
+  const amount = Number(target || 0).toLocaleString("en-GB");
+  const progress = isQuit ? "0 days since a slip" : isCount ? `0 / ${amount} ${unit}`.trim() : isTimed ? `0 / ${amount} min` : "Tick once";
+  const when = isQuit ? "No ticks, only slips" : someDays && weekdays === 0 ? "Pick at least one day" : scheduleLabel({ schedule, weekdays, perWeek: Number(perWeek) || 3 });
 
   return (
     <form id={HABIT_FORM_ID} onSubmit={submit} className="space-y-3.5 desk:space-y-4">
@@ -86,10 +98,15 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
         <SegmentedControl
           name="habit-type"
           legend="Type"
-          options={[{ value: "check", label: "Tick once" }, { value: "count", label: "Count" }]}
+          options={[
+            { value: "check", label: "Tick once" },
+            { value: "count", label: "Count" },
+            { value: "duration", label: "Timed" },
+            { value: "quit", label: "Quit" },
+          ]}
           value={type}
-          onChange={setType}
-          className="max-desk:col-span-2"
+          onChange={pickType}
+          className="col-span-2 desk:col-span-3"
         />
         {isCount && (
           <>
@@ -97,36 +114,61 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
             <Field id="habit-unit" label="Unit" maxLength={20} placeholder="glasses" value={unit} onChange={(e) => setUnit(e.target.value)} className="fade-in" />
           </>
         )}
+        {isTimed && (
+          <Field id="habit-target" label="Minutes a day" type="number" inputMode="numeric" figure min={1} max={600} required value={target} onChange={(e) => setTarget(e.target.value)} className="fade-in" />
+        )}
+        {isQuit && <p className="text-small col-span-2 text-ink-2 desk:col-span-3">No daily tick. Log a slip when it happens; the habit counts the days since.</p>}
       </div>
 
-      <div className="desk:hidden">
-        <SegmentedControl
-          name="habit-schedule"
-          legend="Schedule"
-          options={[{ value: "daily", label: "Every day" }, { value: "weekdays", label: "Some days" }]}
-          value={schedule}
-          onChange={setSchedule}
-        />
-        {someDays && (
-          <div className="mt-2.5">
-            <WeekdayPicker value={weekdays} onToggle={pickDay} />
+      {!isQuit && (
+        <div>
+          <div className="desk:hidden">
+            <SegmentedControl
+              name="habit-schedule"
+              legend="Schedule"
+              options={[{ value: "daily", label: "Every day" }, { value: "weekdays", label: "Some days" }, { value: "weekly", label: "A week" }]}
+              value={schedule}
+              onChange={setSchedule}
+            />
+            {someDays && (
+              <div className="mt-2.5">
+                <WeekdayPicker value={weekdays} onToggle={pickDay} />
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <fieldset className="max-desk:hidden">
-        <legend className="text-label text-ink-3">Schedule</legend>
-        <div className="mt-0.5 flex gap-1.5">
-          <Chip kind="choice" selected={!someDays} onClick={() => setSchedule("daily")}>Every day</Chip>
-          {DAYS.map((day, bit) => (
-            <Chip key={day} kind="choice" selected={someDays && (weekdays & (1 << bit)) !== 0} onClick={() => pickDay(bit)}>
-              {day.slice(0, 3)}
-            </Chip>
-          ))}
+          <fieldset className="max-desk:hidden">
+            <legend className="text-label text-ink-3">Schedule</legend>
+            <div className="mt-0.5 flex flex-wrap gap-1.5">
+              <Chip kind="choice" selected={schedule === "daily"} onClick={() => setSchedule("daily")}>Every day</Chip>
+              {DAYS.map((day, bit) => (
+                <Chip key={day} kind="choice" selected={someDays && (weekdays & (1 << bit)) !== 0} onClick={() => pickDay(bit)}>
+                  {day.slice(0, 3)}
+                </Chip>
+              ))}
+              <Chip kind="choice" selected={weekly} onClick={() => setSchedule("weekly")}>Times a week</Chip>
+            </div>
+          </fieldset>
+          {weekly && (
+            <div className="fade-in mt-2.5 flex min-h-11 items-center gap-3">
+              <label htmlFor="habit-per-week" className="flex-1">Days a week</label>
+              <input
+                id="habit-per-week"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={6}
+                required
+                value={perWeek}
+                onChange={(e) => setPerWeek(e.target.value)}
+                className={`${fieldClass} mono w-20! text-center`}
+              />
+            </div>
+          )}
         </div>
-      </fieldset>
+      )}
 
       <div className="grid gap-3.5 desk:grid-cols-2 desk:gap-3">
-        <div>
+        <div className={isQuit ? "hidden" : ""}>
           <p className="text-label mb-1.5 text-ink-3 max-desk:hidden">Reminder</p>
           <div className="flex min-h-11 items-center gap-3">
             <span aria-hidden className="flex-1 desk:hidden">Reminder</span>

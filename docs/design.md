@@ -61,6 +61,19 @@ unit or total sits next to its figure, smaller and in `ink-3`.
   border, icon and words. **Segmented** raised track with a sliding surface pill. **Chip** 36 px:
   view chips fill with ink when on, form chips with soft accent. **Toggle** 51 × 31.
 - **Ring** 44 px box, r 18, 3.5 px stroke, the habit's emoji inside; done = filled disc with a tick. **TaskBox** 24 px, radius 6.
+- **Day states** (squares and calendar cells): done = accent fill; part = soft tint + accent outline; skipped = empty
+  with a 1.5 px `line-strong` outline; paused = diagonal `track` stripes (`bg-paused`), days to come included;
+  missed = `track`. Legends name skipped and paused only when they appear. Notes show in the tooltip.
+- **Habit kinds**: tick once, count, timed (minutes; the ring on Today starts and stops a timer that runs on the
+  server, and its row says "Timer 4:05 + 12 min"), and quit (no ring on Today; its page leads with days since the
+  last slip, then best run, slips a week and the latest slips). "Times a week" habits stay on Today until the
+  week is met and say "2 of 3 this week"; their streak counts weeks.
+- **Skip and pause**: Skip today is a quiet button on desktop and a ghost link by the calendar on phones, once a
+  week; a skipped Today card says it won't break the streak, with Undo skip. Pause opens a sheet with one date
+  ("Back on …"); a paused habit shows a line card with Resume and leaves Today.
+- **NoteCard** one line about today (140 characters), in the right column under Today. **StreakBanner** late in
+  the day on Today: `raised` fill, flame in `accent-text`, the habit names bold, the same words as the push.
+  **MoodCard** (when turned on) five 56 px buttons, number over word; the chosen one is soft accent with the ring.
 - **Card**, **ListGroup / ListRow** (min 56 px, 1 px lines, swipe actions), **DataTable**, **Menu** (•••),
   **Badge** 22 px, **DayBar** 6 px, **DaySquare** 14 px, **Figure** (rolls or counts up), **Toast** (ink,
   5 s; errors are soft red and stay), **Sheet**, **ConfirmSheet** (names the thing, offers the safe

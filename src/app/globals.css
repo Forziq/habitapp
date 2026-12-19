@@ -136,6 +136,9 @@
 @utility duration-step { --tw-duration: var(--step); transition-duration: var(--step); }
 
 /* Type scale (docs/design.md › Type), sizes in rem. */
+/* A paused day: diagonal track stripes, so it reads apart from missed without colour. */
+@utility bg-paused { background-image: repeating-linear-gradient(135deg, var(--track) 0 2px, transparent 2px 5px); }
+
 @utility text-display { font-size: 2rem; line-height: 2.25rem; font-weight: 600; letter-spacing: -0.025em; }
 @utility text-title { font-size: 1.25rem; line-height: 1.625rem; font-weight: 600; letter-spacing: -0.015em; }
 @utility text-head { font-size: 1rem; line-height: 1.375rem; font-weight: 600; }

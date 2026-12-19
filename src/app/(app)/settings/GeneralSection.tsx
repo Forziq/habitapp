@@ -9,6 +9,7 @@ import { fieldClass } from "@/components/Field";
 import { Ring } from "@/components/Ring";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
+import { Toggle } from "@/components/Toggle";
 import { ACCENT_PALETTE, accentStyle } from "@/lib/accent";
 import { updateSettings } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";
@@ -65,6 +66,13 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
               <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
             ))}
           </select>
+        </Row>
+        <Row>
+          <span aria-hidden className="flex-1">
+            Ask for a mood
+            <span className="text-small block text-ink-2">How the day felt, 1 to 5, on Today.</span>
+          </span>
+          <Toggle id="mood-on" label="Ask for a mood each day" checked={current.moodOn} onChange={(moodOn) => save({ moodOn })} />
         </Row>
       </Section>
 

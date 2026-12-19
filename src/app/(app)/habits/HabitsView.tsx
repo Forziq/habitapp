@@ -16,18 +16,25 @@ import { Ring } from "@/components/Ring";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { SortableGroup } from "@/components/SortableGroup";
 import { useToast } from "@/components/Toast";
-import { weekdayName } from "@/lib/dates";
-import { scheduleLabel } from "@/lib/habits";
+import { shortDate, weekdayName } from "@/lib/dates";
+import { scheduleLabel, targetLabel } from "@/lib/habits";
 import { reorderHabits, setHabitArchived } from "@/server/actions/habits";
 import type { HabitCard, HabitOverview } from "@/server/services/habit-stats";
 import { HabitsTable } from "./HabitsTable";
 
 type Props = Pick<HabitOverview, "thisWeek" | "last30"> & { today: string; active: HabitCard[]; archived: HabitCard[] };
 
-/** "Every day · 8 glasses · 10:00" */
+/** "Every day · 8 glasses · 10:00", "Paused until Mon 28 Dec" or "Quit · 3 slips" */
 function summary(habit: HabitCard): string {
-  const target = habit.type === "count" ? `${habit.target.toLocaleString("en-GB")}${habit.unit ? ` ${habit.unit}` : ""}` : null;
-  return [scheduleLabel(habit), target, habit.reminderTime].filter(Boolean).join(" · ");
+  if (habit.pausedUntil) return `Paused until ${shortDate(habit.pausedUntil)}`;
+  if (habit.type === "quit") return `Quit · ${habit.slips} ${habit.slips === 1 ? "slip" : "slips"}`;
+  return [scheduleLabel(habit), targetLabel(habit), habit.reminderTime].filter(Boolean).join(" · ");
+}
+
+/** What the figure on the right counts. */
+function streakCaption(habit: HabitCard): string {
+  if (habit.type === "quit") return habit.currentStreak === 1 ? "day clean" : "days clean";
+  return `${habit.streakUnit} streak`;
 }
 
 export function HabitsView({ today, active, archived, thisWeek, last30 }: Props) {
@@ -159,7 +166,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                     index={index}
                     chevron={!reordering}
                     leading={
-                      <Ring value={habit.last30 ?? 0} target={100} index={index} label={habit.last30 === null ? "Nothing due yet" : `${habit.last30}% over the last 30 days`}>
+                      <Ring value={habit.last30 ?? 0} target={100} index={index} label={habit.type === "quit" ? "Quit habit, no ticks" : habit.last30 === null ? "Nothing due yet" : `${habit.last30}% over the last 30 days`}>
                         <span className="mono text-[0.6875rem] font-semibold">{habit.last30 ?? "—"}</span>
                       </Ring>
                     }
@@ -169,7 +176,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                       !reordering && (
                         <span className="text-right">
                           <span className="mono block text-[0.9375rem] font-semibold">{habit.currentStreak}</span>
-                          <span className="text-small block text-ink-3">day streak</span>
+                          <span className="text-small block text-ink-3">{streakCaption(habit)}</span>
                         </span>
                       )
                     }

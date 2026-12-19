@@ -173,7 +173,7 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
 
   return (
     <>
-      <Section title="Notifications">
+      <Section title="Notifications" note="Streak at risk sends one late reminder when a habit with a streak is still open, and shows the same on Today.">
         <SummaryRow
           label="Morning summary"
           on={summaries.morningOn}
@@ -187,6 +187,13 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
           time={summaries.eveningTime}
           onToggle={(eveningOn) => save({ eveningOn })}
           onTime={(eveningTime) => save({ eveningTime })}
+        />
+        <SummaryRow
+          label="Streak at risk"
+          on={summaries.streakAlertOn}
+          time={summaries.streakAlertTime}
+          onToggle={(streakAlertOn) => save({ streakAlertOn })}
+          onTime={(streakAlertTime) => save({ streakAlertTime })}
         />
       </Section>
 
@@ -250,7 +257,7 @@ function SummaryRow({ label, on, time, onToggle, onTime }: {
         onChange={(e) => e.target.value && onTime(e.target.value)}
         className="mono h-11 appearance-none rounded-control bg-transparent px-2 text-base text-ink-2 hover:bg-raised desk:text-sm [&::-webkit-calendar-picker-indicator]:hidden"
       />
-      <Toggle id={`${label.toLowerCase().replace(" ", "-")}-toggle`} label={label} checked={on} onChange={onToggle} />
+      <Toggle id={`${label.toLowerCase().replaceAll(" ", "-")}-toggle`} label={label} checked={on} onChange={onToggle} />
     </Row>
   );
 }

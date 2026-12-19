@@ -5,6 +5,8 @@ import type { DayState, HabitDay } from "@/lib/habits";
 const STATES: Record<DayState, string> = {
   done: "bg-accent-ring",
   part: "bg-accent-soft inset-ring-[1.5px] inset-ring-accent-ring",
+  skipped: "inset-ring-[1.5px] inset-ring-line-strong",
+  paused: "bg-paused inset-ring-1 inset-ring-track",
   missed: "bg-track",
   off: "bg-track",
 };

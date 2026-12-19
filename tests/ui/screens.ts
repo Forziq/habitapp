@@ -17,8 +17,8 @@ async function openDialog(page: Page, name: string, trigger: () => Promise<void>
   await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor({ state: "visible" });
 }
 
-async function goToHabitDetail(page: Page) {
-  await page.getByRole("link", { name: /^Drink water/ }).click();
+async function goToHabitDetail(page: Page, name = /^Drink water/) {
+  await page.getByRole("link", { name }).filter({ visible: true }).first().click();
   await page.waitForURL(/\/habits\/\d+$/);
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
@@ -123,7 +123,9 @@ export const screens: ScreenEntry[] = [
   { id: "today", path: "/", signedIn: true },
   { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
-  { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
+  { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
+  { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
+  { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   { id: "classes", path: "/classes", signedIn: true },
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-import", path: "/classes/import", signedIn: true },
@@ -199,6 +201,31 @@ export const openStates: ScreenEntry[] = [
       await goToHabitDetail(page);
       await click(page, "button", "More actions")();
       await page.getByRole("menuitem", { name: "Archive" }).waitFor();
+    },
+  },
+  {
+    id: "habit-detail-pause",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page);
+      const button = page.getByRole("button", { name: "Pause", exact: true }).filter({ visible: true });
+      await openDialog(page, "Pause Drink water", async () => {
+        if (await button.count()) await button.click();
+        else {
+          await click(page, "button", "More actions")();
+          await page.getByRole("menuitem", { name: "Pause" }).click();
+        }
+      });
+    },
+  },
+  {
+    id: "habit-quit-slip",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page, /No phone in bed/);
+      await openDialog(page, "Log a slip", click(page, "button", "Log a slip"));
     },
   },
   {
@@ -425,7 +452,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "today", path: "/", signedIn: true },
   { id: "habits", path: "/habits", signedIn: true },
-  { id: "habit-detail", path: "/habits", signedIn: true, open: goToHabitDetail },
+  { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
+  { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
+  { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   {
     id: "tasks-task-open",
     path: "/tasks/upcoming",

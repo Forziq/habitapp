@@ -80,15 +80,18 @@ export async function getHabitDetail(id: number): Promise<({ today: string } & H
 export async function getTodayView() {
   const { settings: s, today } = await getAppContext();
   const { habits, thisWeek } = habitOverview(today, s.weekStart);
-  const { overdue, dueToday, classes, events } = getToday(today);
+  const { overdue, dueToday, classes, events, mood } = getToday(today);
   const series = listSeries();
   return {
     today,
     now: Date.now(),
     dayEndHour: s.dayEndHour,
     anyHabits: habits.some((h) => !h.archived),
-    habits: habits.filter((h) => !h.archived && h.scheduledToday),
+    // Due today, or done today though it wasn't due.
+    habits: habits.filter((h) => h.dueToday || (h.doneToday && !h.archived)),
     perDay: thisWeek.perDay,
+    mood: s.moodOn ? mood : undefined,
+    streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
     overdue,
     dueToday,
     classes,

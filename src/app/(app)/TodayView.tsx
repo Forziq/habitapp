@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Plus, Search } from "lucide-react";
+import { Check, Flame, Minus, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
@@ -21,12 +21,14 @@ import { useSearch } from "@/components/Search";
 import { TaskRow } from "@/components/TaskRow";
 import { useToast } from "@/components/Toast";
 import { useClock } from "@/components/useClock";
+import { elapsed, useElapsed } from "@/components/useElapsed";
 import { useTaskActions } from "@/components/useTaskActions";
 import { dayMonthLong, hoursAndMinutes, longDate, relativeDay, weekdayName } from "@/lib/dates";
 import type { DayClock } from "@/lib/day";
 import { countStep, dayState, isDone } from "@/lib/habits";
+import { streakRiskSentence, streaksAtRisk } from "@/lib/notifications";
 import { momentOf } from "@/lib/schedule";
-import { setHabitLog } from "@/server/actions/habits";
+import { setHabitLog, setMood, startTimer, stopTimer } from "@/server/actions/habits";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassItem, ClassOnDay } from "@/server/services/classes";
 import type { HabitCard } from "@/server/services/habit-stats";
@@ -44,6 +46,10 @@ type Props = {
   habits: HabitCard[];
   /** Habits done a day so far this week. */
   perDay: number;
+  /** Today's mood, null if not given; left out when mood is turned off. */
+  mood?: number | null;
+  /** When the streak-at-risk banner may show (HH:MM), or null when it's off. */
+  streakAlert: string | null;
   overdue: TaskItem[];
   dueToday: TaskItem[];
   classes: ClassOnDay[];
@@ -76,7 +82,7 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, mood, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
@@ -98,8 +104,21 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
     });
   }
 
-  /** The ring ticks a habit on or off. For a count that jumps to the target or to 0, so it can be undone. */
+  /** The ring ticks a habit on or off. For a count that jumps to the target or to 0, so it can be undone. A timed habit's ring starts or stops its timer. */
   function toggleHabit(habit: HabitCard) {
+    if (habit.type === "duration") {
+      startTransition(async () => {
+        if (!habit.timerStartedAt) {
+          const started = await startTimer(habit.id);
+          if (!started.ok) toast(started.error, { tone: "error" });
+          return;
+        }
+        const stopped = await stopTimer(habit.id);
+        if (!stopped.ok) toast(stopped.error, { tone: "error" });
+        else toast(stopped.data > 0 ? `Added ${stopped.data} min to ${habit.name}` : "Under a minute, so nothing was added");
+      });
+      return;
+    }
     const before = habit.todayValue;
     logHabit(habit, habit.doneToday ? 0 : habit.type === "count" ? habit.target : 1);
     if (habit.type === "count" && before > 0) {
@@ -115,7 +134,7 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
 
   const done = habitList.filter((h) => h.doneToday).length;
   const closed = habitList.length > 0 && done === habitList.length;
-  const best = habitList.reduce<HabitCard | null>((top, h) => (h.currentStreak > (top?.currentStreak ?? 0) ? h : top), null);
+  const best = habitList.reduce<HabitCard | null>((top, h) => (h.streakUnit === "day" && h.currentStreak > (top?.currentStreak ?? 0) ? h : top), null);
 
   // After midnight what's still open comes first.
   const split = clock.pastMidnight && done > 0 && !closed;
@@ -172,6 +191,7 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
       />
 
       {habitList.length > 0 && <Hero done={done} total={habitList.length} closed={closed} clock={clock} dayEndHour={dayEndHour} />}
+      {streakAlert && isLaterThan(clock.time, streakAlert, dayEndHour) && <StreakBanner habits={streaksAtRisk(habitList)} dayEndHour={dayEndHour} />}
 
       <div className="grid grid-cols-4 gap-3 max-desk:hidden">
         <StatCard label="Habits done" index={0} note={closed ? <DayClosed /> : `${perDay.toFixed(1)} a day this week`}>
@@ -278,6 +298,8 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, o
         </Panel>
       </div>
 
+      {mood !== undefined && <MoodCard today={today} mood={mood} />}
+
       <NewTaskSheet open={addingTask} onClose={() => setAddingTask(false)} lists={lists} today={today} defaults={{ listId: inboxId, dueDate: today }} />
       <EditTaskSheet
         task={editing}
@@ -375,8 +397,17 @@ function Hero({ done, total, closed, clock, dayEndHour }: { done: number; total:
 
 function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: number; onToggle: () => void; onLog: (value: number) => void }) {
   const isCount = habit.type === "count";
+  const isTimed = habit.type === "duration";
+  const running = habit.timerStartedAt !== null;
+  const time = useElapsed(habit.timerStartedAt);
   const step = countStep(habit.target);
-  const amount = `${habit.todayValue.toLocaleString("en-GB")} / ${habit.target.toLocaleString("en-GB")}${habit.unit ? ` ${habit.unit}` : ""}`;
+  const unit = isTimed ? "min" : habit.unit;
+  const amount = running
+    ? `Timer ${elapsed(time)}${habit.todayValue > 0 ? ` + ${habit.todayValue} min` : ""}`
+    : `${habit.todayValue.toLocaleString("en-GB")} / ${habit.target.toLocaleString("en-GB")}${unit ? ` ${unit}` : ""}`;
+  const week = habit.weekProgress && `${habit.weekProgress.done} of ${habit.weekProgress.target} this week`;
+  const details = [(isCount || isTimed) && amount, week, habit.currentStreak > 0 && `${habit.currentStreak}-${habit.streakUnit} streak`].filter(Boolean) as string[];
+  const ringLabel = isTimed ? `${running ? "Stop" : "Start"} the timer for ${habit.name}` : `Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`;
   return (
     <ListRow
       href={`/habits/${habit.id}`}
@@ -386,28 +417,31 @@ function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: 
       className="group/row"
       title={<span className="font-medium desk:block desk:truncate">{habit.name}</span>}
       subtitle={
-        (isCount || habit.currentStreak > 0) && (
+        details.length > 0 && (
           <span className="flex flex-wrap gap-x-2.5 desk:gap-x-1">
-            {isCount && <span className="text-data whitespace-nowrap desk:text-small desk:font-sans desk:tracking-normal">{amount}</span>}
-            {isCount && habit.currentStreak > 0 && <span aria-hidden className="max-desk:hidden">·</span>}
-            {habit.currentStreak > 0 && <span className="whitespace-nowrap">{habit.currentStreak}-day streak</span>}
+            {details.map((detail, i) => (
+              <span key={detail} className="contents">
+                {i > 0 && <span aria-hidden className="max-desk:hidden">·</span>}
+                <span className={`whitespace-nowrap ${i === 0 && (isCount || isTimed) ? "text-data desk:text-small desk:font-sans desk:tracking-normal" : ""}`}>{detail}</span>
+              </span>
+            ))}
           </span>
         )
       }
       leading={
         <button
           type="button"
-          aria-label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`}
-          aria-pressed={habit.doneToday}
+          aria-label={ringLabel}
+          aria-pressed={isTimed ? running : habit.doneToday}
           onClick={onToggle}
-          className="block rounded-full"
+          className={`block rounded-full ${running ? "animate-pulse motion-reduce:animate-none" : ""}`}
         >
           <Ring
-            value={isCount ? habit.todayValue : Number(habit.doneToday)}
-            target={isCount ? habit.target : 1}
+            value={isCount || isTimed ? habit.todayValue : Number(habit.doneToday)}
+            target={isCount || isTimed ? habit.target : 1}
             index={index}
             emoji={habit.emoji}
-            label={isCount ? amount : habit.doneToday ? "Done" : "Not done"}
+            label={isCount || isTimed ? amount : habit.doneToday ? "Done" : "Not done"}
           />
         </button>
       }
@@ -433,6 +467,67 @@ function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: 
         </>
       }
     />
+  );
+}
+
+/** Minutes into the app day, so 01:30 comes after 22:30 when the day ends at 04:00. */
+function dayMinutes(time: string, dayEndHour: number): number {
+  const [h, m] = time.split(":").map(Number);
+  return (h * 60 + m - dayEndHour * 60 + 1440) % 1440;
+}
+
+function isLaterThan(time: string, than: string, dayEndHour: number): boolean {
+  return dayMinutes(time, dayEndHour) >= dayMinutes(than, dayEndHour);
+}
+
+/** Late in the day: habits still open whose streak would end tonight. The push says the same. */
+function StreakBanner({ habits, dayEndHour }: { habits: HabitCard[]; dayEndHour: number }) {
+  if (habits.length === 0) return null;
+  const { lead, rest } = streakRiskSentence(habits, dayEndHour);
+  return (
+    <Card as="section" index={2} aria-label="Streaks at risk" className="flex items-start gap-3 bg-raised! px-4 py-3.5">
+      <Flame aria-hidden strokeWidth={1.75} className="mt-px size-5 shrink-0 text-accent-text" />
+      <p className="text-small">
+        <b className="font-semibold">{lead}</b>
+        {rest}
+      </p>
+    </Card>
+  );
+}
+
+const MOODS = ["Low", "Meh", "Okay", "Good", "Great"];
+
+/** How today felt, 1 to 5. Only when it's turned on in Settings. */
+function MoodCard({ today, mood }: { today: string; mood: number | null }) {
+  const toast = useToast();
+  const [value, setValue] = useOptimistic(mood);
+  function pick(next: number | null) {
+    startTransition(async () => {
+      setValue(next);
+      const result = await setMood(today, next);
+      if (!result.ok) toast(result.error, { tone: "error" });
+    });
+  }
+  return (
+    <Card as="section" index={5} aria-labelledby="mood-heading" className="p-4">
+      <h2 id="mood-heading" className="text-label text-ink-3">How was today?</h2>
+      <div role="group" aria-labelledby="mood-heading" className="mt-2.5 grid grid-cols-5 gap-1.5">
+        {MOODS.map((word, i) => (
+          <button
+            key={word}
+            type="button"
+            aria-pressed={value === i + 1}
+            onClick={() => pick(value === i + 1 ? null : i + 1)}
+            className={`flex min-h-14 flex-col items-center justify-center rounded-control border text-small transition-colors duration-fast ${
+              value === i + 1 ? "border-accent-ring bg-accent-soft font-semibold text-accent-text" : "border-line text-ink-2 hover:bg-raised"
+            }`}
+          >
+            <span className="mono text-body">{i + 1}</span>
+            {word}
+          </button>
+        ))}
+      </div>
+    </Card>
   );
 }
 

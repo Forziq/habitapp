@@ -15,7 +15,7 @@ const HEIGHT = 150;
 /** Desktop: a count habit's value per day against its target. The long range averages each week. */
 export function HabitChart({ habit, days, weeks, today }: { habit: HabitSummary; days: HabitDay[]; weeks: HabitDay[][]; today: string }) {
   const [range, setRange] = useState<"days" | "weeks">("days");
-  const unit = habit.unit ?? "";
+  const unit = habit.type === "duration" ? "minutes" : (habit.unit ?? "");
 
   const bars: Bar[] =
     range === "days"

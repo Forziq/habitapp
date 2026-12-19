@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { WEEKDAYS } from "../src/lib/classes";
 import { addDays, dayFor, startOfWeek, weekdayIndex } from "../src/lib/day";
 import type { Recurrence } from "../src/lib/recurrence";
@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habits, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habitSlips, habits, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -54,7 +54,7 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, calendarToken: randomBytes(32).toString("base64url") })
+    .values({ userId: user.id, calendarToken: randomBytes(32).toString("base64url"), moodOn: true })
     .run();
 
   const token = process.env.DEMO_SESSION_TOKEN;
@@ -75,10 +75,13 @@ async function main() {
     { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "" },
     { name: "Walk 8,000 steps", emoji: "👟", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00" },
     { name: "Learn Spanish", emoji: "", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
+    { name: "Run", emoji: "🏃", schedule: "weekly" as const, perWeek: 3 },
+    { name: "Practise guitar", emoji: "🎸", type: "duration" as const, target: 20, reminderTime: "18:30" },
+    { name: "No phone in bed", emoji: "📵", type: "quit" as const },
   ].map((h, sortOrder) =>
     db.insert(habits).values({ ...h, sortOrder, createdAt: new Date(Date.now() - HISTORY_DAYS * 86_400_000) }).returning().get(),
   );
-  const [water, read, meditate, stretch, walk, spanish] = habitRows;
+  const [water, read, meditate, stretch, walk, spanish, run, guitar, phone] = habitRows;
 
   // 13-day streak up to yesterday (today partly done), then patchy history.
   logsFor(water.id, (d) => (d === 0 ? 5 : d < 14 ? (gap(d, 3) ? 9 : 8) : gap(d, 7) ? null : gap(d, 5) ? 5 : 8));
@@ -90,6 +93,18 @@ async function main() {
   // Mon to Sat.
   logsFor(walk.id, (d) => (weekdayBit(ago(d)) & MON_TO_SAT ? (gap(d, 11) ? 4210 : 8000 + ((d * 97) % 900)) : null));
   logsFor(spanish.id, (d) => (d > 20 && gap(d, 2) ? 1 : null));
+  // Three days a week, most weeks.
+  logsFor(run.id, (d) => (d > 0 && d % 7 < 5 && d % 2 === 1 && !gap(d, 9) ? 1 : null));
+  // Done today, so ticking the rest closes the day.
+  logsFor(guitar.id, (d) => (d === 0 ? 20 : gap(d, 4) ? null : 15 + ((d * 7) % 15)));
+  // A skipped day, and notes that show on hover.
+  db.insert(habitLogs).values({ habitId: meditate.id, date: ago(6), value: 0, status: "skipped", note: "Away for the weekend" }).run();
+  db.update(habitLogs).set({ note: "Big gym day" }).where(and(eq(habitLogs.habitId, water.id), eq(habitLogs.date, ago(0)))).run();
+  db.update(habitLogs).set({ note: "Finished the book" }).where(and(eq(habitLogs.habitId, read.id), eq(habitLogs.date, ago(3)))).run();
+  for (const [daysAgo, note] of [[4, "Late night messages"], [19, ""], [26, "Couldn't sleep"], [41, ""]] as const) {
+    db.insert(habitSlips).values({ habitId: phone.id, at: new Date(Date.now() - daysAgo * 86_400_000), date: ago(daysAgo), note }).run();
+  }
+  for (let d = 1; d < 21; d++) db.insert(moods).values({ date: ago(d), value: 2 + ((d * 3) % 4) }).run();
 
   const inbox = db.select().from(lists).where(eq(lists.isInbox, true)).get()!;
   const [work, home] = ["Work", "Home", "Someday"].map((name, i) =>

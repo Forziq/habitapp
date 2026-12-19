@@ -11,9 +11,11 @@ import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { DaySquare } from "@/components/DaySquare";
 import { HabitName } from "@/components/HabitName";
-import { shortDate } from "@/lib/dates";
-import { scheduleLabel, type HabitDay } from "@/lib/habits";
+import { dayMonth, shortDate } from "@/lib/dates";
+import { scheduleLabel, targetLabel, type HabitDay } from "@/lib/habits";
 import type { HabitCard } from "@/server/services/habit-stats";
+
+const TYPE_BADGES: Record<HabitCard["type"], string> = { check: "Tick", count: "Count", duration: "Timed", quit: "Quit" };
 
 type SortKey = "name" | "currentStreak" | "bestStreak";
 
@@ -23,13 +25,17 @@ const COMPARE: Record<SortKey, (a: HabitCard, b: HabitCard) => number> = {
   bestStreak: (a, b) => b.bestStreak - a.bestStreak,
 };
 
-/** "Thu 10 Dec · 6 of 8 glasses" */
+const STATE_WORDS: Record<HabitDay["state"], string> = { done: "done", part: "part done", skipped: "skipped", paused: "paused", missed: "not done", off: "not due" };
+
+/** "Thu 10 Dec · 6 of 8 glasses · big gym day" */
 export function dayTooltip(habit: Pick<HabitCard, "type" | "target" | "unit">, day: HabitDay): string {
+  const amount = habit.type === "count" || habit.type === "duration";
+  const unit = habit.type === "duration" ? "min" : habit.unit;
   const what =
-    habit.type === "count" && (day.value > 0 || day.scheduled)
-      ? `${day.value.toLocaleString("en-GB")} of ${habit.target.toLocaleString("en-GB")}${habit.unit ? ` ${habit.unit}` : ""}`
-      : { done: "done", part: "part done", missed: "not done", off: "not due" }[day.state];
-  return `${shortDate(day.date)} · ${what}`;
+    amount && (day.value > 0 || day.scheduled)
+      ? `${day.value.toLocaleString("en-GB")} of ${habit.target.toLocaleString("en-GB")}${unit ? ` ${unit}` : ""}`
+      : STATE_WORDS[day.state];
+  return [shortDate(day.date), what, day.note].filter(Boolean).join(" · ");
 }
 
 /** Desktop: every habit in a table that sorts by name, streak or best. The user's own order is the default and drags. */
@@ -92,6 +98,8 @@ export function HabitsTable({ habits, onReorder }: { habits: HabitCard[]; onReor
         <Legend state="done">Done</Legend>
         <Legend state="part">Part done</Legend>
         <Legend state="missed">Missed or not due</Legend>
+        {habits.some((h) => h.recent.some((day) => day.state === "skipped")) && <Legend state="skipped">Skipped</Legend>}
+        {habits.some((h) => h.recent.some((day) => day.state === "paused")) && <Legend state="paused">Paused</Legend>}
         <span className="ml-auto">{sort ? "Sorted. Click the heading again for your own order." : "Drag a row's handle to reorder · click a row to open it"}</span>
       </div>
     </div>
@@ -134,23 +142,30 @@ function HabitTableRow({ habit, draggable }: { habit: HabitCard; draggable: bool
           >
             <GripVertical aria-hidden strokeWidth={1.75} className="size-4" />
           </button>
-          <Badge figure className="mr-2.5">{habit.type === "count" ? "Count" : "Tick"}</Badge>
+          <Badge figure className="mr-2.5">{TYPE_BADGES[habit.type]}</Badge>
           <Link href={`/habits/${habit.id}`} title={habit.name} className="truncate"><HabitName habit={habit} /></Link>
+          {habit.pausedUntil && <Badge className="ml-2.5 shrink-0">Paused</Badge>}
         </div>
       </th>
       <td className={`${cell} truncate text-ink-2`}>
-        {scheduleLabel(habit)}
-        {habit.type === "count" && ` · ${habit.target.toLocaleString("en-GB")}${habit.unit ? ` ${habit.unit}` : ""}`}
+        {habit.type === "quit" ? "Days since a slip" : [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ")}
       </td>
       <td className={`${cell} mono text-ink-2 max-wide:hidden`}>{habit.reminderTime ?? "—"}</td>
-      <td className={`${cell} mono text-right font-semibold`}>{habit.currentStreak}</td>
+      <td className={`${cell} mono text-right font-semibold`}>
+        {habit.currentStreak}
+        {habit.streakUnit === "week" && <span className="font-normal text-ink-3"> wk</span>}
+      </td>
       <td className={`${cell} mono text-right text-ink-2`}>{habit.bestStreak}</td>
       <td className={cell}>
-        <div role="img" aria-label={`${done} of the last 14 days done`} className="flex gap-[3px]">
-          {habit.recent.map((day, index) => (
-            <DaySquare key={day.date} state={day.state} index={index / 2} title={dayTooltip(habit, day)} />
-          ))}
-        </div>
+        {habit.type === "quit" ? (
+          <span className="text-small text-ink-2">{habit.lastSlipDate ? `Last slip ${dayMonth(habit.lastSlipDate)}` : "No slips yet"}</span>
+        ) : (
+          <div role="img" aria-label={`${done} of the last 14 days done`} className="flex gap-[3px]">
+            {habit.recent.map((day, index) => (
+              <DaySquare key={day.date} state={day.state} index={index / 2} title={dayTooltip(habit, day)} />
+            ))}
+          </div>
+        )}
       </td>
     </tr>
   );
