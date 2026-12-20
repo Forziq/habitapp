@@ -3,8 +3,10 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { lists, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
 import { addDays } from "@/lib/day";
+import type { Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
+import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
@@ -33,6 +35,10 @@ export type TaskItem = {
   /** How it repeats, or null. */
   recurrence: Recurrence | null;
   subtasks: Subtask[];
+  /** Set by Claude (tag_energy), or null. */
+  energy: Energy | null;
+  /** A split is queued for Claude. */
+  splitQueued: boolean;
 };
 
 /** Whether a change to a repeating task stops at this one or carries on to the ones after it. */
@@ -145,9 +151,10 @@ const taskColumns = {
   reminderOffsetMin: tasks.reminderOffsetMin,
   completedAt: tasks.completedAt,
   recurrence: taskSeries.rule,
+  energy: tasks.energy,
 };
 
-type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed" | "subtasks">;
+type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed" | "subtasks" | "splitQueued">;
 
 function toItems(rows: TaskRow[]): TaskItem[] {
   if (rows.length === 0) return [];
@@ -161,7 +168,13 @@ function toItems(rows: TaskRow[]): TaskItem[] {
   for (const { taskId, id: stepId, title, done } of found) {
     steps.set(taskId, [...(steps.get(taskId) ?? []), { id: stepId, title, done }]);
   }
-  return rows.map(({ completedAt, ...rest }) => ({ ...rest, completed: completedAt !== null, subtasks: steps.get(rest.id) ?? [] }));
+  const splitting = targetsWithOpenJob("split_task", "tasks", rows.map((row) => row.id));
+  return rows.map(({ completedAt, ...rest }) => ({
+    ...rest,
+    completed: completedAt !== null,
+    subtasks: steps.get(rest.id) ?? [],
+    splitQueued: splitting.has(rest.id),
+  }));
 }
 
 function selectTasks() {
@@ -422,6 +435,7 @@ export function completeTask(taskId: number): { task: TaskItem; next: TaskItem |
     if (task.completedAt) return { task: getTask(taskId), next: null };
     const now = new Date();
     tx.update(tasks).set({ completedAt: now, updatedAt: now }).where(eq(tasks.id, taskId)).run();
+    dismissOpenJobs("tasks", taskId, "The task was completed.");
     const next = addNextInSeries(task);
     return { task: getTask(taskId), next };
   });
@@ -471,8 +485,40 @@ export function deleteTask(taskId: number): TaskItem {
   purgeDeletedTasks();
   requireTask(taskId);
   const item = getTask(taskId);
-  getDb().update(tasks).set({ deletedAt: new Date() }).where(eq(tasks.id, taskId)).run();
+  getDb().transaction((tx) => {
+    tx.update(tasks).set({ deletedAt: new Date() }).where(eq(tasks.id, taskId)).run();
+    dismissOpenJobs("tasks", taskId, "The task was deleted.");
+  });
   return item;
+}
+
+/** Adds steps after the ones the task has, e.g. Claude's split. */
+export function appendSubtasks(taskId: number, titles: string[]): TaskItem {
+  requireTask(taskId);
+  const existing = getTask(taskId).subtasks;
+  const steps = parseInput(taskFields.shape.subtasks, [...existing.map(({ id: stepId, title, done }) => ({ id: stepId, title, done })), ...titles.map((title) => ({ title }))]);
+  getDb().transaction((tx) => {
+    saveSubtasks(taskId, steps);
+    tx.update(tasks).set({ updatedAt: new Date() }).where(eq(tasks.id, taskId)).run();
+  });
+  return getTask(taskId);
+}
+
+export function setEnergy(taskId: number, energy: Energy): TaskItem {
+  requireTask(taskId);
+  getDb().update(tasks).set({ energy, updatedAt: new Date() }).where(eq(tasks.id, taskId)).run();
+  return getTask(taskId);
+}
+
+/** The task as the API shows it, or an error if it's gone. */
+export function requireTaskItem(taskId: number): TaskItem {
+  requireTask(taskId);
+  return getTask(taskId);
+}
+
+/** Open and not deleted. */
+export function isOpenTask(taskId: number): boolean {
+  return getDb().select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, taskId), isOpen)).get() !== undefined;
 }
 
 export function restoreTask(taskId: number): void {

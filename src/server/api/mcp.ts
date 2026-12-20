@@ -11,7 +11,7 @@ import { operations, type Operation } from "./operations";
 import { reportError } from "@/server/report-error";
 
 const INSTRUCTIONS =
-  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates.";
+  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox): see list_ai_queue.";
 
 function callTool(operation: Operation, input: unknown, token: ApiToken): CallToolResult {
   try {

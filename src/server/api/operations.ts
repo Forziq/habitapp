@@ -5,7 +5,13 @@ import { getDb } from "@/db/client";
 import type { Activity, ApiToken } from "@/db/schema";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { addDays, startOfWeek } from "@/lib/day";
+import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
+import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
+import type { ClaudeModule } from "@/lib/claude-access";
+import { ENERGY_LEVELS } from "@/lib/energy";
 import { recordActivity } from "@/server/services/activity";
+import * as aiQueue from "@/server/services/ai-queue";
+import * as inbox from "@/server/services/inbox";
 import * as calendars from "@/server/services/calendars";
 import { answerClassChanges, classAnswers, listClassChanges, type ClassChange } from "@/server/services/class-changes";
 import * as classLink from "@/server/services/class-link";
@@ -20,7 +26,7 @@ import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import * as lists from "@/server/services/lists";
 import { search } from "@/server/services/search";
-import { changeOwnerSettings, currentDay, currentWeekStart, settingsFields, settingsInput } from "@/server/services/settings";
+import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, requireClaudeAccess, settingsFields, settingsInput } from "@/server/services/settings";
 import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
@@ -49,16 +55,18 @@ type Definition<I extends z.ZodObject, O extends z.ZodType> = {
   log?: (output: z.output<O>, input: z.output<I>) => LogEntry;
   /** A sentence for Siri: REST sends only this when the request accepts text/plain. */
   say?: (output: z.output<O>) => string;
+  /** The module whose switch in Settings → Integrations decides whether Claude (MCP) may use it. */
+  module?: ClaudeModule | ((input: z.output<I>) => ClaudeModule | null);
 };
 
-export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say"> & {
+export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say" | "module"> & {
   scope: ApiToken["scope"];
   say?: (output: unknown) => string;
   /** Checks the scope and the input, runs the service and logs a write, all or nothing. */
   call: (input: unknown, caller: Caller) => unknown;
 };
 
-function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, ...rest }: Definition<I, O>): Operation {
+function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, module, ...rest }: Definition<I, O>): Operation {
   return {
     ...rest,
     scope: log ? "write" : "read",
@@ -68,6 +76,9 @@ function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, 
       const parsed = rest.input.safeParse(raw);
       if (!parsed.success) throw invalid(describeIssue(parsed.error.issues[0]));
       const input = parsed.data;
+      // The switches are about Claude: Shortcuts and other REST callers aren't affected.
+      const owner = typeof module === "function" ? module(input) : module;
+      if (owner && source === "mcp") requireClaudeAccess(owner);
       if (!log) return run(input);
       return getDb().transaction(() => {
         const output = run(input);
@@ -129,6 +140,8 @@ const taskOutput = z.object({
   completed: z.boolean(),
   recurrence: tasks.recurrenceRule.nullable(),
   subtasks: z.array(z.object({ id, title: z.string(), done: z.boolean() })),
+  energy: z.enum(ENERGY_LEVELS).nullable().describe("How much energy it takes, or null."),
+  splitQueued: z.boolean().describe("Egor asked Claude to split it: see list_ai_queue."),
 }) satisfies z.ZodType<tasks.TaskItem>;
 
 const templateOutput = z.object({ id, name: z.string(), tasks: z.array(blueprint) }) satisfies z.ZodType<TemplateItem>;
@@ -227,6 +240,50 @@ const oneTask = z.object({ task: taskOutput });
 const manyTasks = z.object({ tasks: z.array(taskOutput) });
 const oneSettings = z.object({ settings: settingsFields });
 const byId = z.strictObject({ id });
+
+const inboxItemOutput = z.object({
+  id,
+  text: z.string(),
+  createdAt: z.string(),
+  sortedTo: z.enum(INBOX_DESTINATIONS).nullable().describe("null while it waits in the Inbox."),
+  taskId: id.nullable().describe("The task it became."),
+  queued: z.boolean().describe("A sort is queued for Claude."),
+}) satisfies z.ZodType<inbox.InboxItemView>;
+
+const aiJobOutput = z.object({
+  id,
+  type: z.enum(AI_JOB_TYPES),
+  targetTable: z.enum(AI_JOB_TARGETS),
+  targetId: id,
+  status: z.enum(AI_JOB_STATUSES),
+  createdAt: z.string(),
+  claimedAt: z.string().nullable(),
+  doneAt: z.string().nullable(),
+  result: z.string().nullable(),
+  error: z.string().nullable().describe("Why it was dismissed."),
+}) satisfies z.ZodType<aiQueue.AiJobView>;
+
+const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title or the note's first line.") });
+
+const queueOutput = z.object({
+  total: z.number().int(),
+  counts: z.object(Object.fromEntries(AI_JOB_TYPES.map((type) => [type, z.number().int()])) as Record<(typeof AI_JOB_TYPES)[number], z.ZodNumber>),
+  groups: z.array(z.object({ type: z.enum(AI_JOB_TYPES), label: z.string(), jobs: z.array(queueRow) })),
+}) satisfies z.ZodType<aiQueue.Queue>;
+
+const SUMMARY_LENGTH = 120;
+const oneLineOf = (text: string) => {
+  const line = text.split("\n")[0].trim();
+  return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1).trimEnd()}…`;
+};
+
+function inboxLog({ item }: { item: inbox.InboxItemView }): LogEntry {
+  const note = `“${oneLineOf(item.text)}”`;
+  const to = item.sortedTo === null ? null : item.sortedTo === "task" ? "a task" : DESTINATION_LABELS[item.sortedTo].toLowerCase();
+  return { action: to ? "sort" : "create", entity: "inbox", entityId: item.id, summary: to ? `Sorted ${note} to ${to}` : `Captured ${note}` };
+}
+
+const jobModule = ({ id: jobId }: { id: number }) => aiQueue.jobModule(jobId);
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -334,6 +391,7 @@ export const operations: Operation[] = [
     input: z.strictObject({ includeArchived: z.boolean().default(false) }),
     output: z.object({ habits: z.array(habitOutput) }),
     run: ({ includeArchived }) => ({ habits: habits.listHabits().filter((h) => includeArchived || !h.archived) }),
+    module: "habits",
   }),
   operation({
     name: "get_habit_stats",
@@ -364,6 +422,7 @@ export const operations: Operation[] = [
       const { habit, since, last30, average, timesDone, days, slips } = habitHistory(habitId, currentDay(), currentWeekStart());
       return { habit, since, last30, average, timesDone, days, slips };
     },
+    module: "habits",
   }),
   operation({
     name: "create_habit",
@@ -375,6 +434,7 @@ export const operations: Operation[] = [
     output: oneHabit,
     run: (input) => ({ habit: habits.createHabit(input) }),
     log: habitLog("create", "Created"),
+    module: "habits",
   }),
   operation({
     name: "update_habit",
@@ -387,6 +447,7 @@ export const operations: Operation[] = [
     output: oneHabit,
     run: ({ id: habitId, ...patch }) => ({ habit: habits.updateHabit(habitId, patch) }),
     log: habitLog("update", "Changed"),
+    module: "habits",
   }),
   operation({
     name: "archive_habit",
@@ -401,6 +462,7 @@ export const operations: Operation[] = [
     run: ({ id: habitId, archived }) => ({ habit: habits.setHabitArchived(habitId, archived) }),
     log: (output, { archived }) =>
       archived ? habitLog("archive", "Archived")(output) : habitLog("unarchive", "Restored")(output),
+    module: "habits",
   }),
   operation({
     name: "log_habit",
@@ -427,6 +489,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: `Set “${habit.name}” to ${value} for ${dayLabel.format(new Date(`${date}T00:00:00Z`))}`,
     }),
+    module: "habits",
   }),
   operation({
     name: "log_habit_by_name",
@@ -452,6 +515,7 @@ export const operations: Operation[] = [
       summary: `Set “${habit.name}” to ${value} for ${onDay(date)}`,
     }),
     say: ({ text }) => text,
+    module: "habits",
   }),
   operation({
     name: "sync_health",
@@ -477,6 +541,7 @@ export const operations: Operation[] = [
       summary: `Synced Apple Health for ${onDay(date)}${ticked.length ? `: ticked ${ticked.map((name) => `“${name}”`).join(", ")}` : ""}`,
     }),
     say: ({ text }) => text,
+    module: "habits",
   }),
   operation({
     name: "skip_day",
@@ -498,6 +563,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: `${skipped ? "Skipped" : "Took back the skip of"} “${habit.name}” on ${onDay(date)}`,
     }),
+    module: "habits",
   }),
   operation({
     name: "pause_habit",
@@ -515,6 +581,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: until ? `Paused “${habit.name}” until ${onDay(until)}` : `Resumed “${habit.name}”`,
     }),
+    module: "habits",
   }),
   operation({
     name: "set_checkin_note",
@@ -536,6 +603,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: `${note.trim() ? "Wrote a note on" : "Removed the note from"} “${habit.name}” for ${onDay(date)}`,
     }),
+    module: "habits",
   }),
   operation({
     name: "start_timer",
@@ -547,6 +615,7 @@ export const operations: Operation[] = [
     output: oneHabit,
     run: ({ id: habitId }) => ({ habit: habits.startTimer(habitId) }),
     log: habitLog("timer", "Started the timer of"),
+    module: "habits",
   }),
   operation({
     name: "stop_timer",
@@ -563,6 +632,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: minutes > 0 ? `Added ${minutes} min to “${habit.name}” for ${onDay(date)}` : `Stopped the timer of “${habit.name}”`,
     }),
+    module: "habits",
   }),
   operation({
     name: "log_slip",
@@ -579,6 +649,7 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: `Logged a slip of “${habit.name}” on ${onDay(slip.date)}`,
     }),
+    module: "habits",
   }),
   operation({
     name: "log_mood",
@@ -599,6 +670,7 @@ export const operations: Operation[] = [
       entityId: null,
       summary: value === null ? `Cleared the mood for ${onDay(date)}` : `Set the mood for ${onDay(date)} to ${value}`,
     }),
+    module: "habits",
   }),
   operation({
     name: "list_tasks",
@@ -617,6 +689,7 @@ export const operations: Operation[] = [
     }),
     output: manyTasks,
     run: (filter) => ({ tasks: tasks.listTasks(filter) }),
+    module: "tasks",
   }),
   operation({
     name: "add_task",
@@ -628,6 +701,7 @@ export const operations: Operation[] = [
     output: oneTask,
     run: (input) => ({ task: tasks.createTask(input) }),
     log: taskLog("create", "Added"),
+    module: "tasks",
   }),
   operation({
     name: "quick_add",
@@ -641,6 +715,7 @@ export const operations: Operation[] = [
     run: ({ text }) => ({ task: tasks.quickAddTask(text) }),
     log: taskLog("create", "Added"),
     say: ({ task }) => addedSentence(task, currentDay()),
+    module: "tasks",
   }),
   operation({
     name: "bulk_add_tasks",
@@ -657,6 +732,7 @@ export const operations: Operation[] = [
       entityId: null,
       summary: added.length === 1 ? "Added 1 task" : `Added ${added.length} tasks`,
     }),
+    module: "tasks",
   }),
   operation({
     name: "update_task",
@@ -677,6 +753,7 @@ export const operations: Operation[] = [
     output: oneTask,
     run: ({ id: taskId, scope, ...patch }) => ({ task: tasks.updateTask(taskId, patch, scope) }),
     log: taskLog("update", "Changed"),
+    module: "tasks",
   }),
   operation({
     name: "complete_task",
@@ -689,6 +766,7 @@ export const operations: Operation[] = [
     output: oneTask.extend({ next: taskOutput.nullable().describe("The next one of a repeating task.") }),
     run: ({ id: taskId }) => tasks.completeTask(taskId),
     log: taskLog("complete", "Completed"),
+    module: "tasks",
   }),
   operation({
     name: "reopen_task",
@@ -701,6 +779,7 @@ export const operations: Operation[] = [
     output: oneTask,
     run: ({ id: taskId }) => ({ task: tasks.reopenTask(taskId) }),
     log: taskLog("reopen", "Reopened"),
+    module: "tasks",
   }),
   operation({
     name: "delete_task",
@@ -713,6 +792,7 @@ export const operations: Operation[] = [
     output: oneTask,
     run: ({ id: taskId }) => ({ task: tasks.deleteTask(taskId) }),
     log: taskLog("delete", "Deleted"),
+    module: "tasks",
   }),
   operation({
     name: "list_templates",
@@ -723,6 +803,7 @@ export const operations: Operation[] = [
     input: z.strictObject({}),
     output: z.object({ templates: z.array(templateOutput) }),
     run: () => ({ templates: listTemplates() }),
+    module: "tasks",
   }),
   operation({
     name: "apply_template",
@@ -739,6 +820,7 @@ export const operations: Operation[] = [
       entityId: null,
       summary: `Added ${added.length === 1 ? "1 task" : `${added.length} tasks`} from “${template.name}”`,
     }),
+    module: "tasks",
   }),
   operation({
     name: "list_lists",
@@ -749,6 +831,7 @@ export const operations: Operation[] = [
     input: z.strictObject({}),
     output: z.object({ lists: z.array(listOutput) }),
     run: () => ({ lists: lists.listLists() }),
+    module: "tasks",
   }),
   operation({
     name: "list_classes",
@@ -979,6 +1062,99 @@ export const operations: Operation[] = [
     output: oneCalendar,
     run: ({ id: calendarId }) => ({ calendar: calendars.removeCalendar(calendarId) }),
     log: calendarLog("remove", "Disconnected"),
+  }),
+  operation({
+    name: "add_capture",
+    title: "Capture a note",
+    description: "Put a note in Egor's Inbox, as the + button does. It waits there until it's sorted. Nothing to choose: just the text.",
+    method: "POST",
+    path: "/inbox",
+    input: z.strictObject({ text: inbox.captureText }),
+    output: z.object({ item: inboxItemOutput }),
+    run: ({ text }) => ({ item: inbox.addCapture(text) }),
+    log: inboxLog,
+  }),
+  operation({
+    name: "list_inbox",
+    title: "List the inbox",
+    description: "Notes waiting to be sorted, newest first, as compact rows (the first line of each). Sort one with sort_inbox_item.",
+    method: "GET",
+    path: "/inbox",
+    input: z.strictObject({}),
+    output: z.object({
+      count: z.number().int(),
+      items: z.array(z.object({ id, summary: z.string(), createdAt: z.string(), queued: z.boolean() })),
+    }),
+    run: () => {
+      const items = inbox.listInbox();
+      return { count: items.length, items: items.map(({ id: itemId, text, createdAt, queued }) => ({ id: itemId, summary: oneLineOf(text), createdAt, queued })) };
+    },
+  }),
+  operation({
+    name: "sort_inbox_item",
+    title: "Sort an inbox item",
+    description:
+      "Move a note out of the Inbox: to a task (made from the note; give task fields to set the title, list or date), trade_note (kept for the trading journal), brain (an idea or something to remember) or deleted. If a sort is queued for it, use complete_ai_job instead.",
+    method: "POST",
+    path: "/inbox/{id}/sort",
+    input: z.strictObject({ id, destination: inbox.inboxDestination, task: inbox.taskFromItem.optional() }),
+    output: z.object({ item: inboxItemOutput, task: taskOutput.nullable() }),
+    run: ({ id: itemId, destination, task }) => inbox.sortInboxItem(itemId, destination, task),
+    log: inboxLog,
+  }),
+  operation({
+    name: "list_ai_queue",
+    title: "List the AI queue",
+    description:
+      "Work Egor queued for Claude, oldest first, grouped by type, with counts. Compact rows: get_ai_job gives one job with everything needed, complete_ai_job writes the result, dismiss_ai_job closes it without one.",
+    method: "GET",
+    path: "/ai-queue",
+    input: z.strictObject({}),
+    output: queueOutput,
+    run: () => aiQueue.listQueue(claudeModulesOff()),
+  }),
+  operation({
+    name: "get_ai_job",
+    title: "Get an AI job",
+    description:
+      "One queued job with instructions and its target in full (the task, or the inbox note and the lists it could go to). Reading a queued job marks it claimed.",
+    method: "GET",
+    path: "/ai-queue/{id}",
+    input: byId,
+    output: z.object({
+      job: aiJobOutput,
+      instructions: z.string(),
+      task: taskOutput.nullable(),
+      item: inboxItemOutput.nullable(),
+      lists: z.array(listOutput).nullable(),
+    }),
+    run: ({ id: jobId }) => aiQueue.getJob(jobId),
+    module: jobModule,
+  }),
+  operation({
+    name: "complete_ai_job",
+    title: "Complete an AI job",
+    description:
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. Add a one-line summary for Egor if useful.",
+    method: "POST",
+    path: "/ai-queue/{id}/complete",
+    input: aiQueue.completeInput.strict(),
+    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable() }),
+    run: (input) => aiQueue.completeJob(input),
+    log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
+    module: jobModule,
+  }),
+  operation({
+    name: "dismiss_ai_job",
+    title: "Dismiss an AI job",
+    description: "Close a job without doing it, e.g. when the task can't be split usefully. Say why: Egor sees the reason.",
+    method: "POST",
+    path: "/ai-queue/{id}/dismiss",
+    input: z.strictObject({ id, reason: z.string().trim().max(300).optional() }),
+    output: z.object({ job: aiJobOutput }),
+    run: ({ id: jobId, reason }) => ({ job: aiQueue.dismissJob(jobId, reason) }),
+    log: ({ job }) => ({ action: "dismiss", entity: "ai_job", entityId: job.id, summary: `Dismissed “${job.type}”: ${job.error ?? ""}`.trim() }),
+    module: jobModule,
   }),
   operation({
     name: "get_settings",

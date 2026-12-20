@@ -1,7 +1,6 @@
 "use server";
 
 import * as habits from "@/server/services/habits";
-import * as moods from "@/server/services/mood";
 import { runService, runServiceFor, type ActionResult } from "./result";
 
 /** Returns the new habit's id, so the screen can offer Undo. */
@@ -58,6 +57,3 @@ export async function deleteSlip(slipId: number): Promise<ActionResult> {
   return runService(() => habits.deleteSlip(slipId));
 }
 
-export async function setMood(date: string, value: number | null): Promise<ActionResult> {
-  return runService(() => moods.setMood(date, value));
-}

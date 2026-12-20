@@ -78,6 +78,13 @@
       "when": 1797719141755,
       "tag": "0010_health_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797756604493,
+      "tag": "0011_lifeos_capture_queue",
+      "breakpoints": true
     }
   ]
 }

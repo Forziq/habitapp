@@ -13,6 +13,7 @@ import { linkStatus } from "@/server/services/class-link";
 import { classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
+import { inboxCount, listInbox, listKept } from "@/server/services/inbox";
 import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
@@ -50,6 +51,7 @@ export async function getShell() {
       today: day.overdue.length + day.dueToday.length,
       habits: listHabits(today).filter((h) => !h.archived).length,
       upcoming: countUpcoming(today),
+      toSort: inboxCount(),
     },
     lists: listLists(),
     classChanges: listClassChanges(),
@@ -80,7 +82,7 @@ export async function getHabitDetail(id: number): Promise<({ today: string } & H
 export async function getTodayView() {
   const { settings: s, today } = await getAppContext();
   const { habits, thisWeek } = habitOverview(today, s.weekStart);
-  const { overdue, dueToday, classes, events, mood } = getToday(today);
+  const { overdue, dueToday, classes, events } = getToday(today);
   const series = listSeries();
   return {
     today,
@@ -90,7 +92,6 @@ export async function getTodayView() {
     // Due today, or done today though it wasn't due.
     habits: habits.filter((h) => h.dueToday || (h.doneToday && !h.archived)),
     perDay: thisWeek.perDay,
-    mood: s.moodOn ? mood : undefined,
     streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
     overdue,
     dueToday,

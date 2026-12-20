@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CaptureProvider } from "@/components/Capture";
 import { ClassChangesProvider } from "@/components/ClassChanges";
 import { PageTransition } from "@/components/PageTransition";
 import { SearchProvider } from "@/components/Search";
@@ -16,11 +17,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <ToastProvider>
         <SearchProvider today={today} lists={sidebar.lists}>
           <ClassChangesProvider changes={classChanges}>
-            <Sidebar {...sidebar} />
-            <main className="desk:pl-(--sidebar)">
-              <PageTransition>{children}</PageTransition>
-            </main>
-            <TabBar />
+            <CaptureProvider>
+              <Sidebar {...sidebar} />
+              <main className="desk:pl-(--sidebar)">
+                <PageTransition>{children}</PageTransition>
+              </main>
+              <TabBar />
+            </CaptureProvider>
           </ClassChangesProvider>
         </SearchProvider>
       </ToastProvider>

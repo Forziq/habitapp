@@ -8,6 +8,10 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
+import { INBOX_DESTINATIONS } from "@/lib/capture";
+import type { ClaudeModule } from "@/lib/claude-access";
+import { ENERGY_LEVELS } from "@/lib/energy";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -68,11 +72,13 @@ export const settings = sqliteTable("settings", {
   calendarToken: text("calendar_token"),
   /** Shows today's check habits as a list in Apple Reminders. */
   habitsInReminders: integer("habits_in_reminders", { mode: "boolean" }).notNull().default(false),
-  /** Asks for a mood (1 to 5) each day on Today. */
+  /** Retired in phase 16: Today no longer asks for a mood. Kept so older backups still restore. */
   moodOn: integer("mood_on", { mode: "boolean" }).notNull().default(false),
   /** One push late in the day when a habit with a streak is still open. */
   streakAlertOn: integer("streak_alert_on", { mode: "boolean" }).notNull().default(true),
   streakAlertTime: text("streak_alert_time").notNull().default("22:30"),
+  /** Modules whose tools Claude may not use. Everything is on by default. */
+  claudeModulesOff: text("claude_modules_off", { mode: "json" }).$type<ClaudeModule[]>().notNull().default([]),
 });
 
 export const habits = sqliteTable("habits", {
@@ -150,7 +156,7 @@ export const habitSlips = sqliteTable(
   (t) => [index("habit_slips_habit").on(t.habitId, t.date)],
 );
 
-/** How the day felt, 1 (low) to 5 (great). Asked only when settings.mood_on. */
+/** How the day felt, 1 (low) to 5 (great). No longer asked daily (phase 16); kept as history. */
 export const moods = sqliteTable("moods", {
   date: text("date").primaryKey(),
   value: integer("value").notNull(),
@@ -204,6 +210,7 @@ export const tasks = sqliteTable(
     // Tasks made in the app have neither and go by their id.
     davName: text("dav_name"),
     davUid: text("dav_uid"),
+    energy: text("energy", { enum: ENERGY_LEVELS }),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
@@ -456,6 +463,48 @@ export const davItems = sqliteTable(
 );
 
 /** Every change made through the API, MCP or Apple Reminders (CalDAV). Changes made in the app aren't logged. */
+/** Notes captured with the + button, waiting in the Inbox until they are sorted. */
+export const inboxItems = sqliteTable(
+  "inbox_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    text: text("text").notNull(),
+    /** A photo in blob storage, once photos arrive (phase 19). */
+    photoKey: text("photo_key"),
+    createdAt: createdAt(),
+    sortedAt: integer("sorted_at", { mode: "timestamp_ms" }),
+    sortedTo: text("sorted_to", { enum: INBOX_DESTINATIONS }),
+    /** The task it became, when sorted to a task. */
+    taskId: integer("task_id").references(() => tasks.id),
+  },
+  (t) => [index("inbox_items_sorted_idx").on(t.sortedAt)],
+);
+
+/** Work queued for Claude (§7). Open = queued or claimed; one open job per type and target. */
+export const aiJobs = sqliteTable(
+  "ai_jobs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    type: text("type", { enum: AI_JOB_TYPES }).notNull(),
+    targetTable: text("target_table", { enum: AI_JOB_TARGETS }).notNull(),
+    targetId: integer("target_id").notNull(),
+    status: text("status", { enum: AI_JOB_STATUSES }).notNull().default("queued"),
+    createdAt: createdAt(),
+    claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+    doneAt: integer("done_at", { mode: "timestamp_ms" }),
+    /** What was done, in a line. */
+    result: text("result"),
+    /** Why it was dismissed. */
+    error: text("error"),
+  },
+  (t) => [
+    uniqueIndex("ai_jobs_open_idx")
+      .on(t.type, t.targetTable, t.targetId)
+      .where(sql`${t.status} in ('queued', 'claimed')`),
+    index("ai_jobs_target_idx").on(t.targetTable, t.targetId),
+  ],
+);
+
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
@@ -466,7 +515,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -486,3 +535,5 @@ export type Settings = typeof settings.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type Activity = typeof activityLog.$inferSelect;
+export type InboxItem = typeof inboxItems.$inferSelect;
+export type AiJob = typeof aiJobs.$inferSelect;

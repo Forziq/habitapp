@@ -28,7 +28,7 @@ import type { DayClock } from "@/lib/day";
 import { countStep, dayState, isDone } from "@/lib/habits";
 import { streakRiskSentence, streaksAtRisk } from "@/lib/notifications";
 import { momentOf } from "@/lib/schedule";
-import { setHabitLog, setMood, startTimer, stopTimer } from "@/server/actions/habits";
+import { setHabitLog, startTimer, stopTimer } from "@/server/actions/habits";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassItem, ClassOnDay } from "@/server/services/classes";
 import type { HabitCard } from "@/server/services/habit-stats";
@@ -46,8 +46,6 @@ type Props = {
   habits: HabitCard[];
   /** Habits done a day so far this week. */
   perDay: number;
-  /** Today's mood, null if not given; left out when mood is turned off. */
-  mood?: number | null;
   /** When the streak-at-risk banner may show (HH:MM), or null when it's off. */
   streakAlert: string | null;
   overdue: TaskItem[];
@@ -82,7 +80,7 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, mood, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
@@ -298,8 +296,6 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, m
         </Panel>
       </div>
 
-      {mood !== undefined && <MoodCard today={today} mood={mood} />}
-
       <NewTaskSheet open={addingTask} onClose={() => setAddingTask(false)} lists={lists} today={today} defaults={{ listId: inboxId, dueDate: today }} />
       <EditTaskSheet
         task={editing}
@@ -491,42 +487,6 @@ function StreakBanner({ habits, dayEndHour }: { habits: HabitCard[]; dayEndHour:
         <b className="font-semibold">{lead}</b>
         {rest}
       </p>
-    </Card>
-  );
-}
-
-const MOODS = ["Low", "Meh", "Okay", "Good", "Great"];
-
-/** How today felt, 1 to 5. Only when it's turned on in Settings. */
-function MoodCard({ today, mood }: { today: string; mood: number | null }) {
-  const toast = useToast();
-  const [value, setValue] = useOptimistic(mood);
-  function pick(next: number | null) {
-    startTransition(async () => {
-      setValue(next);
-      const result = await setMood(today, next);
-      if (!result.ok) toast(result.error, { tone: "error" });
-    });
-  }
-  return (
-    <Card as="section" index={5} aria-labelledby="mood-heading" className="p-4">
-      <h2 id="mood-heading" className="text-label text-ink-3">How was today?</h2>
-      <div role="group" aria-labelledby="mood-heading" className="mt-2.5 grid grid-cols-5 gap-1.5">
-        {MOODS.map((word, i) => (
-          <button
-            key={word}
-            type="button"
-            aria-pressed={value === i + 1}
-            onClick={() => pick(value === i + 1 ? null : i + 1)}
-            className={`flex min-h-14 flex-col items-center justify-center rounded-control border text-small transition-colors duration-fast ${
-              value === i + 1 ? "border-accent-ring bg-accent-soft font-semibold text-accent-text" : "border-line text-ink-2 hover:bg-raised"
-            }`}
-          >
-            <span className="mono text-body">{i + 1}</span>
-            {word}
-          </button>
-        ))}
-      </div>
     </Card>
   );
 }

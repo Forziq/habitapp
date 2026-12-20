@@ -200,3 +200,34 @@ describe("0009_habit_upgrades", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0011_lifeos_capture_queue", () => {
+  it("keeps tasks, settings and moods, with every module open to Claude and no energy yet", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0011").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, mood_on) VALUES (1, 1);
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title, due_date) VALUES (1, 1, 'Essay', '2026-12-18');
+      INSERT INTO moods (date, value) VALUES ('2026-12-10', 4);
+    `);
+    const read = () => ["tasks", "settings", "moods"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [tasks, settings, moods] = read();
+
+    apply(db, files.find((file) => file.startsWith("0011"))!);
+
+    expect(read()).toEqual([
+      tasks.map((row) => ({ ...row, energy: null })),
+      settings.map((row) => ({ ...row, claude_modules_off: "[]" })),
+      moods,
+    ]);
+    for (const table of ["inbox_items", "ai_jobs"]) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    const job = "INSERT INTO ai_jobs (type, target_table, target_id, status) VALUES ('split_task', 'tasks', 1, ?)";
+    db.prepare(job).run("queued");
+    expect(() => db.prepare(job).run("claimed")).toThrow(/UNIQUE/);
+    db.prepare(job).run("done");
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

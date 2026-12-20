@@ -26,7 +26,6 @@ describe("settings through the API", () => {
       motion: "full",
       weekStart: "monday",
       habitsInReminders: false,
-      moodOn: false,
       streakAlertOn: true,
       streakAlertTime: "22:30",
     });

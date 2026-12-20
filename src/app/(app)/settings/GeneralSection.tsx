@@ -67,13 +67,6 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
             ))}
           </select>
         </Row>
-        <Row>
-          <span aria-hidden className="flex-1">
-            Ask for a mood
-            <span className="text-small block text-ink-2">How the day felt, 1 to 5, on Today.</span>
-          </span>
-          <Toggle id="mood-on" label="Ask for a mood each day" checked={current.moodOn} onChange={(moodOn) => save({ moodOn })} />
-        </Row>
       </Section>
 
       <Section

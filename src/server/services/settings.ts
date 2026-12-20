@@ -2,8 +2,9 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
+import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
 import { dayClock, dayFor, type DayClock } from "@/lib/day";
-import { notFound, parseInput } from "./errors";
+import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
@@ -20,7 +21,6 @@ export const settingsFields = z.object({
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
   weekStart: z.enum(["monday", "sunday"]),
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
-  moodOn: z.boolean().describe("Ask for a mood, 1 to 5, each day on Today."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
 });
@@ -73,4 +73,27 @@ export function currentClock(now = new Date()): DayClock {
 /** The first day of the week, for figures that go by week. */
 export function currentWeekStart(): Settings["weekStart"] {
   return getDb().select({ weekStart: settings.weekStart }).from(settings).get()?.weekStart ?? "monday";
+}
+
+/** Modules whose tools Claude may not use (Settings → Integrations). */
+export function claudeModulesOff(): ClaudeModule[] {
+  return getDb().select({ off: settings.claudeModulesOff }).from(settings).get()?.off ?? [];
+}
+
+/** Only the app can change these: Claude can't switch its own access back on. */
+export function setClaudeAccess(userId: number, module: ClaudeModule, on: boolean): void {
+  const which = parseInput(z.enum(CLAUDE_MODULES), module);
+  const off = new Set(settingsFor(userId).claudeModulesOff);
+  if (on) off.delete(which);
+  else off.add(which);
+  getDb()
+    .update(settings)
+    .set({ claudeModulesOff: CLAUDE_MODULES.filter((m) => off.has(m)) })
+    .where(eq(settings.userId, userId))
+    .run();
+}
+
+/** Throws when Claude's access to the module is switched off. */
+export function requireClaudeAccess(module: ClaudeModule): void {
+  if (claudeModulesOff().includes(module)) throw new ServiceError("forbidden", accessOffMessage(module));
 }

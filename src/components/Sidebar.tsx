@@ -1,17 +1,18 @@
 "use client";
 
-import { Calendar, GraduationCap, Inbox, Search, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react";
+import { Calendar, GraduationCap, Inbox, Plus, Search, SlidersHorizontal, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import type { ListItem } from "@/server/services/lists";
+import { useCapture } from "./Capture";
 import { HabitsIcon } from "./icons";
 import { Logo } from "./Logo";
 import { useSearch } from "./Search";
 
 type Props = {
   dayEndHour: number;
-  counts: { today: number; habits: number; upcoming: number };
+  counts: { today: number; habits: number; upcoming: number; toSort: number };
   lists: ListItem[];
 };
 
@@ -19,6 +20,7 @@ type Props = {
 export function Sidebar({ dayEndHour, counts, lists }: Props) {
   const pathname = usePathname()!;
   const openSearch = useSearch();
+  const capture = useCapture();
   const inbox = lists.find((list) => list.isInbox);
   const own = lists.filter((list) => !list.isInbox);
   const icon = (Icon: LucideIcon) => <Icon aria-hidden strokeWidth={1.75} className="size-5 shrink-0" />;
@@ -35,6 +37,15 @@ export function Sidebar({ dayEndHour, counts, lists }: Props) {
       </p>
       <button
         type="button"
+        title="Capture"
+        onClick={capture}
+        className="mb-2 flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-control bg-accent px-3 text-control font-semibold text-on-accent transition-colors duration-fast hover:bg-accent-hover"
+      >
+        <Plus aria-hidden strokeWidth={2} className="size-4.5 shrink-0" />
+        <span className="max-wide:sr-only">Capture</span>
+      </button>
+      <button
+        type="button"
         title="Search or add"
         onClick={openSearch}
         className="mb-3 flex min-h-[38px] shrink-0 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm text-ink-3 transition-colors duration-fast hover:bg-raised max-wide:justify-center max-wide:px-0"
@@ -44,6 +55,7 @@ export function Sidebar({ dayEndHour, counts, lists }: Props) {
         <kbd aria-hidden className="text-tick ml-auto max-wide:hidden">⌘K</kbd>
       </button>
       <Item href="/" label="Today" count={counts.today} active={pathname === "/"} icon={icon(Sun)} />
+      <Item href="/inbox" label="To sort" count={counts.toSort} active={pathname === "/inbox"} icon={icon(Sparkles)} />
       <Item href="/habits" label="Habits" count={counts.habits} active={pathname.startsWith("/habits")} icon={icon(HabitsIcon)} />
       <Item href="/classes" label="Classes" active={pathname.startsWith("/classes")} icon={icon(GraduationCap)} />
       <Item href="/tasks/inbox" label="Inbox" count={inbox?.openCount ?? 0} active={pathname === "/tasks/inbox"} icon={icon(Inbox)} />
