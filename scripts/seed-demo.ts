@@ -73,7 +73,7 @@ async function main() {
     { name: "Read 20 pages", emoji: "📚", reminderTime: "22:00" },
     { name: "Meditate", emoji: "🧘", reminderTime: "07:30" },
     { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "" },
-    { name: "Walk 8,000 steps", emoji: "👟", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00" },
+    { name: "Walk 8,000 steps", emoji: "👟", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00", healthMetric: "steps" as const, healthThreshold: 8000 },
     { name: "Learn Spanish", emoji: "", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
     { name: "Run", emoji: "🏃", schedule: "weekly" as const, perWeek: 3 },
     { name: "Practise guitar", emoji: "🎸", type: "duration" as const, target: 20, reminderTime: "18:30" },

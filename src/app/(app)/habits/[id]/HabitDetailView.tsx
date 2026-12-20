@@ -15,6 +15,7 @@ import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { useToast } from "@/components/Toast";
 import { dayMonth, longDate, weekdayName } from "@/lib/dates";
+import { healthGoal } from "@/lib/health";
 import { countStep, dayState, isDone, scheduleLabel, singular, targetLabel, TYPE_NAMES, type DayState, type HabitDay } from "@/lib/habits";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
@@ -123,6 +124,7 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
             {kind}
             <span className={habit.schedule === "daily" ? "max-desk:hidden" : ""}> · {habit.schedule === "daily" ? "every day" : scheduleLabel(habit).toLowerCase()}</span>
             {reminder}
+            {habit.healthMetric && " · Apple Health"}
             <span className="max-desk:hidden"> · since {dayMonth(since)}</span>
           </>
         }
@@ -193,6 +195,8 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
               <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
               {habit.weekProgress && <Detail term="This week" figure>{`${habit.weekProgress.done} / ${habit.weekProgress.target}`}</Detail>}
               <Detail term="Reminder" figure={habit.reminderTime !== null}>{habit.reminderTime ?? "None"}</Detail>
+              <Detail term="Apple Health">{habit.healthMetric && habit.healthThreshold ? healthGoal(habit.healthMetric, habit.healthThreshold) : "Off"}</Detail>
+              {habit.fromHealthToday && <Detail term="Today">Ticked by Apple Health</Detail>}
               <Detail term="Skips left this week" figure>{habit.skipsLeft}</Detail>
               <Detail term="Days logged" figure>{loggedDays.toLocaleString("en-GB")}</Detail>
             </dl>

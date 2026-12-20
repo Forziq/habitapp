@@ -11,6 +11,7 @@ import { useToast } from "@/components/Toast";
 import { useIsDesktop } from "@/components/useIsDesktop";
 import { DAYS, WeekdayPicker } from "@/components/WeekdayPicker";
 import { ALL_WEEKDAYS, scheduleLabel, type HabitRule } from "@/lib/habits";
+import { HEALTH_INFO, HEALTH_METRICS, healthGoal, type HealthMetric } from "@/lib/health";
 import { createHabit, deleteHabit, updateHabit } from "@/server/actions/habits";
 import type { HabitInput, HabitSummary } from "@/server/services/habits";
 
@@ -38,6 +39,9 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [perWeek, setPerWeek] = useState(String(initial?.perWeek ?? 3));
   const [reminderOn, setReminderOn] = useState(Boolean(initial?.reminderTime));
   const [reminder, setReminder] = useState(initial?.reminderTime ?? DEFAULT_REMINDER);
+  const [healthOn, setHealthOn] = useState(Boolean(initial?.healthMetric));
+  const [metric, setMetric] = useState<HealthMetric>(initial?.healthMetric ?? "steps");
+  const [threshold, setThreshold] = useState(String(initial?.healthThreshold ?? HEALTH_INFO.steps.suggested));
   const desktop = useIsDesktop();
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -52,6 +56,12 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   function pickType(next: HabitRule["type"]) {
     if (next === "duration" && type !== "duration" && Number(target) <= 1) setTarget("30");
     setType(next);
+  }
+
+  /** Each metric starts from a goal that makes sense for it. */
+  function pickMetric(next: HealthMetric) {
+    if (next !== metric) setThreshold(String(HEALTH_INFO[next].suggested));
+    setMetric(next);
   }
 
   async function submit(e: React.FormEvent) {
@@ -69,6 +79,8 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
       weekdays: someDays ? weekdays : ALL_WEEKDAYS,
       perWeek: Number(perWeek) || 3,
       reminderTime: !isQuit && reminderOn && reminder ? reminder : null,
+      healthMetric: !isQuit && healthOn ? metric : null,
+      healthThreshold: !isQuit && healthOn ? Number(threshold) : null,
     });
     setSaving(false);
     if (!result.ok) setError(result.error);
@@ -161,6 +173,43 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
                 value={perWeek}
                 onChange={(e) => setPerWeek(e.target.value)}
                 className={`${fieldClass} mono w-20! text-center`}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isQuit && (
+        <div>
+          <div className="flex min-h-11 items-center gap-3">
+            <span aria-hidden className="flex-1">Tick from Apple Health</span>
+            <Toggle id="habit-health-on" label="Tick from Apple Health" checked={healthOn} onChange={setHealthOn} />
+          </div>
+          {healthOn && (
+            <div className="fade-in mt-2.5 grid grid-cols-[1fr_7.5rem] items-end gap-2.5 desk:gap-3">
+              <SegmentedControl
+                name="habit-health-metric"
+                legend="Health metric"
+                hideLegend
+                options={HEALTH_METRICS.map((value) => ({ value, label: HEALTH_INFO[value].label }))}
+                value={metric}
+                onChange={pickMetric}
+                className="col-span-2"
+              />
+              <p className="text-small text-ink-2">
+                Done once your iPhone sends {Number(threshold) > 0 ? healthGoal(metric, Number(threshold)) : "the goal"}. Your own ticks always win.
+              </p>
+              <Field
+                id="habit-health-threshold"
+                label="At least"
+                type="number"
+                inputMode="numeric"
+                figure
+                min={1}
+                max={HEALTH_INFO[metric].max}
+                required
+                value={threshold}
+                onChange={(e) => setThreshold(e.target.value)}
               />
             </div>
           )}

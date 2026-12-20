@@ -194,6 +194,15 @@ export const openStates: ScreenEntry[] = [
     },
   },
   {
+    id: "habit-health-edit",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page, /^Walk 8,000 steps/);
+      await openDialog(page, "Edit habit", click(page, "button", "Edit"));
+    },
+  },
+  {
     id: "habit-detail-menu",
     path: "/habits",
     signedIn: true,
