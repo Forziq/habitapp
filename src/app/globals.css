@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Tokens follow docs/design.md. Components use these names only: no raw colours or durations.
+ * Design tokens. Components use these names only: no raw colours or durations.
  * light-dark() follows `color-scheme`, which the theme setting puts on <html> (data-theme).
  * The --accent-* defaults are accentStyle(DEFAULT_ACCENT); the app layout overrides them with the saved colour.
  */
@@ -135,7 +135,7 @@
 @utility duration-base { --tw-duration: var(--base); transition-duration: var(--base); }
 @utility duration-step { --tw-duration: var(--step); transition-duration: var(--step); }
 
-/* Type scale (docs/design.md › Type), sizes in rem. */
+/* Type scale, sizes in rem. */
 /* A paused day: diagonal track stripes, so it reads apart from missed without colour. */
 @utility bg-paused { background-image: repeating-linear-gradient(135deg, var(--track) 0 2px, transparent 2px 5px); }
 
@@ -188,7 +188,7 @@ input[type="number"]::-webkit-inner-spin-button { display: none; }
 
 dialog::backdrop { background: var(--scrim); }
 
-/* Motion (docs/design.md › Motion) */
+/* Motion */
 /* Starts faint, not invisible: the content is there from the first frame, and browsers count it as painted. */
 @keyframes rise { from { opacity: 0.2; transform: translateY(10px); } }
 @keyframes fade { from { opacity: 0; } }

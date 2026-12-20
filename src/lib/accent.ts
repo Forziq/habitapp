@@ -1,4 +1,4 @@
-// Contrast-safe shades of the user's accent colour (docs/design.md › Colour).
+// Contrast-safe shades of the user's accent colour.
 // Palette accents have a drawn light and dark shade; for a custom colour both are derived.
 
 type Rgb = [number, number, number];
