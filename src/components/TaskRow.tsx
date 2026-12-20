@@ -100,6 +100,8 @@ export function TaskRow({ task, today, layout, onToggle, onOpen, swipe, reorderC
   const parts = layout === "day" ? [listName, dueTime] : layout === "due" ? (overdue ? [when] : [when, listName]) : [when];
   const line = parts.filter(Boolean).join(" · ");
   const marked = task.subtasks.length > 0 || task.recurrence !== null;
+  const queued = task.splitQueued && !completed;
+  const queuedNote = <span className="font-semibold text-accent-text">Queued for Claude</span>;
 
   // Desktop: columns. A date on its own always carries its wording for screen readers.
   const column = "shrink-0 max-desk:hidden";
@@ -127,18 +129,20 @@ export function TaskRow({ task, today, layout, onToggle, onOpen, swipe, reorderC
       as={as}
       look={look}
       index={index}
-      selected={selected}
+      selected={selected || queued}
       title={
         <>
           <span className={completed ? "strike text-ink-3" : selected ? "text-accent-text" : ""}>{task.title}</span>
           {marked && <span className="ml-2 hidden gap-2 align-middle desk:inline-flex"><TaskMarks task={task} /></span>}
+          {queued && <span className="text-small ml-2 hidden align-middle desk:inline">{queuedNote}</span>}
         </>
       }
       subtitle={
-        (line || marked) && (
+        (line || marked || queued) && (
           <span className="flex flex-wrap items-center gap-x-2 desk:hidden">
             {line && <span className={tone}>{line}</span>}
             {marked && <TaskMarks task={task} />}
+            {queued && queuedNote}
           </span>
         )
       }

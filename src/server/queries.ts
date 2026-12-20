@@ -123,6 +123,22 @@ export async function getClassesView(date?: string) {
   };
 }
 
+/** Track's rows and their counts. */
+export async function getTrackView() {
+  const { today } = await getAppContext();
+  return {
+    toSort: inboxCount(),
+    habits: listHabits(today).filter((h) => !h.archived).length,
+    openTasks: listLists().reduce((sum, list) => sum + list.openCount, 0),
+  };
+}
+
+/** "To sort": captured notes waiting, and those kept for the trading journal or Brain. */
+export async function getInboxView() {
+  await requireUser();
+  return { now: Date.now(), items: listInbox(), kept: listKept() };
+}
+
 export async function getTasksView(view: TaskView) {
   const { today } = await getAppContext();
   const content = taskView(view, today);
@@ -187,6 +203,7 @@ export async function getIntegrationsView() {
       habitsList: settingsFor(user.id).habitsInReminders,
       server: new URL(env.appUrl).host,
     },
+    claudeModulesOff: settingsFor(user.id).claudeModulesOff,
   };
 }
 

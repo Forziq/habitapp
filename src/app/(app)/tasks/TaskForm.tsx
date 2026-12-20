@@ -12,6 +12,7 @@ import { recurrenceLabel } from "@/lib/recurrence";
 import { createTask, updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, Subtask, TaskItem, TaskPatch } from "@/server/services/tasks";
+import { AskClaudeSplit } from "./AskClaudeSplit";
 import { TaskFields, draftChanges, draftInput, taskDraft, type TaskDraft } from "./TaskFields";
 
 /** The Sheet's primary action submits this form. */
@@ -164,6 +165,7 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze }: EditPr
         fixedRule={task.completed}
         checklist={<SavedChecklist task={task} />}
       />
+      <AskClaudeSplit task={task} />
       <div className="flex gap-2 pt-1">
         <Button variant="danger" onClick={onDelete} className="flex-1">
           Delete task

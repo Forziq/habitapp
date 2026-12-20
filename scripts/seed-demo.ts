@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habitSlips, habits, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -163,6 +163,25 @@ async function main() {
   for (const [title, steps] of Object.entries(checklists)) {
     steps.forEach(([step, done], sortOrder) => db.insert(subtasks).values({ taskId: taskIds.get(title)!, title: step, done, sortOrder }).run());
   }
+
+  // Captured notes: three to sort (one queued for Claude), one kept as a trade note. A split waits for Claude.
+  const captured = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
+  const notes = db
+    .insert(inboxItems)
+    .values([
+      { text: "Call the GP about the repeat prescription fri 10am", createdAt: captured(1) },
+      { text: "Idea: a weekly money check-in on Sunday evenings", createdAt: captured(5) },
+      { text: "Look up a cheaper phone plan", createdAt: captured(26) },
+      { text: "Entered EURUSD before the 15 min candle closed again", createdAt: captured(30), sortedAt: captured(29), sortedTo: "trade_note" },
+    ])
+    .returning({ id: inboxItems.id })
+    .all();
+  db.insert(aiJobs)
+    .values([
+      { type: "sort_inbox", targetTable: "inbox_items", targetId: notes[2].id },
+      { type: "split_task", targetTable: "tasks", targetId: taskIds.get("Update the CV")! },
+    ])
+    .run();
 
   db.insert(templates)
     .values([

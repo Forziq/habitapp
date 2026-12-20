@@ -16,6 +16,8 @@ import { capitalise, fullDate, instantParts, timeAgo } from "@/lib/dates";
 import { createToken, revokeToken } from "@/server/actions/tokens";
 import type { TokenItem } from "@/server/services/tokens";
 import { PhoneHeader } from "../ui";
+import type { ClaudeModule } from "@/lib/claude-access";
+import { ClaudeAccessSection } from "./ClaudeAccessSection";
 import { RemindersSection, type RemindersProps } from "./RemindersSection";
 import { Detail, SecretSheet, codeClass } from "./SecretSheet";
 
@@ -42,9 +44,9 @@ function TokenName({ token }: { token: TokenItem }) {
   );
 }
 
-type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps };
+type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps; claudeModulesOff: ClaudeModule[] };
 
-export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Props) {
+export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, claudeModulesOff }: Props) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -197,6 +199,8 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders }: Pr
           <div className="mt-auto flex">{docsLink("Open API docs")}</div>
         </Card>
       </div>
+
+      <ClaudeAccessSection modulesOff={claudeModulesOff} />
 
       <RemindersSection now={now} {...reminders} />
 

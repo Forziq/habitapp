@@ -9,6 +9,7 @@ import { useToast } from "@/components/Toast";
 import { updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, TaskItem } from "@/server/services/tasks";
+import { AskClaudeSplit } from "./AskClaudeSplit";
 import { TaskFields, draftChanges, taskDraft, type TaskDraft } from "./TaskFields";
 
 const SAVE_DELAY_MS = 500;
@@ -125,6 +126,7 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
         fixedRule={task.completed}
         checklist={<SavedChecklist task={task} />}
       />
+      <AskClaudeSplit task={task} />
       <div className="mt-auto flex gap-2 pt-3">
         <Button variant="ghost" onClick={onDelete} className="mr-auto text-danger!">Delete</Button>
         {!task.completed && <Button variant="quiet" onClick={afterSaving(onSnooze)}>Tomorrow</Button>}

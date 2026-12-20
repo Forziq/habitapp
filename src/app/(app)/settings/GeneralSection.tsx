@@ -9,7 +9,6 @@ import { fieldClass } from "@/components/Field";
 import { Ring } from "@/components/Ring";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
-import { Toggle } from "@/components/Toggle";
 import { ACCENT_PALETTE, accentStyle } from "@/lib/accent";
 import { updateSettings } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";

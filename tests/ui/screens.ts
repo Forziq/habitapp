@@ -126,6 +126,8 @@ export const screens: ScreenEntry[] = [
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
+  { id: "track", path: "/track", signedIn: true },
+  { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "classes", path: "/classes", signedIn: true },
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-import", path: "/classes/import", signedIn: true },
@@ -143,6 +145,7 @@ export const screens: ScreenEntry[] = [
 /** Dialogs and states opened on top of a screen. */
 export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
+  { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   {
     id: "today-search",
     path: "/",
