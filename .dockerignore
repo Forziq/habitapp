@@ -18,4 +18,6 @@ scripts/contact-sheet.ts
 scripts/seed-demo.ts
 scripts/generate-splash.ts
 screenshots
+# Runs on the phone in Scriptable, not in the app
+integrations
 .lighthouseci
