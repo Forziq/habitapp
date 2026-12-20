@@ -57,14 +57,16 @@ export function useSheetDialog(open: boolean, onDismiss: () => void) {
 
   const dialogProps = {
     ref: dialogRef,
-    // Esc: keep the dialog open and let the exit animation close it.
+    // Esc: keep the dialog open and let the exit animation close it. React passes a nested
+    // sheet's cancel and close events up to this one, so only its own dialog's count.
     onCancel: (e: SyntheticEvent<HTMLDialogElement>) => {
+      if (e.target !== dialogRef.current) return;
       e.preventDefault();
       if (openRef.current) onDismiss();
     },
     // A close we didn't start (the browser forcing Esc through).
-    onClose: () => {
-      if (openRef.current) onDismiss();
+    onClose: (e: SyntheticEvent<HTMLDialogElement>) => {
+      if (e.target === dialogRef.current && openRef.current) onDismiss();
     },
     onClick: (e: MouseEvent<HTMLDialogElement>) => {
       if (e.target === dialogRef.current) onDismiss();
