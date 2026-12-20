@@ -6,6 +6,13 @@ export const CATCH_UP_MS = 15 * 60_000;
 /** All-day tasks are reminded at this time on their due date. */
 export const ALL_DAY_REMINDER_TIME = "09:00";
 
+/**
+ * About this many a day (§1.5). Essential ones (a class soon, a deadline today, the bedtime
+ * reminder Egor set) may go over it and don't count towards it. There are no break or
+ * hyperfocus nudges.
+ */
+export const DAILY_SOFT_CAP = 3;
+
 export type NotificationSettings = {
   dayEndHour: number;
   morningTime: string;
@@ -31,6 +38,8 @@ export type ReminderHabit = {
   doneToday: boolean;
   streakUnit: "day" | "week";
   currentStreak: number;
+  /** For weekly habits: this week so far. */
+  weekProgress?: { done: number; target: number } | null;
 };
 
 /** Open tasks only: not completed and not deleted. */
@@ -46,8 +55,11 @@ export type DueNotification = {
   /** Dedupe key for notification_log. */
   key: string;
   title: string;
+  /** Always says why it was sent. */
   body: string;
   url: string;
+  /** Not held back by DAILY_SOFT_CAP. */
+  essential: boolean;
 };
 
 type Input = {
@@ -93,14 +105,16 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
     const parts = [plural(scheduled.length, "habit"), `${plural(dueTasks.length, "task")} due`];
     if (overdue > 0) parts[1] += ` (${overdue} overdue)`;
     const names = [...scheduled.map(habitLabel), ...dueTasks.map((t) => t.title)];
+    const reason = `Your ${settings.morningTime} summary.`;
     out.push({
       key: `morning:${today}`,
       title: "Good morning",
       body:
         names.length === 0
-          ? "Nothing planned for today."
-          : `${parts.join(" · ")}\n${listNames(names)}`,
+          ? `${reason} Nothing planned for today.`
+          : `${reason} ${parts.join(" · ")}\n${listNames(names)}`,
       url: "/",
+      essential: false,
     });
   }
 
@@ -108,30 +122,34 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
     out.push({
       key: `evening:${today}`,
       title: `${plural(undone.length, "habit")} still to do`,
-      body: listNames(undone.map(habitLabel)),
+      body: `Your ${settings.eveningTime} check: ${listNames(undone.map(habitLabel))}`,
       url: "/",
+      essential: false,
     });
   }
 
   for (const h of undone) {
     if (!h.reminderTime || !isDueNow(at(h.reminderTime), now)) continue;
+    const progress = h.weekProgress
+      ? `It's a must today: ${h.weekProgress.done} of ${h.weekProgress.target} this week.`
+      : h.type === "count"
+        ? `${h.todayValue} of ${h.target}${h.unit ? ` ${h.unit}` : ""} so far today.`
+        : h.type === "duration"
+          ? `${h.todayValue} of ${h.target} min so far today.`
+          : "Not done yet today.";
     out.push({
       key: `habit:${h.id}:${today}`,
       title: habitLabel(h),
-      body:
-        h.type === "count"
-          ? `${h.todayValue} of ${h.target}${h.unit ? ` ${h.unit}` : ""} so far today.`
-          : h.type === "duration"
-            ? `${h.todayValue} of ${h.target} min so far today.`
-            : "Time for this habit.",
+      body: `Your ${h.reminderTime} reminder. ${progress}`,
       url: "/",
+      essential: false,
     });
   }
 
   const atRisk = streaksAtRisk(habits);
   if (settings.streakAlertOn && atRisk.length > 0 && isDueNow(at(settings.streakAlertTime), now)) {
     const { lead, rest } = streakRiskSentence(atRisk, settings.dayEndHour);
-    out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/" });
+    out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/", essential: false });
   }
 
   for (const t of tasks) {
@@ -143,12 +161,33 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
     out.push({
       key: `task:${t.id}:${t.dueDate}T${time}:${t.reminderOffsetMin}`,
       title: t.title,
-      body: taskWhen(t.dueDate, t.dueTime, today),
+      body: `${taskWhen(t.dueDate, t.dueTime, today)}. ${offsetReason(t.reminderOffsetMin)}`,
       url: "/tasks/today",
+      // A deadline today is essential; a reminder days ahead isn't.
+      essential: t.dueDate === today,
     });
   }
 
   return out;
+}
+
+function offsetReason(minutes: number): string {
+  if (minutes === 0) return "You set a reminder for then.";
+  const before = minutes % 1440 === 0 ? plural(minutes / 1440, "day") : minutes % 60 === 0 ? plural(minutes / 60, "hour") : `${minutes} min`;
+  return `You set a reminder ${before} before.`;
+}
+
+/**
+ * Leaves out what would go over the soft cap. `sentToday` is how many non-essential ones were sent
+ * since the app day began. Essential ones always go.
+ */
+export function withinSoftCap(due: DueNotification[], sentToday: number, cap = DAILY_SOFT_CAP): DueNotification[] {
+  let left = cap - sentToday;
+  return due.filter((n) => {
+    if (n.essential) return true;
+    left -= 1;
+    return left >= 0;
+  });
 }
 
 function taskWhen(dueDate: string, dueTime: string | null, today: string): string {

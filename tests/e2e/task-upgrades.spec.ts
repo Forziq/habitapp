@@ -129,9 +129,9 @@ test("a template is made, used and deleted", async ({ page }) => {
 
 test("search adds with a date when nothing matches", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox").fill("Ring the plumber tomorrow");
+  await page.getByRole("combobox", { name: /^Search/ }).fill("Ring the plumber tomorrow");
   await expect(page.getByRole("option", { name: /^Add “Ring the plumber”.*Tomorrow/ })).toBeVisible();
   await page.waitForTimeout(400); // until the search has come back empty
-  await page.getByRole("combobox").press("Enter");
+  await page.getByRole("combobox", { name: /^Search/ }).press("Enter");
   await expect(page.getByText("Added to the Inbox · Tomorrow")).toBeVisible();
 });

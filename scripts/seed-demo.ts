@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, focusSessions, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -114,13 +114,15 @@ async function main() {
   const completedAt = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000);
   const taskRows: (Partial<typeof tasks.$inferInsert> & { title: string; listId: number })[] = [
     // Overdue
-    { title: "Send invoice to the accountant", listId: work.id, dueDate: ago(5), priority: 3 },
+    { title: "Send invoice to the accountant", listId: work.id, dueDate: ago(5), priority: 3, energy: "high" },
     { title: "Book dentist", listId: inbox.id, dueDate: ago(2), priority: 1 },
     { title: "Return parcel", listId: home.id, dueDate: ago(1), notes: "Label is in the hall drawer. Drop-off closes at 6pm." },
     // Due today
-    { title: "Team stand-up", listId: work.id, dueDate: today, dueTime: "14:30", reminderOffsetMin: 15, priority: 2 },
-    { title: "Water the plants", listId: home.id, dueDate: today },
-    { title: "Reply to Sam", listId: inbox.id, dueDate: today, priority: 1 },
+    { title: "Team stand-up", listId: work.id, dueDate: today, dueTime: "14:30", reminderOffsetMin: 15, priority: 2, energy: "okay" },
+    { title: "Water the plants", listId: home.id, dueDate: today, energy: "low" },
+    { title: "Reply to Sam", listId: inbox.id, dueDate: today, priority: 1, energy: "okay" },
+    // An assignment: on Today with a countdown.
+    { title: "Databases report", listId: inbox.id, dueDate: ahead(4), energy: "high", isAssignment: true, classModule: "CMPU2007" },
     // Upcoming
     { title: "Plan the quarterly review", listId: work.id, dueDate: ahead(1), priority: 2, notes: "Pull last quarter's numbers first." },
     { title: "Pick up prescription", listId: inbox.id, dueDate: ahead(2) },
@@ -180,7 +182,13 @@ async function main() {
     .values([
       { type: "sort_inbox", targetTable: "inbox_items", targetId: notes[2].id },
       { type: "split_task", targetTable: "tasks", targetId: taskIds.get("Update the CV")! },
+      { type: "tag_energy", targetTable: "tasks", targetId: taskIds.get("Book dentist")! },
     ])
+    .run();
+  // A 15-minute focus session earlier today.
+  const focusedAt = new Date(Date.now() - 2 * 3_600_000);
+  db.insert(focusSessions)
+    .values({ taskId: taskIds.get("Reply to Sam")!, startedAt: focusedAt, preset: 15, minutes: 15, endedAt: new Date(focusedAt.getTime() + 15 * 60_000) })
     .run();
 
   db.insert(templates)

@@ -4,14 +4,20 @@ import { useRef, type ReactNode } from "react";
 import { Chip } from "@/components/Chip";
 import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { Toggle } from "@/components/Toggle";
 import { WeekdayPicker } from "@/components/WeekdayPicker";
 import { shortDate } from "@/lib/dates";
 import { addDays, startOfWeek, weekdayIndex } from "@/lib/day";
+import { ENERGY_LABELS, ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, type Recurrence } from "@/lib/recurrence";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskInput, TaskItem, TaskPatch } from "@/server/services/tasks";
 
 export const PRIORITIES = ["None", "Low", "Medium", "High"];
+const ENERGY_OPTIONS: { value: Energy | ""; label: string }[] = [{ value: "", label: "Not set" }, ...ENERGY_LEVELS.map((value) => ({ value, label: ENERGY_LABELS[value] }))];
+
+/** A class module an assignment can be for. */
+export type ModuleOption = { key: string; label: string };
 const REMINDERS = [
   { value: "", label: "None" },
   { value: "0", label: "At time of task" },
@@ -38,6 +44,9 @@ export type TaskDraft = {
   dueTime: string;
   reminder: string;
   recurrence: Recurrence | null;
+  energy: Energy | "";
+  isAssignment: boolean;
+  classModule: string;
 };
 
 export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDraft {
@@ -50,12 +59,18 @@ export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDra
     dueTime: task.dueTime ?? "",
     reminder: task.reminderOffsetMin == null ? "" : String(task.reminderOffsetMin),
     recurrence: task.recurrence ?? null,
+    energy: task.energy ?? "",
+    isAssignment: task.isAssignment ?? false,
+    classModule: task.classModule ?? "",
   };
 }
 
-export function draftInput({ dueDate, dueTime, reminder, ...rest }: TaskDraft): TaskInput {
+export function draftInput({ dueDate, dueTime, reminder, energy, isAssignment, classModule, ...rest }: TaskDraft): TaskInput {
   return {
     ...rest,
+    energy: energy || null,
+    isAssignment,
+    classModule: isAssignment && classModule ? classModule : null,
     dueDate: dueDate || null,
     dueTime: dueDate && dueTime ? dueTime : null,
     reminderOffsetMin: dueDate && reminder !== "" ? Number(reminder) : null,
@@ -94,9 +109,11 @@ type Props = {
   /** Goes right under the title. */
   titleNote?: ReactNode;
   checklist: ReactNode;
+  /** Class modules, for an assignment. */
+  modules?: ModuleOption[];
 };
 
-export function TaskFields({ draft, onChange, lists, today, isNew = false, panel, fixedRule, onTitleBlur, titleNote, checklist }: Props) {
+export function TaskFields({ draft, onChange, lists, today, isNew = false, panel, fixedRule, onTitleBlur, titleNote, checklist, modules = [] }: Props) {
   const list = (
     <Field as="select" id="task-list" label="List" value={draft.listId} onChange={(e) => onChange({ listId: Number(e.target.value) })}>
       {lists.map((l) => (
@@ -155,8 +172,38 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, panel
         </Field>
         <RepeatFields draft={draft} today={today} disabled={fixedRule} wide={!panel} onChange={onChange} />
       </div>
+      <div>
+        <SegmentedControl name="task-energy" legend="Energy" options={ENERGY_OPTIONS} value={draft.energy} onChange={(energy) => onChange({ energy })} />
+        {draft.energy === "" && <p className="text-small mt-1 text-ink-3">Left unset, Claude tags it.</p>}
+      </div>
+      <AssignmentFields draft={draft} modules={modules} onChange={onChange} />
       {checklist}
     </>
+  );
+}
+
+/** A college assignment, with the class module it's for. */
+function AssignmentFields({ draft, modules, onChange }: { draft: TaskDraft; modules: ModuleOption[]; onChange: Props["onChange"] }) {
+  // A module that's no longer in the timetable still shows.
+  const options = draft.classModule && !modules.some((m) => m.key === draft.classModule) ? [...modules, { key: draft.classModule, label: draft.classModule }] : modules;
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink">Assignment</p>
+          <p className="text-small text-ink-3">Counts down on Today from 14 days before it’s due.</p>
+        </div>
+        <Toggle id="task-assignment" label="Assignment" checked={draft.isAssignment} onChange={(isAssignment) => onChange({ isAssignment })} />
+      </div>
+      {draft.isAssignment && options.length > 0 && (
+        <Field as="select" id="task-module" label="Module" value={draft.classModule} onChange={(e) => onChange({ classModule: e.target.value })} className="fade-in">
+          <option value="">No module</option>
+          {options.map((m) => (
+            <option key={m.key} value={m.key}>{m.label}</option>
+          ))}
+        </Field>
+      )}
+    </div>
   );
 }
 

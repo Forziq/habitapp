@@ -29,6 +29,7 @@ import type { TaskItem } from "@/server/services/tasks";
 import type { TemplateItem } from "@/server/services/templates";
 import { ListsManager } from "./ListsManager";
 import { EditTaskSheet, NewTaskSheet } from "./TaskForm";
+import type { ModuleOption } from "./TaskFields";
 import { TaskPanel } from "./TaskPanel";
 import { Templates } from "./Templates";
 
@@ -43,6 +44,7 @@ type Props = {
   /** Upcoming only: what's in the connected calendars, read-only. */
   events: EventOnDay[];
   counts: { today: number; upcoming: number };
+  modules: ModuleOption[];
 };
 
 type Group = { key: string; name: string; date?: string; danger?: boolean; tasks: TaskItem[]; events: EventOnDay[] };
@@ -70,7 +72,7 @@ function groupByDay(view: string, tasks: TaskItem[], events: EventOnDay[], today
   return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function TasksView({ view, today, title, tasks, completed, lists, templates, events, counts }: Props) {
+export function TasksView({ view, today, title, tasks, completed, lists, templates, events, counts, modules }: Props) {
   const toast = useToast();
   const desktop = useIsDesktop();
   const actions = useTaskActions();
@@ -312,6 +314,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
           onDelete={closing(actions.remove)}
           onSnooze={closing(actions.snooze)}
           onToggle={closing(toggle)}
+          modules={modules}
         />
       )}
       <EditTaskSheet
@@ -321,6 +324,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
         today={today}
         onDelete={closing(actions.remove)}
         onSnooze={editing?.completed ? undefined : closing(actions.snooze)}
+        modules={modules}
       />
       <NewTaskSheet
         open={adding}
@@ -328,6 +332,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, templat
         lists={lists}
         today={today}
         defaults={defaults}
+        modules={modules}
       />
       <Templates open={showingTemplates} onClose={() => setShowingTemplates(false)} templates={templates} lists={lists} today={today} />
       <Sheet open={managingLists} onClose={() => setManagingLists(false)} title="Lists" cancelLabel="Done">

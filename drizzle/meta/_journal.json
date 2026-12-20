@@ -85,6 +85,13 @@
       "when": 1797756604493,
       "tag": "0011_lifeos_capture_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797778155693,
+      "tag": "0012_lifeos_energy_focus",
+      "breakpoints": true
     }
   ]
 }

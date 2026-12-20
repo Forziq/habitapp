@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_SOFT_CAP,
   dueNotifications,
   streakRiskSentence,
+  withinSoftCap,
+  type DueNotification,
   type NotificationSettings,
   type ReminderHabit,
   type ReminderTask,
@@ -75,7 +78,7 @@ describe("habit reminders", () => {
 
   it("shows progress for a count habit below target", () => {
     const h = habit({ type: "count", target: 8, unit: "glasses", reminderTime: "18:00", todayValue: 2 });
-    expect(run("2026-12-11T18:00:00Z", { habits: [h] })[0].body).toBe("2 of 8 glasses so far today.");
+    expect(run("2026-12-11T18:00:00Z", { habits: [h] })[0].body).toBe("Your 18:00 reminder. 2 of 8 glasses so far today.");
   });
 
   it("is not sent when unscheduled today", () => {
@@ -102,13 +105,15 @@ describe("task reminders", () => {
     expect(run("2026-12-11T14:44:00Z", { tasks: [t] })).toHaveLength(0);
     const [n] = run("2026-12-11T14:45:00Z", { tasks: [t] });
     expect(n.key).toBe("task:7:2026-12-11T15:00:15");
-    expect(n.body).toBe("Due today at 15:00");
+    expect(n.body).toBe("Due today at 15:00. You set a reminder 15 min before.");
+    expect(n.essential).toBe(true);
   });
 
   it("reminds all-day tasks at 09:00, or the day before", () => {
     expect(run("2026-12-11T09:00:00Z", { tasks: [task({ reminderOffsetMin: 0 })] })).toHaveLength(1);
     const [n] = run("2026-12-10T09:00:00Z", { tasks: [task({ reminderOffsetMin: 1440 })] });
-    expect(n.body).toBe("Due tomorrow");
+    expect(n.body).toBe("Due tomorrow. You set a reminder 1 day before.");
+    expect(n.essential).toBe(false);
   });
 
   it("sends nothing without an offset or due date", () => {
@@ -131,7 +136,7 @@ describe("summaries", () => {
 
   it("says when nothing is planned", () => {
     const [n] = run("2026-12-11T08:00:00Z", { settings: { morningOn: true } });
-    expect(n.body).toBe("Nothing planned for today.");
+    expect(n.body).toBe("Your 08:00 summary. Nothing planned for today.");
   });
 
   it("respects morningOn false", () => {
@@ -171,5 +176,42 @@ describe("streak at risk", () => {
       lead: "Meditate, Drink water and Read",
       rest: " are still open. Finish them before 04:00 to keep their streaks.",
     });
+  });
+});
+
+describe("the daily soft cap", () => {
+  const note = (key: string, essential = false): DueNotification => ({ key, title: key, body: "", url: "/", essential });
+
+  it("lets three a day through, essential ones always", () => {
+    expect(DAILY_SOFT_CAP).toBe(3);
+    const due = [note("a"), note("deadline", true), note("b"), note("c"), note("d")];
+    expect(withinSoftCap(due, 0).map((n) => n.key)).toEqual(["a", "deadline", "b", "c"]);
+    expect(withinSoftCap(due, 2).map((n) => n.key)).toEqual(["a", "deadline"]);
+    expect(withinSoftCap(due, 5).map((n) => n.key)).toEqual(["deadline"]);
+  });
+
+  it("gives every notification a reason", () => {
+    const all = dueNotifications({
+      now: new Date("2026-12-11T18:00:00Z"),
+      settings: { ...settings, morningTime: "18:00", eveningTime: "18:00", streakAlertOn: true, streakAlertTime: "18:00" },
+      habits: [
+        habit({ reminderTime: "18:00", currentStreak: 3 }),
+        habit({ id: 2, name: "Run", reminderTime: "18:00", streakUnit: "week", weekProgress: { done: 1, target: 3 } }),
+      ],
+      tasks: [task({ dueTime: "18:15", reminderOffsetMin: 15 })],
+    });
+    expect(all.map((n) => n.body)).toEqual([
+      "Your 18:00 summary. 2 habits · 1 task due\nRead, Run, Call bank",
+      "Your 18:00 check: Read, Run",
+      "Your 18:00 reminder. Not done yet today.",
+      "Your 18:00 reminder. It's a must today: 1 of 3 this week.",
+      "Read is still open. Tick it before 04:00 to keep your 3-day streak.",
+      "Due today at 18:15. You set a reminder 15 min before.",
+    ]);
+  });
+
+  it("never nudges for breaks or hyperfocus", () => {
+    const all = dueNotifications({ now: new Date("2026-12-11T18:00:00Z"), settings, habits: [habit()], tasks: [] });
+    expect(all.every((n) => !/break|hyperfocus|rest/i.test(n.title + n.body))).toBe(true);
   });
 });

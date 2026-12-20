@@ -1,12 +1,12 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { lists, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
-import { addDays } from "@/lib/day";
-import type { Energy } from "@/lib/energy";
+import { focusSessions, inboxItems, lists, stuckLogs, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
+import { addDays, daysBetween } from "@/lib/day";
+import { ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
-import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
+import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
@@ -18,6 +18,8 @@ export const MAX_BULK_TASKS = 200;
 export const MAX_SUBTASKS = 50;
 export const MAX_TITLE = 200;
 export const MAX_NOTES = 2000;
+/** Assignments show on Today from this many days before they're due. */
+export const ASSIGNMENT_DAYS = 14;
 
 export type Subtask = { id: number; title: string; done: boolean };
 
@@ -35,11 +37,16 @@ export type TaskItem = {
   /** How it repeats, or null. */
   recurrence: Recurrence | null;
   subtasks: Subtask[];
-  /** Set by Claude (tag_energy), or null. */
+  /** Set on the form or by Claude (tag_energy), or null. */
   energy: Energy | null;
+  isAssignment: boolean;
+  /** For an assignment: the class module's code, or its title when it has none. */
+  classModule: string | null;
   /** A split is queued for Claude. */
   splitQueued: boolean;
 };
+
+export type AssignmentItem = { task: TaskItem; daysLeft: number };
 
 /** Whether a change to a repeating task stops at this one or carries on to the ones after it. */
 export const editScope = z.enum(["this", "future"]);
@@ -107,6 +114,17 @@ export const taskFields = z.object({
     .array(subtaskInput)
     .max(MAX_SUBTASKS, `Use at most ${MAX_SUBTASKS} steps.`)
     .describe("The task's checklist, in order. This replaces the whole list: steps that are left out are removed."),
+  energy: z
+    .enum(ENERGY_LEVELS)
+    .nullable()
+    .describe("How much energy it takes: low, okay or high. A task saved without one is queued for Claude to tag (tag_energy)."),
+  isAssignment: z.boolean().describe(`A college assignment: shown on Today with a countdown from ${ASSIGNMENT_DAYS} days before it's due.`),
+  classModule: z
+    .string()
+    .trim()
+    .max(100)
+    .nullable()
+    .describe("For an assignment: the class module it's for, its code (as in list_classes) or its title when it has no code."),
 });
 export const taskCreateInput = taskFields.partial().required({ title: true });
 export const taskUpdateInput = taskFields.partial();
@@ -115,7 +133,20 @@ export const quickAddText = z.string().trim().min(1, "Give the task a title.").m
 
 export type TaskInput = z.input<typeof taskCreateInput>;
 export type TaskPatch = z.input<typeof taskUpdateInput>;
-type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks">;
+/** What a task shares with its series. Energy and the assignment fields are the task's own. */
+type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks" | "energy" | "isAssignment" | "classModule">;
+type TaskOwn = { energy: Energy | null; isAssignment: boolean; classModule: string | null };
+
+/** An assignment's module only means something while it's an assignment. */
+function ownValues({ energy, isAssignment, classModule }: TaskOwn): TaskOwn {
+  return { energy, isAssignment, classModule: isAssignment ? classModule || null : null };
+}
+
+/** A task without energy waits for Claude to tag it. */
+function queueEnergyTag(taskId: number, energy: Energy | null): void {
+  if (energy === null) queueJobRow("tag_energy", "tasks", taskId);
+  else dismissOpenJobs("tasks", taskId, "Energy was set in the app.", "tag_energy");
+}
 type SubtaskInput = z.output<typeof subtaskInput>;
 
 export type TaskFilter = {
@@ -152,6 +183,8 @@ const taskColumns = {
   completedAt: tasks.completedAt,
   recurrence: taskSeries.rule,
   energy: tasks.energy,
+  isAssignment: tasks.isAssignment,
+  classModule: tasks.classModule,
 };
 
 type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed" | "subtasks" | "splitQueued">;
@@ -243,12 +276,14 @@ function addNextInSeries(task: Task): TaskItem | null {
   if (task.seriesId === null || task.seriesDate === null || laterInSeries(task).length > 0) return null;
   const { rule, listId, title, notes, priority, dueTime, reminderOffsetMin } = getSeries(task.seriesId);
   const date = nextOccurrence(rule, task.seriesDate, currentDay());
+  const own = ownValues(task);
   const next = getDb()
     .insert(tasks)
-    .values({ listId, title, notes, priority, dueDate: date, dueTime, reminderOffsetMin, sortOrder: task.sortOrder, seriesId: task.seriesId, seriesDate: date })
+    .values({ listId, title, notes, priority, dueDate: date, dueTime, reminderOffsetMin, ...own, sortOrder: task.sortOrder, seriesId: task.seriesId, seriesDate: date })
     .returning({ id: tasks.id })
     .get();
   saveSubtasks(next.id, getTask(task.id).subtasks.map((step) => ({ title: step.title })));
+  if (own.energy === null) queueEnergyTag(next.id, null);
   return getTask(next.id);
 }
 
@@ -267,6 +302,11 @@ function checkDue<T extends Pick<TaskValues, "dueDate" | "dueTime" | "reminderOf
 function purgeDeletedTasks(): void {
   const db = getDb();
   const before = new Date(Date.now() - DELETED_TASK_TTL_MS);
+  // What points at a purged task stays, without the link.
+  const purged = db.select({ id: tasks.id }).from(tasks).where(lt(tasks.deletedAt, before));
+  db.update(inboxItems).set({ taskId: null }).where(inArray(inboxItems.taskId, purged)).run();
+  db.update(focusSessions).set({ taskId: null }).where(inArray(focusSessions.taskId, purged)).run();
+  db.update(stuckLogs).set({ taskId: null }).where(inArray(stuckLogs.taskId, purged)).run();
   db.delete(tasks).where(lt(tasks.deletedAt, before)).run();
   db.delete(subtasks).where(lt(subtasks.deletedAt, before)).run();
   const inUse = db.select({ id: tasks.seriesId }).from(tasks).where(isNotNull(tasks.seriesId));
@@ -320,7 +360,8 @@ export function taskView(view: TaskView, today: string): { title: string; tasks:
 }
 
 export function createTask(input: TaskInput): TaskItem {
-  const { recurrence = null, subtasks: steps = [], ...given } = defined(parseInput(taskCreateInput, input));
+  const { recurrence = null, subtasks: steps = [], energy = null, isAssignment = false, classModule = null, ...given } = defined(parseInput(taskCreateInput, input));
+  const own = ownValues({ energy, isAssignment, classModule });
   if (recurrence) given.dueDate ??= firstOccurrence(recurrence, currentDay());
   const values = checkDue(
     {
@@ -341,11 +382,12 @@ export function createTask(input: TaskInput): TaskItem {
       tx.select({ value: max(tasks.sortOrder) }).from(tasks).where(eq(tasks.listId, values.listId)).get()?.value ?? -1;
     const row = tx
       .insert(tasks)
-      .values({ ...values, sortOrder: last + 1 })
+      .values({ ...values, ...own, sortOrder: last + 1 })
       .returning({ id: tasks.id })
       .get();
     saveSubtasks(row.id, steps);
     if (recurrence) startSeries(row.id, recurrence, values);
+    if (own.energy === null) queueEnergyTag(row.id, null);
     return getTask(row.id);
   });
 }
@@ -383,8 +425,9 @@ export function createTasks(inputs: TaskInput[]): TaskItem[] {
  * always this task's own, and the next one starts from it.
  */
 export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope): TaskItem {
-  const { recurrence, subtasks: steps, ...changes } = defined(parseInput(taskUpdateInput, patch));
-  if (Object.keys(changes).length === 0 && recurrence === undefined && steps === undefined) throw invalid("Nothing to change.");
+  const { recurrence, subtasks: steps, energy, isAssignment, classModule, ...changes } = defined(parseInput(taskUpdateInput, patch));
+  const ownGiven = energy !== undefined || isAssignment !== undefined || classModule !== undefined;
+  if (Object.keys(changes).length === 0 && recurrence === undefined && steps === undefined && !ownGiven) throw invalid("Nothing to change.");
 
   const task = requireTask(taskId);
   const series = task.seriesId === null ? null : getSeries(task.seriesId);
@@ -400,12 +443,20 @@ export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope):
   const values = checkDue(merged, changes);
   requireList(values.listId);
 
+  const own = ownValues({
+    energy: energy === undefined ? task.energy : energy,
+    isAssignment: isAssignment ?? task.isAssignment,
+    classModule: classModule === undefined ? task.classModule : classModule,
+  });
+
   return getDb().transaction((tx) => {
     tx.update(tasks)
-      .set({ ...values, updatedAt: new Date() })
+      .set({ ...values, ...own, updatedAt: new Date() })
       .where(eq(tasks.id, taskId))
       .run();
     if (steps) saveSubtasks(taskId, steps);
+    // Cleared by hand: Claude may tag it again. Set by hand: Claude needn't.
+    if (energy !== undefined && energy !== task.energy && !task.completedAt) queueEnergyTag(taskId, energy);
 
     if (newRule && !series) startSeries(taskId, newRule, values);
     else if (series && forward) {
@@ -502,6 +553,15 @@ export function appendSubtasks(taskId: number, titles: string[]): TaskItem {
     tx.update(tasks).set({ updatedAt: new Date() }).where(eq(tasks.id, taskId)).run();
   });
   return getTask(taskId);
+}
+
+/** Open assignments due from today to ASSIGNMENT_DAYS days ahead, soonest first. */
+export function upcomingAssignments(today: string): AssignmentItem[] {
+  const rows = selectTasks()
+    .where(and(isOpen, eq(tasks.isAssignment, true), gte(tasks.dueDate, today), lte(tasks.dueDate, addDays(today, ASSIGNMENT_DAYS))))
+    .orderBy(...byDue)
+    .all();
+  return toItems(rows).map((task) => ({ task, daysLeft: daysBetween(today, task.dueDate!) }));
 }
 
 export function setEnergy(taskId: number, energy: Energy): TaskItem {

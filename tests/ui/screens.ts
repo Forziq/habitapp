@@ -152,7 +152,7 @@ export const openStates: ScreenEntry[] = [
     signedIn: true,
     open: async (page) => {
       await openDialog(page, "Search or add", click(page, "button", "Search"));
-      await page.getByRole("combobox").fill("re");
+      await page.getByRole("combobox", { name: /^Search/ }).fill("re");
       await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
     },
   },
@@ -279,6 +279,27 @@ export const openStates: ScreenEntry[] = [
     open: async (page) => {
       await openDialog(page, "Edit task", click(page, "button", /^Book dentist/));
       await page.getByRole("button", { name: "Move to tomorrow" }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    id: "tasks-stuck",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      // A sheet on phones, the side panel on desktop.
+      await click(page, "button", /^Book dentist/)();
+      await openDialog(page, "What’s in the way?", () => page.getByRole("button", { name: "I’m stuck" }).filter({ visible: true }).click());
+    },
+  },
+  {
+    id: "tasks-new-assignment",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "New task", click(page, "button", "Add task"));
+      const dialog = page.getByRole("dialog", { name: "New task" });
+      await dialog.getByRole("switch", { name: "Assignment" }).click();
+      await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
@@ -484,6 +505,27 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "classes-link-disconnect", path: "/classes/import", signedIn: true, open: (page) => openDialog(page, "Disconnect the timetable link?", click(page, "button", "Disconnect")) },
   { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
+  {
+    id: "tasks-stuck",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      // A sheet on phones, the side panel on desktop.
+      await click(page, "button", /^Book dentist/)();
+      await openDialog(page, "What’s in the way?", () => page.getByRole("button", { name: "I’m stuck" }).filter({ visible: true }).click());
+    },
+  },
+  {
+    id: "tasks-new-assignment",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "New task", click(page, "button", "Add task"));
+      const dialog = page.getByRole("dialog", { name: "New task" });
+      await dialog.getByRole("switch", { name: "Assignment" }).click();
+      await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
+    },
+  },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   {
     id: "tasks-repeat-question",
@@ -555,7 +597,7 @@ export const desktopInventory: ScreenEntry[] = [
     signedIn: true,
     open: async (page) => {
       await openDialog(page, "Search or add", () => page.keyboard.press("ControlOrMeta+k"));
-      await page.getByRole("combobox").fill("re");
+      await page.getByRole("combobox", { name: /^Search/ }).fill("re");
       await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
     },
   },

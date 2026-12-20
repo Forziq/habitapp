@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
-import { dayClock, dayFor, type DayClock } from "@/lib/day";
+import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
 
@@ -65,6 +65,14 @@ export function currentDay(now = new Date()): string {
 }
 
 /** Where now sits in the app's day: the day itself and Dublin's wall-clock time. */
+/** The app day `now` is in, and when it started and ends. */
+export function currentDayRange(now = new Date()): { day: string; start: Date; end: Date } {
+  const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
+  const dayEndHour = row?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
+  const day = dayFor(now, dayEndHour);
+  return { day, ...appDayRange(day, dayEndHour) };
+}
+
 export function currentClock(now = new Date()): DayClock {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
   return dayClock(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);

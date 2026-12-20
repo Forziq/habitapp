@@ -7,7 +7,8 @@ type Props<T extends string | number> = {
   /** Keeps the legend for screen readers only, when a visible label sits next to the control. */
   hideLegend?: boolean;
   options: Option<T>[];
-  value: T;
+  /** null: none chosen yet. */
+  value: T | null;
   onChange: (value: T) => void;
   className?: string;
 };

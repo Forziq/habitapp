@@ -231,3 +231,31 @@ describe("0011_lifeos_capture_queue", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0012_lifeos_energy_focus", () => {
+  it("renames medium energy to okay, keeps tasks and the notification log, and adds empty tables", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0012").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id) VALUES (1);
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title, energy) VALUES (1, 1, 'Essay', 'medium'), (2, 1, 'Gym', 'high'), (3, 1, 'Bins', NULL);
+      INSERT INTO notification_log (key, sent_at) VALUES ('morning:2026-12-16', 1765872000000);
+    `);
+    const read = () => ["tasks", "notification_log"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as { energy?: string }[]);
+    const [tasks, log] = read();
+
+    apply(db, files.find((file) => file.startsWith("0012"))!);
+
+    expect(read()).toEqual([
+      tasks.map((row) => ({ ...row, energy: row.energy === "medium" ? "okay" : row.energy, is_assignment: 0, class_module: null })),
+      log.map((row) => ({ ...row, essential: 0 })),
+    ]);
+    for (const table of ["energy_log", "focus_sessions", "stuck_logs"]) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    db.exec("INSERT INTO focus_sessions (task_id, started_at, preset) VALUES (1, 0, 5); INSERT INTO stuck_logs (task_id, reason, at) VALUES (NULL, 'bored', 0);");
+    expect(() => db.exec("INSERT INTO focus_sessions (task_id, started_at, preset) VALUES (99, 0, 5)")).toThrow(/FOREIGN KEY/);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

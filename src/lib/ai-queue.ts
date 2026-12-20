@@ -22,7 +22,7 @@ export const TARGET_OF: Record<AiJobType, AiJobTarget> = {
 export const INSTRUCTIONS: Record<AiJobType, string> = {
   split_task:
     "Split the task into 3 to 7 small, concrete steps, each one a few minutes of work and starting with a verb. Then call complete_ai_job with subtasks. The steps are added after any the task already has.",
-  tag_energy: "Say how much energy the task takes: low, medium or high. Then call complete_ai_job with energy.",
+  tag_energy: "Say how much energy the task takes: low (easy, fine when tired), okay or high (needs a fresh head). Then call complete_ai_job with energy.",
   sort_inbox:
     "Decide where the captured note belongs: a task (give a short title and, if it says when, dueDate/dueTime), a trade note, brain (an idea or something to remember) or deleted (nothing worth keeping). Then call complete_ai_job with destination.",
 };

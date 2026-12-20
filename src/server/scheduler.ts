@@ -1,8 +1,8 @@
-import { and, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { notificationLog, settings, tasks } from "@/db/schema";
-import { dayFor } from "@/lib/day";
-import { dueNotifications, type NotificationSettings } from "@/lib/notifications";
+import { appDayRange, dayFor } from "@/lib/day";
+import { dueNotifications, withinSoftCap, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
@@ -53,10 +53,22 @@ export async function runTick(now = new Date()): Promise<void> {
     tasks: openTasks,
   });
 
-  for (const n of due) {
+  // New ones only, then the daily soft cap over what's left.
+  const logged = new Set(
+    due.length === 0
+      ? []
+      : db.select({ key: notificationLog.key }).from(notificationLog).where(inArray(notificationLog.key, due.map((n) => n.key))).all().map((r) => r.key),
+  );
+  const sentToday = db
+    .select({ value: count() })
+    .from(notificationLog)
+    .where(and(eq(notificationLog.essential, false), gte(notificationLog.sentAt, appDayRange(today, s.dayEndHour).start)))
+    .get()!.value;
+  const fresh = due.filter((n) => !logged.has(n.key));
+  for (const n of withinSoftCap(fresh, sentToday)) {
     const inserted = db
       .insert(notificationLog)
-      .values({ key: n.key, sentAt: now })
+      .values({ key: n.key, sentAt: now, essential: n.essential })
       .onConflictDoNothing()
       .run();
     if (inserted.changes === 0) continue;

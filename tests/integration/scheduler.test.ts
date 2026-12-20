@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { settings, users } from "@/db/schema";
 import * as habits from "@/server/services/habits";
+import { createTask } from "@/server/services/tasks";
 import { freshDb } from "./helpers";
 
 const sent = vi.hoisted(() => [] as { title: string; body: string; tag: string }[]);
@@ -46,5 +47,32 @@ describe("scheduler", () => {
     at("2026-12-16T18:00:00Z");
     await runTick();
     expect(sent.map((m) => m.tag)).toEqual([`habit:${run.id}:2026-12-16`]);
+  });
+
+  it("sends at most three a day, but always a deadline today", async () => {
+    for (const name of ["A", "B", "C", "D"]) habits.createHabit({ name, reminderTime: name === "A" ? "09:00" : "18:00" });
+    createTask({ title: "Hand in essay", energy: "high", dueDate: "2026-12-16", dueTime: "18:30", reminderOffsetMin: 15 });
+    createTask({ title: "Exam", energy: "high", dueDate: "2026-12-17", reminderOffsetMin: 1440 });
+    at("2026-12-16T09:00:00Z"); // Exam's day-before reminder and A
+    await runTick();
+    at("2026-12-16T18:00:00Z"); // B, C and D: only one more fits
+    await runTick();
+    at("2026-12-16T18:15:00Z"); // the essay is due today: essential
+    await runTick();
+    expect(sent.map((m) => m.title)).toEqual(["A", "Exam", "B", "Hand in essay"]);
+    // A new app day starts a new count.
+    habits.updateHabit(1, { reminderTime: "09:00" });
+    at("2026-12-17T09:00:00Z");
+    await runTick();
+    expect(sent.map((m) => m.title).slice(4)).toEqual(["A"]);
+  });
+
+  it("reminds a weekly habit only on a must day", async () => {
+    const run = habits.createHabit({ name: "Run", schedule: "weekly", perWeek: 2, reminderTime: "18:00" });
+    at("2026-12-17T18:00:00Z"); // Thu: 2 needed, 4 days left
+    await runTick();
+    at("2026-12-19T18:00:00Z"); // Sat: 2 needed, 2 days left
+    await runTick();
+    expect(sent.map((m) => [m.tag, m.body])).toEqual([[`habit:${run.id}:2026-12-19`, "Your 18:00 reminder. It's a must today: 0 of 2 this week."]]);
   });
 });

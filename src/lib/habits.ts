@@ -57,12 +57,12 @@ export type Streaks = { current: number; best: number };
  * paused days neither add to nor break a streak. Today, if not done yet, doesn't break the current
  * streak, nor does the week of today.
  */
-export function streaks(habit: HabitRule, logs: LogMap, today: string, off: DaysOff = {}): Streaks {
+export function streaks(habit: HabitRule, logs: LogMap, today: string, off: DaysOff = {}, since?: string): Streaks {
   const doneDates = [...logs.keys()]
     .filter((d) => d <= today && isDone(habit, logs.get(d)))
     .sort();
   if (doneDates.length === 0 || !hasScheduledDay(habit)) return { current: 0, best: 0 };
-  if (habit.schedule === "weekly") return weeklyStreaks(habit, logs, doneDates[0], today, off);
+  if (habit.schedule === "weekly") return weeklyStreaks(habit, logs, doneDates[0], today, off, since);
 
   let best = 0;
   let run = 0;
@@ -79,11 +79,12 @@ export function streaks(habit: HabitRule, logs: LogMap, today: string, off: Days
   return { current: run, best };
 }
 
-function weeklyStreaks(habit: HabitRule, logs: LogMap, first: string, today: string, off: DaysOff): Streaks {
+/** Weeks that met their minimum in a row. Extra ticks never hurt; the week of today only adds once it's met. */
+function weeklyStreaks(habit: HabitRule, logs: LogMap, first: string, today: string, off: DaysOff, since?: string): Streaks {
   let best = 0;
   let run = 0;
   for (let from = startOfWeek(first, off.weekStart); from <= today; from = addDays(from, 7)) {
-    const { done, target } = weekProgress(habit, logs, from, today, off);
+    const { done, target } = weekProgress(habit, logs, from, today, off, since);
     if (target === 0) continue;
     if (done >= target) {
       run += 1;
@@ -121,6 +122,33 @@ export function weekProgress(habit: HabitRule, logs: LogMap, weekFrom: string, t
   }
   const skips = off.skipped ? skipsInWeek(off.skipped, weekFrom) : 0;
   return { done, target: Math.max(0, Math.min((habit.perWeek ?? 1) - skips, open)) };
+}
+
+/**
+ * Where a "times a week" habit stands today. open: shown with the other habits ("1 of 3 this week").
+ * must: the days left equal the ticks still needed, so it's due today. met: the minimum was
+ * reached before today, so any tick today is a bonus.
+ */
+export type WeekStanding = WeekProgress & {
+  /** Ticks still needed, not counting today's. */
+  needed: number;
+  /** Days from today to the end of the week that can still be ticked: not paused or skipped. */
+  daysLeft: number;
+  state: "open" | "must" | "met";
+};
+
+/** Today's tick is left out of `needed`, so ticking a must day keeps it a must rather than turning it into a bonus. */
+export function weekStanding(habit: HabitRule, logs: LogMap, today: string, off: DaysOff = {}, since?: string): WeekStanding {
+  const weekFrom = startOfWeek(today, off.weekStart);
+  const progress = weekProgress(habit, logs, weekFrom, today, off, since);
+  const doneBefore = progress.done - (isDone(habit, logs.get(today)) ? 1 : 0);
+  const needed = Math.max(0, progress.target - doneBefore);
+  let daysLeft = 0;
+  for (let date = today; date <= addDays(weekFrom, 6); date = addDays(date, 1)) {
+    if (!dayOff(off, date)) daysLeft += 1;
+  }
+  const state = needed === 0 ? "met" : needed >= daysLeft ? "must" : "open";
+  return { ...progress, needed, daysLeft, state };
 }
 
 /** off: not due that day, still to come, or before the habit existed. */
@@ -268,4 +296,11 @@ export const TYPE_NAMES: Record<HabitRule["type"], string> = { check: "Tick once
 /** "4 days", "1 week": a streak with its unit. */
 export function streakText(value: number, unit: "day" | "week"): string {
   return `${value} ${unit}${value === 1 ? "" : "s"}`;
+}
+
+/** "1 of 3 this week", "Must do today · 1 of 3 this week" or "3 of 3 this week · bonus". */
+export function weekText({ done, target, state }: Pick<WeekStanding, "done" | "target" | "state">, doneToday: boolean): string {
+  const count = `${done} of ${target} this week`;
+  if (state === "met") return `${count} · bonus`;
+  return state === "must" && !doneToday ? `Must do today · ${count}` : count;
 }

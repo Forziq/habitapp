@@ -25,15 +25,21 @@ import { elapsed, useElapsed } from "@/components/useElapsed";
 import { useTaskActions } from "@/components/useTaskActions";
 import { dayMonthLong, hoursAndMinutes, longDate, relativeDay, weekdayName } from "@/lib/dates";
 import type { DayClock } from "@/lib/day";
-import { countStep, dayState, isDone } from "@/lib/habits";
+import { countStep, dayState, isDone, weekText } from "@/lib/habits";
 import { streakRiskSentence, streaksAtRisk } from "@/lib/notifications";
+import { ENERGY_LABELS, ENERGY_LEVELS, sortByEnergy, type Energy } from "@/lib/energy";
 import { momentOf } from "@/lib/schedule";
+import { setEnergy } from "@/server/actions/focus";
 import { setHabitLog, startTimer, stopTimer } from "@/server/actions/habits";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassItem, ClassOnDay } from "@/server/services/classes";
 import type { HabitCard } from "@/server/services/habit-stats";
 import type { ListItem } from "@/server/services/lists";
-import type { TaskItem } from "@/server/services/tasks";
+import type { FocusState } from "@/server/services/focus";
+import type { AssignmentItem, TaskItem } from "@/server/services/tasks";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { FocusCard } from "./FocusCard";
+import type { ModuleOption } from "./tasks/TaskFields";
 import { EditClassSheet } from "./classes/ClassSheet";
 import { EditTaskSheet, NewTaskSheet } from "./tasks/TaskForm";
 
@@ -59,6 +65,11 @@ type Props = {
   upcoming: number;
   inboxId: number;
   lists: ListItem[];
+  /** The energy selector, or null when it hasn't been set today. */
+  energy: Energy | null;
+  focus: FocusState;
+  assignments: AssignmentItem[];
+  modules: ModuleOption[];
 };
 
 const STARTERS: HabitDraft[] = [
@@ -76,11 +87,12 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
     todayValue: value,
     doneToday,
     currentStreak: habit.currentStreak + Number(doneToday) - Number(habit.doneToday),
+    weekProgress: habit.weekProgress && { ...habit.weekProgress, done: habit.weekProgress.done + Number(doneToday) - Number(habit.doneToday) },
     week: habit.week.map((day) => (day.date === today ? { ...day, value, state: dayState(habit, value, day.scheduled) } : day)),
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists, energy, focus, assignments, modules }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
@@ -124,14 +136,27 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
     }
   }
 
-  const late = actions.visible(overdue, (task) => task.dueDate! < today);
-  const due = actions.visible(dueToday, (task) => task.dueDate === today);
+  const [level, setLevel] = useOptimistic(energy);
+  function chooseEnergy(next: Energy) {
+    startTransition(async () => {
+      setLevel(next);
+      const result = await setEnergy(next);
+      if (!result.ok) toast(result.error, { tone: "error" });
+    });
+  }
+
+  // Tasks that match the energy come first.
+  const late = actions.visible(sortByEnergy(overdue, level), (task) => task.dueDate! < today);
+  const due = actions.visible(sortByEnergy(dueToday, level), (task) => task.dueDate === today);
   const open = (tasks: TaskItem[]) => tasks.filter((t) => !t.completed).length;
   const tasksLeft = open(late) + open(due);
-  const editing = [...overdue, ...dueToday].find((t) => t.id === editingId) ?? null;
+  const assignmentTasks = assignments.map((a) => a.task);
+  const editing = [...overdue, ...dueToday, ...assignmentTasks].find((t) => t.id === editingId) ?? null;
 
-  const done = habitList.filter((h) => h.doneToday).length;
-  const closed = habitList.length > 0 && done === habitList.length;
+  // Weekly habits that aren't a must today only count once ticked.
+  const counted = habitList.filter((h) => h.dueToday || h.doneToday);
+  const done = counted.filter((h) => h.doneToday).length;
+  const closed = counted.length > 0 && done === counted.length;
   const best = habitList.reduce<HabitCard | null>((top, h) => (h.streakUnit === "day" && h.currentStreak > (top?.currentStreak ?? 0) ? h : top), null);
 
   // After midnight what's still open comes first.
@@ -188,13 +213,22 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
         }
       />
 
-      {habitList.length > 0 && <Hero done={done} total={habitList.length} closed={closed} clock={clock} dayEndHour={dayEndHour} />}
+      <SegmentedControl
+        name="energy"
+        legend="Energy right now"
+        options={ENERGY_LEVELS.map((value) => ({ value, label: ENERGY_LABELS[value] }))}
+        value={level}
+        onChange={chooseEnergy}
+        className="desk:max-w-sm"
+      />
+
+      {counted.length > 0 && <Hero done={done} total={counted.length} closed={closed} clock={clock} dayEndHour={dayEndHour} />}
       {streakAlert && isLaterThan(clock.time, streakAlert, dayEndHour) && <StreakBanner habits={streaksAtRisk(habitList)} dayEndHour={dayEndHour} />}
 
       <div className="grid grid-cols-4 gap-3 max-desk:hidden">
         <StatCard label="Habits done" index={0} note={closed ? <DayClosed /> : `${perDay.toFixed(1)} a day this week`}>
           <Figure value={done} />
-          <FigureUnit>{`/${habitList.length}`}</FigureUnit>
+          <FigureUnit>{`/${counted.length}`}</FigureUnit>
         </StatCard>
         <StatCard label="Longest streak" index={1} note={best ? best.name : "Tick a habit to start one"}>
           <Figure value={best?.currentStreak ?? 0} />
@@ -296,12 +330,37 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
         </Panel>
       </div>
 
-      <NewTaskSheet open={addingTask} onClose={() => setAddingTask(false)} lists={lists} today={today} defaults={{ listId: inboxId, dueDate: today }} />
+      <div className="space-y-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-4 desk:space-y-0">
+        <FocusCard focus={focus} tasks={[...overdue, ...dueToday]} index={6} />
+        {assignments.length > 0 && (
+          <Panel title="Assignments" index={7}>
+            <div className="space-y-2 desk:space-y-0">
+              <div className="desk:hidden">
+                <SectionLabel>Assignments</SectionLabel>
+              </div>
+              <ListGroup label="Assignments" look="inset">
+                {assignments.map(({ task, daysLeft }, index) => (
+                  <ListRow
+                    key={task.id}
+                    index={index}
+                    onClick={() => setEditingId(task.id)}
+                    title={<span className="font-medium">{task.title}</span>}
+                    subtitle={assignmentLine(task, daysLeft, today)}
+                  />
+                ))}
+              </ListGroup>
+            </div>
+          </Panel>
+        )}
+      </div>
+
+      <NewTaskSheet open={addingTask} onClose={() => setAddingTask(false)} lists={lists} today={today} defaults={{ listId: inboxId, dueDate: today }} modules={modules} />
       <EditTaskSheet
         task={editing}
         onClose={() => setEditingId(null)}
         lists={lists}
         today={today}
+        modules={modules}
         onDelete={() => {
           setEditingId(null);
           if (editing) actions.remove(editing);
@@ -315,6 +374,14 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
       <NewHabitSheet open={newHabit !== null} initial={newHabit?.initial} onClose={() => setNewHabit(null)} />
     </div>
   );
+}
+
+/** "CMPU2007 · due Fri · 4 days" */
+function assignmentLine(task: TaskItem, daysLeft: number, today: string): string {
+  const day = relativeDay(task.dueDate!, today);
+  const when = daysLeft === 0 ? "due today" : `due ${day === "Tomorrow" ? "tomorrow" : day}`;
+  const left = daysLeft === 0 ? null : daysLeft === 1 ? "1 day" : `${daysLeft} days`;
+  return [task.classModule, when, left].filter(Boolean).join(" · ");
 }
 
 /** Groups on the page on phones, one card with a heading on desktop. */
@@ -401,7 +468,7 @@ function HabitRow({ habit, index, onToggle, onLog }: { habit: HabitCard; index: 
   const amount = running
     ? `Timer ${elapsed(time)}${habit.todayValue > 0 ? ` + ${habit.todayValue} min` : ""}`
     : `${habit.todayValue.toLocaleString("en-GB")} / ${habit.target.toLocaleString("en-GB")}${unit ? ` ${unit}` : ""}`;
-  const week = habit.weekProgress && `${habit.weekProgress.done} of ${habit.weekProgress.target} this week`;
+  const week = habit.weekProgress && weekText(habit.weekProgress, habit.doneToday);
   const details = [(isCount || isTimed) && amount, week, habit.currentStreak > 0 && `${habit.currentStreak}-${habit.streakUnit} streak`].filter(Boolean) as string[];
   const ringLabel = isTimed ? `${running ? "Stop" : "Start"} the timer for ${habit.name}` : `Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`;
   return (

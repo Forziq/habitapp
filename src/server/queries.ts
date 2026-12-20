@@ -10,7 +10,7 @@ import { env } from "@/server/env";
 import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/calendars";
 import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
-import { classesBetween, listSeries, nextClass } from "@/server/services/classes";
+import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept } from "@/server/services/inbox";
@@ -19,7 +19,7 @@ import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { listTemplates } from "@/server/services/templates";
-import { getToday } from "@/server/services/today";
+import { getToday, todayHabits } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listRevokedTokens, listTokens } from "@/server/services/tokens";
 
@@ -82,15 +82,15 @@ export async function getHabitDetail(id: number): Promise<({ today: string } & H
 export async function getTodayView() {
   const { settings: s, today } = await getAppContext();
   const { habits, thisWeek } = habitOverview(today, s.weekStart);
-  const { overdue, dueToday, classes, events } = getToday(today);
+  const { overdue, dueToday, classes, events, energy, focus, assignments } = getToday(today);
   const series = listSeries();
   return {
     today,
     now: Date.now(),
     dayEndHour: s.dayEndHour,
     anyHabits: habits.some((h) => !h.archived),
-    // Due today, or done today though it wasn't due.
-    habits: habits.filter((h) => h.dueToday || (h.doneToday && !h.archived)),
+    // Due today, weekly ones (any day counts), or done today though it wasn't due.
+    habits: todayHabits(habits),
     perDay: thisWeek.perDay,
     streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
     overdue,
@@ -104,6 +104,10 @@ export async function getTodayView() {
     upcoming: countUpcoming(today),
     inboxId: inboxId(),
     lists: listLists(),
+    energy: energy.level,
+    focus,
+    assignments,
+    modules: classModules(),
   };
 }
 
@@ -151,6 +155,7 @@ export async function getTasksView(view: TaskView) {
     templates: listTemplates(),
     events: view.kind === "upcoming" ? eventsBetween(addDays(today, 1), addDays(today, UPCOMING_DAYS)) : [],
     counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
+    modules: classModules(),
   };
 }
 

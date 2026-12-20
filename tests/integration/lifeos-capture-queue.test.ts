@@ -93,7 +93,7 @@ describe("the AI queue", () => {
   });
 
   it("lists compact rows by type and claims a job when it's read", () => {
-    const task = createTask({ title: "Write essay" });
+    const task = createTask({ title: "Write essay", energy: "high" });
     enqueueJob("split_task", task.id);
     queueInboxSort([addCapture("buy stamps\nand envelopes").id]);
     const queue = listQueue();
@@ -139,8 +139,8 @@ describe("the AI queue", () => {
   });
 
   it("closes jobs whose target goes away", () => {
-    const task = createTask({ title: "A" });
-    const other = createTask({ title: "B" });
+    const task = createTask({ title: "A", energy: "low" });
+    const other = createTask({ title: "B", energy: "low" });
     enqueueJob("split_task", task.id);
     enqueueJob("split_task", other.id);
     completeTask(task.id);
@@ -224,7 +224,7 @@ describe("through MCP", () => {
 
   it("answers REST too, with path ids", async () => {
     const token = newToken("write");
-    const task = createTask({ title: "Essay" });
+    const task = createTask({ title: "Essay", energy: "okay" });
     const job = enqueueJob("split_task", task.id);
     const { status, body } = await rest("POST", `/ai-queue/${job.id}/dismiss`, { token, body: { reason: "Too small" } });
     expect(status).toBe(200);

@@ -131,6 +131,16 @@ export function listSeries(): ClassItem[] {
     .sort((a, b) => WEEKDAYS.indexOf(a.weekday) - WEEKDAYS.indexOf(b.weekday));
 }
 
+/** The modules an assignment can be for: each class's code, or its title when it has none. */
+export function classModules(): { key: string; label: string }[] {
+  const modules = new Map<string, string>();
+  for (const { moduleCode, title } of listSeries()) {
+    const key = moduleCode || title;
+    if (!modules.has(key)) modules.set(key, moduleCode ? `${moduleCode} ${title}` : title);
+  }
+  return [...modules].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 function requireClass(classId: number): ClassItem {
   const row = getDb().select().from(classSeries).where(and(eq(classSeries.id, classId), notDeleted)).get();
   if (!row) throw notFound("Unknown class.");

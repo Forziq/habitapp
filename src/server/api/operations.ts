@@ -8,7 +8,10 @@ import { addDays, startOfWeek } from "@/lib/day";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
-import { ENERGY_LEVELS } from "@/lib/energy";
+import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
+import { STUCK_LABELS, STUCK_REASONS } from "@/lib/focus";
+import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
+import * as focus from "@/server/services/focus";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as inbox from "@/server/services/inbox";
@@ -110,11 +113,21 @@ const habitOutput = z.object({
   todayValue: z.number().int().describe("Today's tick (1), count or minutes."),
   doneToday: z.boolean(),
   scheduledToday: z.boolean(),
-  dueToday: z.boolean().describe("On today's list: active, not paused or skipped, and due today (a weekly habit until its week is met)."),
+  dueToday: z.boolean().describe("Due today: active, not paused or skipped, and scheduled. A weekly habit is due only on a must day (weekProgress.state must)."),
+  onToday: z.boolean().describe("On Today's list: due, done today, or an active weekly habit, which can be ticked on any day."),
   skippedToday: z.boolean(),
   skipsLeft: z.number().int().describe("Days that can still be skipped this week."),
   pausedUntil: calendarDate.nullable().describe("Last day of the pause today is in, or null."),
-  weekProgress: z.object({ done: z.number().int(), target: z.number().int() }).nullable().describe("This week, for weekly habits."),
+  weekProgress: z
+    .object({
+      done: z.number().int(),
+      target: z.number().int().describe("The week's minimum, less skips and paused days."),
+      needed: z.number().int().describe("Ticks still needed, not counting today's."),
+      daysLeft: z.number().int().describe("Days from today to the end of the week that can still be ticked."),
+      state: z.enum(["open", "must", "met"]).describe("open: on track. must: needed equals daysLeft, so it's due today. met: the minimum was met before today; a tick today is a bonus."),
+    })
+    .nullable()
+    .describe("This week, for weekly habits."),
   streakUnit: z.enum(["day", "week"]),
   currentStreak: z.number().int().describe("For quit habits: days since the last slip."),
   bestStreak: z.number().int().describe("For quit habits: the longest run between slips."),
@@ -141,6 +154,8 @@ const taskOutput = z.object({
   recurrence: tasks.recurrenceRule.nullable(),
   subtasks: z.array(z.object({ id, title: z.string(), done: z.boolean() })),
   energy: z.enum(ENERGY_LEVELS).nullable().describe("How much energy it takes, or null."),
+  isAssignment: z.boolean(),
+  classModule: z.string().nullable().describe("For an assignment: the class module's code, or its title."),
   splitQueued: z.boolean().describe("Egor asked Claude to split it: see list_ai_queue."),
 }) satisfies z.ZodType<tasks.TaskItem>;
 
@@ -240,6 +255,25 @@ const oneTask = z.object({ task: taskOutput });
 const manyTasks = z.object({ tasks: z.array(taskOutput) });
 const oneSettings = z.object({ settings: settingsFields });
 const byId = z.strictObject({ id });
+
+const energyOutput = z.object({
+  level: z.enum(ENERGY_LEVELS).nullable().describe("Today's energy, or null if it hasn't been set today."),
+  at: z.string().nullable().describe("When it was set (ISO 8601)."),
+});
+
+const focusOutput = z.object({
+  running: z
+    .object({
+      id,
+      taskId: id.nullable(),
+      taskTitle: z.string().nullable(),
+      startedAt: z.string(),
+      preset: z.number().int().describe("Minutes."),
+      endsAt: z.string().describe("When it ends by itself (ISO 8601)."),
+    })
+    .nullable(),
+  minutesToday: z.number().int().describe("Focus minutes of today's finished sessions."),
+}) satisfies z.ZodType<focus.FocusState>;
 
 const inboxItemOutput = z.object({
   id,
@@ -348,6 +382,11 @@ export const operations: Operation[] = [
       dueToday: z.array(taskOutput),
       classes: z.array(classOnDayOutput),
       events: z.array(eventOutput),
+      energy: energyOutput,
+      focus: focusOutput,
+      assignments: z
+        .array(z.object({ task: taskOutput, daysLeft: z.number().int() }))
+        .describe("Open assignments due in the next 14 days, soonest first."),
     }),
     run: () => getToday(currentDay()),
   }),
@@ -1155,6 +1194,86 @@ export const operations: Operation[] = [
     run: ({ id: jobId, reason }) => ({ job: aiQueue.dismissJob(jobId, reason) }),
     log: ({ job }) => ({ action: "dismiss", entity: "ai_job", entityId: job.id, summary: `Dismissed “${job.type}”: ${job.error ?? ""}`.trim() }),
     module: jobModule,
+  }),
+  operation({
+    name: "get_energy",
+    title: "Get energy",
+    description: "Today's energy from the selector on Today: low, okay or high, or null if Egor hasn't set it today. Tasks that match it come first; untagged tasks count as okay.",
+    method: "GET",
+    path: "/energy",
+    input: z.strictObject({}),
+    output: energyOutput,
+    run: () => currentEnergy(),
+    module: "tasks",
+  }),
+  operation({
+    name: "set_energy",
+    title: "Set energy",
+    description: "Set today's energy, as the selector on Today does. Only when Egor says how he feels: never guess it.",
+    method: "PUT",
+    path: "/energy",
+    idempotent: true,
+    input: z.strictObject({ level: z.enum(ENERGY_LEVELS) }),
+    output: energyOutput,
+    run: ({ level }) => setEnergyLevel(level),
+    log: ({ level }) => ({ action: "set", entity: "energy", entityId: null, summary: `Set energy to ${ENERGY_LABELS[level!].toLowerCase()}` }),
+    module: "tasks",
+  }),
+  operation({
+    name: "get_focus",
+    title: "Get focus",
+    description: "The running focus session, if any, and today's focus minutes.",
+    method: "GET",
+    path: "/focus",
+    input: z.strictObject({}),
+    output: focusOutput,
+    run: () => focus.focusState(),
+    module: "tasks",
+  }),
+  operation({
+    name: "start_focus",
+    title: "Start focus",
+    description: "Start a focus timer, on a task or on its own. It runs on the server and ends by itself when its minutes are up. One at a time.",
+    method: "POST",
+    path: "/focus",
+    input: focus.focusStartInput,
+    output: focusOutput,
+    run: (input) => focus.startFocus(input),
+    log: ({ running }) => ({
+      action: "start",
+      entity: "focus",
+      entityId: running!.id,
+      summary: `Started ${running!.preset} min of focus${running!.taskTitle ? ` on “${running!.taskTitle}”` : ""}`,
+    }),
+    module: "tasks",
+  }),
+  operation({
+    name: "stop_focus",
+    title: "Stop focus",
+    description: "End the running focus session early. Its whole minutes count; with save false they're thrown away.",
+    method: "POST",
+    path: "/focus/stop",
+    input: z.strictObject({ save: z.boolean().default(true) }),
+    output: z.object({
+      session: z.object({ id, taskId: id.nullable(), startedAt: z.string(), preset: z.number().int(), minutes: z.number().int() }),
+      state: focusOutput,
+    }),
+    run: ({ save }) => focus.stopFocus(save),
+    log: ({ session }) => ({ action: "stop", entity: "focus", entityId: session.id, summary: `Stopped focus after ${session.minutes} min` }),
+    module: "tasks",
+  }),
+  operation({
+    name: "log_stuck",
+    title: "I'm stuck",
+    description:
+      "Record that Egor is stuck on a task, and why. offers says what helps: split (unclear or overwhelmed: queue a split_task, e.g. through the app's Ask Claude to split) and lowEnergy (tired: set_energy low).",
+    method: "POST",
+    path: "/tasks/{taskId}/stuck",
+    input: focus.stuckInput,
+    output: z.object({ task: taskOutput, reason: z.enum(STUCK_REASONS), offers: z.object({ split: z.boolean(), lowEnergy: z.boolean() }) }),
+    run: (input) => focus.logStuck(input),
+    log: ({ task, reason }) => ({ action: "stuck", entity: "task", entityId: task.id, summary: `Stuck on “${task.title}”: ${STUCK_LABELS[reason].toLowerCase()}` }),
+    module: "tasks",
   }),
   operation({
     name: "get_settings",

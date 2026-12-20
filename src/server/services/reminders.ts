@@ -84,7 +84,7 @@ function habitReminders(): Reminder[] {
   // The same on every request, so the document only changes when the habit or its tick does.
   const at = dublinInstant(today, "12:00");
   return listHabits(today)
-    .filter((habit) => habit.type === "check" && habit.dueToday)
+    .filter((habit) => habit.type === "check" && habit.onToday)
     .map((habit) => {
       const name = `habit-${habit.id}-${today}`;
       const todo = {

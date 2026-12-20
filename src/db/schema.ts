@@ -12,6 +12,7 @@ import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
+import { STUCK_REASONS } from "@/lib/focus";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -211,6 +212,9 @@ export const tasks = sqliteTable(
     davName: text("dav_name"),
     davUid: text("dav_uid"),
     energy: text("energy", { enum: ENERGY_LEVELS }),
+    isAssignment: integer("is_assignment", { mode: "boolean" }).notNull().default(false),
+    /** The class module an assignment is for: its code, or its title when it has none. */
+    classModule: text("class_module"),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
@@ -390,6 +394,8 @@ export const pushSubscriptions = sqliteTable("push_subscriptions", {
 export const notificationLog = sqliteTable("notification_log", {
   key: text("key").primaryKey(),
   sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
+  /** Essential ones (a class soon, a deadline today) don't count towards the daily soft cap. */
+  essential: integer("essential", { mode: "boolean" }).notNull().default(false),
 });
 
 /** Apps that may ask to connect by signing in (OAuth), such as Claude. They register themselves. */
@@ -505,6 +511,44 @@ export const aiJobs = sqliteTable(
   ],
 );
 
+/** Every change of the energy selector on Today, recorded silently for the reviews. */
+export const energyLog = sqliteTable(
+  "energy_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    level: text("level", { enum: ENERGY_LEVELS }).notNull(),
+  },
+  (t) => [index("energy_log_at_idx").on(t.at)],
+);
+
+/** A focus timer. minutes and ended_at stay null while it runs; it ends by itself when its preset is up. */
+export const focusSessions = sqliteTable(
+  "focus_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taskId: integer("task_id").references(() => tasks.id),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    preset: integer("preset").notNull(),
+    minutes: integer("minutes"),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("focus_sessions_started_idx").on(t.startedAt)],
+);
+
+/** "I'm stuck" on a task, with the reason picked. */
+export const stuckLogs = sqliteTable(
+  "stuck_logs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** Kept, emptied, when the task is purged: the reviews still count it. */
+    taskId: integer("task_id").references(() => tasks.id),
+    reason: text("reason", { enum: STUCK_REASONS }).notNull(),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("stuck_logs_task_idx").on(t.taskId)],
+);
+
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
@@ -515,7 +559,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -537,3 +581,4 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type Activity = typeof activityLog.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
+export type FocusSession = typeof focusSessions.$inferSelect;

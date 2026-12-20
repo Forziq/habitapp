@@ -13,7 +13,8 @@ import { createTask, updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, Subtask, TaskItem, TaskPatch } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
-import { TaskFields, draftChanges, draftInput, taskDraft, type TaskDraft } from "./TaskFields";
+import { StuckButton } from "./StuckButton";
+import { TaskFields, draftChanges, draftInput, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
 
 /** The Sheet's primary action submits this form. */
 const TASK_FORM_ID = "task-form";
@@ -26,10 +27,11 @@ type NewProps = {
   today: string;
   onDone: () => void;
   defaults?: { listId: number; dueDate: string | null };
+  modules?: ModuleOption[];
 };
 
 /** Dates and the rest typed in the title move to their own fields when the title is left. */
-function NewTaskForm({ lists, today, onDone, defaults }: NewProps) {
+function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
   const toast = useToast();
   const [draft, setDraft] = useState(() => taskDraft({ listId: lists[0].id, ...defaults }));
   const [steps, setSteps] = useState<Subtask[]>([]);
@@ -112,6 +114,7 @@ function NewTaskForm({ lists, today, onDone, defaults }: NewProps) {
         today={today}
         onTitleBlur={applyTitle}
         titleNote={note}
+        modules={modules}
         checklist={<Checklist steps={steps} onChange={setSteps} />}
       />
     </form>
@@ -126,9 +129,10 @@ type EditProps = {
   onDelete?: () => void;
   /** Absent for completed tasks. */
   onSnooze?: () => void;
+  modules?: ModuleOption[];
 };
 
-function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze }: EditProps) {
+function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules }: EditProps) {
   const toast = useToast();
   const [original] = useState(() => taskDraft(task));
   const [draft, setDraft] = useState(original);
@@ -164,8 +168,10 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze }: EditPr
         today={today}
         fixedRule={task.completed}
         checklist={<SavedChecklist task={task} />}
+        modules={modules}
       />
       <AskClaudeSplit task={task} />
+      <StuckButton task={task} />
       <div className="flex gap-2 pt-1">
         <Button variant="danger" onClick={onDelete} className="flex-1">
           Delete task

@@ -116,3 +116,9 @@ export function dayClock(now: Date, dayEndHour: number): DayClock {
     pastMidnight: date !== day,
   };
 }
+
+/** When an app day starts and when the next one does (the day-end hour on both dates, in Dublin). */
+export function appDayRange(day: string, dayEndHour: number): { start: Date; end: Date } {
+  const time = `${String(dayEndHour).padStart(2, "0")}:00`;
+  return { start: dublinInstant(day, time), end: dublinInstant(addDays(day, 1), time) };
+}

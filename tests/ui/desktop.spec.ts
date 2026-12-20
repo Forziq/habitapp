@@ -31,7 +31,7 @@ test("⌘K finds a task and opens it in its list", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox").fill("boiler");
+  await page.getByRole("combobox", { name: /^Search/ }).fill("boiler");
   await expect(page.getByRole("option", { name: /^Ring the landlord/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/tasks\/\d+/);

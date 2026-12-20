@@ -75,13 +75,26 @@ describe("pausing", () => {
 });
 
 describe("x times a week", () => {
-  it("stays on Today until the week is met, and counts weeks", () => {
+  it("is on Today every day, a must when the days left equal the ticks needed, and a bonus once met", () => {
     const run = habits.createHabit({ name: "Run", schedule: "weekly", perWeek: 2 });
+    const read = habits.createHabit({ name: "Read" });
     habits.setHabitLog(run.id, "2026-12-14", 1);
-    expect(habits.getHabit(run.id)).toMatchObject({ weekProgress: { done: 1, target: 2 }, dueToday: true, streakUnit: "week", currentStreak: 0 });
+    expect(habits.getHabit(run.id)).toMatchObject({
+      weekProgress: { done: 1, target: 2, needed: 1, daysLeft: 5, state: "open" },
+      dueToday: false,
+      onToday: true,
+      streakUnit: "week",
+      currentStreak: 0,
+    });
+    at("2026-12-20T12:00:00Z");
+    expect(habits.getHabit(run.id)).toMatchObject({ weekProgress: { needed: 1, daysLeft: 1, state: "must" }, dueToday: true });
+    at(NOW);
     habits.setHabitLog(run.id, "2026-12-15", 1);
-    expect(habits.getHabit(run.id)).toMatchObject({ weekProgress: { done: 2, target: 2 }, dueToday: false, currentStreak: 1 });
-    expect(todayIds()).toEqual([]);
+    expect(habits.getHabit(run.id)).toMatchObject({ weekProgress: { done: 2, target: 2, needed: 0, state: "met" }, dueToday: false, onToday: true, currentStreak: 1 });
+    // Still listed, below the habits that are due.
+    expect(todayIds()).toEqual([read.id, run.id]);
+    habits.setHabitLog(run.id, TODAY, 1);
+    expect(habits.getHabit(run.id)).toMatchObject({ weekProgress: { done: 3, state: "met" }, currentStreak: 1 });
     fails(() => habits.updateHabit(run.id, { perWeek: 7 }), "");
   });
 });

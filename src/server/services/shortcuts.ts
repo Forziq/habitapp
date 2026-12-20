@@ -46,7 +46,8 @@ export function whatsLeft(now = new Date()): WhatsLeft {
   const clock = currentClock(now);
   const today = clock.day;
   const { habits, overdue, dueToday } = getToday(today);
-  const left = habits.filter((h) => h.dueToday && !h.doneToday);
+  // Weekly habits short of their minimum count as left, though they're only due on a must day.
+  const left = habits.filter((h) => !h.doneToday && (h.dueToday || h.weekProgress?.state === "open"));
   const tasks = [...overdue, ...dueToday];
   const next = classesBetween(today, today).find((c) => c.status !== "cancelled" && momentOf({ date: c.date, start: c.start, end: c.end }, today, clock) !== "past");
 

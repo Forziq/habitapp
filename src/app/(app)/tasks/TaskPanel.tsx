@@ -10,7 +10,8 @@ import { updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, TaskItem } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
-import { TaskFields, draftChanges, taskDraft, type TaskDraft } from "./TaskFields";
+import { StuckButton } from "./StuckButton";
+import { TaskFields, draftChanges, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
 
 const SAVE_DELAY_MS = 500;
 const SAVED_STAYS_MS = 1500;
@@ -23,10 +24,11 @@ type Props = {
   onDelete: () => void;
   onSnooze: () => void;
   onToggle: () => void;
+  modules?: ModuleOption[];
 };
 
 /** Desktop: the open task on the right. Changes save by themselves, also when it closes. */
-export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onToggle }: Props) {
+export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onToggle, modules }: Props) {
   const toast = useToast();
   const [draft, setDraft] = useState(() => taskDraft(task));
   const [saved, setSaved] = useState(false);
@@ -125,8 +127,10 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
         today={today}
         fixedRule={task.completed}
         checklist={<SavedChecklist task={task} />}
+        modules={modules}
       />
       <AskClaudeSplit task={task} />
+      <StuckButton task={task} />
       <div className="mt-auto flex gap-2 pt-3">
         <Button variant="ghost" onClick={onDelete} className="mr-auto text-danger!">Delete</Button>
         {!task.completed && <Button variant="quiet" onClick={afterSaving(onSnooze)}>Tomorrow</Button>}

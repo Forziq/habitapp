@@ -18,11 +18,16 @@ export function targetsWithOpenJob(type: AiJobType, table: AiJobTarget, ids: num
   return new Set(rows.map((row) => row.targetId));
 }
 
-/** Closes the target's open jobs, e.g. when a task is completed or an inbox item sorted by hand. */
-export function dismissOpenJobs(table: AiJobTarget, targetId: number, reason: string): void {
+/** Closes the target's open jobs (of one type, if given), e.g. when a task is completed or an inbox item sorted by hand. */
+export function dismissOpenJobs(table: AiJobTarget, targetId: number, reason: string, type?: AiJobType): void {
   getDb()
     .update(aiJobs)
     .set({ status: "dismissed", doneAt: new Date(), error: reason })
-    .where(and(isOpen, eq(aiJobs.targetTable, table), eq(aiJobs.targetId, targetId)))
+    .where(and(isOpen, eq(aiJobs.targetTable, table), eq(aiJobs.targetId, targetId), type ? eq(aiJobs.type, type) : undefined))
     .run();
+}
+
+/** Queues a job unless one is open already. For services the queue itself imports, such as tasks. */
+export function queueJobRow(type: AiJobType, table: AiJobTarget, targetId: number): void {
+  getDb().insert(aiJobs).values({ type, targetTable: table, targetId }).onConflictDoNothing().run();
 }

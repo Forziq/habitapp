@@ -14,10 +14,10 @@ import {
   SCHEDULES,
   skipsInWeek,
   streaks,
-  weekProgress,
+  weekStanding,
   type DaysOff,
   type Pause,
-  type WeekProgress,
+  type WeekStanding,
 } from "@/lib/habits";
 import { HEALTH_INFO, HEALTH_METRICS, type LogSource } from "@/lib/health";
 import { invalid, notFound, parseInput } from "./errors";
@@ -47,14 +47,16 @@ export type HabitSummary = {
   todayValue: number;
   doneToday: boolean;
   scheduledToday: boolean;
-  /** On today's list and reminded: active, not paused or skipped, and due (a weekly habit until its week is met). */
+  /** Due today and reminded: active, not paused or skipped, and scheduled (a weekly habit only when it's a must). */
   dueToday: boolean;
+  /** On Today's list: due, done today, or an active weekly habit (which can be ticked any day). */
+  onToday: boolean;
   skippedToday: boolean;
   skipsLeft: number;
   /** The last day of the pause today is in. */
   pausedUntil: string | null;
   /** This week, for "times a week" habits. */
-  weekProgress: WeekProgress | null;
+  weekProgress: WeekStanding | null;
   /** Weeks for "times a week" habits; for quit habits, days since the last slip. */
   streakUnit: "day" | "week";
   currentStreak: number;
@@ -201,12 +203,14 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
   const off = daysOff(entry, weekStart);
   const weekFrom = startOfWeek(today, weekStart);
   const quit = h.type === "quit";
-  const s = quit ? quitRuns(slips.map((slip) => slip.date), sinceOf(entry), today) : streaks(h, logs, today, off);
+  const since = sinceOf(entry);
+  const s = quit ? quitRuns(slips.map((slip) => slip.date), since, today) : streaks(h, logs, today, off, since);
   const pause = pauses.find((p) => p.from <= today && today <= p.to);
-  const week = h.schedule === "weekly" && !quit ? weekProgress(h, logs, weekFrom, today, off) : null;
+  const week = h.schedule === "weekly" && !quit ? weekStanding(h, logs, today, off, since) : null;
   const doneToday = isDone(h, logs.get(today));
   const skippedToday = skipped.has(today);
   const active = h.archivedAt === null && !quit && !pause && !skippedToday;
+  const dueToday = active && (week ? week.state === "must" : isScheduled(h, today));
   return {
     id: h.id,
     name: h.name,
@@ -224,7 +228,8 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     todayValue: logs.get(today) ?? 0,
     doneToday,
     scheduledToday: isScheduled(h, today),
-    dueToday: active && (week ? doneToday || week.done < week.target : isScheduled(h, today)),
+    dueToday,
+    onToday: dueToday || (active && week !== null) || (doneToday && h.archivedAt === null),
     skippedToday,
     skipsLeft: quit ? 0 : Math.max(0, SKIPS_PER_WEEK - skipsInWeek(skipped, weekFrom)),
     pausedUntil: pause?.to ?? null,

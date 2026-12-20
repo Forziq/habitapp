@@ -33,7 +33,7 @@ test("habit and task flow", async ({ page }) => {
   const todayDialog = page.getByRole("dialog", { name: "New task" });
   await todayDialog.getByLabel("Title").fill("Call mum");
   await todayDialog.getByRole("button", { name: "Add task" }).click();
-  await expect(page.getByText("Call mum")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Complete Call mum" })).toBeVisible();
 
   await nav.getByRole("link", { name: /^Inbox/ }).click();
   await page.getByRole("button", { name: "Add task" }).click();
