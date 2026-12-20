@@ -1,4 +1,4 @@
-// Habit: today's habits, next tasks and next class as an iPhone Home Screen widget, for the Scriptable app.
+// Habit: today's habits, next tasks, next class and the next wake-up time as an iPhone Home Screen widget, for the Scriptable app.
 // Small: one ring for today's habits and what's next. Medium: a ring per habit, up to two tasks and the next class.
 // Your API token is kept in Scriptable's Keychain, never in this script: run the script once in Scriptable to add it.
 /* global ListWidget, Color, Font, DrawContext, Path, Point, Size, Request, Keychain, Alert, Device, Script, config */
@@ -87,6 +87,16 @@ async function nextClass(today, token, now) {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "Now until 11:00", "14:00", "Tomorrow 09:00", "Mon 09:00" */
+/** "Wake 07:00": the next morning's wake-up time, or null when it can't be read or isn't set. */
+async function wakeLine(token) {
+  try {
+    const { next } = await getJson("/sleep/wake-times", token);
+    return next && next.wake ? `Wake ${next.wake}` : null;
+  } catch {
+    return null;
+  }
+}
+
 function classWhen(item, now) {
   const nowDay = dayOf(now);
   if (item.date === nowDay) return item.start <= timeOf(now) ? `Now until ${item.end}` : item.start;
@@ -177,7 +187,11 @@ function newWidget() {
 
 function smallWidget(view) {
   const widget = newWidget();
-  addLabel(widget, "Today", { size: 13, weight: "bold" });
+  const header = widget.addStack();
+  header.centerAlignContent();
+  addLabel(header, "Today", { size: 13, weight: "bold" });
+  header.addSpacer();
+  if (view.wake) addLabel(header, view.wake, { size: 11, colour: COLOURS.ink2 });
   widget.addSpacer(6);
   const row = widget.addStack();
   row.addSpacer();
@@ -196,7 +210,8 @@ function mediumWidget(view) {
   header.centerAlignContent();
   addLabel(header, "Today", { size: 13, weight: "bold" });
   header.addSpacer();
-  addLabel(header, view.total ? `${view.done} of ${view.total} habits` : "No habits today", { size: 12, colour: COLOURS.ink2 });
+  const habits = view.total ? `${view.done} of ${view.total} habits` : "No habits today";
+  addLabel(header, view.wake ? `${habits} · ${view.wake}` : habits, { size: 12, colour: COLOURS.ink2 });
   widget.addSpacer(8);
 
   if (view.habits.length) {
@@ -270,6 +285,7 @@ async function buildWidget(family, token, now) {
       total: habits.length,
       tasks: nextTasks(today),
       nextClass: await nextClass(today, token, now),
+      wake: await wakeLine(token),
     };
     return family === "medium" ? mediumWidget(view) : smallWidget(view);
   } catch (error) {

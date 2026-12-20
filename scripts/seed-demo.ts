@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { WEEKDAYS } from "../src/lib/classes";
-import { addDays, dayFor, startOfWeek, weekdayIndex } from "../src/lib/day";
+import { addDays, dayFor, dublinInstant, startOfWeek, weekdayIndex } from "../src/lib/day";
 import type { Recurrence } from "../src/lib/recurrence";
 
 const DEMO_PASSWORD = "demo-password";
@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, focusSessions, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, focusSessions, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -190,6 +190,22 @@ async function main() {
   db.insert(focusSessions)
     .values({ taskId: taskIds.get("Reply to Sam")!, startedAt: focusedAt, preset: 15, minutes: 15, endedAt: new Date(focusedAt.getTime() + 15 * 60_000) })
     .run();
+
+  // Wake-up times for this week and last (weekdays earlier), and last night's alarm. The Monday prompt is answered.
+  const monday = startOfWeek(today);
+  for (const weekStart of [addDays(monday, -7), monday]) {
+    db.insert(wakeTimes)
+      .values([0, 1, 2, 3, 4].map((i) => ({ date: addDays(weekStart, i), time: i === 2 ? "08:30" : "07:15" })))
+      .run();
+  }
+  db.update(settings).set({ sleepWeekAsked: monday }).run();
+  for (const [daysAgo, setAt, alarmAt, cycles] of [[3, "23:40", "07:10", 5], [2, "00:20", "07:50", 5], [1, "23:10", "05:55", 4]] as const) {
+    const night = ago(daysAgo);
+    const alarmDay = addDays(night, 1);
+    db.insert(alarmLogs)
+      .values({ setAt: dublinInstant(setAt < "12:00" ? alarmDay : night, setAt), alarmAt: dublinInstant(alarmDay, alarmAt), cycles })
+      .run();
+  }
 
   db.insert(templates)
     .values([

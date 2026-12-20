@@ -80,6 +80,12 @@ export const settings = sqliteTable("settings", {
   streakAlertTime: text("streak_alert_time").notNull().default("22:30"),
   /** Modules whose tools Claude may not use. Everything is on by default. */
   claudeModulesOff: text("claude_modules_off", { mode: "json" }).$type<ClaudeModule[]>().notNull().default([]),
+  /** Wake-up time for days without their own. null: no default, so the bedtime Shortcut asks. */
+  sleepWakeDefault: text("sleep_wake_default").default("09:00"),
+  sleepFallAsleepMin: integer("sleep_fall_asleep_min").notNull().default(15),
+  sleepAllowanceMin: integer("sleep_allowance_min").notNull().default(10),
+  /** Monday of the last week whose wake-up prompt was answered or put off on Today. */
+  sleepWeekAsked: text("sleep_week_asked"),
 });
 
 export const habits = sqliteTable("habits", {
@@ -549,6 +555,24 @@ export const stuckLogs = sqliteTable(
   (t) => [index("stuck_logs_task_idx").on(t.taskId)],
 );
 
+/** A wake-up time set for one morning. Mornings without one use the default in settings. */
+export const wakeTimes = sqliteTable("wake_times", {
+  date: text("date").primaryKey(),
+  time: text("time").notNull(),
+});
+
+/** Each time the bedtime Shortcut set an alarm, for the morning view. */
+export const alarmLogs = sqliteTable(
+  "alarm_logs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    setAt: integer("set_at", { mode: "timestamp_ms" }).notNull(),
+    alarmAt: integer("alarm_at", { mode: "timestamp_ms" }).notNull(),
+    cycles: integer("cycles").notNull(),
+  },
+  (t) => [index("alarm_logs_set_idx").on(t.setAt)],
+);
+
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
@@ -559,7 +583,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),

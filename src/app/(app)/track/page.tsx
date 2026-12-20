@@ -1,13 +1,14 @@
-import { GraduationCap, Inbox, ListTodo, SlidersHorizontal } from "lucide-react";
+import { GraduationCap, Inbox, ListTodo, Moon, SlidersHorizontal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { HabitsIcon } from "@/components/icons";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { relativeDay } from "@/lib/dates";
 import { getTrackView } from "@/server/queries";
 
 /** Track: everything that isn't Today, one row per place. */
 export default async function TrackPage() {
-  const { toSort, habits, openTasks } = await getTrackView();
+  const { toSort, habits, openTasks, wake, today } = await getTrackView();
   const icon = (Icon: LucideIcon) => <Icon aria-hidden strokeWidth={1.75} className="size-5 text-ink-2" />;
   const count = (n: number) => <span className="mono text-small text-ink-3">{n}</span>;
   return (
@@ -18,6 +19,7 @@ export default async function TrackPage() {
         <ListRow href="/habits" leading={<HabitsIcon aria-hidden strokeWidth={1.75} className="size-5 text-ink-2" />} title="Habits" after={count(habits)} />
         <ListRow href="/tasks/inbox" leading={icon(ListTodo)} title="Tasks" after={count(openTasks)} />
         <ListRow href="/classes" leading={icon(GraduationCap)} title="Classes" />
+        <ListRow href="/track/sleep" leading={icon(Moon)} title="Sleep" subtitle={`Wake-up ${relativeDay(wake.date, today).toLowerCase()}: ${wake.wake ?? "not set"}`} />
         <ListRow href="/settings" leading={icon(SlidersHorizontal)} title="Settings" />
       </ListGroup>
     </div>

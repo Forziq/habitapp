@@ -17,6 +17,7 @@ import { inboxCount, listInbox, listKept } from "@/server/services/inbox";
 import { inboxId, listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
+import { lastNightAlarm, recentAlarms, sleepSettings, wakeWeek, weekPrompt } from "@/server/services/sleep";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
@@ -108,7 +109,17 @@ export async function getTodayView() {
     focus,
     assignments,
     modules: classModules(),
+    wake: wakeWeek().next,
+    wakeDefault: sleepSettings().wakeDefault,
+    weekPrompt: weekPrompt(),
+    alarm: lastNightAlarm(),
   };
+}
+
+/** The Sleep tab: this week's wake-up times, the settings and the last alarms. */
+export async function getSleepView() {
+  const { today } = await getAppContext();
+  return { today, week: wakeWeek(), settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
 /** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */
@@ -131,9 +142,11 @@ export async function getClassesView(date?: string) {
 export async function getTrackView() {
   const { today } = await getAppContext();
   return {
+    today,
     toSort: inboxCount(),
     habits: listHabits(today).filter((h) => !h.archived).length,
     openTasks: listLists().reduce((sum, list) => sum + list.openCount, 0),
+    wake: wakeWeek().next,
   };
 }
 

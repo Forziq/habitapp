@@ -37,8 +37,10 @@ import type { HabitCard } from "@/server/services/habit-stats";
 import type { ListItem } from "@/server/services/lists";
 import type { FocusState } from "@/server/services/focus";
 import type { AssignmentItem, TaskItem } from "@/server/services/tasks";
+import type { AlarmItem, WakeDay, WeekPrompt } from "@/server/services/sleep";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { FocusCard } from "./FocusCard";
+import { MorningCard, WakeCard, WeekPromptCard } from "./SleepCards";
 import type { ModuleOption } from "./tasks/TaskFields";
 import { EditClassSheet } from "./classes/ClassSheet";
 import { EditTaskSheet, NewTaskSheet } from "./tasks/TaskForm";
@@ -70,6 +72,13 @@ type Props = {
   focus: FocusState;
   assignments: AssignmentItem[];
   modules: ModuleOption[];
+  /** The next wake-up, for the "Tomorrow 07:00" card. */
+  wake: WakeDay;
+  wakeDefault: string | null;
+  /** This week's wake-up times, asked on the week's first open. */
+  weekPrompt: WeekPrompt | null;
+  /** The alarm set last night, for the morning view. */
+  alarm: AlarmItem | null;
 };
 
 const STARTERS: HabitDraft[] = [
@@ -92,7 +101,7 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists, energy, focus, assignments, modules }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists, energy, focus, assignments, modules, wake, wakeDefault, weekPrompt, alarm }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
@@ -168,6 +177,9 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
       ]
     : [{ title: "Habits", habits: habitList }];
 
+  // Before noon the page leads with the night and the day's classes (§3).
+  const morning = !clock.pastMidnight && clock.time < "12:00";
+
   // All-day things first, then by time.
   const schedule = [
     ...classes.map((item) => ({ kind: "class" as const, item, key: `class ${item.classId} ${item.plannedDate}` })),
@@ -212,6 +224,9 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
           </>
         }
       />
+
+      {weekPrompt && <WeekPromptCard prompt={weekPrompt} today={today} index={1} />}
+      {morning && (alarm || classes.length > 0) && <MorningCard alarm={alarm} classes={classes} index={1} />}
 
       <SegmentedControl
         name="energy"
@@ -332,6 +347,7 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
 
       <div className="space-y-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-4 desk:space-y-0">
         <FocusCard focus={focus} tasks={[...overdue, ...dueToday]} index={6} />
+        <WakeCard wake={wake} today={today} wakeDefault={wakeDefault} index={7} />
         {assignments.length > 0 && (
           <Panel title="Assignments" index={7}>
             <div className="space-y-2 desk:space-y-0">

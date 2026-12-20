@@ -11,7 +11,7 @@ export type ScreenEntry = {
   open?: (page: Page) => Promise<void>;
 };
 
-async function openDialog(page: Page, name: string, trigger: () => Promise<void>) {
+async function openDialog(page: Page, name: string | RegExp, trigger: () => Promise<void>) {
   await trigger();
   // Confirmations are alert dialogs, sheets are plain dialogs.
   await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor({ state: "visible" });
@@ -128,6 +128,7 @@ export const screens: ScreenEntry[] = [
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
+  { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "classes", path: "/classes", signedIn: true },
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-import", path: "/classes/import", signedIn: true },
@@ -146,6 +147,7 @@ export const screens: ScreenEntry[] = [
 export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
+  { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up (today|tomorrow)/i)) },
   {
     id: "today-search",
     path: "/",
@@ -484,6 +486,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
   { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "today", path: "/", signedIn: true },
+  { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
+import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -23,6 +24,21 @@ export const settingsFields = z.object({
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
+  sleepWakeDefault: timeOfDay
+    .nullable()
+    .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
+  sleepFallAsleepMin: z
+    .number()
+    .int()
+    .min(FALL_ASLEEP_RANGE.min)
+    .max(FALL_ASLEEP_RANGE.max)
+    .describe("Minutes it takes to fall asleep, added before the first sleep cycle."),
+  sleepAllowanceMin: z
+    .number()
+    .int()
+    .min(ALLOWANCE_RANGE.min)
+    .max(ALLOWANCE_RANGE.max)
+    .describe("Minutes the alarm may go past the wake-up time to end on a whole cycle."),
 });
 export const settingsInput = settingsFields.partial();
 

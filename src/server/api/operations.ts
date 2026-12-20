@@ -12,6 +12,7 @@ import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/focus";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
 import * as focus from "@/server/services/focus";
+import * as sleep from "@/server/services/sleep";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as inbox from "@/server/services/inbox";
@@ -33,7 +34,7 @@ import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, re
 import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
-import { calendarDate, id } from "@/server/services/validation";
+import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
 type LogEntry = Pick<Activity, "action" | "entity" | "entityId" | "summary">;
@@ -260,6 +261,28 @@ const energyOutput = z.object({
   level: z.enum(ENERGY_LEVELS).nullable().describe("Today's energy, or null if it hasn't been set today."),
   at: z.string().nullable().describe("When it was set (ISO 8601)."),
 });
+
+const wakeDayOutput = z.object({
+  date: calendarDate,
+  time: z.string().nullable().describe("This morning's own time, or null when none is set."),
+  wake: z.string().nullable().describe("The time that counts: its own, else the default. null when there's neither."),
+});
+
+const bedtimeOutput = z.object({
+  wakeDate: calendarDate.describe("The morning it's for."),
+  wakeTime: z.string().describe("The wake-up target, HH:MM."),
+  usesDefault: z.boolean().describe("That morning has no time of its own, so the default was used."),
+  alarmAt: z.string().describe("ISO 8601."),
+  alarmDate: calendarDate,
+  alarmTime: z.string().describe("HH:MM in Dublin time: set the alarm for this."),
+  cycles: z.number().int().describe("Whole 90-minute cycles; 0 when not even one fits."),
+  sleepMinutes: z.number().int(),
+  fits: z.boolean().describe("false: less than one cycle fits, so the alarm is the wake-up time itself."),
+  note: z.string().nullable(),
+  sentence: z.string().describe('For Shortcuts: "Alarm 07:04 · 5 cycles · 7h 30m".'),
+});
+
+const alarmOutput = z.object({ id, setAt: z.string(), alarmAt: z.string(), alarmDate: calendarDate, alarmTime: z.string(), cycles: z.number().int() });
 
 const focusOutput = z.object({
   running: z
@@ -1274,6 +1297,77 @@ export const operations: Operation[] = [
     run: (input) => focus.logStuck(input),
     log: ({ task, reason }) => ({ action: "stuck", entity: "task", entityId: task.id, summary: `Stuck on “${task.title}”: ${STUCK_LABELS[reason].toLowerCase()}` }),
     module: "tasks",
+  }),
+  operation({
+    name: "get_wake_times",
+    title: "Get wake-up times",
+    description:
+      "A week of wake-up times, Monday to Sunday (this week unless date names another), the default for mornings without their own, and the next morning to wake up on. Sleep settings (fall-asleep minutes, allowance) are in get_settings.",
+    method: "GET",
+    path: "/sleep/wake-times",
+    input: z.strictObject({ date: calendarDate.optional().describe("Any day of the week wanted.") }),
+    output: z.object({
+      weekStart: calendarDate,
+      days: z.array(wakeDayOutput),
+      defaultWake: z.string().nullable(),
+      next: wakeDayOutput.describe("The next morning to wake up on."),
+    }),
+    run: ({ date }) => sleep.wakeWeek(date),
+    module: "sleep",
+  }),
+  operation({
+    name: "set_wake_times",
+    title: "Set wake-up times",
+    description: "Set the wake-up time of one or more mornings, or clear one (time null) so the default applies. Only the dates given change.",
+    method: "PUT",
+    path: "/sleep/wake-times",
+    idempotent: true,
+    input: sleep.wakeTimesInput,
+    output: z.object({ days: z.array(wakeDayOutput) }),
+    run: (input) => ({ days: sleep.setWakeTimes(input) }),
+    log: ({ days }) => ({ action: "set", entity: "sleep", entityId: null, summary: `Set wake-up times: ${days.map((d) => `${d.date} ${d.time ?? "default"}`).join(", ")}` }),
+    module: "sleep",
+  }),
+  operation({
+    name: "set_wake_time",
+    title: "Set a wake-up time",
+    description: "Set one morning's wake-up time, as the bedtime Shortcut does when get_bedtime says there's none.",
+    method: "POST",
+    path: "/sleep/wake-time",
+    idempotent: true,
+    input: z.strictObject({
+      date: calendarDate.optional().describe("Left out: the next morning to wake up on, the one get_bedtime is for."),
+      time: timeOfDay.describe("HH:MM in Dublin time."),
+    }),
+    output: z.object({ day: wakeDayOutput }),
+    run: ({ date, time }) => ({ day: sleep.setWakeTimes({ times: [{ date: date ?? sleep.nextWakeDate(), time }] })[0] }),
+    log: ({ day }) => ({ action: "set", entity: "sleep", entityId: null, summary: `Set the wake-up time for ${day.date} to ${day.time}` }),
+    module: "sleep",
+  }),
+  operation({
+    name: "get_bedtime",
+    title: "Get bedtime",
+    description:
+      "When to set the alarm if Egor fell asleep now: after the fall-asleep minutes, the most whole 90-minute cycles that end by the next wake-up time plus the allowance. With Accept: text/plain the REST route sends only the sentence. Fails (409) when the next morning has no time and there's no default: set one with set_wake_time.",
+    method: "GET",
+    path: "/sleep/bedtime",
+    input: z.strictObject({}),
+    output: bedtimeOutput,
+    run: () => sleep.getBedtime(),
+    say: ({ sentence }) => sentence,
+    module: "sleep",
+  }),
+  operation({
+    name: "log_alarm",
+    title: "Log the alarm",
+    description: "Record that the alarm was set, for the morning view. The bedtime Shortcut calls it after creating the alarm.",
+    method: "POST",
+    path: "/sleep/alarm-set",
+    input: sleep.alarmInput,
+    output: z.object({ alarm: alarmOutput }),
+    run: (input) => ({ alarm: sleep.logAlarm(input) }),
+    log: ({ alarm }) => ({ action: "alarm", entity: "sleep", entityId: alarm.id, summary: `Alarm set for ${alarm.alarmTime} (${alarm.cycles} ${alarm.cycles === 1 ? "cycle" : "cycles"})` }),
+    module: "sleep",
   }),
   operation({
     name: "get_settings",

@@ -28,6 +28,9 @@ describe("settings through the API", () => {
       habitsInReminders: false,
       streakAlertOn: true,
       streakAlertTime: "22:30",
+      sleepWakeDefault: "09:00",
+      sleepFallAsleepMin: 15,
+      sleepAllowanceMin: 10,
     });
   });
 

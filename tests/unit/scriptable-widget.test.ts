@@ -223,15 +223,21 @@ function today(fields: Record<string, unknown> = {}) {
   };
 }
 
+const wake = { status: 200, body: { next: { date: "2026-12-21", time: "07:00", wake: "07:00" } } };
+
 describe("Scriptable widget", () => {
   it("shows a ring per habit, the next two tasks and the next class on the medium widget", async () => {
-    const { widget, requests } = await run({ responses: { "/today": today() } });
+    const { widget, requests } = await run({ responses: { "/today": today(), "/sleep/wake-times": wake } });
     const shown = texts(widget!);
-    expect(shown).toContain("1 of 3 habits");
+    expect(shown).toContain("1 of 3 habits · Wake 07:00");
     expect(shown).toEqual(expect.arrayContaining(["💧", "📚", "R", "Pay rent", "overdue", "Call GP", "15:00", "CS101 · B12", "14:00"]));
     expect(shown).not.toContain("Buy milk");
     expect(shown).not.toContain("N");
-    expect(requests).toEqual([{ url: "https://habit.egorgrigorciuc.dev/api/v1/today", headers: { Authorization: "Bearer secret-token", Accept: "application/json" } }]);
+    const headers = { Authorization: "Bearer secret-token", Accept: "application/json" };
+    expect(requests).toEqual([
+      { url: "https://habit.egorgrigorciuc.dev/api/v1/today", headers },
+      { url: "https://habit.egorgrigorciuc.dev/api/v1/sleep/wake-times", headers },
+    ]);
   });
 
   it("draws how far along each habit is", async () => {
@@ -255,7 +261,7 @@ describe("Scriptable widget", () => {
         },
       },
     });
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     expect(texts(widget!)).toEqual(expect.arrayContaining(["CS101", "Tomorrow 09:00"]));
   });
 
@@ -265,8 +271,15 @@ describe("Scriptable widget", () => {
   });
 
   it("shows one ring for all habits and the first task on the small widget", async () => {
-    const { widget } = await run({ family: "small", responses: { "/today": today() } });
-    expect(texts(widget!)).toEqual(["Today", "1/3", "Pay rent · overdue"]);
+    const { widget } = await run({ family: "small", responses: { "/today": today(), "/sleep/wake-times": wake } });
+    expect(texts(widget!)).toEqual(["Today", "Wake 07:00", "1/3", "Pay rent · overdue"]);
+  });
+
+  it("leaves the wake-up time out when it can't be read or isn't set", async () => {
+    const missing = await run({ family: "small", responses: { "/today": today() } });
+    expect(texts(missing.widget!)).toEqual(["Today", "1/3", "Pay rent · overdue"]);
+    const unset = await run({ responses: { "/today": today(), "/sleep/wake-times": { status: 200, body: { next: { date: "2026-12-21", time: null, wake: null } } } } });
+    expect(texts(unset.widget!)).toContain("1 of 3 habits");
   });
 
   it("asks for the token when there is none", async () => {
