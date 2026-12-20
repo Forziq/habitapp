@@ -123,7 +123,7 @@ test("Enter in search adds a task when nothing matches", async ({ page }) => {
   await signIn(page);
   await page.getByRole("button", { name: /Search or add/ }).click();
   await page.getByRole("combobox", { name: /^Search/ }).fill("Nothing called this");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("listbox", { name: "Results" }).getByRole("option")).toHaveCount(1);
   await page.waitForTimeout(400); // until the search has come back empty
   await page.keyboard.press("Enter");
   await expect(page.getByText("Added to the Inbox")).toBeVisible();
