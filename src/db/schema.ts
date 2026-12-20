@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
+import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import type { Recurrence } from "@/lib/recurrence";
@@ -92,6 +93,9 @@ export const habits = sqliteTable("habits", {
   // A running timer of a duration habit. Kept here so it survives closing the app.
   timerStartedAt: integer("timer_started_at", { mode: "timestamp_ms" }),
   reminderTime: text("reminder_time"),
+  // Ticks itself from Apple Health once the metric reaches the threshold. Both set or both null.
+  healthMetric: text("health_metric", { enum: HEALTH_METRICS }),
+  healthThreshold: integer("health_threshold"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
@@ -109,6 +113,8 @@ export const habitLogs = sqliteTable(
     status: text("status", { enum: ["done", "skipped"] }).notNull().default("done"),
     // One line about the day. A row may hold only a note.
     note: text("note").notNull().default(""),
+    // Who set the value: the user (app, API, Reminders) or an Apple Health sync.
+    source: text("source", { enum: LOG_SOURCES }).notNull().default("manual"),
   },
   (t) => [primaryKey({ columns: [t.habitId, t.date] })],
 );

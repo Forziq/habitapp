@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
-import { dayFor } from "@/lib/day";
+import { dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput } from "./errors";
 import { timeOfDay } from "./validation";
 
@@ -62,6 +62,12 @@ export function changeOwnerSettings(input: SettingsInput = {}): AppSettings {
 export function currentDay(now = new Date()): string {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
   return dayFor(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
+}
+
+/** Where now sits in the app's day: the day itself and Dublin's wall-clock time. */
+export function currentClock(now = new Date()): DayClock {
+  const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
+  return dayClock(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
 }
 
 /** The first day of the week, for figures that go by week. */

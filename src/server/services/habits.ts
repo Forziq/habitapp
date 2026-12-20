@@ -19,6 +19,7 @@ import {
   type Pause,
   type WeekProgress,
 } from "@/lib/habits";
+import { HEALTH_INFO, HEALTH_METRICS, type LogSource } from "@/lib/health";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay, currentWeekStart } from "./settings";
 import { calendarDate, defined, idList, timeOfDay } from "./validation";
@@ -40,6 +41,8 @@ export type HabitSummary = {
   weekdays: number;
   perWeek: number;
   reminderTime: string | null;
+  healthMetric: (typeof HEALTH_METRICS)[number] | null;
+  healthThreshold: number | null;
   archived: boolean;
   todayValue: number;
   doneToday: boolean;
@@ -57,6 +60,8 @@ export type HabitSummary = {
   currentStreak: number;
   bestStreak: number;
   noteToday: string;
+  /** Today's value came from Apple Health. */
+  fromHealthToday: boolean;
   timerStartedAt: string | null;
   lastSlipDate: string | null;
   slips: number;
@@ -80,6 +85,17 @@ export const habitFields = z.object({
     .describe("Bitmask of days, used when schedule is weekdays: Mon 1, Tue 2, Wed 4, Thu 8, Fri 16, Sat 32, Sun 64. Mon+Wed+Fri is 21."),
   perWeek: z.number().int().min(1).max(6).describe("Days a week, used when schedule is weekly. The streak counts weeks that hit it."),
   reminderTime: timeOfDay.nullable().describe("Daily reminder as HH:MM in Dublin time, or null for none."),
+  healthMetric: z
+    .enum(HEALTH_METRICS)
+    .nullable()
+    .describe("Apple Health metric that ticks the habit when the phone sends it (see sync_health), or null for none. Not for quit habits."),
+  healthThreshold: z
+    .number()
+    .int()
+    .min(1)
+    .max(200_000)
+    .nullable()
+    .describe("The habit is done for the day once healthMetric reaches this: steps, minutes asleep, workouts or mindful minutes."),
 });
 export const habitCreateInput = habitFields.partial().required({ name: true });
 export const habitUpdateInput = habitFields.partial();
@@ -97,9 +113,12 @@ const HABIT_DEFAULTS = {
   weekdays: 127,
   perWeek: 3,
   reminderTime: null,
+  healthMetric: null,
+  healthThreshold: null,
 } as const satisfies Omit<HabitValues, "name">;
 
-export const habitLogValue = z.number().int().min(0).max(100_000);
+export const MAX_LOG_VALUE = 100_000;
+export const habitLogValue = z.number().int().min(0).max(MAX_LOG_VALUE);
 export const checkinNote = z
   .string()
   .max(NOTE_MAX * 2)
@@ -108,7 +127,10 @@ export const checkinNote = z
 
 /** Rules that depend on more than one field. */
 function normalise(h: HabitValues): HabitValues {
-  if (h.type === "quit") return { ...h, target: 1, unit: null, schedule: "daily", weekdays: 127, reminderTime: null };
+  if (h.type === "quit") return { ...h, target: 1, unit: null, schedule: "daily", weekdays: 127, reminderTime: null, healthMetric: null, healthThreshold: null };
+  if (h.healthMetric === null) h = { ...h, healthThreshold: null };
+  else if (h.healthThreshold === null) throw invalid("Say how much Health has to show to tick the habit.");
+  else if (h.healthThreshold > HEALTH_INFO[h.healthMetric].max) throw invalid(`At most ${HEALTH_INFO[h.healthMetric].max.toLocaleString("en-GB")} ${HEALTH_INFO[h.healthMetric].unit}.`);
   if (h.schedule === "weekdays" && h.weekdays === 0) throw invalid("Pick at least one day.");
   if (h.type === "check") return { ...h, target: 1, unit: null };
   if (h.type === "duration") return { ...h, unit: null };
@@ -125,6 +147,8 @@ export type HabitData = {
   row: Habit;
   /** date → value, days with something logged only. */
   logs: Map<string, number>;
+  /** Days whose value came from Apple Health. */
+  fromHealth: Set<string>;
   skipped: Set<string>;
   notes: Map<string, string>;
   pauses: Pause[];
@@ -141,13 +165,16 @@ export function habitsWithLogs(habitId?: number): HabitData[] {
       : [requireHabit(habitId)];
   if (rows.length === 0) return [];
   const data = new Map<number, HabitData>(
-    rows.map((row) => [row.id, { row, logs: new Map(), skipped: new Set(), notes: new Map(), pauses: [], slips: [] }]),
+    rows.map((row) => [row.id, { row, logs: new Map(), fromHealth: new Set(), skipped: new Set(), notes: new Map(), pauses: [], slips: [] }]),
   );
   const ids = [...data.keys()];
   for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, ids)).all()) {
     const entry = data.get(log.habitId)!;
     if (log.status === "skipped") entry.skipped.add(log.date);
-    else if (log.value > 0) entry.logs.set(log.date, log.value);
+    else if (log.value > 0) {
+      entry.logs.set(log.date, log.value);
+      if (log.source === "health") entry.fromHealth.add(log.date);
+    }
     if (log.note) entry.notes.set(log.date, log.note);
   }
   for (const p of db.select().from(habitPauses).where(inArray(habitPauses.habitId, ids)).orderBy(asc(habitPauses.fromDate)).all()) {
@@ -170,7 +197,7 @@ export function sinceOf({ row, logs, slips }: HabitData): string {
 }
 
 export function summarise(entry: HabitData, today: string, weekStart: WeekStart = "monday"): HabitSummary {
-  const { row: h, logs, skipped, notes, pauses, slips } = entry;
+  const { row: h, logs, fromHealth, skipped, notes, pauses, slips } = entry;
   const off = daysOff(entry, weekStart);
   const weekFrom = startOfWeek(today, weekStart);
   const quit = h.type === "quit";
@@ -191,6 +218,8 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     weekdays: h.weekdays,
     perWeek: h.perWeek,
     reminderTime: h.reminderTime,
+    healthMetric: h.healthMetric,
+    healthThreshold: h.healthThreshold,
     archived: h.archivedAt !== null,
     todayValue: logs.get(today) ?? 0,
     doneToday,
@@ -204,6 +233,7 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     currentStreak: s.current,
     bestStreak: s.best,
     noteToday: notes.get(today) ?? "",
+    fromHealthToday: fromHealth.has(today),
     timerStartedAt: h.timerStartedAt?.toISOString() ?? null,
     lastSlipDate: slips[0]?.date ?? null,
     slips: slips.length,
@@ -235,8 +265,8 @@ export function createHabit(input: HabitInput): HabitSummary {
 export function updateHabit(habitId: number, patch: HabitPatch): HabitSummary {
   const changes = defined(parseInput(habitUpdateInput, patch));
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
-  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, timerStartedAt } = requireHabit(habitId);
-  const values = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, ...changes });
+  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, timerStartedAt } = requireHabit(habitId);
+  const values = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, ...changes });
   getDb()
     .update(habits)
     .set({ ...values, timerStartedAt: values.type === "duration" ? timerStartedAt : null })
@@ -272,7 +302,7 @@ function requireDay(date: string, today: string): void {
   if (!calendarDate.safeParse(date).success || date > today) throw invalid("You can't log that day.");
 }
 
-function logRow(habitId: number, date: string) {
+export function logRow(habitId: number, date: string) {
   return getDb()
     .select()
     .from(habitLogs)
@@ -280,11 +310,16 @@ function logRow(habitId: number, date: string) {
     .get();
 }
 
-/** Writes a day's row, or removes it once it holds nothing. */
-function saveDay(habitId: number, date: string, day: { value: number; status: "done" | "skipped"; note: string }): void {
+export type Day = { value: number; status: "done" | "skipped"; note: string; source: LogSource };
+
+/**
+ * Writes a day's row, or removes it once it holds nothing. keepEmpty keeps an empty manual row,
+ * which tells Health the user cleared its tick.
+ */
+export function saveDay(habitId: number, date: string, day: Day, keepEmpty = false): void {
   const db = getDb();
   const where = and(eq(habitLogs.habitId, habitId), eq(habitLogs.date, date));
-  if (day.value === 0 && day.status === "done" && day.note === "") {
+  if (day.value === 0 && day.status === "done" && day.note === "" && !keepEmpty) {
     db.delete(habitLogs).where(where).run();
     return;
   }
@@ -300,7 +335,8 @@ export function setHabitLog(habitId: number, date: string, value: number): Habit
   requireDay(date, today);
   if (!habitLogValue.safeParse(value).success) throw invalid("Invalid value.");
   if (requireHabit(habitId).type === "quit") throw invalid("A quit habit has no ticks: log a slip instead.");
-  saveDay(habitId, date, { value, status: "done", note: logRow(habitId, date)?.note ?? "" });
+  const row = logRow(habitId, date);
+  saveDay(habitId, date, { value, status: "done", note: row?.note ?? "", source: "manual" }, row?.source === "health");
   return getHabit(habitId, today);
 }
 
@@ -316,7 +352,7 @@ export function skipDay(habitId: number, date: string, skipped = true): HabitSum
   const row = logRow(habitId, date);
   const note = row?.note ?? "";
   if (!skipped) {
-    if (row?.status === "skipped") saveDay(habitId, date, { value: row.value, status: "done", note });
+    if (row?.status === "skipped") saveDay(habitId, date, { value: row.value, status: "done", note, source: "manual" });
     return getHabit(habitId, today);
   }
   if (row?.status === "skipped") return getHabit(habitId, today);
@@ -329,7 +365,7 @@ export function skipDay(habitId: number, date: string, skipped = true): HabitSum
     .all();
   if (skips.length >= SKIPS_PER_WEEK) throw invalid("You've already skipped a day this week.");
   // Any part done is kept, and comes back if the skip is taken back.
-  saveDay(habitId, date, { value: row?.value ?? 0, status: "skipped", note });
+  saveDay(habitId, date, { value: row?.value ?? 0, status: "skipped", note, source: "manual" });
   return getHabit(habitId, today);
 }
 
@@ -340,7 +376,7 @@ export function setCheckinNote(habitId: number, date: string, note: string): Hab
   const text = parseInput(checkinNote, note);
   requireHabit(habitId);
   const row = logRow(habitId, date);
-  saveDay(habitId, date, { value: row?.value ?? 0, status: row?.status ?? "done", note: text });
+  saveDay(habitId, date, { value: row?.value ?? 0, status: row?.status ?? "done", note: text, source: row?.source ?? "manual" });
   return getHabit(habitId, today);
 }
 
@@ -393,7 +429,7 @@ export function stopTimer(habitId: number, save = true, now = new Date()): { hab
     tx.update(habits).set({ timerStartedAt: null }).where(eq(habits.id, habitId)).run();
     if (minutes === 0) return;
     const row = logRow(habitId, date);
-    saveDay(habitId, date, { value: (row?.value ?? 0) + minutes, status: "done", note: row?.note ?? "" });
+    saveDay(habitId, date, { value: (row?.value ?? 0) + minutes, status: "done", note: row?.note ?? "", source: "manual" });
   });
   return { habit: getHabit(habitId), minutes, date };
 }

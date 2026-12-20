@@ -54,8 +54,31 @@ async function run(operation: Operation, request: Request, params: Record<string
   return operation.call({ ...given, ...fromText(operation, params) }, { token, source: "api" });
 }
 
+/** Shortcuts and Siri ask for text/plain to get a sentence they can read out. */
+function wantsText(request: Request): boolean {
+  return /\btext\/plain\b/i.test(request.headers.get("accept") ?? "");
+}
+
+function textResponse(text: string, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "text/plain; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  return new Response(text, { ...init, headers });
+}
+
+/** An error as its message alone, so Siri says what went wrong. */
+async function errorAsText(response: Response): Promise<Response> {
+  const body = (await response.json()) as { error?: { message?: string } };
+  return textResponse(body.error?.message ?? "Something went wrong.", { status: response.status, headers: response.headers });
+}
+
 /** Answers any /api/v1 request. segments: the path after /api/v1, split on "/". */
 export async function handleRest(request: Request, segments: string[]): Promise<Response> {
+  const response = await answer(request, segments);
+  return wantsText(request) && !response.ok ? errorAsText(response) : response;
+}
+
+async function answer(request: Request, segments: string[]): Promise<Response> {
   const token = authenticate(request);
   if (token instanceof Response) return token;
 
@@ -72,6 +95,7 @@ export async function handleRest(request: Request, segments: string[]): Promise<
 
   try {
     const result = await run(match.operation, request, match.params, token);
+    if (match.operation.say && wantsText(request)) return textResponse(match.operation.say(result));
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof ServiceError) return errorResponse(STATUS[error.code], error.code, error.message);

@@ -13,8 +13,11 @@ import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
+import { healthInput, syncHealth } from "@/server/services/health";
+import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
 import { moodValue, setMood } from "@/server/services/mood";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
+import { HEALTH_METRICS } from "@/lib/health";
 import * as lists from "@/server/services/lists";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, currentDay, currentWeekStart, settingsFields, settingsInput } from "@/server/services/settings";
@@ -44,18 +47,22 @@ type Definition<I extends z.ZodObject, O extends z.ZodType> = {
   run: (input: z.output<I>) => z.output<O>;
   /** The activity log entry. Operations with one are writes, the others are read-only. */
   log?: (output: z.output<O>, input: z.output<I>) => LogEntry;
+  /** A sentence for Siri: REST sends only this when the request accepts text/plain. */
+  say?: (output: z.output<O>) => string;
 };
 
-export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log"> & {
+export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say"> & {
   scope: ApiToken["scope"];
+  say?: (output: unknown) => string;
   /** Checks the scope and the input, runs the service and logs a write, all or nothing. */
   call: (input: unknown, caller: Caller) => unknown;
 };
 
-function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, ...rest }: Definition<I, O>): Operation {
+function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, ...rest }: Definition<I, O>): Operation {
   return {
     ...rest,
     scope: log ? "write" : "read",
+    say: say as ((output: unknown) => string) | undefined,
     call(raw, { token, source }) {
       if (log && token.scope !== "write") throw new ServiceError("forbidden", "This token is read-only.");
       const parsed = rest.input.safeParse(raw);
@@ -86,6 +93,8 @@ const habitOutput = z.object({
   weekdays: z.number().int(),
   perWeek: z.number().int(),
   reminderTime: z.string().nullable(),
+  healthMetric: z.enum(HEALTH_METRICS).nullable(),
+  healthThreshold: z.number().int().nullable(),
   archived: z.boolean(),
   todayValue: z.number().int().describe("Today's tick (1), count or minutes."),
   doneToday: z.boolean(),
@@ -99,6 +108,7 @@ const habitOutput = z.object({
   currentStreak: z.number().int().describe("For quit habits: days since the last slip."),
   bestStreak: z.number().int().describe("For quit habits: the longest run between slips."),
   noteToday: z.string(),
+  fromHealthToday: z.boolean().describe("Today's value came from Apple Health."),
   timerStartedAt: z.string().nullable().describe("When the running timer started (ISO 8601), or null."),
   lastSlipDate: calendarDate.nullable().describe("The day of the latest slip."),
   slips: z.number().int(),
@@ -285,6 +295,23 @@ export const operations: Operation[] = [
     run: () => getToday(currentDay()),
   }),
   operation({
+    name: "whats_left",
+    title: "What's left today",
+    description:
+      "What's still to do today, for Siri and widgets: the names of habits not done yet, the titles of open tasks due by today, and text, one short paragraph that also gives the next class. With Accept: text/plain the REST route sends only that paragraph.",
+    method: "GET",
+    path: "/today/left",
+    input: z.strictObject({}),
+    output: z.object({
+      today: calendarDate,
+      text: z.string(),
+      habits: z.array(z.string()).describe("Names of habits still to do today."),
+      tasks: z.array(z.string()).describe("Titles of open tasks that are overdue or due today."),
+    }),
+    run: () => whatsLeft(),
+    say: ({ text }) => text,
+  }),
+  operation({
     name: "search",
     title: "Search",
     description: "Find active habits, open tasks (title and notes) and lists that contain some text. At most 8 of each.",
@@ -400,6 +427,56 @@ export const operations: Operation[] = [
       entityId: habit.id,
       summary: `Set “${habit.name}” to ${value} for ${dayLabel.format(new Date(`${date}T00:00:00Z`))}`,
     }),
+  }),
+  operation({
+    name: "log_habit_by_name",
+    title: "Log habit by name",
+    description:
+      "Log a habit found by its name, for Siri and Shortcuts: the same name in any case, else the only habit that starts with it or contains it. A tick habit is marked done. A count habit goes up by amount (1 if left out). A timed habit goes up by amount minutes, or to its target if left out. Not for quit habits. text is a sentence to read out; with Accept: text/plain the REST route sends only that.",
+    method: "POST",
+    path: "/habits/by-name/log",
+    input: z.strictObject({
+      name: z.string().trim().min(1).max(100).describe("The habit's name, as said or typed."),
+      amount: z.number().int().min(1).max(10_000).optional().describe("How much to add to a count or timed habit."),
+      date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
+    }),
+    output: z.object({ habit: habitOutput, date: calendarDate, value: z.number().int(), text: z.string() }),
+    run: ({ name, amount, date }) => {
+      const today = currentDay();
+      return logHabitByName(name, amount, date ?? today, today);
+    },
+    log: ({ habit, date, value }) => ({
+      action: "log",
+      entity: "habit",
+      entityId: habit.id,
+      summary: `Set “${habit.name}” to ${value} for ${onDay(date)}`,
+    }),
+    say: ({ text }) => text,
+  }),
+  operation({
+    name: "sync_health",
+    title: "Sync Apple Health",
+    description:
+      "Send a day's Apple Health figures, as a nightly iPhone automation does. Habits linked to a metric (healthMetric, healthThreshold) are ticked once it reaches the threshold, with source Health. A day the user logged, skipped or cleared is never changed. Leave out what you don't have: only habits linked to the metrics sent are looked at.",
+    method: "POST",
+    path: "/health-sync",
+    idempotent: true,
+    input: healthInput.strict(),
+    output: z.object({
+      date: calendarDate,
+      ticked: z.array(z.string()).describe("Habits Health has ticked that day."),
+      notYet: z.array(z.string()).describe("Linked habits that haven't reached their goal."),
+      keptManual: z.array(z.string()).describe("Linked habits left alone because the user set that day."),
+      text: z.string(),
+    }),
+    run: (input) => syncHealth(input),
+    log: ({ date, ticked }) => ({
+      action: "health",
+      entity: "habit",
+      entityId: null,
+      summary: `Synced Apple Health for ${onDay(date)}${ticked.length ? `: ticked ${ticked.map((name) => `“${name}”`).join(", ")}` : ""}`,
+    }),
+    say: ({ text }) => text,
   }),
   operation({
     name: "skip_day",
@@ -563,6 +640,7 @@ export const operations: Operation[] = [
     output: oneTask,
     run: ({ text }) => ({ task: tasks.quickAddTask(text) }),
     log: taskLog("create", "Added"),
+    say: ({ task }) => addedSentence(task, currentDay()),
   }),
   operation({
     name: "bulk_add_tasks",

@@ -71,6 +71,13 @@
       "when": 1797715260784,
       "tag": "0009_habit_upgrades",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797719141755,
+      "tag": "0010_health_sync",
+      "breakpoints": true
     }
   ]
 }
