@@ -4,7 +4,6 @@ import { listHabits, type HabitSummary } from "./habits";
 import { moodOn } from "./mood";
 import { sortByEnergy } from "@/lib/energy";
 import { currentEnergy, type EnergyState } from "./energy";
-import { focusState, type FocusState } from "./focus";
 import { tasksDueBy, upcomingAssignments, type AssignmentItem, type TaskItem } from "./tasks";
 
 export type Today = {
@@ -18,7 +17,6 @@ export type Today = {
   events: EventOnDay[];
   /** The energy selector. Tasks that match it come first. */
   energy: EnergyState;
-  focus: FocusState;
   /** Open assignments due in the next 14 days. */
   assignments: AssignmentItem[];
 };
@@ -49,7 +47,6 @@ export function getToday(today: string): Today {
     classes: classesBetween(today, today),
     events: eventsBetween(today, today),
     energy,
-    focus: focusState(),
     assignments: upcomingAssignments(today),
   };
 }

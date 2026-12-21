@@ -9,11 +9,6 @@ export async function setTopThree(date: string, taskIds: number[]): Promise<Acti
   return runService(() => top.setTopThree({ date, taskIds }));
 }
 
-/** Puts a task on the Now card for today; null goes back to the first of the Top 3. */
-export async function setNowTask(taskId: number | null): Promise<ActionResult> {
-  return runService(() => top.setNowTask(taskId));
-}
-
 export async function saveJournal(date: string, lines: { wentWell: string; wentBadly: string; forTomorrow: string }): Promise<ActionResult> {
   return runService(() => journal.saveJournal({ date, ...lines }));
 }

@@ -35,10 +35,8 @@ export type DayInput = {
   sleep: string | null;
   /** Classes and timed calendar events. start null: it began before today; end null: it ends after. */
   events: { key: string; label: string; start: string | null; end: string | null }[];
-  /** Tasks and habits with a time. now: the task on the Now card. */
-  items: { key: string; label: string; time: string; done: boolean; now?: boolean }[];
-  /** A focus session that's running. */
-  focus: { label: string; start: string; end: string } | null;
+  /** Tasks and habits with a time. */
+  items: { key: string; label: string; time: string; done: boolean }[];
   /** When New York opens, on a trading day. */
   tradingOpen: string | null;
 };
@@ -91,7 +89,7 @@ function inLanes(pills: Omit<DayPill, "lane">[]): DayPill[] {
     });
 }
 
-export function yourDay({ clock, dayEndHour, wake, sleep, events, items, focus, tradingOpen }: DayInput): YourDay {
+export function yourDay({ clock, dayEndHour, wake, sleep, events, items, tradingOpen }: DayInput): YourDay {
   const at = (time: string) => axisMinutes(time, dayEndHour);
   const now = at(clock.time);
   const pills: Omit<DayPill, "lane">[] = [];
@@ -107,11 +105,10 @@ export function yourDay({ clock, dayEndHour, wake, sleep, events, items, focus, 
     const until = end === null || end === "00:00" ? LAST_HOUR * 60 : at(end);
     add(key, label, from, until, passing(from, until));
   }
-  for (const { key, label, time, done, now: current } of items) {
+  for (const { key, label, time, done } of items) {
     const start = at(time);
-    add(key, label, start, start + ITEM_MINUTES, done ? "done" : current ? "current" : "planned", `at ${time}`);
+    add(key, label, start, start + ITEM_MINUTES, done ? "done" : "planned", `at ${time}`);
   }
-  if (focus) add("focus", focus.label, at(focus.start), at(focus.end), "current");
   if (tradingOpen) {
     const start = at(tradingOpen);
     add("trading", "NY open", start, start + TRADING_MINUTES, passing(start, start + TRADING_MINUTES, "trading"));

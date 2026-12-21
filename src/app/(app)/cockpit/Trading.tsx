@@ -11,16 +11,16 @@ import type { TradingLists, TradingToday } from "@/server/services/trading";
 import { PlanStatusButtons } from "../track/trading/PlanStatus";
 import { SessionSheet } from "../track/trading/SessionSheet";
 
-type Props = { trading: TradingToday; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void; className?: string };
+type Props = { trading: TradingToday; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void };
 
 /** Whether today's plan is written, when New York opens, and plans still waiting. */
-export function TradingStrip({ trading, open, onPlan, onOpenPlan, className = "" }: Props) {
+export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
   const { session, planDone, net, openPlans } = trading;
   const count = session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : session.trades > 0 ? `${session.trades} ${session.trades === 1 ? "trade" : "trades"}` : null;
   const result = net.map((one) => `${formatPnl(parseMoney(one.net) ?? 0, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
   const Icon = planDone ? Check : CircleAlert;
   return (
-    <section aria-label="Trading" className={`flex flex-col gap-2 ${className}`}>
+    <section aria-label="Trading" className="flex flex-col gap-2">
       <div className={`flex items-center gap-3 rounded-[14px] border border-(--hairline) py-2.5 pl-3.5 pr-2.5 ring-1 ring-(--outline) desk:rounded-[18px] desk:py-3.5 desk:pl-4.5 desk:pr-3.5 ${planDone ? "bg-ok-soft" : "bg-warn-soft"}`}>
         <Icon aria-hidden strokeWidth={2} className={`size-6 shrink-0 ${planDone ? "text-ok-text" : "text-warn-text"}`} />
         <Link href="/track/trading" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg">
@@ -54,7 +54,7 @@ export function TradingStrip({ trading, open, onPlan, onOpenPlan, className = ""
   );
 }
 
-/** The strip stands in two places, one per layout, so its sheets live once, here. */
+/** The strip's sheets, and what opens them. */
 export function useTradingSheets(trading: TradingToday, lists: TradingLists) {
   const [planning, setPlanning] = useState(false);
   const [open, setOpen] = useState<PlanRow | null>(null);

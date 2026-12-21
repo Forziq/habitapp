@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, focusSessions, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -192,12 +192,6 @@ async function main() {
       { type: "tag_energy", targetTable: "tasks", targetId: taskIds.get("Book dentist")! },
     ])
     .run();
-  // A 15-minute focus session earlier today.
-  const focusedAt = new Date(Date.now() - 2 * 3_600_000);
-  db.insert(focusSessions)
-    .values({ taskId: taskIds.get("Reply to Sam")!, startedAt: focusedAt, preset: 15, minutes: 15, endedAt: new Date(focusedAt.getTime() + 15 * 60_000) })
-    .run();
-
   // Wake-up times for this week and last (weekdays earlier), and last night's alarm. The Monday prompt is answered.
   const monday = startOfWeek(today);
   for (const weekStart of [addDays(monday, -7), monday]) {

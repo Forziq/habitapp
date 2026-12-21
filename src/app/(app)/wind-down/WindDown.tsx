@@ -80,7 +80,7 @@ export function WindDown({ today, tomorrow, now, habits, journal, inbox, top, ca
     </div>,
     <InboxItems key="inbox" now={now} items={inbox} />,
     <div key="top" className="space-y-3">
-      <p className="text-ink-2">Up to three. The first one is on the Now card when you open the app.</p>
+      <p className="text-ink-2">Up to three. They’re at the top of Today when you open the app.</p>
       <TopPicker tasks={candidates} today={today} value={picks} onChange={setPicks} />
     </div>,
     <div key="bed" className="space-y-3">

@@ -9,14 +9,14 @@ import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
-import { STUCK_LABELS, STUCK_REASONS } from "@/lib/focus";
+import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
 import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine } from "@/lib/trading";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
-import * as focus from "@/server/services/focus";
 import * as journal from "@/server/services/journal";
 import * as top from "@/server/services/top-tasks";
 import * as sleep from "@/server/services/sleep";
+import { logStuck, stuckInput } from "@/server/services/stuck";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as inbox from "@/server/services/inbox";
@@ -299,22 +299,6 @@ const bedtimeOutput = z.object({
 });
 
 const alarmOutput = z.object({ id, setAt: z.string(), alarmAt: z.string(), alarmDate: calendarDate, alarmTime: z.string(), cycles: z.number().int() });
-
-const focusOutput = z.object({
-  running: z
-    .object({
-      id,
-      taskId: id.nullable(),
-      taskTitle: z.string().nullable(),
-      startedAt: z.string(),
-      preset: z.number().int().describe("Minutes."),
-      endsAt: z.string().describe("When it ends by itself (ISO 8601). While paused: when it would if it carried on now."),
-      paused: z.boolean(),
-      secondsLeft: z.number().int(),
-    })
-    .nullable(),
-  minutesToday: z.number().int().describe("Focus minutes of today's finished sessions."),
-}) satisfies z.ZodType<focus.FocusState>;
 
 const topThreeOutput = z.object({
   date: calendarDate,
@@ -673,7 +657,6 @@ export const operations: Operation[] = [
       classes: z.array(classOnDayOutput),
       events: z.array(eventOutput),
       energy: energyOutput,
-      focus: focusOutput,
       assignments: z
         .array(z.object({ task: taskOutput, daysLeft: z.number().int() }))
         .describe("Open assignments due in the next 14 days, soonest first."),
@@ -1517,75 +1500,6 @@ export const operations: Operation[] = [
     module: "tasks",
   }),
   operation({
-    name: "get_focus",
-    title: "Get focus",
-    description: "The running focus session, if any, and today's focus minutes.",
-    method: "GET",
-    path: "/focus",
-    input: z.strictObject({}),
-    output: focusOutput,
-    run: () => focus.focusState(),
-    module: "tasks",
-  }),
-  operation({
-    name: "start_focus",
-    title: "Start focus",
-    description: "Start a focus timer, on a task or on its own. It runs on the server and ends by itself when its minutes are up. One at a time.",
-    method: "POST",
-    path: "/focus",
-    input: focus.focusStartInput,
-    output: focusOutput,
-    run: (input) => focus.startFocus(input),
-    log: ({ running }) => ({
-      action: "start",
-      entity: "focus",
-      entityId: running!.id,
-      summary: `Started ${running!.preset} min of focus${running!.taskTitle ? ` on “${running!.taskTitle}”` : ""}`,
-    }),
-    module: "tasks",
-  }),
-  operation({
-    name: "pause_focus",
-    title: "Pause focus",
-    description: "Pause the running focus session. Its minutes stop counting until resume_focus.",
-    method: "POST",
-    path: "/focus/pause",
-    idempotent: true,
-    input: z.strictObject({}),
-    output: focusOutput,
-    run: () => focus.pauseFocus(),
-    log: ({ running }) => ({ action: "pause", entity: "focus", entityId: running!.id, summary: "Paused focus" }),
-    module: "tasks",
-  }),
-  operation({
-    name: "resume_focus",
-    title: "Resume focus",
-    description: "Carry on with the paused focus session.",
-    method: "POST",
-    path: "/focus/resume",
-    idempotent: true,
-    input: z.strictObject({}),
-    output: focusOutput,
-    run: () => focus.resumeFocus(),
-    log: ({ running }) => ({ action: "resume", entity: "focus", entityId: running!.id, summary: "Resumed focus" }),
-    module: "tasks",
-  }),
-  operation({
-    name: "stop_focus",
-    title: "Stop focus",
-    description: "End the running focus session early. Its whole minutes count; with save false they're thrown away.",
-    method: "POST",
-    path: "/focus/stop",
-    input: z.strictObject({ save: z.boolean().default(true) }),
-    output: z.object({
-      session: z.object({ id, taskId: id.nullable(), startedAt: z.string(), preset: z.number().int(), minutes: z.number().int() }),
-      state: focusOutput,
-    }),
-    run: ({ save }) => focus.stopFocus(save),
-    log: ({ session }) => ({ action: "stop", entity: "focus", entityId: session.id, summary: `Stopped focus after ${session.minutes} min` }),
-    module: "tasks",
-  }),
-  operation({
     name: "get_top3",
     title: "Get the Top 3",
     description: "A day's Top 3 tasks (today unless date names another). Egor chooses them in the wind-down the evening before, or on Today.",
@@ -1607,19 +1521,6 @@ export const operations: Operation[] = [
     output: topThreeOutput,
     run: (input) => top.setTopThree(input),
     log: ({ date }, { taskIds }) => ({ action: "set", entity: "top3", entityId: null, summary: taskIds.length === 0 ? `Cleared the Top 3 for ${date}` : `Chose ${taskIds.length} for the Top 3 on ${date}` }),
-    module: "tasks",
-  }),
-  operation({
-    name: "set_now_task",
-    title: "Set the Now task",
-    description: "Put a task on Today's Now card, for today only. With taskId null the card goes back to the first open one of the Top 3.",
-    method: "PUT",
-    path: "/now",
-    idempotent: true,
-    input: z.strictObject({ taskId: id.nullable() }),
-    output: z.object({ task: taskOutput.nullable() }),
-    run: ({ taskId }) => ({ task: top.setNowTask(taskId) }),
-    log: ({ task }) => ({ action: "set", entity: "task", entityId: task?.id ?? null, summary: task ? `Put “${task.title}” on the Now card` : "Cleared the Now card" }),
     module: "tasks",
   }),
   operation({
@@ -1654,9 +1555,9 @@ export const operations: Operation[] = [
       "Record that Egor is stuck on a task, and why. offers says what helps: split (unclear or overwhelmed: queue a split_task, e.g. through the app's Ask Claude to split) and lowEnergy (tired: set_energy low).",
     method: "POST",
     path: "/tasks/{taskId}/stuck",
-    input: focus.stuckInput,
+    input: stuckInput,
     output: z.object({ task: taskOutput, reason: z.enum(STUCK_REASONS), offers: z.object({ split: z.boolean(), lowEnergy: z.boolean() }) }),
-    run: (input) => focus.logStuck(input),
+    run: (input) => logStuck(input),
     log: ({ task, reason }) => ({ action: "stuck", entity: "task", entityId: task.id, summary: `Stuck on “${task.title}”: ${STUCK_LABELS[reason].toLowerCase()}` }),
     module: "tasks",
   }),

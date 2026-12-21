@@ -1,8 +1,8 @@
-// The Top 3 of a day and the task on the Now card (§3).
+// The Top 3 of a day (§3).
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { settings, topTasks } from "@/db/schema";
+import { topTasks } from "@/db/schema";
 import { instantParts } from "@/lib/dates";
 import { TOP_MAX, pickTop } from "@/lib/top-three";
 import { invalid, notFound, parseInput } from "./errors";
@@ -71,19 +71,4 @@ export function topCandidates(now = new Date()): TaskItem[] {
   const left = topThree(undefined, now).tasks.filter((t) => !t.completed);
   const first = new Set(left.map((t) => t.id));
   return [...tasksByIds([...first]), ...listTasks({ limit: CANDIDATES }).filter((t) => !first.has(t.id))];
-}
-
-/** The task Egor put on the Now card today, while it's still open. */
-export function pickedNowTask(now = new Date()): TaskItem | null {
-  const row = getDb().select({ taskId: settings.nowTaskId, date: settings.nowTaskDate }).from(settings).get();
-  if (!row?.taskId || row.date !== currentDay(now) || !isOpenTask(row.taskId)) return null;
-  return tasksByIds([row.taskId])[0] ?? null;
-}
-
-/** Puts a task on the Now card for today, or with null goes back to the first of the Top 3. */
-export function setNowTask(taskId: number | null, now = new Date()): TaskItem | null {
-  const value = parseInput(id.nullable(), taskId);
-  if (value !== null && !isOpenTask(value)) throw notFound("Unknown task, or it's done.");
-  getDb().update(settings).set({ nowTaskId: value, nowTaskDate: value === null ? null : currentDay(now) }).run();
-  return pickedNowTask(now);
 }

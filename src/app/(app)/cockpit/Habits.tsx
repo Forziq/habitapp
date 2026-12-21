@@ -2,6 +2,7 @@
 
 import { Flame, Play, Plus, Square } from "lucide-react";
 import Link from "next/link";
+import type { RefObject } from "react";
 import { Button } from "@/components/Button";
 import type { HabitDraft } from "@/components/HabitForm";
 import { elapsed, useElapsed } from "@/components/useElapsed";
@@ -9,7 +10,8 @@ import { countStep, weekText } from "@/lib/habits";
 import { HEALTH_INFO, type HealthMetric } from "@/lib/health";
 import { streakRiskSentence } from "@/lib/notifications";
 import type { HabitCard } from "@/server/services/habit-stats";
-import { HEADING_ACTION, ROW, ROWS, RowText, Section, Tag, Tick } from "./parts";
+import { HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tag, Tick } from "./parts";
+import { Ring } from "./Ring";
 
 const STARTERS: HabitDraft[] = [
   { name: "Drink water", type: "count", target: 8, unit: "glasses" },
@@ -32,8 +34,7 @@ type Props = {
   onToggle: (habit: HabitCard, row: Element) => void;
   onLog: (habit: HabitCard, value: number, row: Element) => void;
   onNew: (initial?: HabitDraft) => void;
-  /** Two columns on desktop, where this has the width of two. */
-  wide: boolean;
+  halo: RefObject<HTMLSpanElement | null>;
 };
 
 const figure = (value: number) => value.toLocaleString("en-GB");
@@ -62,16 +63,16 @@ function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pic
   const Icon = running ? Square : Play;
   const week = habit.weekProgress;
   return (
-    <li className={ROW}>
+    <li className={PANEL_ROW}>
       <Tick
         done={habit.doneToday && !running}
         pressed={timed ? running : habit.doneToday}
         label={label}
         onPress={(event) => onToggle(habit, event.currentTarget)}
-        icon={timed && (running || !habit.doneToday) ? <Icon aria-hidden fill="currentColor" strokeWidth={0} className="size-3" /> : undefined}
+        icon={timed && (running || !habit.doneToday) ? <Icon aria-hidden fill="currentColor" strokeWidth={0} className="size-3.5" /> : undefined}
       />
-      <Link href={`/habits/${habit.id}`} className="flex h-full min-w-0 flex-1 items-center rounded-lg -outline-offset-2">
-        <RowText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null)} />
+      <Link href={`/habits/${habit.id}`} className={PANEL_OPEN}>
+        <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null)} />
       </Link>
       {habit.fromHealthToday && habit.doneToday && <Tag tone="done">Auto</Tag>}
       {week && week.target > 0 && (
@@ -84,44 +85,39 @@ function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pic
           type="button"
           aria-label={`Increase ${habit.name}`}
           onClick={(event) => onLog(habit, habit.todayValue + countStep(habit.target), event.currentTarget)}
-          className="pressable -mr-1 grid size-11 shrink-0 place-items-center rounded-xl border border-line text-ink-2"
+          className="pressable grid size-11 shrink-0 place-items-center rounded-xl border border-line text-ink-2 desk:size-12"
         >
-          <Plus aria-hidden strokeWidth={2} className="size-4.5" />
+          <Plus aria-hidden strokeWidth={2} className="size-5" />
         </button>
       )}
     </li>
   );
 }
 
-export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHour, onToggle, onLog, onNew, wide }: Props) {
+export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHour, onToggle, onLog, onNew, halo }: Props) {
   const risk = atRisk.length > 0 ? streakRiskSentence(atRisk, dayEndHour) : null;
   return (
-    <Section
+    <Panel
       label="Habits"
-      className="[grid-area:habits]"
-      aside={
-        anyHabits && (
-          <span className="flex items-center gap-2">
-            {due > 0 && <span className="small-mono text-ink-3">{done} of {due}</span>}
-            <Link href="/habits" className={HEADING_ACTION}>Manage</Link>
-          </span>
-        )
-      }
+      status={due === 0 ? "None due today" : done === due ? "Day closed" : `${due - done} left`}
+      className="self-start [grid-area:habits] max-desk:w-full"
+      ring={<Ring spine="habits" index={1} done={done} total={due} label={due === 0 ? "No habits due today" : `Habits: ${done} of ${due} done`} halo={halo} />}
+      action={anyHabits && <Link href="/habits" className={HEADING_ACTION}>Manage</Link>}
     >
       {risk && (
-        <p role="note" aria-label="Streaks at risk" className="flex items-start gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3 text-sm">
+        <p role="note" aria-label="Streaks at risk" className={`${PANEL_NOTE} flex items-start gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3 text-sm`}>
           <Flame aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn-text" />
           <span><b className="font-semibold">{risk.lead}</b>{risk.rest}</span>
         </p>
       )}
       {habits.length > 0 ? (
-        <ul className={wide ? `${ROWS} wide:grid wide:grid-cols-2` : ROWS}>
+        <ul className={PANEL_ROWS}>
           {habits.map((habit) => <HabitRow key={habit.id} habit={habit} health={health} onToggle={onToggle} onLog={onLog} />)}
         </ul>
       ) : anyHabits ? (
-        <p className="rounded-[14px] border border-dashed border-ink-3 p-4 text-sm text-ink-2">Nothing scheduled today. Enjoy the day off.</p>
+        <p className={`${PANEL_NOTE} rounded-[14px] border border-dashed border-ink-3 p-4 text-ink-2`}>Nothing scheduled today. Enjoy the day off.</p>
       ) : (
-        <div className="row flex flex-col items-start gap-3 rounded-[20px] p-5">
+        <div className={`${PANEL_NOTE} row flex flex-col items-start gap-3 rounded-[14px] p-5`}>
           <h3 className="text-title">No habits yet</h3>
           <p className="text-sm text-ink-2">Start with one small thing you’ll do every day. You can add more later.</p>
           <Button onClick={() => onNew()}>Add your first habit</Button>
@@ -134,6 +130,6 @@ export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHou
           </div>
         </div>
       )}
-    </Section>
+    </Panel>
   );
 }

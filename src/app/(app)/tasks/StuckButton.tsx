@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { STUCK_FIXES, STUCK_LABELS, STUCK_REASONS, type StuckReason } from "@/lib/focus";
+import { STUCK_LABELS, STUCK_REASONS, type StuckReason } from "@/lib/stuck";
 import { queueSplit } from "@/server/actions/capture";
-import { logStuck, setEnergy } from "@/server/actions/focus";
+import { logStuck, setEnergy } from "@/server/actions/energy";
 import type { TaskItem } from "@/server/services/tasks";
 
 type Offers = { split: boolean; lowEnergy: boolean };
@@ -25,19 +25,8 @@ export function StuckButton({ task }: { task: TaskItem }) {
   );
 }
 
-type SheetProps = {
-  task: TaskItem;
-  open: boolean;
-  onClose: () => void;
-  /** The cockpit's look, where each reason says what it does about it. */
-  soft?: boolean;
-  onPicked?: (reason: StuckReason) => void;
-  /** Lowers the energy, where the caller shows it. */
-  onLowEnergy?: () => Promise<{ ok: boolean; error?: string }>;
-};
-
 /** Pick why, then take what helps: a split from Claude, or lower energy. */
-export function StuckSheet({ task, open, onClose, soft, onPicked, onLowEnergy = () => setEnergy("low") }: SheetProps) {
+function StuckSheet({ task, open, onClose }: { task: TaskItem; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const [offers, setOffers] = useState<Offers | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +45,6 @@ export function StuckSheet({ task, open, onClose, soft, onPicked, onLowEnergy = 
       toast(result.error, { tone: "error" });
       return;
     }
-    onPicked?.(reason);
     if (result.data.split || result.data.lowEnergy) setOffers(result.data);
     else {
       close();
@@ -83,7 +71,6 @@ export function StuckSheet({ task, open, onClose, soft, onPicked, onLowEnergy = 
       onClose={close}
       title={offers ? "This might help" : "What’s in the way?"}
       cancelLabel={offers ? "Not now" : "Cancel"}
-      soft={soft}
       intro={offers ? undefined : "Pick one. The step gets smaller."}
     >
       {offers ? (
@@ -95,31 +82,18 @@ export function StuckSheet({ task, open, onClose, soft, onPicked, onLowEnergy = 
           )}
           {offers.split && task.splitQueued && <p className="text-small text-ink-2">A split is already queued for Claude.</p>}
           {offers.lowEnergy && (
-            <Button onClick={() => take(onLowEnergy, "Energy set to low: easy tasks come first")} disabled={busy} className="w-full">
+            <Button onClick={() => take(() => setEnergy("low"), "Energy set to low: easy tasks come first")} disabled={busy} className="w-full">
               Set energy to Low
             </Button>
           )}
         </div>
       ) : (
         <div role="group" aria-label="Reason" className="grid grid-cols-2 gap-2.5">
-          {STUCK_REASONS.map((reason) =>
-            soft ? (
-              <button
-                key={reason}
-                type="button"
-                onClick={() => pick(reason)}
-                disabled={busy}
-                className="pressable flex min-h-19 flex-col gap-1 rounded-[14px] border border-line bg-ground px-3.5 py-3 text-left"
-              >
-                <span className="font-semibold">{STUCK_LABELS[reason]}</span>
-                <span className="text-small text-ink-2">{STUCK_FIXES[reason]}</span>
-              </button>
-            ) : (
-              <Button key={reason} variant="quiet" onClick={() => pick(reason)} disabled={busy}>
-                {STUCK_LABELS[reason]}
-              </Button>
-            ),
-          )}
+          {STUCK_REASONS.map((reason) => (
+            <Button key={reason} variant="quiet" onClick={() => pick(reason)} disabled={busy}>
+              {STUCK_LABELS[reason]}
+            </Button>
+          ))}
         </div>
       )}
     </Sheet>

@@ -220,9 +220,7 @@ export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up/)) },
-  { id: "today-stuck", path: "/", signedIn: true, open: (page) => openDialog(page, "What’s in the way?", click(page, "button", "I’m stuck")) },
   { id: "today-top-3", path: "/", signedIn: true, open: (page) => openDialog(page, "Today’s Top 3", () => page.getByRole("region", { name: "Top 3 today" }).getByRole("button", { name: "Edit" }).click()) },
-  { id: "today-switch-task", path: "/", signedIn: true, open: (page) => openDialog(page, "What now?", click(page, "button", "Switch task")) },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
@@ -677,7 +675,6 @@ export const desktopInventory: ScreenEntry[] = [
     },
   },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", () => page.keyboard.press("n")) },
-  { id: "today-stuck", path: "/", signedIn: true, open: (page) => openDialog(page, "What’s in the way?", click(page, "button", "I’m stuck")) },
   {
     id: "search",
     path: "/",

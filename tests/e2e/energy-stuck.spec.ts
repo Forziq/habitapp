@@ -24,7 +24,6 @@ async function addTask(page: Page, title: string, energy?: "Low" | "Okay" | "Hig
 }
 
 const top3 = (page: Page) => page.getByRole("region", { name: "Top 3 today" });
-const now = (page: Page) => page.getByRole("region", { name: "Now", exact: true });
 
 /** Picks exactly these for today, in this order. */
 async function chooseTop(page: Page, titles: string[]) {
@@ -38,7 +37,7 @@ async function chooseTop(page: Page, titles: string[]) {
   await expect(sheet).toBeHidden();
 }
 
-test("changing the energy re-sorts the Top 3 and the Now card follows", async ({ page }) => {
+test("changing the energy re-sorts the Top 3", async ({ page }) => {
   await addTask(page, "Hard one", "High");
   await addTask(page, "Easy one", "Low");
   await chooseTop(page, ["Hard one", "Easy one"]);
@@ -49,7 +48,6 @@ test("changing the energy re-sorts the Top 3 and the Now card follows", async ({
   await energy.getByText("Low", { exact: true }).click();
   await expect(first).toContainText("Easy one");
   await expect(first).toContainText("Best now");
-  await expect(now(page).getByRole("heading", { name: "Easy one" })).toBeVisible();
   await energy.getByText("High", { exact: true }).click();
   await expect(first).toContainText("Hard one");
   await expect(energy.getByRole("radio", { name: "High" })).toBeChecked();
@@ -60,31 +58,8 @@ test("changing the energy re-sorts the Top 3 and the Now card follows", async ({
   // A tick sinks the task and brings up the next one.
   await first.getByRole("button", { name: "Complete Hard one" }).click();
   await expect(first).toContainText("Easy one");
-  await expect(now(page).getByRole("heading", { name: "Easy one" })).toBeVisible();
-  await expect(top3(page)).toContainText("1 of 2 done");
-});
-
-test("a focus session starts at 5 minutes, pauses, resumes and ends", async ({ page }) => {
-  await addTask(page, "Focus on me", "Okay");
-  await page.goto("/");
-  await now(page).getByRole("button", { name: "Switch task" }).click();
-  await page.getByRole("dialog", { name: "What now?" }).getByRole("button", { name: /^Focus on me/ }).click();
-  await expect(now(page).getByRole("heading", { name: "Focus on me" })).toBeVisible();
-
-  await now(page).getByRole("button", { name: "Start" }).click();
-  await expect(now(page)).toContainText("left of 5 min");
-  await now(page).getByRole("button", { name: "Pause" }).click();
-  await expect(now(page)).toContainText("Paused");
-  const stopped = await now(page).getByRole("timer").textContent();
-  await page.waitForTimeout(1500);
-  await page.reload();
-  expect(await now(page).getByRole("timer").textContent()).toBe(stopped);
-  await now(page).getByRole("button", { name: "Resume" }).click();
-  await expect(now(page)).toContainText("Running");
-  await now(page).getByRole("button", { name: "Pause" }).click();
-  await now(page).getByRole("button", { name: "End session" }).click();
-  await expect(page.getByText("Under a minute, so nothing was counted")).toBeVisible();
-  await expect(now(page).getByRole("button", { name: "Start" })).toBeVisible();
+  await expect(top3(page).getByRole("img", { name: "Top 3: 1 of 2 done" })).toBeVisible();
+  await expect(top3(page)).toContainText("1 to go");
 });
 
 test("I'm stuck → Unclear offers a split from Claude", async ({ page }) => {

@@ -111,7 +111,6 @@
 @keyframes blob-drift { to { transform: translate(36px, -28px) scale(1.08); } }
 @keyframes field-drift { to { transform: translate(-18px, -14px); } }
 @keyframes node-breathe { to { opacity: 0.4; } }
-@keyframes dial-breathe { 50% { transform: scale(1.5); opacity: 0.05; } }
 /* Pairs of the same keyframes: switching from one to the other starts the animation again. */
 @keyframes thread-a { from { stroke: var(--accent); stroke-opacity: 0.5; } }
 @keyframes thread-b { from { stroke: var(--accent); stroke-opacity: 0.5; } }
@@ -126,8 +125,7 @@
   .field-blob { position: absolute; border-radius: 50%; animation: blob-drift 46s ease-in-out infinite alternate; }
   .field-net { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); animation: field-drift 50s ease-in-out infinite alternate; }
   .field-glow { animation: node-breathe 7s ease-in-out infinite alternate; }
-  .field-node, .dial-breathe { transform-box: fill-box; transform-origin: center; }
-  .dial-breathe { animation: dial-breathe 2.4s ease-in-out infinite; }
+  .field-node { transform-box: fill-box; transform-origin: center; }
   [data-press="a"] .field-thread { animation: thread-a var(--settle) var(--ease-soft); }
   [data-press="b"] .field-thread { animation: thread-b var(--settle) var(--ease-soft); }
   [data-press="a"] .field-node { animation: swell-a var(--settle) var(--ease-soft); }
@@ -141,13 +139,13 @@
   .knob { transition: transform var(--count) var(--ease-standard); }
   [data-first] .arc { animation: arc-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
   [data-first] .knob { animation: knob-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
-  /* The dial and the now line keep pace with the clock. */
+  /* The now line keeps pace with the clock. */
   .paced { transition-duration: var(--second); transition-timing-function: linear; }
   .tick-mark { transition: stroke-dashoffset 260ms var(--ease-enter); }
 
-  /* Calm drops what moves by itself and keeps rings, timer and reactions. Hidden tabs stand still. */
-  [data-motion="calm"] :is(.field-blob, .field-net, .field-glow, .dial-breathe) { animation: none; }
-  [data-asleep] :is(.field-blob, .field-net, .field-glow, .dial-breathe) { animation-play-state: paused; }
+  /* Calm drops what moves by itself and keeps rings and reactions. Hidden tabs stand still. */
+  [data-motion="calm"] :is(.field-blob, .field-net, .field-glow) { animation: none; }
+  [data-asleep] :is(.field-blob, .field-net, .field-glow) { animation-play-state: paused; }
 }
 
 /* A toast is a solid card here, not an ink panel. Outside the layers, so it beats the toast's own utilities. */
@@ -159,13 +157,10 @@
 @media (prefers-color-scheme: light) { [data-theme="system"] .when-dark { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .lifeos :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .dial-breathe, .arc, .knob) { animation: none !important; }
+  .lifeos :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob) { animation: none !important; }
 }
 
 /* The cockpit's desktop grid. Cockpit.tsx sets the areas, so a part that isn't there leaves no gap. */
 @media (min-width: 1024px) {
-  .cockpit-grid { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: var(--areas); }
-}
-@media (min-width: 1280px) {
-  .cockpit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: var(--areas-wide); }
+  .cockpit-grid { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: var(--areas); grid-template-rows: var(--rows); }
 }

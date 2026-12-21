@@ -3,20 +3,19 @@ import { addDays, weekdayIndex } from "@/lib/day";
 import { newYorkOpen, sleepBy, type DayInput } from "@/lib/your-day";
 import type { Settings } from "@/db/schema";
 import { classesBetween, nextClass, type ClassOnDay } from "./classes";
-import { focusState } from "./focus";
 import type { HabitCard } from "./habit-stats";
 import { healthOn } from "./health";
 import { currentEnergy } from "./energy";
 import { inboxCount } from "./inbox";
 import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
-import { pickedNowTask, topCandidates, topThree } from "./top-tasks";
+import { topCandidates, topThree } from "./top-tasks";
 import { tradingToday } from "./trading";
 import { eventsBetween, type EventOnDay } from "./calendars";
 import { currentDayRange } from "./settings";
 
 /** Everything on "Your day" but the clock, which the screen keeps itself. */
-export type DayPlan = Omit<DayInput, "clock" | "focus">;
+export type DayPlan = Omit<DayInput, "clock">;
 
 const isWeekday = (date: string) => weekdayIndex(date) < 5;
 const isTimed = (event: EventOnDay) => event.start !== null || event.end !== null;
@@ -60,9 +59,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     candidates: topCandidates(),
     /** Open tasks due by today that aren't in the Top 3. */
     moreDue: tasksDueBy(today).filter((task) => !inTop.has(task.id)).length,
-    picked: pickedNowTask(),
     energy: currentEnergy().level,
-    focus: focusState(),
     assignments: upcomingAssignments(today),
     classes: classes.filter((one) => one.status !== "cancelled"),
     nextClass: nextClass(today),

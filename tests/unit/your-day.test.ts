@@ -9,7 +9,6 @@ const input = (over: Partial<DayInput> = {}): DayInput => ({
   sleep: null,
   events: [],
   items: [],
-  focus: null,
   tradingOpen: null,
   ...over,
 });
@@ -29,11 +28,11 @@ describe("Your day", () => {
         items: [
           { key: "d", label: "Gym", time: "07:40", done: true },
           { key: "e", label: "Stretch", time: "08:00", done: false },
-          { key: "f", label: "Essay", time: "12:00", done: false, now: true },
+          { key: "f", label: "Essay", time: "12:00", done: false },
         ],
         tradingOpen: "14:30",
       }),
-    ).toEqual({ Wake: "past", Gym: "done", Stretch: "planned", Statistics: "past", Databases: "current", Essay: "current", Accounting: "neutral", "NY open": "trading", Sleep: "neutral" });
+    ).toEqual({ Wake: "past", Gym: "done", Stretch: "planned", Statistics: "past", Databases: "current", Essay: "planned", Accounting: "neutral", "NY open": "trading", Sleep: "neutral" });
     expect(states({ clock: { time: "16:00" }, tradingOpen: "14:30" })).toEqual({ "NY open": "past" });
   });
 

@@ -5,10 +5,10 @@ import { EASE, duration, isDesktop, motionLevel } from "@/lib/motion";
 
 const LENGTH = 88;
 
-/** Sends the light streak along the spine from a pressed row to the section it feeds. Phones only. */
-export function useSpine(): { spine: RefObject<HTMLDivElement | null>; glide: (from: Element, to: "rings" | "now") => void } {
+/** Sends the light streak along the spine from a pressed row to the panel it counts in. Phones only. */
+export function useSpine(): { spine: RefObject<HTMLDivElement | null>; glide: (from: Element, to: "top" | "habits") => void } {
   const spine = useRef<HTMLDivElement>(null);
-  const glide = useCallback((from: Element, to: "rings" | "now") => {
+  const glide = useCallback((from: Element, to: "top" | "habits") => {
     const line = spine.current;
     const streak = line?.firstElementChild;
     const target = line?.parentElement?.querySelector(`[data-spine="${to}"]`);

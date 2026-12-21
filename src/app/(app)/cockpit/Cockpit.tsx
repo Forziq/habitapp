@@ -10,14 +10,14 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { useClock } from "@/components/useClock";
 import { useHabitActions } from "@/components/useHabitActions";
-import { instantParts, longDate, shortDate, weekdayName } from "@/lib/dates";
+import { longDate, shortDate, weekdayName } from "@/lib/dates";
 import type { Energy } from "@/lib/energy";
 import { isDone } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
 import { orderTop } from "@/lib/top-three";
 import { axisMinutes, yourDay } from "@/lib/your-day";
-import { setNowTask, setTopThree } from "@/server/actions/cockpit";
-import { setEnergy } from "@/server/actions/focus";
+import { setTopThree } from "@/server/actions/cockpit";
+import { setEnergy } from "@/server/actions/energy";
 import { completeTask, deleteTask, reopenTask, restoreTask, snoozeTask } from "@/server/actions/tasks";
 import type { TodayViewData } from "@/server/queries";
 import type { HabitCard } from "@/server/services/habit-stats";
@@ -29,9 +29,6 @@ import { EnergyPicker } from "./EnergyPicker";
 import { Habits } from "./Habits";
 import { Morning } from "./Morning";
 import { NextUp, Quiet } from "./NextUp";
-import { NowCard } from "./NowCard";
-import { Section } from "./parts";
-import { Rings } from "./Rings";
 import { Spine, useSpine } from "./Spine";
 import { TopPicker } from "./TopPicker";
 import { TopThree } from "./TopThree";
@@ -42,24 +39,26 @@ import { WakeCard, WeekPromptCard } from "./Wake";
 const EVENING = "19:00";
 const NOON = "12:00";
 
-/** Desktop's rows of named areas, without those of parts that aren't on the page. */
-function areas(rows: (string | false | null)[]): string {
-  return rows.filter(Boolean).map((row) => `"${row}"`).join(" ");
+/** Desktop's rows of named areas with their heights, without those of parts that aren't on the page. */
+function grid(rows: ([areas: string, height: "auto" | "1fr"] | false | null)[]): CSSProperties {
+  const shown = rows.filter((row) => !!row);
+  return { "--areas": shown.map(([areas]) => `"${areas}"`).join(" "), "--rows": shown.map(([, height]) => height).join(" ") } as CSSProperties;
 }
 
-/** Today: one thing big, everything else small. The same page in another order before noon. */
+/** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, picked, energy, focus, assignments, classes, nextClass, allDay, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, allDay, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, windDown } = props;
   const toast = useToast();
   const capture = useCapture();
   const clock = useClock(now, dayEndHour, today);
   const { spine, glide } = useSpine();
+  const topHalo = useRef<HTMLSpanElement>(null);
   const habitsHalo = useRef<HTMLSpanElement>(null);
   const habits = useHabitActions(props.habits, today);
   const tradingSheets = useTradingSheets(trading, tradingLists);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [newHabit, setNewHabit] = useState<{ initial?: HabitDraft } | null>(null);
-  const [choosing, setChoosing] = useState<"top" | "now" | null>(null);
+  const [choosing, setChoosing] = useState(false);
 
   const [level, setLevel] = useOptimistic(energy);
   const [tasks, setDone] = useOptimistic(top.tasks, (state, change: { id: number; done: boolean }) =>
@@ -81,20 +80,21 @@ export function Cockpit(props: TodayViewData) {
   }, [capture]);
 
   /** Shows a change at once and says so if the server disagrees. */
-  async function chooseEnergy(next: Energy) {
+  function chooseEnergy(next: Energy) {
     pressField();
-    return new Promise<{ ok: boolean; error?: string }>((resolve) => {
-      startTransition(async () => {
-        setLevel(next);
-        const result = await setEnergy(next);
-        resolve(result);
-      });
+    startTransition(async () => {
+      setLevel(next);
+      const result = await setEnergy(next);
+      if (!result.ok) toast(result.error, { tone: "error" });
     });
   }
 
   function toggleTask(task: TopTask, row: Element) {
     pressField();
-    if (!task.completed) glide(row, "now");
+    if (!task.completed) {
+      glide(row, "top");
+      playPress(topHalo.current);
+    }
     startTransition(async () => {
       setDone({ id: task.id, done: !task.completed });
       if (task.completed) {
@@ -108,22 +108,16 @@ export function Cockpit(props: TodayViewData) {
     });
   }
 
-  /** A tick that fills the ring: the field answers, a streak runs up the spine and the ring gives one halo. */
+  /** A tick that fills the ring: the field answers, a streak runs up the spine and the ring gives one halo. The Top 3 do the same. */
   function celebrate(habit: HabitCard, value: number, row: Element) {
     pressField();
     if (habit.doneToday || !isDone(habit, value)) return;
-    glide(row, "rings");
+    glide(row, "habits");
     playPress(habitsHalo.current);
   }
 
   const counted = habits.list.filter((h) => h.dueToday || h.doneToday);
   const done = counted.filter((h) => h.doneToday).length;
-
-  // The running session's task, else the one Egor picked, else the first open one of the Top 3.
-  const everyTask: TaskItem[] = [...tasks, ...candidates, ...assignments.map((a) => a.task), ...(picked ? [picked] : [])];
-  const byId = (id: number | null | undefined) => everyTask.find((task) => task.id === id) ?? null;
-  const stillOpen = (task: TaskItem | null) => (task && !byId(task.id)?.completed ? byId(task.id) : null);
-  const nowTask = focus.running ? byId(focus.running.taskId) : (stillOpen(picked) ?? ordered.find((task) => !task.completed) ?? null);
 
   const isLater = (time: string) => axisMinutes(clock.time, dayEndHour) >= axisMinutes(time, dayEndHour);
   const morning = !clock.pastMidnight && clock.time < NOON;
@@ -131,17 +125,14 @@ export function Cockpit(props: TodayViewData) {
   const hasMorning = morning && (alarm !== null || classes.length > 0 || health?.sleepMinutes != null);
 
   const doneKeys = new Map<string, boolean>([...habits.list.map((h) => [`habit-${h.id}`, h.doneToday] as const), ...tasks.map((t) => [`task-${t.id}`, t.completed] as const)]);
-  const running = focus.running;
   const plan = yourDay({
     ...day,
     clock,
-    items: day.items.map((item) => ({ ...item, done: doneKeys.get(item.key) ?? item.done, now: item.key === `task-${nowTask?.id}` })),
-    focus: running && !running.paused ? { label: running.taskTitle ?? "Focus", start: instantParts(running.startedAt).time, end: instantParts(running.endsAt).time } : null,
+    items: day.items.map((item) => ({ ...item, done: doneKeys.get(item.key) ?? item.done })),
   });
 
-  const editing = byId(editingId);
-  const strip = (className: string) =>
-    trading.active && <TradingStrip trading={trading} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} className={className} />;
+  const everyTask: TaskItem[] = [...tasks, ...candidates, ...assignments.map((a) => a.task)];
+  const editing = everyTask.find((task) => task.id === editingId) ?? null;
 
   const parts = {
     morning: hasMorning && <Morning key="morning" alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
@@ -160,26 +151,7 @@ export function Cockpit(props: TodayViewData) {
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 text-ink-3" />
       </Link>
     ),
-    now: (
-      <NowCard
-        key="now"
-        task={nowTask}
-        allDone={tasks.length > 0 && tasks.every((task) => task.completed)}
-        focus={focus}
-        onSwitch={() => setChoosing("now")}
-        onPickTop={() => setChoosing("top")}
-        onLowEnergy={() => chooseEnergy("low")}
-      />
-    ),
-    rings: (
-      <div key="rings" data-spine="rings" className="flex min-w-0 flex-col gap-6 [grid-area:rings]">
-        <Section label="Today so far">
-          <Rings done={done} due={counted.length} focus={focus} habitsHalo={habitsHalo} />
-        </Section>
-        {strip("max-desk:hidden")}
-      </div>
-    ),
-    top: <TopThree key="top" tasks={ordered} chosen={top.chosen} level={level} today={today} moreDue={moreDue} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing("top")} />,
+    top: <TopThree key="top" tasks={ordered} chosen={top.chosen} level={level} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
     habits: (
       <Habits
         key="habits"
@@ -199,11 +171,11 @@ export function Cockpit(props: TodayViewData) {
           habits.log(habit, value);
         }}
         onNew={(initial) => setNewHabit({ initial })}
-        wide={hasMorning}
+        halo={habitsHalo}
       />
     ),
     next: (
-      <div key="next" className="flex min-w-0 flex-col gap-5 [grid-area:next] desk:gap-6">
+      <div key="next" className={`flex min-w-0 flex-col gap-5 [grid-area:next] desk:gap-6 ${hasMorning ? "desk:grid desk:grid-cols-2" : ""}`}>
         <NextUp
           today={today}
           clock={clock}
@@ -212,22 +184,19 @@ export function Cockpit(props: TodayViewData) {
           assignments={assignments}
           onOpenTask={setEditingId}
           wake={<WakeCard wake={wake} wakeDefault={wakeDefault} wakeClass={wakeClass} today={today} />}
-          trading={strip("desk:hidden")}
         />
-        <Quiet allDay={allDay} />
+        <div className="flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6">
+          {trading.active && <TradingStrip trading={trading} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
+          <Quiet allDay={allDay} />
+        </div>
       </div>
     ),
   };
 
+  // Two columns on desktop: the habits run down the right, next to the Top 3 and what's around it.
   const layout = hasMorning
-    ? {
-        "--areas": areas([weekPrompt && "prompt prompt", "morning top", "day day", "now now", "rings next", "habits habits"]),
-        "--areas-wide": areas([weekPrompt && "prompt prompt prompt", "morning morning top", "day day day", "now now rings", "habits habits next"]),
-      }
-    : {
-        "--areas": areas([weekPrompt && "prompt prompt", "day day", evening && "wind wind", "now now", "rings next", "top habits"]),
-        "--areas-wide": areas([weekPrompt && "prompt prompt prompt", "day day day", evening && "wind wind wind", "now now rings", "top habits next"]),
-      };
+    ? grid([weekPrompt && ["prompt prompt", "auto"], ["morning habits", "auto"], ["top habits", "1fr"], ["day day", "auto"], ["next next", "auto"]])
+    : grid([weekPrompt && ["prompt prompt", "auto"], ["day day", "auto"], evening && ["wind wind", "auto"], ["top habits", "auto"], ["next habits", "1fr"]]);
 
   return (
     <div className="flex flex-col gap-5 desk:max-w-280 desk:gap-6">
@@ -240,13 +209,7 @@ export function Cockpit(props: TodayViewData) {
           <InboxLink count={toSort} className="h-11 rounded-[22px] px-3.5 desk:hidden" />
         </div>
         <div className="flex flex-col gap-3 desk:flex-row desk:items-center">
-          <EnergyPicker
-            level={level}
-            onChoose={async (next) => {
-              const result = await chooseEnergy(next);
-              if (!result.ok) toast(result.error ?? "That didn’t work.", { tone: "error" });
-            }}
-          />
+          <EnergyPicker level={level} onChoose={chooseEnergy} />
           <InboxLink count={toSort} className="h-13 rounded-2xl px-4 max-desk:hidden" />
           <button
             type="button"
@@ -269,15 +232,15 @@ export function Cockpit(props: TodayViewData) {
       </header>
 
       {/* One column with the spine on the phone, a grid of areas on desktop (lifeos.css). */}
-      <div style={layout as CSSProperties} className="cockpit-grid relative flex flex-col gap-5">
+      <div style={layout} className="cockpit-grid relative flex flex-col gap-5">
         <Spine ref={spine} />
         {weekPrompt && <WeekPromptCard prompt={weekPrompt} today={today} />}
         {hasMorning
-          ? [parts.morning, parts.top, parts.day, parts.now, parts.rings, parts.habits, parts.next]
-          : [parts.day, parts.wind, parts.now, parts.rings, parts.top, parts.habits, parts.next]}
+          ? [parts.morning, parts.top, parts.habits, parts.day, parts.next]
+          : [parts.day, parts.wind, parts.top, parts.habits, parts.next]}
       </div>
 
-      <ChooseSheet key={choosing ?? "closed"} choosing={choosing} onClose={() => setChoosing(null)} today={today} top={top} candidates={candidates} current={nowTask?.id ?? null} />
+      <TopSheet key={choosing ? "open" : "closed"} open={choosing} onClose={() => setChoosing(false)} today={today} top={top} candidates={candidates} />
       <EditTaskSheet
         task={editing}
         onClose={() => setEditingId(null)}
@@ -328,26 +291,25 @@ function InboxLink({ count, className }: { count: number; className: string }) {
   );
 }
 
-type ChooseProps = {
-  choosing: "top" | "now" | null;
+type TopSheetProps = {
+  open: boolean;
   onClose: () => void;
   today: string;
   top: TodayViewData["top"];
   candidates: TaskItem[];
-  current: number | null;
 };
 
-/** Picks today's Top 3, or the one task for the Now card. */
-function ChooseSheet({ choosing, onClose, today, top, candidates, current }: ChooseProps) {
+/** Picks today's Top 3. */
+function TopSheet({ open, onClose, today, top, candidates }: TopSheetProps) {
   const toast = useToast();
   const [value, setValue] = useState(() => top.tasks.map((task) => task.id));
   const [saving, setSaving] = useState(false);
   const doneAlready = top.tasks.filter((task) => task.completed);
 
-  async function save(action: () => ReturnType<typeof setNowTask>) {
+  async function save() {
     if (saving) return;
     setSaving(true);
-    const result = await action();
+    const result = await setTopThree(today, value);
     setSaving(false);
     if (!result.ok) return toast(result.error, { tone: "error" });
     onClose();
@@ -355,36 +317,8 @@ function ChooseSheet({ choosing, onClose, today, top, candidates, current }: Cho
   }
 
   return (
-    <Sheet
-      open={choosing !== null}
-      onClose={onClose}
-      title={choosing === "now" ? "What now?" : "Today’s Top 3"}
-      detent="large"
-      primaryAction={choosing === "top" ? { label: "Save", disabled: saving, onClick: () => save(() => setTopThree(today, value)) } : undefined}
-    >
-      {choosing === "top" && <TopPicker tasks={[...doneAlready, ...candidates]} today={today} value={value} onChange={setValue} />}
-      {choosing === "now" && (
-        <ul aria-label="Tasks to pick from" className="overflow-hidden rounded-card border border-line">
-          {candidates.length === 0 && <li className="p-4 text-ink-2">No open tasks left.</li>}
-          {candidates.map((task) => (
-            <li key={task.id} className="border-t border-line first:border-t-0">
-              <button
-                type="button"
-                aria-current={task.id === current ? "true" : undefined}
-                disabled={saving}
-                onClick={() => save(() => setNowTask(task.id))}
-                className={`flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left -outline-offset-2 ${task.id === current ? "bg-accent-soft" : "hover:bg-raised"}`}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 break-words">{task.title}</span>
-                  <span className="text-small block text-ink-2">{task.listName}</span>
-                </span>
-                {task.id === current && <span className="text-small shrink-0 font-medium text-accent-text">On the card</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Sheet open={open} onClose={onClose} title="Today’s Top 3" detent="large" primaryAction={{ label: "Save", disabled: saving, onClick: save }}>
+      {open && <TopPicker tasks={[...doneAlready, ...candidates]} today={today} value={value} onChange={setValue} />}
     </Sheet>
   );
 }

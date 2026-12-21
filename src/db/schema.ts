@@ -12,7 +12,7 @@ import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
-import { STUCK_REASONS } from "@/lib/focus";
+import { STUCK_REASONS } from "@/lib/stuck";
 import type { CsvMapping, Preset } from "@/lib/trade-csv";
 import type { FieldMarks } from "@/lib/field-marks";
 import {
@@ -109,7 +109,7 @@ export const settings = sqliteTable("settings", {
   windDownDoneOn: text("wind_down_done_on"),
   /** When the session Egor trades (New York) usually opens, in Dublin time. newYorkOpen() gives a day's own time. */
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
-  /** The task picked for the Now card, for that day only. */
+  /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),
 });
@@ -554,7 +554,7 @@ export const energyLog = sqliteTable(
   (t) => [index("energy_log_at_idx").on(t.at)],
 );
 
-/** A focus timer. minutes and ended_at stay null while it runs; it ends by itself when its preset is up. */
+/** Sessions of the focus timer the app had until December 2026. Nothing writes them any more; they're kept as history. */
 export const focusSessions = sqliteTable(
   "focus_sessions",
   {

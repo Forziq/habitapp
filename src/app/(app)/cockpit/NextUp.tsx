@@ -19,11 +19,10 @@ type Props = {
   assignments: AssignmentItem[];
   onOpenTask: (taskId: number) => void;
   wake: ReactNode;
-  trading: ReactNode;
 };
 
-/** What's coming: the alarm, the next class, deadlines and, on the phone, trading. */
-export function NextUp({ today, clock, classes, nextClass, assignments, onOpenTask, wake, trading }: Props) {
+/** What's coming: the alarm, the next class and deadlines. */
+export function NextUp({ today, clock, classes, nextClass, assignments, onOpenTask, wake }: Props) {
   const next = classes.find((one) => momentOf(one, today, clock) !== "past") ?? nextClass;
   const on = next !== null && momentOf(next, today, clock) === "now";
   return (
@@ -57,7 +56,6 @@ export function NextUp({ today, clock, classes, nextClass, assignments, onOpenTa
           ))}
         </ul>
       )}
-      {trading}
     </Section>
   );
 }

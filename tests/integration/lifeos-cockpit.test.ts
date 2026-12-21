@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, healthDays, settings, topTasks, users } from "@/db/schema";
 import { getCockpit } from "@/server/services/cockpit";
-import { focusState, pauseFocus, resumeFocus, startFocus, stopFocus } from "@/server/services/focus";
 import { healthOn, syncHealth } from "@/server/services/health";
 import { finishWindDown, journalOn, listJournal, saveJournal } from "@/server/services/journal";
 import { setClaudeAccess, settingsFor } from "@/server/services/settings";
 import { completeTask, createTask, deleteTask } from "@/server/services/tasks";
-import { pickedNowTask, setNowTask, setTopThree, topCandidates, topThree } from "@/server/services/top-tasks";
+import { setTopThree, topCandidates, topThree } from "@/server/services/top-tasks";
 import { startSession } from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
@@ -81,43 +80,6 @@ describe("the Top 3", () => {
     completeTask(done);
     expect(topCandidates().map((t) => t.title)).toEqual(["Left over", "Due soon"]);
   });
-
-  it("holds the picked Now task for the day, while it's open", () => {
-    const task = add("Essay");
-    expect(setNowTask(task)?.id).toBe(task);
-    at("2026-12-17T09:00:00Z");
-    expect(pickedNowTask()).toBe(null);
-    setNowTask(task);
-    completeTask(task);
-    expect(pickedNowTask()).toBe(null);
-    expect(() => setNowTask(task)).toThrow("it's done");
-  });
-});
-
-describe("pausing focus", () => {
-  it("doesn't count the pause, and ends that much later", () => {
-    startFocus({ preset: 5 });
-    at("2026-12-16T12:02:00Z");
-    expect(pauseFocus().running).toMatchObject({ paused: true, secondsLeft: 180 });
-    at("2026-12-16T12:30:00Z");
-    expect(focusState().running).toMatchObject({ paused: true, secondsLeft: 180 });
-    expect(resumeFocus().running).toMatchObject({ paused: false, secondsLeft: 180, endsAt: "2026-12-16T12:33:00.000Z" });
-    at("2026-12-16T12:31:10Z");
-    pauseFocus();
-    at("2026-12-16T12:40:00Z");
-    expect(stopFocus()).toMatchObject({ session: { minutes: 3 }, state: { running: null, minutesToday: 3 } });
-    expect(() => pauseFocus()).toThrow("No focus session");
-  });
-
-  it("ends a session forgotten on pause where it was paused, on a new day", () => {
-    startFocus({ preset: 25 });
-    at("2026-12-16T12:10:00Z");
-    pauseFocus();
-    at("2026-12-17T08:00:00Z");
-    expect(focusState()).toEqual({ running: null, minutesToday: 0 });
-    at("2026-12-16T23:00:00Z");
-    expect(focusState().minutesToday).toBe(10);
-  });
 });
 
 describe("the journal", () => {
@@ -166,16 +128,12 @@ describe("Health figures", () => {
 });
 
 describe("the API", () => {
-  it("reads and sets the Top 3, the Now card, focus and the journal over REST", async () => {
+  it("reads and sets the Top 3 and the journal over REST", async () => {
     const token = newToken("write");
     const task = add("Essay");
     const set = await rest("PUT", "/top3", { token, body: { date: TOMORROW, taskIds: [task] } });
     expect(set.body).toMatchObject({ date: TOMORROW, chosen: true, tasks: [{ id: task, doneAt: null }] });
     expect((await rest("GET", `/top3?date=${TOMORROW}`, { token })).body.tasks).toHaveLength(1);
-    expect((await rest("PUT", "/now", { token, body: { taskId: task } })).body.task.title).toBe("Essay");
-    await rest("POST", "/focus", { token, body: { preset: 15 } });
-    expect((await rest("POST", "/focus/pause", { token })).body.running.paused).toBe(true);
-    expect((await rest("POST", "/focus/resume", { token })).body.running.paused).toBe(false);
     await rest("POST", "/journal", { token, body: { wentWell: "A quiet private line" } });
     expect((await rest("GET", "/journal", { token })).body.entries).toEqual([{ date: TODAY, wentWell: "A quiet private line", wentBadly: "", forTomorrow: "" }]);
     // The journal's words never reach the activity log.

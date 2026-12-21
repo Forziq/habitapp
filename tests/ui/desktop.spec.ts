@@ -47,3 +47,12 @@ test("the habits table sorts by streak and back", async ({ page }) => {
   await page.getByRole("button", { name: "Streak" }).click();
   await expect(first).toContainText("Drink water");
 });
+
+test("Today gives the Top 3 and the habits half the page each, side by side", async ({ page }) => {
+  await page.goto("/");
+  const [day, top, habits] = await Promise.all(
+    [page.getByRole("region", { name: /^Your day/ }), page.getByRole("region", { name: "Top 3 today" }), page.getByRole("region", { name: "Habits" })].map(async (part) => (await part.boundingBox())!),
+  );
+  expect(habits.x).toBeGreaterThan(top.x + top.width);
+  for (const panel of [top, habits]) expect(panel.width).toBeGreaterThan(day.width * 0.45);
+});

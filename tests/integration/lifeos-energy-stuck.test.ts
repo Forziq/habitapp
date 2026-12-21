@@ -3,8 +3,8 @@ import { getDb } from "@/db/client";
 import { activityLog, aiJobs, energyLog, focusSessions, settings, stuckLogs, tasks, users } from "@/db/schema";
 import { completeJob } from "@/server/services/ai-queue";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
-import { focusState, logStuck, startFocus, stopFocus } from "@/server/services/focus";
 import { setClaudeAccess } from "@/server/services/settings";
+import { logStuck } from "@/server/services/stuck";
 import { completeTask, createTask, DELETED_TASK_TTL_MS, deleteTask, updateTask, upcomingAssignments } from "@/server/services/tasks";
 import { getToday } from "@/server/services/today";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
@@ -99,38 +99,6 @@ describe("the energy selector", () => {
   });
 });
 
-describe("focus", () => {
-  it("runs 5 minutes by default and ends by itself, even with the app closed", () => {
-    const task = createTask({ title: "Essay", energy: "high" });
-    expect(startFocus({ taskId: task.id }).running).toMatchObject({ taskId: task.id, taskTitle: "Essay", preset: 5, endsAt: "2026-12-16T12:05:00.000Z" });
-    expect(() => startFocus({})).toThrow("already running");
-    at("2026-12-16T12:09:00Z");
-    expect(focusState()).toEqual({ running: null, minutesToday: 5 });
-    expect(getDb().select().from(focusSessions).get()?.endedAt?.toISOString()).toBe("2026-12-16T12:05:00.000Z");
-  });
-
-  it("counts whole minutes when stopped early, or none when not saved", () => {
-    startFocus({ preset: 25 });
-    at("2026-12-16T12:12:40Z");
-    expect(stopFocus().session.minutes).toBe(12);
-    startFocus({ preset: 50 });
-    at("2026-12-16T12:30:00Z");
-    expect(stopFocus(false).state.minutesToday).toBe(12);
-    expect(() => stopFocus()).toThrow("No focus session");
-    expect(() => startFocus({ preset: 20 })).toThrow("Pick 5, 15, 25, 50");
-  });
-
-  it("counts minutes for the app day the session started in", () => {
-    // Started at 03:50, still the 16th in the app; it ends at 04:05, on the 17th.
-    at("2026-12-17T03:50:00Z");
-    startFocus({ preset: 15 });
-    at("2026-12-17T04:10:00Z");
-    expect(focusState()).toEqual({ running: null, minutesToday: 0 });
-    at("2026-12-17T03:59:00Z");
-    expect(focusState().minutesToday).toBe(15);
-  });
-});
-
 describe("I'm stuck", () => {
   it("logs the reason and offers what helps", () => {
     const task = createTask({ title: "Dissertation", energy: "high" });
@@ -142,11 +110,10 @@ describe("I'm stuck", () => {
     expect(() => logStuck({ taskId: 999, reason: "bored" })).toThrow("Unknown task");
   });
 
-  it("keeps the logs and sessions when a deleted task is purged", () => {
+  it("keeps the logs, and the focus history from before, when a deleted task is purged", () => {
     const task = createTask({ title: "Old", energy: "low" });
     logStuck({ taskId: task.id, reason: "bored" });
-    startFocus({ taskId: task.id });
-    stopFocus();
+    getDb().insert(focusSessions).values({ taskId: task.id, startedAt: new Date(), preset: 5, minutes: 5, endedAt: new Date() }).run();
     deleteTask(task.id);
     at(new Date(Date.parse(NOW) + DELETED_TASK_TTL_MS + 60_000).toISOString());
     deleteTask(createTask({ title: "Trigger purge", energy: "low" }).id);
@@ -177,25 +144,19 @@ describe("assignments", () => {
 });
 
 describe("over MCP and REST", () => {
-  it("sets energy, focuses and logs being stuck, each write in the activity log", async () => {
+  it("sets energy and logs being stuck, each write in the activity log", async () => {
     const client = await mcpClient(newToken("write", "Claude"));
     const task = createTask({ title: "Essay", energy: "high" });
     const energy = JSON.parse(text(await client.callTool({ name: "set_energy", arguments: { level: "low" } })));
     expect(energy.level).toBe("low");
-    const started = JSON.parse(text(await client.callTool({ name: "start_focus", arguments: { taskId: task.id, preset: 15 } })));
-    expect(started.running.preset).toBe(15);
     const stuck = JSON.parse(text(await client.callTool({ name: "log_stuck", arguments: { taskId: task.id, reason: "tired" } })));
     expect(stuck.offers).toEqual({ split: false, lowEnergy: true });
-    at("2026-12-16T12:07:00Z");
-    await client.callTool({ name: "stop_focus", arguments: {} });
     const today = JSON.parse(text(await client.callTool({ name: "get_today", arguments: {} })));
-    expect(today.focus.minutesToday).toBe(7);
+    expect(today).not.toHaveProperty("focus");
     expect(today.energy.level).toBe("low");
     expect(getDb().select().from(activityLog).all().map((entry) => entry.summary)).toEqual([
       "Set energy to low",
-      "Started 15 min of focus on “Essay”",
       "Stuck on “Essay”: tired",
-      "Stopped focus after 7 min",
     ]);
   });
 
@@ -205,6 +166,11 @@ describe("over MCP and REST", () => {
     const client = await mcpClient(token);
     expect((await client.callTool({ name: "get_energy", arguments: {} })).isError).toBe(true);
     expect((await rest("PUT", "/energy", { token, body: { level: "high" } })).body.level).toBe("high");
-    expect((await rest("POST", "/focus", { token, body: {} })).body.running.preset).toBe(5);
+  });
+
+  it("has no focus timer left", async () => {
+    const { tools } = await (await mcpClient(newToken("write"))).listTools();
+    expect(tools.map((tool) => tool.name).filter((name) => /focus|now_task/.test(name))).toEqual([]);
+    expect((await rest("GET", "/focus", { token: newToken("read") })).status).toBe(404);
   });
 });
