@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { CallToolResult, ImageContent } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult, type ImageContent } from "@modelcontextprotocol/sdk/types.js";
 import type { ApiToken } from "@/db/schema";
 import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { env } from "@/server/env";
@@ -12,7 +12,7 @@ import { operations, type Operation } from "./operations";
 import { reportError } from "@/server/report-error";
 
 const INSTRUCTIONS =
-  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades): see list_ai_queue.";
+  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days): see list_ai_queue.";
 
 /** Keeps one answer within what Claude takes. */
 const MAX_IMAGES = 8;
@@ -42,8 +42,8 @@ async function callTool(operation: Operation, input: unknown, token: ApiToken): 
 /** A server with the tools this token may use. */
 function serverFor(token: ApiToken): McpServer {
   const server = new McpServer({ name: "habit", title: "Habit", version: "1.0.0" }, { instructions: INSTRUCTIONS });
-  for (const operation of operations) {
-    if (operation.scope === "write" && token.scope !== "write") continue;
+  const allowed = operations.filter((operation) => operation.scope === "read" || token.scope === "write");
+  for (const operation of allowed) {
     server.registerTool(
       operation.name,
       {
@@ -60,6 +60,12 @@ function serverFor(token: ApiToken): McpServer {
       (input: unknown) => callTool(operation, input, token),
     );
   }
+  // Calls skip the SDK's own parsing: operations parse their input, and times and money can't be parsed twice.
+  server.server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
+    const operation = allowed.find(({ name }) => name === params.name);
+    if (!operation) throw new McpError(ErrorCode.InvalidParams, `Tool ${params.name} not found`);
+    return callTool(operation, params.arguments ?? {}, token);
+  });
   return server;
 }
 
