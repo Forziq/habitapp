@@ -1,0 +1,197 @@
+// What trades, plans and days have in common: the app day, the pieces of their input,
+// screenshots, comments and the lists they pick from. Imports none of the three.
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "@/db/client";
+import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, tradingDays, tradingRules } from "@/db/schema";
+import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
+import { parseDateTime } from "@/lib/trade-csv";
+import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor } from "@/lib/trading";
+import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
+import { requeueJobRow } from "./ai-queue-rows";
+import { invalid, parseInput } from "./errors";
+import { calendarDate } from "./validation";
+
+const DEFAULT_DAY_END_HOUR = 4;
+const NAME_MAX = 60;
+export const TEXT_MAX = 4000;
+
+export function dayEndHour(): number {
+  return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
+}
+
+/** The app day a moment belongs to, ending at the day-end hour. */
+export function tradingDay(at: Date): string {
+  return dayFor(at, dayEndHour());
+}
+
+export function requirePastDay(day: string): string {
+  if (day > tradingDay(new Date())) throw invalid("That day is in the future.");
+  return day;
+}
+
+/** Stands in for an unknown entry time: noon is inside its app day whatever the day-end hour. */
+export function noonOf(day: string): Date {
+  return dublinInstant(day, "12:00");
+}
+
+// Input pieces -------------------------------------------------------------------------------
+
+const decimalText = (what: string) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((value, ctx) => {
+      const decimal = parseDecimal(value);
+      if (decimal === null) {
+        ctx.addIssue({ code: "custom", message: `${what} isn't a number.` });
+        return z.NEVER;
+      }
+      return decimal;
+    });
+
+const price = (what: string) => decimalText(what).refine((d) => !d.startsWith("-") && Number(d) > 0, `${what} must be above 0.`);
+
+export const money = (what: string) => decimalText(what).transform((d) => toMinor(d));
+
+const instant = (what: string) =>
+  z
+    .string()
+    .trim()
+    .transform((value, ctx) => {
+      const at = parseDateTime(value, "ymd", TIME_ZONE);
+      if (!at) {
+        ctx.addIssue({ code: "custom", message: `${what}: use YYYY-MM-DD HH:MM (Dublin time) or an ISO time with an offset.` });
+        return z.NEVER;
+      }
+      return at;
+    })
+    .describe("YYYY-MM-DD HH:MM in Dublin time, or ISO 8601 with Z or an offset.");
+
+export const name = z.string().trim().min(1).max(NAME_MAX);
+export const commentText = z.string().trim().min(1).max(TEXT_MAX);
+
+const planFacts = {
+  instrument: z.string().trim().min(1).max(40).describe("e.g. MES, NQ 03-27, EURUSD."),
+  direction: z.enum(DIRECTIONS),
+  entryPrice: price("Entry price").describe("A decimal, as text."),
+  stopPrice: price("Stop"),
+  targetPrice: price("Target"),
+  size: price("Size").describe("Contracts for futures, lots for forex (0.10 is a mini lot)."),
+  setup: name.describe("The setup's name."),
+};
+
+/** What can be read off a chart or an order ticket. These are the only fields Claude may fill in. */
+export const FACTS = {
+  plan: { ...planFacts, priceAfter: z.enum(PRICE_AFTER).describe("What price did after the plan: only from a screenshot that shows it.") },
+  trade: {
+    ...planFacts,
+    entryAt: instant("Entry time"),
+    exitAt: instant("Exit time"),
+    exitPrice: price("Exit price"),
+    pnl: money("P&L").describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\"."),
+  },
+};
+
+// Lists ----------------------------------------------------------------------------------------
+
+export type Named = { id: number; name: string };
+
+export function idByName<T extends typeof setups | typeof tradeTags | typeof emotions | typeof tradingRules>(table: T, value: string): number | undefined {
+  return getDb()
+    .select({ id: table.id })
+    .from(table)
+    .where(sql`lower(${table.name}) = lower(${value})`)
+    .get()?.id;
+}
+
+/** The setup's id; a new name adds it. */
+export function setupIdFor(value: string | null): number | null {
+  if (value === null) return null;
+  return idByName(setups, value) ?? getDb().insert(setups).values({ name: value }).returning({ id: setups.id }).get().id;
+}
+
+export function setupById(setupId: number | null): Named | null {
+  if (setupId === null) return null;
+  return getDb().select({ id: setups.id, name: setups.name }).from(setups).where(eq(setups.id, setupId)).get() ?? null;
+}
+
+// Screenshots and comments ---------------------------------------------------------------------
+
+/** What a screenshot or comment belongs to. */
+export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number };
+
+export type Screenshot = { id: number; key: string; width: number; height: number; note: string | null; after: boolean } & ImageLinks;
+export type Comment = { id: number; body: string; createdAt: string };
+
+/** An uploaded image, before it belongs to anything. App only: it's what the upload answered. */
+export const newImage = z.strictObject({
+  key: z.string().refine((key) => key.startsWith("trade/") && isMediaKey(key), "Unknown image."),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type NewImage = z.output<typeof newImage>;
+const newImages = z.array(newImage).max(20, "Add at most 20 screenshots at a time.");
+
+function ownedBy(owner: JournalOwner) {
+  if ("tradeId" in owner) return eq(tradeScreenshots.tradeId, owner.tradeId);
+  return "planId" in owner ? eq(tradeScreenshots.planId, owner.planId) : eq(tradeScreenshots.dayId, owner.dayId);
+}
+
+export function screenshotsOf(owner: JournalOwner): Screenshot[] {
+  return getDb()
+    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, note: tradeScreenshots.note, after: tradeScreenshots.after })
+    .from(tradeScreenshots)
+    .where(ownedBy(owner))
+    .orderBy(asc(tradeScreenshots.id))
+    .all()
+    .map((shot) => ({ ...shot, ...imageLinks(shot.key) }));
+}
+
+export function attachImages(owner: JournalOwner, images: NewImage[], after = false): void {
+  const values = parseInput(newImages, images).map((image) => ({ ...owner, ...image, after }));
+  if (values.length) getDb().insert(tradeScreenshots).values(values).run();
+}
+
+export function commentsOf(owner: { tradeId: number } | { planId: number }): Comment[] {
+  return getDb()
+    .select()
+    .from(tradeComments)
+    .where("tradeId" in owner ? eq(tradeComments.tradeId, owner.tradeId) : eq(tradeComments.planId, owner.planId))
+    .orderBy(asc(tradeComments.id))
+    .all()
+    .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString() }));
+}
+
+// Reviews ----------------------------------------------------------------------------------------
+
+const part = z.string().trim().min(1).max(600);
+/** Claude's three parts, the same for a trade, a plan and a day. */
+export const coachInput = z.object({
+  wentWrong: part.describe("Reviews: what went wrong. About his decisions, not the result. One to three sentences."),
+  didWell: part.describe("Reviews: what he did well."),
+  nextTime: part.describe("Reviews: one concrete thing to do next time."),
+  couldntRead: z.string().trim().min(1).max(300).optional().describe("Reviews: what the screenshots didn't show clearly enough to fill in."),
+});
+export type CoachInput = z.output<typeof coachInput>;
+
+export function coachReview({ couldntRead, ...parts }: CoachInput) {
+  return { ...parts, couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString() };
+}
+
+/** The day has something new. Its review is queued again if Egor has wrapped the day up already. */
+export function dayChanged(day: string): void {
+  const row = getDb().select({ id: tradingDays.id }).from(tradingDays).where(eq(tradingDays.date, parseInput(calendarDate, day))).get();
+  if (row) requeueJobRow("review_day", "trading_days", row.id);
+}
+
+export function screenshotCounts(column: "tradeId" | "planId", ids: number[]): Map<number, number> {
+  if (ids.length === 0) return new Map();
+  const owner = tradeScreenshots[column];
+  const rows = getDb()
+    .select({ id: owner, n: sql<number>`count(*)` })
+    .from(tradeScreenshots)
+    .where(inArray(owner, ids))
+    .groupBy(owner)
+    .all();
+  return new Map(rows.map((r) => [r.id!, r.n]));
+}

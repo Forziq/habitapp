@@ -4,11 +4,14 @@ import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import * as tradeImport from "@/server/services/trade-import";
+import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
+import * as tradingDays from "@/server/services/trading-days";
+import type { NewImage } from "@/server/services/trading-shared";
 import { runService, runServiceFor, type ActionResult } from "./result";
 
-export async function createTrade(input: trading.TradeInput): Promise<ActionResult<{ id: number }>> {
-  return runServiceFor(() => ({ id: trading.createTrade(input).id }));
+export async function createTrade(input: trading.TradeInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {
+  return runServiceFor(() => ({ id: trading.createTrade(input, images).id }));
 }
 
 export async function updateTrade(input: trading.TradeUpdate): Promise<ActionResult> {
@@ -21,6 +24,11 @@ export async function deleteTrade(tradeId: number): Promise<ActionResult> {
 
 export async function addComment(tradeId: number, body: string): Promise<ActionResult> {
   return runService(() => trading.addComment({ id: tradeId, body }));
+}
+
+/** A signed link for a picture chosen in a form, before what it belongs to is saved. */
+export async function newScreenshotUploadUrl(): Promise<ActionResult<{ url: string }>> {
+  return runServiceFor(() => ({ url: uploadUrl({ kind: "journal" }) }));
 }
 
 /** A signed link the browser uploads one screenshot to. */
@@ -38,6 +46,35 @@ export async function removeScreenshot(screenshotId: number): Promise<ActionResu
 
 export async function setScreenshotNote(id: number, note: string): Promise<ActionResult> {
   return runService(() => trading.setScreenshotNote({ id, note }));
+}
+
+export async function createPlan(input: plans.PlanInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {
+  return runServiceFor(() => ({ id: plans.createPlan(input, images).id }));
+}
+
+export async function updatePlan(input: plans.PlanUpdate): Promise<ActionResult> {
+  return runService(() => plans.updatePlan(input));
+}
+
+export async function keepWaiting(planId: number): Promise<ActionResult> {
+  return runService(() => plans.keepWaiting(planId));
+}
+
+export async function deletePlan(planId: number): Promise<ActionResult> {
+  return runService(() => plans.deletePlan(planId));
+}
+
+export async function addPlanComment(planId: number, body: string): Promise<ActionResult> {
+  return runService(() => plans.addPlanComment({ id: planId, body }));
+}
+
+/** after: a screenshot of what price did afterwards. */
+export async function planScreenshotUploadUrl(planId: number, after: boolean): Promise<ActionResult<{ url: string }>> {
+  return runServiceFor(() => ({ url: uploadUrl({ kind: "plan", planId: plans.getPlan(planId).id, after }) }));
+}
+
+export async function saveTradingDay(input: tradingDays.DayInput, images: NewImage[]): Promise<ActionResult> {
+  return runService(() => tradingDays.saveTradingDay(input, images));
 }
 
 export async function startSession(input: trading.SessionInput): Promise<ActionResult> {

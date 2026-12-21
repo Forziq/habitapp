@@ -1,13 +1,12 @@
 // The trading journal (§6): trades for every source, their tags, emotions, rules, comments and
 // screenshots, the day's session (plan and mood tap), and the lists they pick from.
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+// Planned trades are in trade-plans.ts, days and their wrap-ups in trading-days.ts.
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import {
-  aiJobs,
   emotions,
   ruleResults,
-  settings,
   setups,
   tradeComments,
   tradeEmotions,
@@ -16,33 +15,34 @@ import {
   tradeTags,
   trades,
   tradingAccounts,
+  tradingDays,
   tradingRules,
   tradingSessions,
   type Trade,
   type TradingSession,
 } from "@/db/schema";
-import { OPEN_STATUSES } from "@/lib/ai-queue";
 import { forexPnl, tradePips, type Pips } from "@/lib/forex";
-import { addDays, appDayRange, dayFor, dublinParts, TIME_ZONE } from "@/lib/day";
-import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
+import { addDays, appDayRange, dublinParts } from "@/lib/day";
+import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
+import { dedupeKey } from "@/lib/trade-csv";
 import {
   BIASES,
   CURRENCY_RE,
-  DIRECTIONS,
   LOGGED_SOURCES,
   RULE_RESULTS,
   TAG_POLARITIES,
   TRADE_KINDS,
   TRADE_SOURCES,
   minorToDecimal,
+  missingDetails,
   netMinor,
   outcomeOf,
-  parseDecimal,
-  toMinor,
   tradeR,
   tradingStats,
   type Bias,
+  type CoachReview,
   type Direction,
+  type NeededDetail,
   type Outcome,
   type RuleResult,
   type TagPolarity,
@@ -50,61 +50,38 @@ import {
   type TradeSource,
   type TradingStats,
 } from "@/lib/trading";
-import { imageLinks, type ImageLinks } from "@/server/media-links";
-import { dismissOpenJobs, queueJobRow, requeueJobRow } from "./ai-queue-rows";
+import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
+import { anyPlans, linkedTradeIds, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, updatePlan, type PlanRow, type PlanView } from "./trade-plans";
+import {
+  attachImages,
+  coachReview,
+  commentsOf,
+  commentText,
+  dayChanged,
+  dayEndHour,
+  FACTS,
+  idByName,
+  money,
+  name,
+  noonOf,
+  requirePastDay,
+  screenshotCounts,
+  screenshotsOf,
+  setupById,
+  setupIdFor,
+  tradingDay,
+  type CoachInput,
+  type Comment,
+  type Named,
+  type NewImage,
+  type Screenshot,
+} from "./trading-shared";
 import { calendarDate, defined, id } from "./validation";
 
-const DEFAULT_DAY_END_HOUR = 4;
-const NAME_MAX = 60;
-const TEXT_MAX = 4000;
-
-function dayEndHour(): number {
-  return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
-}
-
-/** The app day a trade belongs to: the day of its entry, ending at the day-end hour. */
-export function tradingDay(at: Date): string {
-  return dayFor(at, dayEndHour());
-}
-
-// Input pieces -------------------------------------------------------------------------------
-
-const decimalText = (what: string) =>
-  z
-    .union([z.string(), z.number()])
-    .transform((value, ctx) => {
-      const decimal = parseDecimal(value);
-      if (decimal === null) {
-        ctx.addIssue({ code: "custom", message: `${what} isn't a number.` });
-        return z.NEVER;
-      }
-      return decimal;
-    });
-
-const price = (what: string) => decimalText(what).refine((d) => !d.startsWith("-") && Number(d) > 0, `${what} must be above 0.`);
-
-const money = (what: string) => decimalText(what).transform((d) => toMinor(d));
-
-const instant = (what: string) =>
-  z
-    .string()
-    .trim()
-    .transform((value, ctx) => {
-      const at = parseDateTime(value, "ymd", TIME_ZONE);
-      if (!at) {
-        ctx.addIssue({ code: "custom", message: `${what}: use YYYY-MM-DD HH:MM (Dublin time) or an ISO time with an offset.` });
-        return z.NEVER;
-      }
-      return at;
-    })
-    .describe("YYYY-MM-DD HH:MM in Dublin time, or ISO 8601 with Z or an offset.");
-
-const name = z.string().trim().min(1).max(NAME_MAX);
+export { tradingDay } from "./trading-shared";
 
 export const ruleMark = z.strictObject({ rule: name.describe("The rule's name."), result: z.enum(RULE_RESULTS) });
-
-const commentText = z.string().trim().min(1).max(TEXT_MAX);
 
 const tradeKind = z.enum(TRADE_KINDS);
 
@@ -112,19 +89,20 @@ const tradeShape = {
   source: z.enum(LOGGED_SOURCES),
   kind: tradeKind.describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times."),
   accountId: id.nullable().describe("A trading account (list_trading_lists). Its currency is the trade's."),
-  instrument: z.string().trim().min(1).max(40).describe("e.g. MES, NQ 03-27, EURUSD."),
-  direction: z.enum(DIRECTIONS),
-  entryAt: instant("Entry time"),
-  exitAt: instant("Exit time").nullable().describe("Null or left out while the trade is open."),
-  entryPrice: price("Entry price").describe("A decimal, as text."),
-  exitPrice: price("Exit price").nullable(),
-  stopPrice: price("Stop").nullable().describe("Where the stop was. R is worked out from it."),
-  targetPrice: price("Target").nullable(),
-  size: price("Size").describe("Contracts for futures, lots for forex (0.10 is a mini lot)."),
-  pnl: money("P&L").nullable().describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\". Null while open. Left out for a closed forex trade, it's worked out from the prices when the pair has the account's currency in it."),
+  day: calendarDate.describe("The trade's day, only while its entry time isn't known. Default: today."),
+  instrument: FACTS.trade.instrument.nullable(),
+  direction: FACTS.trade.direction.nullable(),
+  entryAt: FACTS.trade.entryAt.nullable().describe("YYYY-MM-DD HH:MM in Dublin time, or ISO 8601 with Z or an offset. Null when it isn't known: day says which day it was."),
+  exitAt: FACTS.trade.exitAt.nullable().describe("Null or left out while the trade is open."),
+  entryPrice: FACTS.trade.entryPrice.nullable(),
+  exitPrice: FACTS.trade.exitPrice.nullable(),
+  stopPrice: FACTS.trade.stopPrice.nullable().describe("Where the stop was. R is worked out from it."),
+  targetPrice: FACTS.trade.targetPrice.nullable(),
+  size: FACTS.trade.size.nullable(),
+  pnl: FACTS.trade.pnl.nullable().describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\". Null while open. Left out for a closed forex trade, it's worked out from the prices when the pair has the account's currency in it."),
   fees: money("Fees").describe("Commission and other costs, as a positive amount."),
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a 3-letter currency code.").describe("Only without an account. Default USD."),
-  setup: name.nullable().describe("The setup's name; a new name adds it."),
+  setup: FACTS.trade.setup.nullable().describe("The setup's name; a new name adds it."),
   tags: z.array(name).max(20).describe("Mistake or positive tag names, from list_trading_lists."),
   emotions: z.array(name).max(10).describe("Emotion names, from list_trading_lists."),
   rules: z.array(ruleMark).max(30).describe("Rules marked followed or broken. Replaces the marks."),
@@ -132,23 +110,11 @@ const tradeShape = {
 };
 
 export const tradeInput = z.strictObject({
-  ...tradeShape,
+  ...z.strictObject(tradeShape).partial().shape,
   source: tradeShape.source.default("futures"),
   kind: tradeShape.kind.default("live"),
-  accountId: tradeShape.accountId.optional(),
-  exitAt: tradeShape.exitAt.optional(),
-  exitPrice: tradeShape.exitPrice.optional(),
-  stopPrice: tradeShape.stopPrice.optional(),
-  targetPrice: tradeShape.targetPrice.optional(),
-  pnl: tradeShape.pnl.optional(),
-  fees: tradeShape.fees.optional(),
-  currency: tradeShape.currency.optional(),
-  setup: tradeShape.setup.optional(),
-  tags: tradeShape.tags.optional(),
-  emotions: tradeShape.emotions.optional(),
-  rules: tradeShape.rules.optional(),
-  lesson: tradeShape.lesson.optional(),
   comment: commentText.optional().describe("Egor's comment, in his words."),
+  planId: id.optional().describe("The planned trade it came from: the plan becomes filled and the two are linked."),
 });
 export type TradeInput = z.input<typeof tradeInput>;
 
@@ -186,7 +152,7 @@ export type SessionInput = z.input<typeof sessionInput>;
 
 // Views --------------------------------------------------------------------------------------
 
-export type Named = { id: number; name: string };
+export type { Named } from "./trading-shared";
 export type TagView = Named & { polarity: TagPolarity };
 
 export type TradeView = {
@@ -194,19 +160,23 @@ export type TradeView = {
   source: TradeSource;
   kind: TradeKind;
   account: (Named & { currency: string }) | null;
-  instrument: string;
-  direction: Direction;
-  entryAt: string;
+  instrument: string | null;
+  direction: Direction | null;
+  /** Null when the time isn't known. */
+  entryAt: string | null;
   exitAt: string | null;
   /** The app day of the entry, and Dublin wall-clock times. */
   day: string;
-  entryTime: string;
+  entryTime: string | null;
   exitTime: string | null;
-  entryPrice: string;
+  /** What it still needs. Until that's empty it isn't in the stats. */
+  missing: NeededDetail[];
+  open: boolean;
+  entryPrice: string | null;
   exitPrice: string | null;
   stopPrice: string | null;
   targetPrice: string | null;
-  size: string;
+  size: string | null;
   currency: string;
   /** Decimal strings in currency. net = pnl − fees; null while open. */
   pnl: string | null;
@@ -224,10 +194,15 @@ export type TradeView = {
   emotions: Named[];
   rules: (Named & { result: RuleResult })[];
   lesson: string | null;
-  comments: { id: number; body: string; createdAt: string }[];
+  comments: Comment[];
   /** thumb and full are signed links on this site, valid for about 10 minutes. */
-  screenshots: ({ id: number; key: string; width: number; height: number; note: string | null } & ImageLinks)[];
-  /** Claude's review, kept apart from Egor's words. */
+  screenshots: Screenshot[];
+  /** The plan it came from. */
+  plan: PlanView | null;
+  /** Fields Claude read from a screenshot and Egor hasn't changed. */
+  fromScreenshot: string[];
+  coach: CoachReview | null;
+  /** A review from before the coach, still readable. */
   claude: { notes: string | null; flags: string[]; addition: string | null; reviewedAt: string } | null;
   reviewQueued: boolean;
   importId: number | null;
@@ -236,8 +211,8 @@ export type TradeView = {
 
 export type TradeRow = Pick<
   TradeView,
-  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryTime" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
-> & { open: boolean; pips: number | null; setup: string | null; screenshots: number; reviewed: boolean };
+  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
+> & { pips: number | null; setup: string | null; screenshots: number; reviewed: boolean };
 
 export type SessionView = {
   date: string;
@@ -267,15 +242,12 @@ export function tradeExists(tradeId: number): boolean {
   return !!getDb().select({ id: trades.id }).from(trades).where(and(eq(trades.id, tradeId), isNull(trades.deletedAt))).get();
 }
 
-function openReviews(ids: number[]): Set<number> {
-  if (ids.length === 0) return new Set();
-  const rows = getDb()
-    .select({ targetId: aiJobs.targetId })
-    .from(aiJobs)
-    .where(and(inArray(aiJobs.status, OPEN_STATUSES), eq(aiJobs.type, "review_trade"), inArray(aiJobs.targetId, ids)))
-    .all();
-  return new Set(rows.map((r) => r.targetId));
-}
+const openReviews = (ids: number[]) => targetsWithOpenJob("review_trade", "trades", ids);
+
+const isOpenTrade = (row: Pick<Trade, "exitAt" | "exitPrice">) => row.exitAt === null && row.exitPrice === null;
+
+/** In SQL what missingDetails() checks: a trade without all of these stays out of every figure. */
+const isComplete = and(isNotNull(trades.instrument), isNotNull(trades.direction), eq(trades.entryTimeKnown, true), isNotNull(trades.entryPrice), isNotNull(trades.size));
 
 function numbers(row: Trade) {
   const net = netMinor(row.pnlMinor, row.feesMinor);
@@ -287,6 +259,8 @@ function numbers(row: Trade) {
     r: tradeR(row),
     pips: row.source === "forex" ? tradePips(row) : null,
     outcome: net === null ? null : outcomeOf(net),
+    missing: missingDetails(row),
+    open: isOpenTrade(row),
   };
 }
 
@@ -296,7 +270,6 @@ export function getTrade(tradeId: number): TradeView {
   const account = row.accountId
     ? (db.select({ id: tradingAccounts.id, name: tradingAccounts.name, currency: tradingAccounts.currency }).from(tradingAccounts).where(eq(tradingAccounts.id, row.accountId)).get() ?? null)
     : null;
-  const setup = row.setupId ? (db.select({ id: setups.id, name: setups.name }).from(setups).where(eq(setups.id, row.setupId)).get() ?? null) : null;
   const tags = db
     .select({ id: tradeTags.id, name: tradeTags.name, polarity: tradeTags.polarity })
     .from(tradeTagLinks)
@@ -318,20 +291,6 @@ export function getTrade(tradeId: number): TradeView {
     .where(eq(ruleResults.tradeId, tradeId))
     .orderBy(asc(tradingRules.name))
     .all();
-  const comments = db
-    .select()
-    .from(tradeComments)
-    .where(eq(tradeComments.tradeId, tradeId))
-    .orderBy(asc(tradeComments.id))
-    .all()
-    .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString() }));
-  const screenshots = db
-    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, note: tradeScreenshots.note })
-    .from(tradeScreenshots)
-    .where(eq(tradeScreenshots.tradeId, tradeId))
-    .orderBy(asc(tradeScreenshots.id))
-    .all()
-    .map((shot) => ({ ...shot, ...imageLinks(shot.key) }));
   return {
     id: row.id,
     source: row.source,
@@ -339,10 +298,10 @@ export function getTrade(tradeId: number): TradeView {
     account,
     instrument: row.instrument,
     direction: row.direction,
-    entryAt: row.entryAt.toISOString(),
+    entryAt: row.entryTimeKnown ? row.entryAt.toISOString() : null,
     exitAt: row.exitAt?.toISOString() ?? null,
     day: tradingDay(row.entryAt),
-    entryTime: hhmm(row.entryAt),
+    entryTime: row.entryTimeKnown ? hhmm(row.entryAt) : null,
     exitTime: row.exitAt ? hhmm(row.exitAt) : null,
     entryPrice: row.entryPrice,
     exitPrice: row.exitPrice,
@@ -352,13 +311,16 @@ export function getTrade(tradeId: number): TradeView {
     currency: row.currency,
     ...numbers(row),
     pnlAuto: row.pnlAuto,
-    setup,
+    setup: setupById(row.setupId),
     tags,
     emotions: feelings,
     rules,
     lesson: row.lesson,
-    comments,
-    screenshots,
+    comments: commentsOf({ tradeId }),
+    screenshots: screenshotsOf({ tradeId }),
+    plan: planOfTrade(tradeId),
+    fromScreenshot: fromScreenshot(row.marks),
+    coach: row.coach,
     claude: row.claudeReviewedAt
       ? { notes: row.claudeNotes, flags: row.claudeFlags ?? [], addition: row.claudeAddition, reviewedAt: row.claudeReviewedAt.toISOString() }
       : null,
@@ -379,14 +341,6 @@ function defaultRange(filter: { from?: string; to?: string }, days = 30): { from
   const from = filter.from ?? addDays(to, -(days - 1));
   if (from > to) throw invalid("from is after to.");
   return { from, to };
-}
-
-function idByName<T extends typeof setups | typeof tradeTags | typeof emotions | typeof tradingRules>(table: T, value: string): number | undefined {
-  return getDb()
-    .select({ id: table.id })
-    .from(table)
-    .where(sql`lower(${table.name}) = lower(${value})`)
-    .get()?.id;
 }
 
 /** Trades, newest first, as compact rows. */
@@ -421,33 +375,24 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
     .all();
   const page = rows.slice(0, limit);
   const ids = page.map((r) => r.trade.id);
-  const shots = new Map(
-    ids.length
-      ? db
-          .select({ tradeId: tradeScreenshots.tradeId, n: sql<number>`count(*)` })
-          .from(tradeScreenshots)
-          .where(inArray(tradeScreenshots.tradeId, ids))
-          .groupBy(tradeScreenshots.tradeId)
-          .all()
-          .map((r) => [r.tradeId, r.n])
-      : [],
-  );
+  const shots = screenshotCounts("tradeId", ids);
   const queued = openReviews(ids);
   return {
     from,
     to,
     next: rows.length > limit ? page[page.length - 1].trade.id : null,
     trades: page.map(({ trade, setup }) => {
-      const { net, netMinor: minor, r, outcome, pips } = numbers(trade);
+      const { net, netMinor: minor, r, outcome, pips, missing, open } = numbers(trade);
       return {
         id: trade.id,
         source: trade.source,
         kind: trade.kind,
-        open: trade.exitAt === null,
+        open,
+        missing,
         instrument: trade.instrument,
         direction: trade.direction,
         day: tradingDay(trade.entryAt),
-        entryTime: hhmm(trade.entryAt),
+        entryTime: trade.entryTimeKnown ? hhmm(trade.entryAt) : null,
         currency: trade.currency,
         net,
         netMinor: minor,
@@ -456,11 +401,17 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         outcome,
         setup,
         screenshots: shots.get(trade.id) ?? 0,
-        reviewed: trade.claudeReviewedAt !== null,
+        reviewed: trade.coach !== null || trade.claudeReviewedAt !== null,
         reviewQueued: queued.has(trade.id),
       };
     }),
   };
+}
+
+/** Trades a plan could have become, e.g. from an import: around its day or later, and not linked yet. */
+export function linkableTrades(plan: Pick<PlanView, "day">): TradeRow[] {
+  const taken = linkedTradeIds();
+  return listTrades({ from: addDays(plan.day, -7), to: tradingDay(new Date()), limit: 200 }).trades.filter((trade) => trade.kind !== "backtest" && !taken.has(trade.id));
 }
 
 // Writing trades -----------------------------------------------------------------------------
@@ -471,11 +422,6 @@ function requireNamed<T extends typeof tradeTags | typeof emotions | typeof trad
     if (!found) throw invalid(`Unknown ${what} “${names.find((n) => n.toLowerCase() === lower)}”. See list_trading_lists.`);
     return found;
   });
-}
-
-function setupId(value: string | null): number | null {
-  if (value === null) return null;
-  return idByName(setups, value) ?? getDb().insert(setups).values({ name: value }).returning({ id: setups.id }).get().id;
 }
 
 function accountCurrency(accountId: number): string {
@@ -507,10 +453,15 @@ function writeLinks(tradeId: number, links: Links): void {
   }
 }
 
-function checkTimes(entryAt: Date, exitAt: Date | null, exitPrice: string | null): void {
+function checkTimes({ entryAt, entryTimeKnown, exitAt }: Pick<Trade, "entryAt" | "entryTimeKnown" | "exitAt">): void {
+  if (!entryTimeKnown) return void requirePastDay(tradingDay(entryAt));
   if (exitAt && exitAt.getTime() < entryAt.getTime()) throw invalid("The exit is before the entry.");
-  if (!exitAt && exitPrice !== null) throw invalid("An exit price needs an exit time.");
   if (entryAt.getTime() > Date.now() + 60_000) throw invalid("The entry is in the future.");
+}
+
+/** The entry's columns: its time, or else noon of its day. */
+function entryColumns(entryAt: Date | null, day: string): Pick<Trade, "entryAt" | "entryTimeKnown"> {
+  return entryAt ? { entryAt, entryTimeKnown: true } : { entryAt: noonOf(day), entryTimeKnown: false };
 }
 
 /** A closed forex trade without a P&L gets one from its prices, when that can be known. */
@@ -530,15 +481,17 @@ export type NewTrade = {
   source: (typeof LOGGED_SOURCES)[number];
   kind: TradeKind;
   accountId: number | null;
-  instrument: string;
-  direction: Direction;
+  instrument: string | null;
+  direction: Direction | null;
   entryAt: Date;
+  /** Left out: it's known. */
+  entryTimeKnown?: boolean;
   exitAt: Date | null;
-  entryPrice: string;
+  entryPrice: string | null;
   exitPrice: string | null;
   stopPrice: string | null;
   targetPrice: string | null;
-  size: string;
+  size: string | null;
   pnlMinor: number | null;
   feesMinor: number;
   currency: string;
@@ -547,16 +500,16 @@ export type NewTrade = {
 
 /** Inserts a trade and queues its review (§7: every new trade). Call inside a transaction. */
 export function insertTrade(values: NewTrade, extra: { setup?: string | null; lesson?: string | null } & Links = {}): number {
-  checkTimes(values.entryAt, values.exitAt, values.exitPrice);
+  checkTimes({ entryTimeKnown: true, ...values });
   const currency = values.accountId ? accountCurrency(values.accountId) : values.currency;
   const row = getDb()
     .insert(trades)
     .values({
       ...values,
       ...withForexPnl({ ...values, currency }),
-      instrument: values.instrument.trim(),
+      instrument: values.instrument?.trim() ?? null,
       currency,
-      setupId: extra.setup === undefined ? null : setupId(extra.setup),
+      setupId: setupIdFor(extra.setup ?? null),
       lesson: extra.lesson ?? null,
       dedupeKey: dedupeKey(values),
       updatedAt: new Date(),
@@ -565,37 +518,45 @@ export function insertTrade(values: NewTrade, extra: { setup?: string | null; le
     .get();
   writeLinks(row.id, extra);
   queueJobRow("review_trade", "trades", row.id);
+  if (values.kind !== "backtest") dayChanged(tradingDay(values.entryAt));
   return row.id;
 }
 
-export function createTrade(input: TradeInput): TradeView {
-  return createParsedTrade(parseInput(tradeInput, input));
+/** images: screenshots uploaded in the app, before the trade existed. */
+export function createTrade(input: TradeInput, images: NewImage[] = []): TradeView {
+  return createParsedTrade(parseInput(tradeInput, input), images);
 }
 
 /** For callers that have parsed the input already: it holds dates and minor units, so it can't be parsed twice. */
-export function createParsedTrade(data: z.output<typeof tradeInput>): TradeView {
+export function createParsedTrade(data: z.output<typeof tradeInput>, images: NewImage[] = []): TradeView {
+  const { source, kind, accountId, day, currency, fees, planId, ...content } = data;
+  if (images.length === 0 && !Object.values(content).some((value) => (Array.isArray(value) ? value.length > 0 : value != null))) {
+    throw invalid("Fill in at least one thing, or add a screenshot.");
+  }
   return getDb().transaction(() => {
     const tradeId = insertTrade(
       {
-        source: data.source,
-        kind: data.kind,
-        accountId: data.accountId ?? null,
-        instrument: data.instrument,
-        direction: data.direction,
-        entryAt: data.entryAt,
+        source,
+        kind,
+        accountId: accountId ?? null,
+        instrument: data.instrument ?? null,
+        direction: data.direction ?? null,
+        ...entryColumns(data.entryAt ?? null, day ?? tradingDay(new Date())),
         exitAt: data.exitAt ?? null,
-        entryPrice: data.entryPrice,
+        entryPrice: data.entryPrice ?? null,
         exitPrice: data.exitPrice ?? null,
         stopPrice: data.stopPrice ?? null,
         targetPrice: data.targetPrice ?? null,
-        size: data.size,
+        size: data.size ?? null,
         pnlMinor: data.pnl ?? null,
-        feesMinor: data.fees ?? 0,
-        currency: data.currency ?? "USD",
+        feesMinor: fees ?? 0,
+        currency: currency ?? "USD",
       },
       { setup: data.setup, lesson: data.lesson, tags: data.tags, emotions: data.emotions, rules: data.rules },
     );
     if (data.comment) getDb().insert(tradeComments).values({ tradeId, body: data.comment }).run();
+    attachImages({ tradeId }, images);
+    if (planId) updatePlan({ id: planId, tradeId });
     return getTrade(tradeId);
   });
 }
@@ -604,30 +565,49 @@ export function updateTrade(input: TradeUpdate): TradeView {
   return updateParsedTrade(parseInput(tradeUpdate, input));
 }
 
-export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings, rules, pnl, fees, comment, ...rest }: z.output<typeof tradeUpdate>): TradeView {
+const factsOf = (row: Trade) => ({
+  instrument: row.instrument,
+  direction: row.direction,
+  entryAt: row.entryTimeKnown ? row.entryAt.getTime() : null,
+  exitAt: row.exitAt?.getTime() ?? null,
+  entryPrice: row.entryPrice,
+  exitPrice: row.exitPrice,
+  stopPrice: row.stopPrice,
+  targetPrice: row.targetPrice,
+  size: row.size,
+  pnl: row.pnlMinor,
+  setup: row.setupId,
+});
+
+/** Writes changed columns with what follows from them: the P&L of a forex pair and the import key. */
+function writeTrade(next: Trade): Trade {
+  checkTimes(next);
+  return getDb()
+    .update(trades)
+    .set({ ...next, ...withForexPnl(next), dedupeKey: dedupeKey(next), updatedAt: new Date() })
+    .where(eq(trades.id, next.id))
+    .returning()
+    .get();
+}
+
+export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings, rules, pnl, fees, comment, entryAt, day, ...rest }: z.output<typeof tradeUpdate>): TradeView {
   return getDb().transaction(() => {
     const row = requireTradeRow(tradeId);
     const patch = defined({ ...rest, pnlMinor: pnl, feesMinor: fees });
     // A worked-out P&L is worked out again: the prices, size or currency may have changed.
-    const next = { ...row, ...(row.pnlAuto && { pnlMinor: null }), ...patch };
-    checkTimes(next.entryAt, next.exitAt, next.exitPrice);
+    const next: Trade = { ...row, ...(row.pnlAuto && { pnlMinor: null }), ...patch };
+    if (day && !entryAt && entryAt !== null && row.entryTimeKnown) throw invalid("The entry time sets this trade's day.");
+    if (entryAt !== undefined || day) Object.assign(next, entryColumns(entryAt ?? null, day ?? tradingDay(row.entryAt)));
+    if (setup !== undefined) next.setupId = setupIdFor(setup);
     if (patch.accountId) next.currency = accountCurrency(patch.accountId);
     else if (row.accountId && patch.accountId === undefined && patch.currency) throw invalid("The trade's account sets its currency.");
-    getDb()
-      .update(trades)
-      .set({
-        ...patch,
-        ...withForexPnl(next),
-        currency: next.currency,
-        ...(setup === undefined ? {} : { setupId: setupId(setup) }),
-        dedupeKey: dedupeKey(next),
-        updatedAt: new Date(),
-      })
-      .where(eq(trades.id, tradeId))
-      .run();
+    const saved = writeTrade(next);
+    const marks = marksAfterEdit(row.marks, factsOf(row), factsOf(saved));
+    getDb().update(trades).set({ marks }).where(eq(trades.id, tradeId)).run();
     writeLinks(tradeId, { tags, emotions: feelings, rules });
     if (comment) getDb().insert(tradeComments).values({ tradeId, body: comment }).run();
-    if (row.exitAt === null && next.exitAt !== null) requestReview(tradeId);
+    const completed = missingDetails(row).length > 0 && missingDetails(saved).length === 0;
+    if (completed || (isOpenTrade(row) && !isOpenTrade(saved))) requestReview(tradeId);
     return getTrade(tradeId);
   });
 }
@@ -637,6 +617,7 @@ export function deleteTrade(tradeId: number): void {
   getDb().transaction(() => {
     requireTradeRow(tradeId);
     getDb().update(trades).set({ deletedAt: new Date() }).where(eq(trades.id, tradeId)).run();
+    unlinkTrade(tradeId);
     dismissOpenJobs("trades", tradeId, "The trade was removed.");
   });
 }
@@ -654,17 +635,17 @@ export function addComment(input: z.input<typeof commentInput>): TradeView {
   });
 }
 
-export function addScreenshot(tradeId: number, image: { key: string; width: number; height: number }): void {
+export function addScreenshot(tradeId: number, image: NewImage): void {
   getDb().transaction(() => {
     requireTradeRow(tradeId);
-    getDb().insert(tradeScreenshots).values({ tradeId, ...image }).run();
+    attachImages({ tradeId }, [image]);
     requestReview(tradeId);
   });
 }
 
 export const screenshotNoteInput = z.strictObject({ id, note: z.string().trim().max(500) });
 
-/** Egor's comment on one screenshot. Empty clears it. App only. */
+/** Egor's comment on one screenshot of a trade, a plan or a day. Empty clears it. App only. */
 export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): void {
   const { id: screenshotId, note } = parseInput(screenshotNoteInput, input);
   getDb().transaction(() => {
@@ -672,38 +653,53 @@ export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): v
     if (!row) throw notFound("Unknown screenshot.");
     if ((row.note ?? "") === note) return;
     getDb().update(tradeScreenshots).set({ note: note || null }).where(eq(tradeScreenshots.id, screenshotId)).run();
-    if (note) requestReview(row.tradeId);
+    if (!note) return;
+    if (row.tradeId) requestReview(row.tradeId);
+    else if (row.planId) planScreenshotNoted(row.planId);
+    else if (row.dayId) requeueJobRow("review_day", "trading_days", row.dayId);
   });
 }
 
 /** Removes a screenshot's row and returns its key, so the caller can delete the images. App only. */
-export function removeScreenshot(screenshotId: number): { tradeId: number; key: string } {
+export function removeScreenshot(screenshotId: number): { key: string } {
   const row = getDb().select().from(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).get();
   if (!row) throw notFound("Unknown screenshot.");
-  getDb().delete(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).run();
-  return { tradeId: row.tradeId, key: row.key };
+  if (row.planId) removePlanScreenshot(row.planId, screenshotId);
+  else getDb().delete(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).run();
+  return { key: row.key };
 }
 
-export const reviewInput = z.object({
-  claudeNotes: z.string().trim().min(1).max(TEXT_MAX).optional().describe("review_trade: the review, a few short paragraphs."),
-  claudeFlags: z.array(z.string().trim().min(1).max(200)).max(10).optional().describe("review_trade: short factual problems."),
-  claudeAddition: z.string().trim().min(1).max(1000).optional().describe("review_trade: facts worth adding to the trade's description."),
-});
+export const tradeFacts = z.strictObject(FACTS.trade).partial();
+
+/**
+ * Fills empty fields from a screenshot and marks them. Whatever Egor filled in, or took out after
+ * Claude had filled it, stays as it is, and so does the trade's day. Returns the fields left alone.
+ */
+export function fillTrade(tradeId: number, given: z.output<typeof tradeFacts>): string[] {
+  const row = requireTradeRow(tradeId);
+  const { setup, pnl, entryAt, ...facts } = defined(given);
+  const columns: Record<string, Partial<Trade>> = Object.fromEntries(Object.entries(facts).map(([field, value]) => [field, { [field]: value }]));
+  if (pnl !== undefined) columns.pnl = { pnlMinor: pnl };
+  if (entryAt) columns.entryAt = entryColumns(entryAt, tradingDay(entryAt));
+  if (setup !== undefined) columns.setup = { setupId: idByName(setups, setup) ?? null };
+
+  const current = factsOf(row);
+  const taken = Object.keys(columns).filter((field) => {
+    if (field === "entryAt" && tradingDay(entryAt!) !== tradingDay(row.entryAt)) return false;
+    if (field === "setup" && columns.setup.setupId === null) return false;
+    return fillable(field, current, row.marks);
+  });
+  if (taken.length) {
+    const next: Trade = Object.assign({ ...row, ...(row.pnlAuto && { pnlMinor: null }) }, ...taken.map((field) => columns[field]));
+    writeTrade({ ...next, marks: markFilled(row.marks, taken) });
+  }
+  return Object.keys(columns).filter((field) => !taken.includes(field));
+}
 
 /** Claude's review, stored apart from Egor's text. */
-export function setReview(tradeId: number, review: z.output<typeof reviewInput>): TradeView {
-  if (!review.claudeNotes && !review.claudeFlags?.length) throw invalid("A review_trade job needs claudeNotes or claudeFlags.");
+export function setCoach(tradeId: number, review: CoachInput): TradeView {
   requireTradeRow(tradeId);
-  getDb()
-    .update(trades)
-    .set({
-      claudeNotes: review.claudeNotes ?? null,
-      claudeFlags: review.claudeFlags ?? [],
-      claudeAddition: review.claudeAddition ?? null,
-      claudeReviewedAt: new Date(),
-    })
-    .where(eq(trades.id, tradeId))
-    .run();
+  getDb().update(trades).set({ coach: coachReview(review) }).where(eq(trades.id, tradeId)).run();
   return getTrade(tradeId);
 }
 
@@ -712,7 +708,7 @@ export function setReview(tradeId: number, review: z.output<typeof reviewInput>)
 /** Trades taken that day, live or paper. A backtest happens on a past chart, not in the day's session. */
 const inSession = ne(trades.kind, "backtest");
 
-function tradesOn(day: string): number {
+export function tradesOn(day: string): number {
   const { start, end } = dayBounds(day, day);
   return (
     getDb()
@@ -754,12 +750,14 @@ export function startSession(input: SessionInput): SessionView {
 }
 
 export type TradingToday = {
-  /** The journal is in use: a trade or session exists. The strip stays hidden until then. */
+  /** The journal is in use: a trade, plan, session or wrap-up exists. The strip stays hidden until then. */
   active: boolean;
   session: SessionView;
   planDone: boolean;
   /** Net P&L of today's closed trades, live and paper apart, per currency. */
   net: { kind: TradeKind; currency: string; net: string }[];
+  /** Plans still watched or ordered, whatever their day. They never count as trades. */
+  openPlans: PlanRow[];
 };
 
 /** The trading strip on Today (and the cockpit in phase 20). */
@@ -770,12 +768,14 @@ export function tradingToday(now = new Date()): TradingToday {
   const active =
     session.trades > 0 ||
     !!db.select({ id: trades.id }).from(trades).where(isNull(trades.deletedAt)).limit(1).get() ||
-    !!db.select({ id: tradingSessions.id }).from(tradingSessions).limit(1).get();
+    anyPlans() ||
+    !!db.select({ id: tradingSessions.id }).from(tradingSessions).limit(1).get() ||
+    !!db.select({ id: tradingDays.id }).from(tradingDays).limit(1).get();
   const { start, end } = dayBounds(day, day);
   const nets = db
     .select({ kind: trades.kind, currency: trades.currency, net: sql<number>`sum(${trades.pnlMinor} - ${trades.feesMinor})` })
     .from(trades)
-    .where(and(isNull(trades.deletedAt), inSession, gte(trades.entryAt, start), lt(trades.entryAt, end), sql`${trades.pnlMinor} is not null`))
+    .where(and(isNull(trades.deletedAt), inSession, isComplete, gte(trades.entryAt, start), lt(trades.entryAt, end), sql`${trades.pnlMinor} is not null`))
     .groupBy(trades.kind, trades.currency)
     .orderBy(asc(trades.kind), asc(trades.currency))
     .all();
@@ -784,6 +784,7 @@ export function tradingToday(now = new Date()): TradingToday {
     session,
     planDone: !!session.plan,
     net: nets.map((n) => ({ kind: n.kind, currency: n.currency, net: minorToDecimal(n.net) })),
+    openPlans: openPlans(),
   };
 }
 
@@ -798,22 +799,24 @@ export const statsFilter = z.strictObject({
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE).optional().describe("Default: the currency most trades are in."),
 });
 
-export type StatsResult = { from: string; to: string; kind: TradeKind | null; kinds: TradeKind[]; currency: string | null; currencies: string[]; stats: TradingStats };
+export type StatsResult = { from: string; to: string; kind: TradeKind | null; kinds: TradeKind[]; currency: string | null; currencies: string[]; /** Trades left out because they need details. */ needDetails: number; stats: TradingStats };
 
 export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsResult {
   const filter = parseInput(statsFilter, input);
   const { from, to } = defaultRange(filter, 90);
   const { start, end } = dayBounds(from, to);
   const db = getDb();
-  const inRange = and(
+  const matching = and(
     isNull(trades.deletedAt),
     gte(trades.entryAt, start),
     lt(trades.entryAt, end),
     filter.source ? eq(trades.source, filter.source) : undefined,
     filter.accountId ? eq(trades.accountId, filter.accountId) : undefined,
   );
+  const inRange = and(matching, isComplete);
   const kinds = db.select({ kind: trades.kind }).from(trades).where(inRange).groupBy(trades.kind).orderBy(desc(sql`count(*)`)).all().map((k) => k.kind);
   const kind = filter.kind ?? (kinds.includes("live") ? "live" : (kinds[0] ?? null));
+  const needDetails = db.select({ n: sql<number>`count(*)` }).from(trades).where(and(matching, sql`not (${isComplete})`, kind ? eq(trades.kind, kind) : undefined)).get()?.n ?? 0;
   const where = and(inRange, kind ? eq(trades.kind, kind) : undefined);
   const counts = db.select({ currency: trades.currency, n: sql<number>`count(*)` }).from(trades).where(where).groupBy(trades.currency).orderBy(desc(sql`count(*)`)).all();
   const currency = filter.currency ?? counts[0]?.currency ?? null;
@@ -851,7 +854,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
     })),
   );
-  return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), stats };
+  return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), needDetails, stats };
 }
 
 // Lists: accounts, setups, tags, emotions, rules -------------------------------------------------

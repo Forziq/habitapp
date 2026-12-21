@@ -1,6 +1,6 @@
 // Work queued for Claude. Claude picks it up through MCP; nothing runs by itself.
 
-export const AI_JOB_TYPES = ["split_task", "tag_energy", "sort_inbox", "review_trade"] as const;
+export const AI_JOB_TYPES = ["split_task", "tag_energy", "sort_inbox", "review_trade", "review_plan", "review_day"] as const;
 export type AiJobType = (typeof AI_JOB_TYPES)[number];
 
 /** queued and claimed are open: only one open job per type and target. */
@@ -8,7 +8,7 @@ export const AI_JOB_STATUSES = ["queued", "claimed", "done", "dismissed"] as con
 export type AiJobStatus = (typeof AI_JOB_STATUSES)[number];
 export const OPEN_STATUSES = ["queued", "claimed"] as const satisfies readonly AiJobStatus[];
 
-export const AI_JOB_TARGETS = ["tasks", "inbox_items", "trades"] as const;
+export const AI_JOB_TARGETS = ["tasks", "inbox_items", "trades", "trade_plans", "trading_days"] as const;
 export type AiJobTarget = (typeof AI_JOB_TARGETS)[number];
 
 /** The table each type works on. */
@@ -17,7 +17,17 @@ export const TARGET_OF: Record<AiJobType, AiJobTarget> = {
   tag_energy: "tasks",
   sort_inbox: "inbox_items",
   review_trade: "trades",
+  review_plan: "trade_plans",
+  review_day: "trading_days",
 };
+
+/** How every trading review is written. */
+const COACH =
+  "Review it like an honest, direct trading coach. Judge Egor's decisions, not the result: a losing trade can be well taken, a winning one badly, and an unfilled limit order isn't a mistake if the level made sense. Write three short parts, one to three sentences each, about what is actually there: wentWrong (if nothing did, say so), didWell and nextTime (one concrete thing to do). Never rewrite Egor's own words. If coach is already filled in, he has added something since your last review: yours replaces it, so keep what still holds. If something can only be answered by Egor, ask him in the chat first and complete the job after he answers.";
+
+/** How empty fields are filled from a screenshot. The server enforces the same limits. */
+const READING =
+  "Only fill in a field that is empty and that a screenshot shows clearly. Never guess. The server leaves alone anything Egor filled in himself and lists it in skipped. What you can't read clearly stays empty: name it in couldntRead. Mood, emotions, comments and why he believes in a trade are never yours to fill in. Don't use the update tools for this during a review.";
 
 /** What Claude is asked to do, sent with the job. */
 export const INSTRUCTIONS: Record<AiJobType, string> = {
@@ -26,8 +36,9 @@ export const INSTRUCTIONS: Record<AiJobType, string> = {
   tag_energy: "Say how much energy the task takes: low (easy, fine when tired), okay or high (needs a fresh head). Then call complete_ai_job with energy.",
   sort_inbox:
     "Decide where the captured note belongs: a task (give a short title and, if it says when, dueDate/dueTime), a trade note, brain (an idea or something to remember) or deleted (nothing worth keeping). Then call complete_ai_job with destination.",
-  review_trade:
-    "Review the trade like a trading coach: look at the numbers, the screenshots, Egor's comments and the rules he marked. The images are trade.screenshots in order (the first 8), and a screenshot's note is what Egor says about that one. trade.kind says if it was live, paper (a demo account) or a backtest (practice on past charts): for practice, judge the setup, the entry, the stop and the plan, not the money. trade.pips is there for forex. If trade.claude is already filled in, Egor has added something since your last review: yours replaces it, so keep what still holds. Write claudeNotes (a few short paragraphs: what happened, what was done well, what to change) and claudeFlags (short factual problems, e.g. \"no stop recorded\", \"screenshot shows entry before the candle closed\"). Add claudeAddition only for facts worth keeping in the trade's description. Never rewrite Egor's own words. If something can only be answered by Egor, ask him in the chat first and complete the job after he answers.",
+  review_trade: `${COACH} Look at the numbers, the screenshots, his comments and the rules he marked. trade.kind says if it was live, paper (a demo account) or a backtest (practice on past charts): for practice, judge the setup, the entry, the stop and the plan, not the money. If trade.plan is there, he planned this trade first: review the plan and the trade together, including whether he did what he planned. The images are trade.screenshots in order, then trade.plan.screenshots, eight at most: get_trade_plan shows the plan's own if they're cut off. A screenshot's note is what he says about that one. trade.missing lists details the trade still needs. ${READING} Put the trade's in tradeFields and its plan's in planFields. Then call complete_ai_job with wentWrong, didWell and nextTime.`,
+  review_plan: `This trade was planned and never taken. ${COACH} Look at the level, the stop and target, why he believed in it, what would have cancelled it, how it ended (status and reason) and what price did afterwards. What price did later is hindsight: use it to learn, not to call the decision wrong. The images are plan.screenshots in order, eight at most; one with after: true was taken later. ${READING} Put them in planFields, including priceAfter when an after screenshot shows it. Then call complete_ai_job with wentWrong, didWell and nextTime.`,
+  review_day: `Review the whole trading day: his session plan, the trades he planned, the trades he took and his wrap-up. ${COACH} A day with no trades can be a good day: judge whether staying out fitted his plan. The images are day.wrapUp.screenshots in order, eight at most; get_trade and get_trade_plan show the others. Plans and trades have their own reviews, so don't repeat them: say what the day as a whole shows. There is nothing to fill in here. Then call complete_ai_job with wentWrong, didWell and nextTime.`,
 };
 
 export const TYPE_LABELS: Record<AiJobType, string> = {
@@ -35,4 +46,6 @@ export const TYPE_LABELS: Record<AiJobType, string> = {
   tag_energy: "Tag energy",
   sort_inbox: "Sort the inbox",
   review_trade: "Review a trade",
+  review_plan: "Review a planned trade",
+  review_day: "Review a trading day",
 };

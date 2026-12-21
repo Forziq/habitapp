@@ -21,7 +21,8 @@ export function parsePair(instrument: string): Pair | null {
 
 const round = (value: number, decimals: number) => Number(value.toFixed(decimals)) || 0;
 
-type Prices = { instrument: string; direction: Direction; entryPrice: string; exitPrice: string | null; stopPrice: string | null; targetPrice: string | null };
+/** Null where a trade hasn't got that detail yet. */
+type Prices = { instrument: string | null; direction: Direction | null; entryPrice: string | null; exitPrice: string | null; stopPrice: string | null; targetPrice: string | null };
 
 export type Pips = {
   /** The move from entry to exit, in the trade's favour. Null while open. */
@@ -32,10 +33,10 @@ export type Pips = {
   target: number | null;
 };
 
-/** A forex trade's distances in pips, to one decimal. Null when the instrument isn't a pair. */
+/** A forex trade's distances in pips, to one decimal. Null when the instrument isn't a pair, or without a direction or an entry. */
 export function tradePips({ instrument, direction, entryPrice, exitPrice, stopPrice, targetPrice }: Prices): Pips | null {
-  const pair = parsePair(instrument);
-  if (!pair) return null;
+  const pair = instrument && parsePair(instrument);
+  if (!pair || direction === null || entryPrice === null) return null;
   const side = direction === "long" ? 1 : -1;
   const pips = (to: string | null, sign: number) => (to === null ? null : round((sign * (Number(to) - Number(entryPrice))) / pair.pip, 1));
   return { result: pips(exitPrice, side), risk: pips(stopPrice, -side), target: pips(targetPrice, side) };
@@ -43,12 +44,12 @@ export function tradePips({ instrument, direction, entryPrice, exitPrice, stopPr
 
 /**
  * P&L before fees in minor units of the account's currency, from the prices and the lots.
- * Null when it can't be known: the trade is open, or neither side of the pair is the
+ * Null when it can't be known: the trade is open or missing details, or neither side of the pair is the
  * account's currency (that needs another pair's rate at the time).
  */
-export function forexPnl(trade: Omit<Prices, "stopPrice" | "targetPrice"> & { size: string; currency: string }): number | null {
-  const pair = parsePair(trade.instrument);
-  if (!pair || trade.exitPrice === null) return null;
+export function forexPnl(trade: Omit<Prices, "stopPrice" | "targetPrice"> & { size: string | null; currency: string }): number | null {
+  const pair = trade.instrument && parsePair(trade.instrument);
+  if (!pair || trade.direction === null || trade.entryPrice === null || trade.exitPrice === null || trade.size === null) return null;
   const exit = Number(trade.exitPrice);
   const move = (trade.direction === "long" ? 1 : -1) * (exit - Number(trade.entryPrice));
   const inQuote = move * Number(trade.size) * LOT_UNITS;

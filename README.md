@@ -27,7 +27,7 @@ Screenshots coming soon.
 - Subscribable calendar (ICS) feed of tasks and classes
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
-- Trading journal for futures and forex: sessions with a plan, trades with screenshots, tags and rules, CSV import, stats, and reviews by Claude kept apart from your own notes
+- Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, and reviews by Claude kept apart from your own notes
 - REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
 - Installable PWA
 - All dates and times in Europe/Dublin

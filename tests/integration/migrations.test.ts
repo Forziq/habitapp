@@ -281,3 +281,38 @@ describe("0015_lifeos_practice_forex", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0016_lifeos_trade_plans", () => {
+  it("keeps every trade with all that hangs off it, and lets a trade miss its details", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0016").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO trades (id, source, kind, instrument, direction, entry_at, exit_at, entry_price, exit_price, size, pnl_minor, fees_minor, currency, claude_notes, claude_flags, claude_reviewed_at, dedupe_key, updated_at)
+      VALUES (1, 'futures', 'live', 'MES', 'long', 1797000000000, 1797000600000, '6000', '6010', '2', 10000, 420, 'USD', 'Good patience.', '["No target"]', 1797000700000, 'a', 1797000600000),
+             (2, 'forex', 'paper', 'EURUSD', 'short', 1797000000000, NULL, '1.0845', NULL, '0.5', NULL, 0, 'EUR', NULL, NULL, NULL, 'b', 1797000600000);
+      INSERT INTO trade_screenshots (id, trade_id, key, width, height, note) VALUES (1, 1, 'trade/k', 1600, 900, 'Entry');
+      INSERT INTO trade_comments (id, trade_id, body) VALUES (1, 1, 'Clean break.');
+      INSERT INTO trade_tag_links (trade_id, tag_id) VALUES (1, 1);
+      INSERT INTO trading_sessions (date, plan, mood, updated_at) VALUES ('2026-12-11', 'One setup.', 4, 0);
+      INSERT INTO ai_jobs (type, target_table, target_id) VALUES ('review_trade', 'trades', 2);
+    `);
+    const tables = ["trades", "trade_screenshots", "trade_comments", "trade_tag_links", "trading_sessions", "ai_jobs"];
+    const read = () => tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [trades, shots, comments, ...rest] = read();
+
+    apply(db, files.find((file) => file.startsWith("0016"))!);
+
+    expect(read()).toEqual([
+      trades.map((row) => ({ ...row, entry_time_known: 1, coach: null, marks: "{}" })),
+      shots.map((row) => ({ ...row, plan_id: null, day_id: null, after: 0 })),
+      comments.map((row) => ({ ...row, plan_id: null })),
+      ...rest,
+    ]);
+    for (const table of ["trade_plans", "trading_days"]) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    db.exec("INSERT INTO trades (source, entry_at, dedupe_key, updated_at) VALUES ('futures', 0, '', 0)");
+    expect(() => db.exec("DELETE FROM trades WHERE id = 1")).toThrow(/FOREIGN KEY/);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    expect(db.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
+  });
+});

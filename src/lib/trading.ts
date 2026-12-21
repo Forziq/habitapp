@@ -38,6 +38,90 @@ export const MOODS = [1, 2, 3, 4, 5] as const;
 export const MOOD_LABELS: Record<number, string> = { 1: "Awful", 2: "Low", 3: "Okay", 4: "Good", 5: "Great" };
 export const MOOD_REASON = "Asked only before trading: the reviews compare it with rule breaks and results.";
 
+/** A planned trade is watched or ordered, then filled, not filled or skipped. Backtests have no plans. */
+export const PLAN_KINDS = ["live", "paper"] as const satisfies readonly TradeKind[];
+export type PlanKind = (typeof PLAN_KINDS)[number];
+
+export const PLAN_STATUSES = ["watching", "order_placed", "filled", "not_filled", "skipped"] as const;
+export type PlanStatus = (typeof PLAN_STATUSES)[number];
+export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
+  watching: "Watching",
+  order_placed: "Order placed",
+  filled: "Filled",
+  not_filled: "Not filled",
+  skipped: "Skipped",
+};
+/** Still to be answered: nothing has come of the plan yet. */
+export const OPEN_PLAN_STATUSES = ["watching", "order_placed"] as const satisfies readonly PlanStatus[];
+/** Ended without a trade: these have a reason and a review of their own. */
+export const MISSED_PLAN_STATUSES = ["not_filled", "skipped"] as const satisfies readonly PlanStatus[];
+export type MissedPlanStatus = (typeof MISSED_PLAN_STATUSES)[number];
+
+export function isOpenPlan(status: PlanStatus): boolean {
+  return (OPEN_PLAN_STATUSES as readonly PlanStatus[]).includes(status);
+}
+export function isMissedPlan(status: PlanStatus): status is MissedPlanStatus {
+  return (MISSED_PLAN_STATUSES as readonly PlanStatus[]).includes(status);
+}
+
+/** Reasons offered as buttons. Any other can be typed. */
+export const PLAN_REASONS: Record<MissedPlanStatus, string[]> = {
+  not_filled: ["Price never got there", "I cancelled it"],
+  skipped: ["The setup didn't confirm", "I changed my mind", "I missed it"],
+};
+
+export const PRICE_AFTER = ["hit_target", "hit_stop", "went_nowhere"] as const;
+export type PriceAfter = (typeof PRICE_AFTER)[number];
+export const PRICE_AFTER_LABELS: Record<PriceAfter, string> = { hit_target: "Would have hit target", hit_stop: "Would have hit stop", went_nowhere: "Went nowhere" };
+
+/** Why a day had no trades. */
+export const NO_TRADE_REASONS = ["order_not_filled", "no_setup", "stayed_out", "couldnt_trade"] as const;
+export type NoTradeReason = (typeof NO_TRADE_REASONS)[number];
+export const NO_TRADE_LABELS: Record<NoTradeReason, string> = {
+  order_not_filled: "Order not filled",
+  no_setup: "No setup",
+  stayed_out: "Stayed out on purpose",
+  couldnt_trade: "Couldn't trade",
+};
+
+/** What a trade needs before it counts in the stats. */
+export const NEEDED_DETAILS = ["instrument", "direction", "entryTime", "entryPrice", "size"] as const;
+export type NeededDetail = (typeof NEEDED_DETAILS)[number];
+export const DETAIL_LABELS: Record<NeededDetail, string> = {
+  instrument: "instrument",
+  direction: "direction",
+  entryTime: "entry time",
+  entryPrice: "entry price",
+  size: "size",
+};
+
+export function missingDetails(trade: { instrument: string | null; direction: Direction | null; entryTimeKnown: boolean; entryPrice: string | null; size: string | null }): NeededDetail[] {
+  const known: Record<NeededDetail, boolean> = {
+    instrument: !!trade.instrument,
+    direction: !!trade.direction,
+    entryTime: trade.entryTimeKnown,
+    entryPrice: !!trade.entryPrice,
+    size: !!trade.size,
+  };
+  return NEEDED_DETAILS.filter((detail) => !known[detail]);
+}
+
+/** "MES long", or what is known of it. */
+export function tradeName({ instrument, direction }: { instrument: string | null; direction: Direction | null }, fallback: string): string {
+  if (!instrument && !direction) return fallback;
+  return [instrument ?? fallback, direction].filter(Boolean).join(" ");
+}
+
+/** Claude's review of a plan, a trade or a day: three short parts, about decisions and not results. */
+export type CoachReview = {
+  wentWrong: string;
+  didWell: string;
+  nextTime: string;
+  /** What the screenshots didn't show clearly enough to fill in. */
+  couldntRead: string | null;
+  reviewedAt: string;
+};
+
 export const CURRENCY_RE = /^[A-Z]{3}$/;
 const UNSIGNED_RE = /^\d+(\.\d+)?$/;
 
@@ -120,15 +204,15 @@ export function netMinor(pnlMinor: number | null, feesMinor: number): number | n
   return pnlMinor === null ? null : pnlMinor - feesMinor;
 }
 
-export type RInput = { direction: Direction; entryPrice: string; exitPrice: string | null; stopPrice: string | null };
+export type RInput = { direction: Direction | null; entryPrice: string | null; exitPrice: string | null; stopPrice: string | null };
 
 /**
  * Realised R from prices: the move from entry to exit over the risk from entry to stop.
- * Null without an exit or a stop, or when the stop isn't on the losing side of the entry.
+ * Null without a direction, an entry, an exit or a stop, or when the stop isn't on the losing side of the entry.
  * Fees aren't in it: it measures the trade, not the account.
  */
 export function tradeR({ direction, entryPrice, exitPrice, stopPrice }: RInput): number | null {
-  if (exitPrice === null || stopPrice === null) return null;
+  if (direction === null || entryPrice === null || exitPrice === null || stopPrice === null) return null;
   const entry = Number(entryPrice);
   const exit = Number(exitPrice);
   const stop = Number(stopPrice);

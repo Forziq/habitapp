@@ -23,18 +23,35 @@ async function goToHabitDetail(page: Page, name = /^Drink water/) {
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
 
+/** A trade's row in the journal, not a plan's. */
+const tradeRow = (page: Page, name: RegExp) => page.getByRole("region", { name: "Days" }).locator('a[href^="/track/trading/"]:not([href*="/plan/"])').filter({ hasText: name }).first();
+
 /** The latest futures trade: it has a screenshot and a review. */
 async function goToTrade(page: Page) {
-  await page.getByRole("list", { name: "Trades", exact: true }).getByRole("link", { name: /^MES/ }).first().click();
+  await tradeRow(page, /^MES/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByRole("heading", { level: 1, name: /^MES/ }).waitFor();
 }
 
+/** A trade with a screenshot and little else. */
+async function goToGaps(page: Page) {
+  await tradeRow(page, /^MGC/).click();
+  await page.waitForURL(/\/track\/trading\/\d+$/);
+  await page.getByText("Needs details").waitFor();
+}
+
 /** The forex backtest: pips, a worked-out P&L and a commented screenshot. */
 async function goToBacktest(page: Page) {
-  await page.getByRole("list", { name: "Trades", exact: true }).getByRole("link", { name: /^GBPUSD/ }).first().click();
+  await tradeRow(page, /^GBPUSD/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByRole("heading", { level: 1, name: /^GBPUSD/ }).waitFor();
+}
+
+/** A limit order that never filled, reviewed. */
+async function goToPlan(page: Page) {
+  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Not filled: Price never got there/ }).click();
+  await page.waitForURL(/\/track\/trading\/plan\/\d+$/);
+  await page.getByRole("heading", { name: "Do this next time" }).waitFor();
 }
 
 async function chooseCsv(page: Page) {
@@ -152,6 +169,9 @@ export const screens: ScreenEntry[] = [
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
+  { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
+  { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
+  { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
   { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
@@ -175,6 +195,10 @@ export const openStates: ScreenEntry[] = [
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up (today|tomorrow)/i)) },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
+  { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
+  { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
+  { id: "trading-no-trades", path: "/track/trading/day/2020-01-06", signedIn: true, open: (page) => openDialog(page, "No trades this day", click(page, "button", "No trades this day")) },
+  { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
   { id: "trading-session", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Trading session", click(page, "button", /^(Edit|Plan the) session$/)) },
   {
     id: "today-search",
@@ -518,6 +542,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
+  { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
+  { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
+  { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
   { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },

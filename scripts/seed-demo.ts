@@ -351,9 +351,13 @@ async function main() {
   );
 }
 
-/** Two weeks of trades with a plan, tags, a rule, a comment, a screenshot, a review and an import. */
+/** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */
 async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const trading = await import("../src/server/services/trading");
+  const { createPlan, setPlanCoach } = await import("../src/server/services/trade-plans");
+  const { saveTradingDay } = await import("../src/server/services/trading-days");
+  const { getDb } = await import("../src/db/client");
+  const { trades } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { commitImport } = await import("../src/server/services/trade-import");
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
@@ -428,15 +432,51 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   });
   const reviewed = trading.listTrades().trades.find((trade) => trade.instrument === "MES")!;
   trading.updateTrade({ id: reviewed.id, comment: "Took it at the break, held to the target.", lesson: "Waiting for the close paid." });
-  trading.setReview(reviewed.id, {
-    claudeNotes: "The entry followed the plan and the stop sat behind the range.\n\nThe exit left some of the move, which is fine for this setup.",
-    claudeFlags: ["No target recorded"],
+  trading.setCoach(reviewed.id, {
+    wentWrong: "No target was written down, so the exit was decided on the move.",
+    didWell: "You waited for the break and put the stop behind the range.",
+    nextTime: "Write the target before you enter.",
   });
+  // Also reviewed before the coach had its three parts.
+  getDb()
+    .update(trades)
+    .set({ claudeNotes: "The entry followed the plan and the stop sat behind the range.", claudeFlags: ["No target recorded"], claudeReviewedAt: anHourAgo })
+    .where(eq(trades.id, reviewed.id))
+    .run();
   const chart = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#10151c"/><polyline points="${Array.from({ length: 40 }, (_, i) => `${i * 41},${620 - i * 9 + Math.sin(i) * 60}`).join(" ")}" fill="none" stroke="#6fb3ff" stroke-width="6"/></svg>`,
   );
   for (const tradeId of [reviewed.id, latest.id, backtest.id]) trading.addScreenshot(tradeId, await storeImage("trade", chart));
   trading.setScreenshotNote({ id: trading.getTrade(backtest.id).screenshots[0].id, note: "Entry on the close back above the level." });
+
+  // Plans: one for today, one from two days ago still to be answered, and one that never filled on a day without trades.
+  createPlan({ instrument: "MES", direction: "short", entryPrice: "6040", stopPrice: "6046", targetPrice: "6022", size: 1, setup: setups[1], status: "order_placed", belief: "Third test of yesterday's high." });
+  createPlan({ day: ago(2), instrument: "MNQ", direction: "long", entryPrice: "21400", status: "order_placed" });
+  const missed = createPlan(
+    {
+      day: ago(16),
+      instrument: "MES",
+      direction: "long",
+      entryPrice: "5998.50",
+      stopPrice: "5993.50",
+      targetPrice: "6010",
+      size: 2,
+      setup: setups[1],
+      belief: "The 6000 level held twice in the morning.",
+      cancelIf: "A 5-minute close under 5995.",
+      status: "not_filled",
+      reason: "Price never got there",
+      priceAfter: "hit_target",
+      comment: "Turned a point above my limit.",
+    },
+    [await storeImage("trade", chart)],
+  );
+  setPlanCoach(missed.id, { wentWrong: "Nothing: the level made sense and price didn't reach it.", didWell: "You left the order where the plan had it.", nextTime: "Decide beforehand how long the order stays in." });
+  trading.startSession({ date: ago(16), plan: "Buy the 6000 retest, nothing else.", mood: 4, maxTrades: 2 });
+  saveTradingDay({ date: ago(16), comment: "Quiet day. I didn't chase it.", noTradesReason: "order_not_filled" }, [await storeImage("trade", chart)]);
+  // Only a screenshot so far.
+  trading.createTrade({ day: ago(1), instrument: "MGC" }, [await storeImage("trade", chart)]);
+
   const day = (date: string) => date.split("-").reverse().slice(0, 2).reverse().join("/") + `/${date.slice(0, 4)}`;
   commitImport({
     filename: "Performance.csv",

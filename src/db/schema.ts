@@ -14,7 +14,21 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_REASONS } from "@/lib/focus";
 import type { CsvMapping, Preset } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES } from "@/lib/trading";
+import type { FieldMarks } from "@/lib/field-marks";
+import {
+  BIASES,
+  DIRECTIONS,
+  LOGGED_SOURCES,
+  NO_TRADE_REASONS,
+  PLAN_KINDS,
+  PLAN_STATUSES,
+  PRICE_AFTER,
+  RULE_RESULTS,
+  TAG_POLARITIES,
+  TRADE_KINDS,
+  TRADE_SOURCES,
+  type CoachReview,
+} from "@/lib/trading";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -658,6 +672,13 @@ export const tradeImports = sqliteTable("trade_imports", {
   createdAt: createdAt(),
 });
 
+/** Claude's side of a trade, plan or day, kept apart from Egor's words. */
+const reviewColumns = () => ({
+  coach: text("coach", { mode: "json" }).$type<CoachReview>(),
+  /** Fields Claude read from a screenshot (field-marks.ts). */
+  marks: text("marks", { mode: "json" }).$type<FieldMarks>().notNull().default({}),
+});
+
 export const trades = sqliteTable(
   "trades",
   {
@@ -666,16 +687,19 @@ export const trades = sqliteTable(
     /** Live, paper or backtest. Never added together in the stats. */
     kind: text("kind", { enum: TRADE_KINDS }).notNull().default("live"),
     accountId: integer("account_id").references(() => tradingAccounts.id),
-    instrument: text("instrument").notNull(),
-    direction: text("direction", { enum: DIRECTIONS }).notNull(),
+    /** Instrument, direction, entry price and size can be added later: see missingDetails(). */
+    instrument: text("instrument"),
+    direction: text("direction", { enum: DIRECTIONS }),
+    /** Noon of its day while the time isn't known, so it still sorts and belongs to that day. */
     entryAt: integer("entry_at", { mode: "timestamp_ms" }).notNull(),
+    entryTimeKnown: integer("entry_time_known", { mode: "boolean" }).notNull().default(true),
     exitAt: integer("exit_at", { mode: "timestamp_ms" }),
     /** Prices and size are decimal strings, exactly as entered or exported. */
-    entryPrice: text("entry_price").notNull(),
+    entryPrice: text("entry_price"),
     exitPrice: text("exit_price"),
     stopPrice: text("stop_price"),
     targetPrice: text("target_price"),
-    size: text("size").notNull(),
+    size: text("size"),
     /** Money in minor units of currency. P&L is before fees; null while the trade is open. */
     pnlMinor: integer("pnl_minor"),
     /** The P&L was worked out from a forex pair's prices, not typed: it follows them when they change. */
@@ -685,7 +709,8 @@ export const trades = sqliteTable(
     currency: text("currency").notNull().default("USD"),
     setupId: integer("setup_id").references(() => setups.id),
     lesson: text("lesson"),
-    /** Claude's review (§7), kept apart from Egor's words and shown as "Added by Claude". */
+    ...reviewColumns(),
+    /** Claude's review from before the coach had three parts. Not written any more, still shown. */
     claudeNotes: text("claude_notes"),
     claudeFlags: text("claude_flags", { mode: "json" }).$type<string[]>(),
     claudeAddition: text("claude_addition"),
@@ -700,6 +725,51 @@ export const trades = sqliteTable(
   },
   (t) => [index("trades_entry_idx").on(t.entryAt), index("trades_dedupe_idx").on(t.dedupeKey)],
 );
+
+/** A trade Egor planned, taken or not. For journaling only: never part of the stats. */
+export const tradePlans = sqliteTable(
+  "trade_plans",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** The app day it was planned for. */
+    day: text("day").notNull(),
+    kind: text("kind", { enum: PLAN_KINDS }).notNull().default("live"),
+    source: text("source", { enum: LOGGED_SOURCES }).notNull().default("futures"),
+    instrument: text("instrument"),
+    direction: text("direction", { enum: DIRECTIONS }),
+    /** Decimal strings, as on trades. */
+    entryPrice: text("entry_price"),
+    stopPrice: text("stop_price"),
+    targetPrice: text("target_price"),
+    size: text("size"),
+    setupId: integer("setup_id").references(() => setups.id),
+    /** "Why I believe in this trade" and "What would cancel the idea". */
+    belief: text("belief"),
+    cancelIf: text("cancel_if"),
+    status: text("status", { enum: PLAN_STATUSES }).notNull().default("watching"),
+    /** Why it wasn't filled or was skipped. */
+    reason: text("reason"),
+    priceAfter: text("price_after", { enum: PRICE_AFTER }),
+    /** The trade it became. */
+    tradeId: integer("trade_id").references(() => trades.id),
+    ...reviewColumns(),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("trade_plans_day_idx").on(t.day), index("trade_plans_trade_idx").on(t.tradeId)],
+);
+
+/** The wrap-up of a trading day. The plan and mood before it are in trading_sessions. */
+export const tradingDays = sqliteTable("trading_days", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull().unique(),
+  comment: text("comment"),
+  noTradesReason: text("no_trades_reason", { enum: NO_TRADE_REASONS }),
+  coach: text("coach", { mode: "json" }).$type<CoachReview>(),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 export const tradeTagLinks = sqliteTable(
   "trade_tag_links",
@@ -742,14 +812,16 @@ export const ruleResults = sqliteTable(
   (t) => [primaryKey({ columns: [t.tradeId, t.ruleId] })],
 );
 
-/** A screenshot in blob storage: key/thumb.webp and key/full.webp (≤ 1600 px). */
+/** A screenshot of a trade, a plan or a day (exactly one), in blob storage: key/thumb.webp and key/full.webp (≤ 1600 px). */
 export const tradeScreenshots = sqliteTable(
   "trade_screenshots",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    tradeId: integer("trade_id")
-      .notNull()
-      .references(() => trades.id),
+    tradeId: integer("trade_id").references(() => trades.id),
+    planId: integer("plan_id").references(() => tradePlans.id),
+    dayId: integer("day_id").references(() => tradingDays.id),
+    /** Plans only: taken later, to show what price did afterwards. */
+    after: integer("after", { mode: "boolean" }).notNull().default(false),
     key: text("key").notNull().unique(),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
@@ -757,21 +829,24 @@ export const tradeScreenshots = sqliteTable(
     note: text("note"),
     createdAt: createdAt(),
   },
-  (t) => [index("trade_screenshots_trade_idx").on(t.tradeId)],
+  (t) => [
+    index("trade_screenshots_trade_idx").on(t.tradeId),
+    index("trade_screenshots_plan_idx").on(t.planId),
+    index("trade_screenshots_day_idx").on(t.dayId),
+  ],
 );
 
-/** Egor's comments on a trade, oldest first. */
+/** Egor's comments on a trade or a plan (exactly one), oldest first. */
 export const tradeComments = sqliteTable(
   "trade_comments",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    tradeId: integer("trade_id")
-      .notNull()
-      .references(() => trades.id),
+    tradeId: integer("trade_id").references(() => trades.id),
+    planId: integer("plan_id").references(() => tradePlans.id),
     body: text("body").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("trade_comments_trade_idx").on(t.tradeId)],
+  (t) => [index("trade_comments_trade_idx").on(t.tradeId), index("trade_comments_plan_idx").on(t.planId)],
 );
 
 export const activityLog = sqliteTable("activity_log", {
@@ -784,7 +859,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -808,5 +883,7 @@ export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
+export type TradePlan = typeof tradePlans.$inferSelect;
+export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;

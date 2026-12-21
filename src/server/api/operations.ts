@@ -11,7 +11,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/focus";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, type StatGroup, type StatLine } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine } from "@/lib/trading";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
 import * as focus from "@/server/services/focus";
 import * as sleep from "@/server/services/sleep";
@@ -37,7 +37,10 @@ import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
 import * as tradeImport from "@/server/services/trade-import";
+import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
+import * as tradingDays from "@/server/services/trading-days";
+import type { Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
@@ -67,9 +70,11 @@ type Definition<I extends z.ZodObject, O extends z.ZodType> = {
   images?: (output: z.output<O>) => string[];
   /** The module whose switch in Settings → Integrations decides whether Claude (MCP) may use it. */
   module?: ClaudeModule | ((input: z.output<I>) => ClaudeModule | null);
+  /** Claude (MCP) only: throws when it may not do this now. */
+  guard?: (input: z.output<I>) => void;
 };
 
-export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say" | "module" | "images"> & {
+export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say" | "module" | "images" | "guard"> & {
   scope: ApiToken["scope"];
   say?: (output: unknown) => string;
   images?: (output: unknown) => string[];
@@ -77,7 +82,7 @@ export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" |
   call: (input: unknown, caller: Caller) => unknown;
 };
 
-function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, images, module, ...rest }: Definition<I, O>): Operation {
+function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, images, module, guard, ...rest }: Definition<I, O>): Operation {
   return {
     ...rest,
     scope: log ? "write" : "read",
@@ -91,6 +96,7 @@ function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, 
       // The switches are about Claude: Shortcuts and other REST callers aren't affected.
       const owner = typeof module === "function" ? module(input) : module;
       if (owner && source === "mcp") requireClaudeAccess(owner);
+      if (source === "mcp") guard?.(input);
       if (!log) return run(input);
       return getDb().transaction(() => {
         const output = run(input);
@@ -319,23 +325,82 @@ const inboxItemOutput = z.object({
 const named = z.object({ id, name: z.string() });
 const moneyText = z.string().describe("A decimal in the trade's currency.");
 
+const commentOutput = z.array(z.object({ id, body: z.string(), createdAt: z.string() })).describe("Egor's own words.");
+const screenshotOutput = z
+  .array(
+    z.object({
+      id,
+      key: z.string(),
+      width: z.number().int(),
+      height: z.number().int(),
+      note: z.string().nullable().describe("Egor's comment on this one."),
+      after: z.boolean().describe("Plans: taken later, to show what price did afterwards."),
+      thumb: z.string(),
+      full: z.string(),
+    }),
+  )
+  .describe("thumb and full are links on this site, valid for about 10 minutes.") satisfies z.ZodType<Screenshot[]>;
+const coachOutput = z
+  .object({ wentWrong: z.string(), didWell: z.string(), nextTime: z.string(), couldntRead: z.string().nullable(), reviewedAt: z.string() })
+  .nullable()
+  .describe("Claude's review, kept apart from Egor's words.") satisfies z.ZodType<CoachReview | null>;
+const fromScreenshot = z.array(z.string()).describe("Fields Claude read from a screenshot and Egor hasn't changed.");
+const keysOf = (...groups: (Screenshot[] | undefined)[]) => groups.flatMap((shots) => shots?.map((shot) => shot.key) ?? []);
+
+const planRow = z.object({
+  id,
+  day: calendarDate,
+  kind: z.enum(PLAN_KINDS),
+  source: z.enum(LOGGED_SOURCES),
+  instrument: z.string().nullable(),
+  direction: z.enum(DIRECTIONS).nullable(),
+  entryPrice: z.string().nullable(),
+  stopPrice: z.string().nullable(),
+  targetPrice: z.string().nullable(),
+  size: z.string().nullable(),
+  setup: named.nullable(),
+  status: z.enum(PLAN_STATUSES),
+  reason: z.string().nullable(),
+  priceAfter: z.enum(PRICE_AFTER).nullable(),
+  overdue: z.boolean().describe("Its day is over and it's still watching or order_placed: ask Egor what happened."),
+  tradeId: id.nullable().describe("The trade it became."),
+  screenshots: z.number().int(),
+  reviewed: z.boolean(),
+  reviewQueued: z.boolean(),
+}) satisfies z.ZodType<plans.PlanRow>;
+
+const planOutput = planRow.omit({ reviewed: true }).extend({
+  belief: z.string().nullable().describe("Why he believes in this trade."),
+  cancelIf: z.string().nullable().describe("What would cancel the idea."),
+  comments: commentOutput,
+  screenshots: screenshotOutput,
+  fromScreenshot,
+  coach: coachOutput,
+  createdAt: z.string(),
+}) satisfies z.ZodType<plans.PlanView>;
+const onePlan = z.object({ plan: planOutput });
+
+const missingOutput = z.array(z.enum(NEEDED_DETAILS)).describe("Details it still needs. Until this is empty the trade isn't in the stats.");
+
 const tradeOutput = z.object({
   id,
   source: z.enum(TRADE_SOURCES),
   kind: z.enum(TRADE_KINDS).describe("live, paper (a demo account) or backtest (practice on past charts)."),
   account: named.extend({ currency: z.string() }).nullable(),
-  instrument: z.string(),
-  direction: z.enum(DIRECTIONS),
-  entryAt: z.string(),
-  exitAt: z.string().nullable().describe("null while the trade is open."),
+  instrument: z.string().nullable(),
+  direction: z.enum(DIRECTIONS).nullable(),
+  entryAt: z.string().nullable().describe("null when the time isn't known."),
+  exitAt: z.string().nullable(),
   day: calendarDate.describe("The app day of the entry."),
-  entryTime: z.string().describe("HH:MM in Dublin time."),
+  missing: missingOutput,
+  open: z.boolean(),
+  entryTime: z.string().nullable().describe("HH:MM in Dublin time."),
   exitTime: z.string().nullable(),
-  entryPrice: z.string(),
+  entryPrice: z.string().nullable(),
   exitPrice: z.string().nullable(),
   stopPrice: z.string().nullable(),
   targetPrice: z.string().nullable(),
-  size: z.string(),
+  size: z.string().nullable(),
   currency: z.string(),
   pnl: moneyText.nullable().describe("Before fees."),
   pnlAuto: z.boolean().describe("The P&L was worked out from a forex pair's prices, not typed or imported."),
@@ -353,14 +418,15 @@ const tradeOutput = z.object({
   emotions: z.array(named),
   rules: z.array(named.extend({ result: z.enum(RULE_RESULTS) })).describe("Rules Egor marked. A rule that isn't here wasn't checked."),
   lesson: z.string().nullable(),
-  comments: z.array(z.object({ id, body: z.string(), createdAt: z.string() })).describe("Egor's own words."),
-  screenshots: z
-    .array(z.object({ id, key: z.string(), width: z.number().int(), height: z.number().int(), note: z.string().nullable().describe("Egor's comment on this one."), thumb: z.string(), full: z.string() }))
-    .describe("thumb and full are links on this site, valid for about 10 minutes."),
+  comments: commentOutput,
+  screenshots: screenshotOutput,
+  plan: planOutput.nullable().describe("The planned trade it came from."),
+  fromScreenshot,
+  coach: coachOutput,
   claude: z
     .object({ notes: z.string().nullable(), flags: z.array(z.string()), addition: z.string().nullable(), reviewedAt: z.string() })
     .nullable()
-    .describe("Claude's review, kept apart from Egor's words."),
+    .describe("An older review by Claude, from before coach replaced it."),
   reviewQueued: z.boolean(),
   importId: id.nullable(),
   createdAt: z.string(),
@@ -368,14 +434,54 @@ const tradeOutput = z.object({
 
 const oneTrade = z.object({ trade: tradeOutput });
 
+const tradeRow = z.object({
+  id,
+  source: z.enum(TRADE_SOURCES),
+  kind: z.enum(TRADE_KINDS),
+  open: z.boolean(),
+  instrument: z.string().nullable(),
+  direction: z.enum(DIRECTIONS).nullable(),
+  day: calendarDate,
+  entryTime: z.string().nullable(),
+  missing: missingOutput,
+  currency: z.string(),
+  net: z.string().nullable(),
+  netMinor: z.number().int().nullable(),
+  r: z.number().nullable(),
+  pips: z.number().nullable().describe("Forex pairs only."),
+  outcome: z.enum(["win", "loss", "breakeven"]).nullable(),
+  setup: z.string().nullable(),
+  screenshots: z.number().int(),
+  reviewed: z.boolean().describe("Claude has reviewed it."),
+  reviewQueued: z.boolean(),
+}) satisfies z.ZodType<trading.TradeRow>;
+
 const sessionOutput = z.object({
   date: calendarDate,
   plan: z.string().nullable(),
   bias: z.enum(BIASES).nullable(),
   maxTrades: z.number().int().nullable(),
   mood: z.number().int().nullable().describe("Pre-session mood, 1 to 5."),
-  trades: z.number().int().describe("Trades entered that day."),
+  trades: z.number().int().describe("Live and paper trades taken that day. Planned trades don't count."),
 }) satisfies z.ZodType<trading.SessionView>;
+
+const dayOutput = z.object({
+  date: calendarDate,
+  session: sessionOutput,
+  plans: z.array(planRow),
+  trades: z.array(tradeRow),
+  wrapUp: z
+    .object({
+      comment: z.string().nullable().describe("Egor's own words."),
+      noTradesReason: z.enum(NO_TRADE_REASONS).nullable(),
+      screenshots: screenshotOutput,
+      coach: coachOutput,
+      reviewQueued: z.boolean(),
+    })
+    .nullable()
+    .describe("null when the day hasn't been wrapped up."),
+}) satisfies z.ZodType<tradingDays.DayView>;
+const oneDay = z.object({ day: dayOutput });
 
 const statLine = z.object({
   trades: z.number().int(),
@@ -438,7 +544,16 @@ function tradeLog(action: string, verb: string) {
     action,
     entity: "trade",
     entityId: trade.id,
-    summary: `${verb} ${trade.instrument} ${trade.direction} (${trade.day})`,
+    summary: `${verb} ${tradeName(trade, "a trade")} (${trade.day})`,
+  });
+}
+
+function planLog(action: string, verb: string) {
+  return ({ plan }: z.output<typeof onePlan>): LogEntry => ({
+    action,
+    entity: "trade_plan",
+    entityId: plan.id,
+    summary: `${verb} the plan ${tradeName(plan, "for a trade")} (${plan.day}, ${PLAN_STATUS_LABELS[plan.status].toLowerCase()})`,
   });
 }
 
@@ -455,7 +570,7 @@ const aiJobOutput = z.object({
   error: z.string().nullable().describe("Why it was dismissed."),
 }) satisfies z.ZodType<aiQueue.AiJobView>;
 
-const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line or the trade.") });
+const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, or the trade, plan or day.") });
 
 const queueOutput = z.object({
   total: z.number().int(),
@@ -1314,7 +1429,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, or the trade). Screenshots and photos come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, or the trade, planned trade or trading day to review). Screenshots and photos come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -1325,21 +1440,26 @@ export const operations: Operation[] = [
       item: inboxItemOutput.nullable(),
       lists: z.array(listOutput).nullable(),
       trade: tradeOutput.nullable(),
+      plan: planOutput.nullable(),
+      day: dayOutput.nullable(),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
-    images: ({ item, trade }) => [...(item?.photo ? [item.photo.key] : []), ...(trade?.screenshots.map((shot) => shot.key) ?? [])],
+    images: ({ item, trade, plan, day }) => [
+      ...(item?.photo ? [item.photo.key] : []),
+      ...keysOf(trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.wrapUp?.screenshots),
+    ],
     module: jobModule,
   }),
   operation({
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade: claudeNotes and claudeFlags, claudeAddition if useful. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell and nextTime, plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
-    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable() }),
-    run: (input) => aiQueue.completeJob(input),
+    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), skipped: z.array(z.string()) }),
+    run: (input) => aiQueue.completeParsedJob(input),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,
   }),
@@ -1514,28 +1634,7 @@ export const operations: Operation[] = [
     path: "/trades",
     input: trading.tradeFilter,
     output: z.object({
-      trades: z.array(
-        z.object({
-          id,
-          source: z.enum(TRADE_SOURCES),
-          kind: z.enum(TRADE_KINDS),
-          open: z.boolean(),
-          instrument: z.string(),
-          direction: z.enum(DIRECTIONS),
-          day: calendarDate,
-          entryTime: z.string(),
-          currency: z.string(),
-          net: z.string().nullable(),
-          netMinor: z.number().int().nullable(),
-          r: z.number().nullable(),
-          pips: z.number().nullable().describe("Forex pairs only."),
-          outcome: z.enum(["win", "loss", "breakeven"]).nullable(),
-          setup: z.string().nullable(),
-          screenshots: z.number().int(),
-          reviewed: z.boolean().describe("Claude has reviewed it."),
-          reviewQueued: z.boolean(),
-        }),
-      ),
+      trades: z.array(tradeRow),
       from: calendarDate,
       to: calendarDate,
       next: id.nullable().describe("Pass as before for the next page; null at the end."),
@@ -1546,19 +1645,19 @@ export const operations: Operation[] = [
   operation({
     name: "get_trade",
     title: "Get a trade",
-    description: "One trade in full: prices, P&L, R, tags, rules, Egor's comments, screenshots (as images) and Claude's review.",
+    description: "One trade in full: prices, P&L, R, tags, rules, Egor's comments, screenshots (as images, then its plan's), the plan it came from and Claude's review.",
     method: "GET",
     path: "/trades/{id}",
     input: byId,
     output: oneTrade,
     run: ({ id: tradeId }) => ({ trade: trading.getTrade(tradeId) }),
-    images: ({ trade }) => trade.screenshots.map((shot) => shot.key),
+    images: ({ trade }) => keysOf(trade.screenshots, trade.plan?.screenshots),
     module: "trading",
   }),
   operation({
     name: "add_trade",
     title: "Log a trade",
-    description: "Log a futures or forex trade: live, paper or a backtest (kind). Only instrument, direction, entry time, entry price and size are needed; add the exit and P&L once it's closed. It's queued for review.",
+    description: "Log a futures or forex trade: live, paper or a backtest (kind). Nothing is required except one thing filled in, but until it has an instrument, direction, entry time, entry price and size it isn't in the stats. A trade Egor only planned goes to add_trade_plan; one that came from a plan takes its planId. It's queued for review.",
     method: "POST",
     path: "/trades",
     input: trading.tradeInput,
@@ -1577,6 +1676,7 @@ export const operations: Operation[] = [
     input: trading.tradeUpdate,
     output: oneTrade,
     run: (input) => ({ trade: trading.updateParsedTrade(input) }),
+    guard: ({ id: tradeId }) => aiQueue.requireNotInReview("review_trade", tradeId),
     log: tradeLog("update", "Updated"),
     module: "trading",
   }),
@@ -1627,6 +1727,7 @@ export const operations: Operation[] = [
       currency: z.string().nullable(),
       currencies: z.array(z.string()).describe("Currencies with trades in the range."),
       open: z.number().int().describe("Trades without a P&L yet: left out."),
+      needDetails: z.number().int().describe("Trades missing a detail such as the size: left out."),
       overall: statLine,
       bySetup: z.array(statGroup),
       byWeekday: z.array(statGroup),
@@ -1659,7 +1760,87 @@ export const operations: Operation[] = [
     input: trading.sessionInput,
     output: z.object({ session: sessionOutput }),
     run: (input) => ({ session: trading.startSession(input) }),
+    guard: ({ date }) => aiQueue.requireDayNotInReview(date),
     log: ({ session }) => ({ action: "plan", entity: "trading_session", entityId: null, summary: `Planned the trading session of ${session.date}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "list_trade_plans",
+    title: "List planned trades",
+    description: "Trades Egor planned, taken or not, newest day first, as compact rows. Default: the last 30 days. They're for reflection only and are in no stat. get_trade_plan gives one in full.",
+    method: "GET",
+    path: "/trade-plans",
+    input: plans.planFilter,
+    output: z.object({ from: calendarDate, to: calendarDate, plans: z.array(planRow) }),
+    run: (input) => plans.listPlans(input),
+    module: "trading",
+  }),
+  operation({
+    name: "get_trade_plan",
+    title: "Get a planned trade",
+    description: "One planned trade in full: levels, why he believed in it, status, comments, screenshots (as images) and Claude's review.",
+    method: "GET",
+    path: "/trade-plans/{id}",
+    input: byId,
+    output: onePlan,
+    run: ({ id: planId }) => ({ plan: plans.getPlan(planId) }),
+    images: ({ plan }) => keysOf(plan.screenshots),
+    module: "trading",
+  }),
+  operation({
+    name: "add_trade_plan",
+    title: "Plan a trade",
+    description: "Save a trade Egor means to take, live or paper, for today or a past day. Nothing is required except one thing filled in. It isn't a real trade: use add_trade for those.",
+    method: "POST",
+    path: "/trade-plans",
+    input: plans.planInput,
+    output: onePlan,
+    run: (input) => ({ plan: plans.createPlan(input) }),
+    log: planLog("create", "Added"),
+    module: "trading",
+  }),
+  operation({
+    name: "update_trade_plan",
+    title: "Update a planned trade",
+    description:
+      "Change a planned trade, e.g. its status or what price did afterwards. Fields that are left out stay as they are. not_filled and skipped queue its review. tradeId links the trade it became and makes it filled. Still waiting on a past day's plan: set day to today.",
+    method: "PATCH",
+    path: "/trade-plans/{id}",
+    idempotent: true,
+    input: plans.planUpdate,
+    output: onePlan,
+    run: (input) => ({ plan: plans.updatePlan(input) }),
+    guard: ({ id: planId }) => {
+      aiQueue.requireNotInReview("review_plan", planId);
+      if (plans.planExists(planId)) aiQueue.requireNotInReview("review_trade", plans.getPlan(planId).tradeId);
+    },
+    log: planLog("update", "Updated"),
+    module: "trading",
+  }),
+  operation({
+    name: "get_trading_day",
+    title: "Get a trading day",
+    description: "One trading day: the session plan, planned trades, trades and the wrap-up with its screenshots (as images) and Claude's review. Default: today.",
+    method: "GET",
+    path: "/trading/day",
+    input: z.strictObject({ date: calendarDate.optional() }),
+    output: oneDay,
+    run: ({ date }) => ({ day: tradingDays.getTradingDay(date) }),
+    images: ({ day }) => keysOf(day.wrapUp?.screenshots),
+    module: "trading",
+  }),
+  operation({
+    name: "save_trading_day",
+    title: "Wrap up a trading day",
+    description: "Save the wrap-up of a day: Egor's comment and, if there were no trades, why. Works for past days. Fields that are left out stay as they are. It queues the day's review.",
+    method: "POST",
+    path: "/trading/day",
+    idempotent: true,
+    input: tradingDays.dayInput,
+    output: oneDay,
+    run: (input) => ({ day: tradingDays.saveTradingDay(input) }),
+    guard: ({ date }) => aiQueue.requireDayNotInReview(date),
+    log: ({ day }) => ({ action: "wrap_up", entity: "trading_day", entityId: null, summary: `Wrapped up the trading day of ${day.date}` }),
     module: "trading",
   }),
   operation({

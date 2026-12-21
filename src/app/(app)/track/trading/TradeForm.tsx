@@ -1,19 +1,18 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/Button";
+import Link from "next/link";
+import { useState } from "react";
 import { Chip } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
-import { IconButton } from "@/components/IconButton";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { forexPnl, formatPips, parsePair, tradePips, typedPrice } from "@/lib/forex";
 import { DIRECTIONS, DIRECTION_LABELS, formatPnl, KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type Direction, type TradeKind } from "@/lib/trading";
-import { uploadImage } from "@/lib/upload";
-import { createTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
+import { createTrade, updateTrade } from "@/server/actions/trading";
+import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
+import { PickedShots, useNewShots } from "./NewShots";
 
 const FORM_ID = "trade-form";
 
@@ -23,6 +22,10 @@ type Props = {
   lists: TradingLists;
   /** What a new trade starts as. */
   kind?: TradeKind;
+  /** Its day while no entry time is given. Left out: today, which the server knows. */
+  day?: string;
+  /** The planned trade this one came from: its details are filled in, and saving links the two. */
+  plan?: PlanRow;
   trade?: TradeView;
   onCreated?: (id: number) => void;
 };
@@ -44,53 +47,41 @@ export function TradeSheet({ open, onClose, trade, ...rest }: Props) {
   );
 }
 
-/** Uploads the pictures one after another. Returns what went wrong, if anything did. */
-async function uploadAll(tradeId: number, files: File[]): Promise<string | null> {
-  try {
-    for (const file of files) {
-      const link = await screenshotUploadUrl(tradeId);
-      const result = link.ok ? await uploadImage(link.data.url, file) : link;
-      if (!result.ok) return result.error;
-    }
-    return null;
-  } catch {
-    // The trade itself is saved, so this must not read as if it weren't.
-    return "Couldn't upload the image. Check your connection.";
-  }
-}
-
-function toLocal(day: string, time: string | null, iso: string | null): string {
+function toLocal(time: string | null, iso: string | null): string {
   if (!iso || !time) return "";
   // The Dublin calendar date, which differs from the app day after midnight.
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin" }).format(new Date(iso));
-  return `${date || day}T${time}`;
+  return `${date}T${time}`;
 }
 
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
-function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated, saving, setSaving }: FormProps) {
+function TradeForm({ trade, plan, day, lists, kind: startKind = "live", onClose, onCreated, saving, setSaving }: FormProps) {
   const toast = useToast();
-  const [kind, setKind] = useState<TradeKind>(trade?.kind ?? startKind);
+  const upload = useNewShots();
+  const start = trade ?? plan;
+  const [kind, setKind] = useState<TradeKind>(start?.kind ?? startKind);
   const [shots, setShots] = useState<File[]>([]);
   const [error, setError] = useState<string>();
-  const [direction, setDirection] = useState<Direction>(trade?.direction ?? "long");
-  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(trade?.source === "forex" ? "forex" : "futures");
+  const [direction, setDirection] = useState<Direction | null>(start?.direction ?? null);
+  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(start?.source === "forex" ? "forex" : "futures");
   const [tags, setTags] = useState<string[]>([]);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [values, setValues] = useState({
-    instrument: trade?.instrument ?? "",
+    instrument: start?.instrument ?? "",
     accountId: trade?.account ? String(trade.account.id) : (lists.accounts.length === 1 ? String(lists.accounts[0].id) : ""),
-    entryAt: trade ? toLocal(trade.day, trade.entryTime, trade.entryAt) : "",
-    exitAt: trade ? toLocal(trade.day, trade.exitTime, trade.exitAt) : "",
-    entryPrice: trade?.entryPrice ?? "",
+    day: trade?.day ?? plan?.day ?? day ?? "",
+    entryAt: trade ? toLocal(trade.entryTime, trade.entryAt) : "",
+    exitAt: trade ? toLocal(trade.exitTime, trade.exitAt) : "",
+    entryPrice: start?.entryPrice ?? "",
     exitPrice: trade?.exitPrice ?? "",
-    stopPrice: trade?.stopPrice ?? "",
-    targetPrice: trade?.targetPrice ?? "",
-    size: trade?.size ?? "1",
+    stopPrice: start?.stopPrice ?? "",
+    targetPrice: start?.targetPrice ?? "",
+    size: start?.size ?? "",
     // A worked-out P&L stays empty, so it keeps following the prices.
     pnl: trade?.pnlAuto ? "" : (trade?.pnl ?? ""),
     fees: trade?.fees === "0.00" ? "" : (trade?.fees ?? ""),
-    setup: trade?.setup?.name ?? "",
+    setup: start?.setup?.name ?? "",
     lesson: trade?.lesson ?? "",
     comment: "",
   });
@@ -121,15 +112,17 @@ function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated,
       source,
       kind,
       direction,
-      instrument: values.instrument,
+      instrument: orNull(values.instrument),
       accountId: values.accountId ? Number(values.accountId) : null,
-      entryAt: values.entryAt,
+      entryAt: orNull(values.entryAt),
+      // An entry time brings its own day.
+      ...(!values.entryAt && values.day && { day: values.day }),
       exitAt: orNull(values.exitAt),
-      entryPrice: values.entryPrice,
+      entryPrice: orNull(values.entryPrice),
       exitPrice: orNull(values.exitPrice),
       stopPrice: orNull(values.stopPrice),
       targetPrice: orNull(values.targetPrice),
-      size: values.size,
+      size: orNull(values.size),
       pnl: orNull(values.pnl),
       fees: values.fees.trim() || "0",
       setup: orNull(values.setup),
@@ -143,11 +136,12 @@ function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated,
         if (!result.ok) return setError(result.error);
         toast("Trade saved");
       } else {
-        const result = await createTrade({ ...fields, tags, emotions, ...(values.comment.trim() && { comment: values.comment }) });
+        const uploaded = await upload(shots);
+        if (!uploaded.ok) return setError(uploaded.error);
+        const comment = values.comment.trim();
+        const result = await createTrade({ ...fields, tags, emotions, ...(comment && { comment }), ...(plan && { planId: plan.id }) }, uploaded.images);
         if (!result.ok) return setError(result.error);
-        const failed = await uploadAll(result.data.id, shots);
-        if (failed) toast(`Trade logged, but not every screenshot: ${failed}`, { tone: "error" });
-        else toast("Trade logged, queued for Claude's review");
+        toast("Trade logged, queued for Claude's review");
         onCreated?.(result.data.id);
       }
       onClose();
@@ -162,12 +156,19 @@ function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated,
   return (
     <form id={FORM_ID} onSubmit={save} className="space-y-4">
       {error && <FieldError>{error}</FieldError>}
+      {!trade && <p className="text-small text-ink-2">Fill in what you know. A screenshot alone is enough.</p>}
+      {plan && (
+        <p className="text-small text-ink-2">
+          Filled in from your plan. Already in the journal?{" "}
+          <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent-text underline">Link it on the plan&apos;s page</Link>.
+        </p>
+      )}
       <SegmentedControl name="trade-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
       <SegmentedControl name="trade-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
       <SegmentedControl name="trade-direction" legend="Direction" options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Instrument" strong required placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
-        <Field label={forex ? "Size (lots)" : "Size (contracts)"} required {...decimal} {...bind("size")} />
+        <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+        <Field label={forex ? "Size (lots)" : "Size (contracts)"} {...decimal} {...bind("size")} />
       </div>
       {accounts.length > 0 && (
         <Field as="select" label="Account" {...bind("accountId")}>
@@ -179,10 +180,11 @@ function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated,
           ))}
         </Field>
       )}
-      <Field label={kind === "backtest" ? "Entry time on the chart" : "Entry time"} type="datetime-local" figure required {...bind("entryAt")} />
+      <Field label={kind === "backtest" ? "Entry time on the chart" : "Entry time"} type="datetime-local" figure {...bind("entryAt")} />
+      {!values.entryAt && <Field label="Day, if the time isn't known (empty is today)" type="date" figure {...bind("day")} />}
       <Field label="Exit time (empty while open)" type="datetime-local" figure {...bind("exitAt")} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Entry price" required {...decimal} {...bind("entryPrice")} />
+        <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
         <Field label="Exit price" {...decimal} {...bind("exitPrice")} />
         <Field label="Stop" {...decimal} {...bind("stopPrice")} />
         <Field label="Target" {...decimal} {...bind("targetPrice")} />
@@ -209,20 +211,17 @@ function TradeForm({ trade, lists, kind: startKind = "live", onClose, onCreated,
   );
 }
 
-type TypedPrices = Omit<Parameters<typeof tradePips>[0], "entryPrice"> & { entryPrice: string | null };
-
 /** What the pair and prices typed so far come to, and whether the P&L can be left empty. */
-function ForexLine({ prices, size, currency, typedPnl }: { prices: TypedPrices; size: string; currency: string; typedPnl: boolean }) {
-  const pair = parsePair(prices.instrument);
+function ForexLine({ prices, size, currency, typedPnl }: { prices: Parameters<typeof tradePips>[0]; size: string; currency: string; typedPnl: boolean }) {
+  const instrument = prices.instrument ?? "";
+  const pair = parsePair(instrument);
   if (!pair) {
-    if (prices.instrument.trim().length < 6) return null;
+    if (instrument.trim().length < 6) return null;
     return <p className="text-small text-ink-2">Pips and P&amp;L are worked out for currency pairs only. Type the P&amp;L for this one.</p>;
   }
-  const { entryPrice } = prices;
-  if (entryPrice === null) return null;
-  const pips = tradePips({ ...prices, entryPrice });
-  const lots = typedPrice(size);
-  const pnl = lots === null ? null : forexPnl({ ...prices, entryPrice, size: lots, currency });
+  if (prices.entryPrice === null) return null;
+  const pips = tradePips(prices);
+  const pnl = forexPnl({ ...prices, size: typedPrice(size), currency });
   const parts = [
     pips?.result != null && `Result ${formatPips(pips.result)}`,
     pips?.risk != null && `risk ${pips.risk.toFixed(1)}`,
@@ -236,58 +235,6 @@ function ForexLine({ prices, size, currency, typedPnl }: { prices: TypedPrices; 
       {!typedPnl && !canWorkOut && <p>{pair.base}{pair.quote} can&apos;t be worked out in {currency}, so type the P&amp;L.</p>}
     </div>
   );
-}
-
-/** Pictures to upload once the trade is saved. */
-function PickedShots({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <div role="group" aria-label="Screenshots" className="space-y-2">
-      <p aria-hidden className="text-label text-ink-3">Screenshots</p>
-      {files.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 desk:grid-cols-3">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${file.lastModified}-${index}`} className="relative">
-              <Preview file={file} alt={`Screenshot ${index + 1} to add`} />
-              <IconButton
-                label={`Remove screenshot ${index + 1}`}
-                onClick={() => onChange(files.filter((_, i) => i !== index))}
-                icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
-                className="absolute right-1 top-1 bg-surface"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        aria-label="Choose screenshots"
-        className="hidden"
-        onChange={(e) => {
-          onChange([...files, ...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
-      <Button variant="quiet" onClick={() => input.current?.click()}>
-        <ImagePlus aria-hidden strokeWidth={1.75} className="size-4" />
-        Add screenshots
-      </Button>
-    </div>
-  );
-}
-
-function Preview({ file, alt }: { file: File; alt: string }) {
-  const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    if (image.current) image.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={image} alt={alt} className="aspect-video w-full rounded-control border border-line object-cover" />;
 }
 
 export function ChipGroup({ legend, options, selected, onToggle }: { legend: string; options: string[]; selected: string[]; onToggle: (name: string) => void }) {

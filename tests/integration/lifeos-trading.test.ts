@@ -54,6 +54,9 @@ afterEach(() => {
   rmSync(mediaDir, { recursive: true, force: true });
 });
 
+/** Claude's three parts, as complete_ai_job takes them. */
+const parts = { wentWrong: "Nothing.", didWell: "Waited.", nextTime: "Write the target down." };
+
 const base = {
   instrument: "MES",
   direction: "long" as const,
@@ -164,7 +167,7 @@ describe("sessions, today and stats", () => {
     startSession({ plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3 });
     expect(getSession()).toEqual({ date: "2026-12-21", plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3, mood: 4, trades: 0 });
     createTrade(base);
-    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ kind: "live", currency: "USD", net: "95.80" }] });
+    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ kind: "live", currency: "USD", net: "95.80" }], openPlans: [] });
   });
 
   it("works out stats in the most used currency, with the session's mood", () => {
@@ -255,9 +258,9 @@ describe("forex", () => {
 
 describe("what goes back to Claude", () => {
   const jobs = () => getDb().select().from(aiJobs).all().map((job) => job.status);
-  const review = (id: number) => completeJob({ id, claudeNotes: "Fine." });
+  const review = (id: number) => completeJob({ id, ...parts });
   const jobId = () => listQueue().groups[0].jobs[0].id;
-  const shot = { key: "trade/x", width: 1, height: 1 };
+  const shot = { key: "trade/00000000-0000-4000-8000-000000000000", width: 1, height: 1 };
 
   it("queues a reviewed trade again for a screenshot, a comment on one, or a comment", () => {
     const { id } = createTrade(base);
@@ -271,7 +274,7 @@ describe("what goes back to Claude", () => {
     review(jobId());
     const [{ id: shotId }] = getTrade(id).screenshots;
     setScreenshotNote({ id: shotId, note: "Entry here" });
-    expect(getTrade(id)).toMatchObject({ reviewQueued: true, claude: { notes: "Fine." }, screenshots: [{ note: "Entry here" }] });
+    expect(getTrade(id)).toMatchObject({ reviewQueued: true, coach: parts, screenshots: [{ note: "Entry here" }] });
     review(jobId());
     setScreenshotNote({ id: shotId, note: "Entry here " });
     setScreenshotNote({ id: shotId, note: "" });
@@ -422,15 +425,25 @@ describe("review_trade and Claude's tools", () => {
     expect(empty.isError).toBe(true);
     await client.callTool({
       name: "complete_ai_job",
-      arguments: { id: jobId, claudeNotes: "Good patience at the open.", claudeFlags: ["Size doubled"], claudeAddition: "Entry was at the 5-minute high." },
+      arguments: { id: jobId, ...parts },
     });
     expect(getTrade(trade.id)).toMatchObject({
       comments: [{ body: "Felt rushed." }],
-      claude: { notes: "Good patience at the open.", flags: ["Size doubled"], addition: "Entry was at the 5-minute high." },
+      coach: { ...parts, couldntRead: null },
       reviewQueued: false,
     });
-    expect(getDb().select().from(aiJobs).get()).toMatchObject({ status: "done", result: "Reviewed, 1 flag." });
+    expect(getDb().select().from(aiJobs).get()).toMatchObject({ status: "done", result: "Reviewed." });
     expect(getDb().select().from(activityLog).all().some((a) => a.entity === "ai_job" && a.source === "mcp")).toBe(true);
+  });
+
+  it("takes times and money over MCP as they were sent", async () => {
+    const client = await mcpClient(newToken("write"));
+    const added = await client.callTool({ name: "add_trade", arguments: { ...base, size: "2" } });
+    expect(added.isError).toBeFalsy();
+    const { id } = listTrades().trades[0];
+    expect(getTrade(id)).toMatchObject({ entryTime: "14:30", pnl: "100.00", fees: "4.20" });
+    await client.callTool({ name: "update_trade", arguments: { id, pnl: "125.50" } });
+    expect(getTrade(id).pnl).toBe("125.50");
   });
 
   it("logs, updates, imports and reads trades over REST", async () => {

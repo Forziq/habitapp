@@ -98,7 +98,7 @@ describe("the AI queue", () => {
     queueInboxSort([addCapture("buy stamps\nand envelopes").id]);
     const queue = listQueue();
     expect(queue.total).toBe(2);
-    expect(queue.counts).toEqual({ split_task: 1, tag_energy: 0, sort_inbox: 1, review_trade: 0 });
+    expect(queue.counts).toEqual({ split_task: 1, tag_energy: 0, sort_inbox: 1, review_trade: 0, review_plan: 0, review_day: 0 });
     expect(queue.groups.map((g) => [g.type, g.jobs.map((j) => j.summary)])).toEqual([
       ["split_task", ["Write essay"]],
       ["sort_inbox", ["buy stamps"]],

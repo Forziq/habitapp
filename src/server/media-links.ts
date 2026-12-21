@@ -42,21 +42,33 @@ export function verifyImageUrl(key: string, variant: Variant, exp: string | null
   return sameSignature(signature(`read:${key}:${variant}:${exp}`), sig);
 }
 
-/** Where to upload one image for a trade (by id) or for a capture, valid for about 10 minutes. */
-export function uploadUrl(target: { kind: "trade"; tradeId: number } | { kind: "capture" }, now = new Date()): string {
-  const exp = expiry(now);
-  const to = target.kind === "trade" ? `trade:${target.tradeId}` : "capture";
-  return `/api/media/upload?to=${to}&exp=${exp}&sig=${signature(`upload:${to}:${exp}`)}`;
+/**
+ * What one upload is for. A trade or plan takes the image as its screenshot (after: a plan's, taken later).
+ * "journal" and "capture" only store it: the form that's being filled in saves its key.
+ */
+export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "journal" } | { kind: "capture" };
+
+function targetText(target: UploadTarget): string {
+  if (target.kind === "trade") return `trade:${target.tradeId}`;
+  if (target.kind === "plan") return `${target.after ? "plan-after" : "plan"}:${target.planId}`;
+  return target.kind;
 }
 
-export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "capture" };
+/** Where to upload one image, valid for about 10 minutes. */
+export function uploadUrl(target: UploadTarget, now = new Date()): string {
+  const exp = expiry(now);
+  const to = targetText(target);
+  return `/api/media/upload?to=${to}&exp=${exp}&sig=${signature(`upload:${to}:${exp}`)}`;
+}
 
 export function verifyUploadUrl(to: string | null, exp: string | null, sig: string | null, now = new Date()): UploadTarget | null {
   if (!to || !exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return null;
   if (!sameSignature(signature(`upload:${to}:${exp}`), sig)) return null;
-  if (to === "capture") return { kind: "capture" };
-  const match = to.match(/^trade:(\d+)$/);
-  return match ? { kind: "trade", tradeId: Number(match[1]) } : null;
+  if (to === "capture" || to === "journal") return { kind: to };
+  const match = to.match(/^(trade|plan|plan-after):(\d+)$/);
+  if (!match) return null;
+  const owner = Number(match[2]);
+  return match[1] === "trade" ? { kind: "trade", tradeId: owner } : { kind: "plan", planId: owner, after: match[1] === "plan-after" };
 }
 
 export type ImageLinks = { thumb: string; full: string };

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
-import { addDays, dayFor, startOfWeek } from "@/lib/day";
+import { addDays, dayFor, isValidDate, startOfWeek } from "@/lib/day";
 import type { TradeKind } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
@@ -25,7 +25,9 @@ import { getToday, todayHabits } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
-import { getSession, getTrade, getTradingStats, listTrades, tradingLists, tradingToday } from "@/server/services/trading";
+import { getPlan, openPlans } from "@/server/services/trade-plans";
+import { getTrade, getTradingStats, linkableTrades, tradingLists, tradingToday } from "@/server/services/trading";
+import { getTradingDay, journalDays } from "@/server/services/trading-days";
 
 /** Before any trade: the "All" range. */
 const EVERYTHING_FROM = "2000-01-01";
@@ -120,6 +122,7 @@ export async function getTodayView() {
     weekPrompt: weekPrompt(),
     alarm: lastNightAlarm(),
     trading: tradingToday(),
+    tradingLists: tradingLists(),
   };
 }
 
@@ -129,16 +132,34 @@ export async function getSleepView() {
   return { today, week: wakeWeek(), settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
-/** The journal: today's session and the trades in the chosen range. */
+/** The journal: today, plans waiting for an answer, and the days in the chosen range. */
 export async function getJournalView(filter: { days: number | null; source?: "futures" | "forex"; kind?: TradeKind; tag?: string }) {
   const { today } = await getAppContext();
   const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
   return {
     today,
-    ...listTrades({ from, to: today, source: filter.source, kind: filter.kind, tag: filter.tag, limit: 200 }),
-    session: getSession(today),
+    ...journalDays({ from, to: today, source: filter.source, kind: filter.kind, tag: filter.tag }),
+    current: getTradingDay(today),
+    unanswered: openPlans().filter((plan) => plan.overdue),
     lists: tradingLists(),
   };
+}
+
+export async function getTradingDayView(date: string) {
+  const { today } = await getAppContext();
+  if (!isValidDate(date) || date > today) return null;
+  return { today, day: getTradingDay(date), lists: tradingLists() };
+}
+
+export async function getPlanDetail(id: number) {
+  const { today } = await getAppContext();
+  try {
+    const plan = getPlan(id);
+    return { today, plan, lists: tradingLists(), linkable: plan.tradeId === null ? linkableTrades(plan) : [] };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
 }
 
 export async function getTradeView(id: number) {

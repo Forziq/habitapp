@@ -27,12 +27,15 @@ export function RValue({ r }: { r: number | null }) {
   return <span className="mono">{r === null ? "–" : formatR(r)}</span>;
 }
 
-/** A term and its value, for the facts of a trade or session. */
-export function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** A term and its value, for the facts of a trade or plan. read: Claude read it from a screenshot. */
+export function Fact({ label, read, children }: { label: string; read?: boolean; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-label text-ink-3">{label}</dt>
-      <dd className="mt-0.5 break-words">{children}</dd>
+      <dd className="mt-0.5 break-words">
+        {children}
+        {read && <span className="text-small block text-ink-2">From screenshot</span>}
+      </dd>
     </div>
   );
 }

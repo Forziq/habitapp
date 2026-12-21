@@ -15,7 +15,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
   const kind = isTradeKind(askedKind) ? askedKind : "live";
   const source = LOGGED_SOURCES.find((value) => value === askedSource);
   const range = rangeOf(days, defaultRange(kind, "90"));
-  const { currency, currencies, stats } = await getTradingStatsView({ days: range.days, kind, source, currency: asked && /^[A-Z]{3}$/.test(asked) ? asked : undefined });
+  const { currency, currencies, needDetails, stats } = await getTradingStatsView({ days: range.days, kind, source, currency: asked && /^[A-Z]{3}$/.test(asked) ? asked : undefined });
   const { overall } = stats;
   // Another type or market may not have trades in the chosen currency, so changing those drops it.
   const link = ({ currency: code, ...change }: Record<string, string>) =>
@@ -54,7 +54,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
         </nav>
       )}
       {currency === null || overall.trades === 0 ? (
-        <EmptyState title={`No ${KIND_LABELS[kind].toLowerCase()} trades with a P&L here`} message={stats.open > 0 ? `Without a P&L: ${stats.open}.` : undefined} />
+        <EmptyState title={`No ${KIND_LABELS[kind].toLowerCase()} trades with a P&L here`} message={[stats.open > 0 && `Without a P&L: ${stats.open}.`, needDetails > 0 && `Needing details: ${needDetails}.`].filter(Boolean).join(" ") || undefined} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 desk:grid-cols-4">
@@ -66,6 +66,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
           <p className="text-small px-1 text-ink-2">
             {overall.pips !== null && `${source === "forex" ? "Result" : "Forex result"}: ${formatPips(overall.pips)}. `}
             P&amp;L is after fees. Groups with fewer than {MIN_GROUP} trades are too small to judge.{stats.open > 0 && ` ${stats.open} without a P&L, not counted.`}
+            {needDetails > 0 && ` ${needDetails} ${needDetails === 1 ? "needs" : "need"} details, not counted.`}
           </p>
           {groups.map(([title, rows]) => (
             <section key={title} aria-label={title} className="space-y-1.5">

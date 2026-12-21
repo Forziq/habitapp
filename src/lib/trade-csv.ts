@@ -323,8 +323,9 @@ export function mapRow(row: Record<string, string>, mapping: CsvMapping): RowRes
   };
 }
 
-/** Same instrument, times and size: the same trade (§6 dedupe). */
-export function dedupeKey(trade: { instrument: string; entryAt: Date; exitAt: Date | null; size: string }): string {
+/** Same instrument, times and size: the same trade (§6 dedupe). Empty, matching nothing, while one of those is missing. */
+export function dedupeKey(trade: { instrument: string | null; entryAt: Date; entryTimeKnown?: boolean; exitAt: Date | null; size: string | null }): string {
+  if (!trade.instrument || !trade.size || trade.entryTimeKnown === false) return "";
   const size = trade.size.includes(".") ? trade.size.replace(/0+$/, "").replace(/\.$/, "") : trade.size;
   return [trade.instrument.trim().toUpperCase(), trade.entryAt.getTime(), trade.exitAt?.getTime() ?? "", size].join("|");
 }

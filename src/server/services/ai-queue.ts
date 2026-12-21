@@ -1,19 +1,22 @@
 // The AI queue (§7): Egor queues work with a button, Claude does it through MCP. Nothing runs by itself.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { aiJobs, inboxItems, tasks, trades, type AiJob } from "@/db/schema";
+import { aiJobs, inboxItems, tasks, tradePlans, trades, tradingDays, type AiJob } from "@/db/schema";
 import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
 import { DESTINATION_LABELS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
-import { KIND_LABELS } from "@/lib/trading";
+import { KIND_LABELS, PLAN_STATUS_LABELS, tradeName } from "@/lib/trading";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
 import { listLists, type ListItem } from "./lists";
-import { getTrade, reviewInput, setReview, tradeExists, tradingDay, type TradeView } from "./trading";
+import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView } from "./trade-plans";
+import { fillTrade, getTrade, setCoach, tradeExists, tradeFacts, type TradeView } from "./trading";
+import { getTradingDayById, setDayCoach, type DayView } from "./trading-days";
+import { coachInput, screenshotsOf, tradingDay } from "./trading-shared";
 import { appendSubtasks, isOpenTask, requireTaskItem, setEnergy, type TaskItem } from "./tasks";
 import { id } from "./validation";
 
@@ -46,17 +49,26 @@ export type JobDetail = {
   item: InboxItemView | null;
   /** For sort_inbox: lists the task can go to. */
   lists: ListItem[] | null;
-  /** For review_trade: the trade in full. Its screenshots come as images over MCP. */
+  /** For the reviews: the trade (with its plan), the plan or the day in full. Screenshots come as images over MCP. */
   trade: TradeView | null;
+  plan: PlanView | null;
+  day: DayView | null;
 };
 
-export type JobOutcome = { job: AiJobView; task: TaskItem | null; item: InboxItemView | null; trade: TradeView | null };
+type JobTarget = Pick<JobDetail, "task" | "item" | "trade" | "plan" | "day">;
+export type JobOutcome = {
+  job: AiJobView;
+  /** Reviews: fields Claude sent that were left alone, because Egor had filled them in or cleared them. */
+  skipped: string[];
+} & JobTarget;
+
+const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null };
 
 const SUMMARY_MAX = 80;
 const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading" };
 
 export const completeInput = z.object({
   id,
@@ -70,7 +82,9 @@ export const completeInput = z.object({
   energy: z.enum(ENERGY_LEVELS).optional().describe("tag_energy: how much energy the task takes."),
   destination: inboxDestination.optional().describe("sort_inbox: where the item goes. task makes a task from it."),
   task: taskFromItem.optional().describe("sort_inbox with destination task: the task's title, list and date. Left out, they're read from the note."),
-  ...reviewInput.shape,
+  ...coachInput.partial().shape,
+  tradeFields: tradeFacts.optional().describe("review_trade: empty fields of the trade that a screenshot clearly shows. Anything Egor filled in is left alone."),
+  planFields: planFacts.optional().describe("review_plan, or the plan in review_trade: empty fields that a screenshot clearly shows."),
 });
 export type CompleteInput = z.input<typeof completeInput>;
 
@@ -113,6 +127,8 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   if (TARGET_OF[type] === "tasks" && !isOpenTask(targetId)) throw notFound("Unknown task, or it's done.");
   if (TARGET_OF[type] === "inbox_items" && !isUnsorted(targetId)) throw notFound("Unknown inbox item, or it's sorted.");
   if (TARGET_OF[type] === "trades" && !tradeExists(targetId)) throw notFound("Unknown trade.");
+  if (TARGET_OF[type] === "trade_plans" && !planExists(targetId)) throw notFound("Unknown planned trade.");
+  if (TARGET_OF[type] === "trading_days") getTradingDayById(targetId);
   const existing = openJob(type, targetId);
   if (existing) return toView(existing);
   return toView(getDb().insert(aiJobs).values({ type, targetTable: TARGET_OF[type], targetId }).returning().get());
@@ -134,6 +150,26 @@ export function cancelJob(type: AiJobType, targetId: number): void {
 export function jobModule(jobId: number): ClaudeModule | null {
   const row = getDb().select({ type: aiJobs.type }).from(aiJobs).where(eq(aiJobs.id, jobId)).get();
   return row ? MODULE_OF[row.type] : null;
+}
+
+/**
+ * While Claude reviews something, what it reads off the screenshots goes through complete_ai_job, which
+ * can't overwrite Egor's words. The update tools can, so they're closed to Claude until the review ends.
+ */
+export function requireNotInReview(type: "review_trade" | "review_plan" | "review_day", targetId: number | null | undefined): void {
+  if (!targetId) return;
+  const job = getDb()
+    .select({ id: aiJobs.id })
+    .from(aiJobs)
+    .where(and(isOpen, isNotNull(aiJobs.claimedAt), eq(aiJobs.type, type), eq(aiJobs.targetId, targetId)))
+    .get();
+  if (job) {
+    throw new ServiceError("conflict", `Its review (job ${job.id}) is under way. Send what the screenshots show with complete_ai_job. If Egor asked for this change himself, finish or dismiss that job first.`);
+  }
+}
+
+export function requireDayNotInReview(date: string | undefined): void {
+  requireNotInReview("review_day", getDb().select({ id: tradingDays.id }).from(tradingDays).where(eq(tradingDays.date, date ?? tradingDay(new Date()))).get()?.id);
 }
 
 function oneLine(text: string): string {
@@ -171,9 +207,25 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .from(trades)
       .where(inArray(trades.id, rows.filter((r) => r.targetTable === "trades").map((r) => r.targetId)))
       .all()
-      .map((row) => [row.id, `${row.instrument} ${row.direction} · ${longDate(tradingDay(row.entryAt))}${row.kind === "live" ? "" : ` · ${KIND_LABELS[row.kind].toLowerCase()}`}`]),
+      .map((row) => [row.id, `${tradeName(row, "Trade")} · ${longDate(tradingDay(row.entryAt))}${row.kind === "live" ? "" : ` · ${KIND_LABELS[row.kind].toLowerCase()}`}`]),
   );
-  const names = { tasks: titles, inbox_items: notes, trades: tradeNames };
+  const planNames = new Map(
+    db
+      .select()
+      .from(tradePlans)
+      .where(inArray(tradePlans.id, rows.filter((r) => r.targetTable === "trade_plans").map((r) => r.targetId)))
+      .all()
+      .map((row) => [row.id, `${tradeName(row, "Planned trade")} · ${longDate(row.day)} · ${PLAN_STATUS_LABELS[row.status].toLowerCase()}`]),
+  );
+  const dayNames = new Map(
+    db
+      .select({ id: tradingDays.id, date: tradingDays.date })
+      .from(tradingDays)
+      .where(inArray(tradingDays.id, rows.filter((r) => r.targetTable === "trading_days").map((r) => r.targetId)))
+      .all()
+      .map((row) => [row.id, longDate(row.date)]),
+  );
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
@@ -203,21 +255,37 @@ export function getJob(jobId: number): JobDetail {
     item: row.targetTable === "inbox_items" ? getInboxItem(row.targetId) : null,
     lists: row.type === "sort_inbox" ? listLists() : null,
     trade: row.targetTable === "trades" ? getTrade(row.targetId) : null,
+    plan: row.targetTable === "trade_plans" ? getPlan(row.targetId) : null,
+    day: row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null,
   };
-}
-
-function reviewSummary({ claude }: TradeView): string {
-  const flags = claude?.flags.length ?? 0;
-  return flags ? `Reviewed, ${flags} ${flags === 1 ? "flag" : "flags"}.` : "Reviewed.";
 }
 
 function finish(jobId: number, result: string): AiJobView {
   return toView(getDb().update(aiJobs).set({ status: "done", doneAt: new Date(), result }).where(eq(aiJobs.id, jobId)).returning().get());
 }
 
+/** Fills the empty fields a review sent and returns the ones left alone, e.g. "tradeFields.size". */
+function fillFields(job: AiJob, { tradeFields, planFields }: Pick<z.output<typeof completeInput>, "tradeFields" | "planFields">): string[] {
+  if (!tradeFields && !planFields) return [];
+  const trade = job.type === "review_trade" ? getTrade(job.targetId) : null;
+  const planId = job.type === "review_plan" ? job.targetId : (trade?.plan?.id ?? null);
+  if (tradeFields && !trade) throw invalid("tradeFields are for a review_trade job.");
+  if (planFields && !planId) throw invalid(trade ? "This trade has no plan to fill in." : "There's nothing to fill in on a day.");
+  const shots = (trade?.screenshots.length ?? 0) + (planId ? screenshotsOf({ planId }).length : 0);
+  if (shots === 0) throw invalid("There's no screenshot to read fields from.");
+  return [
+    ...(tradeFields ? fillTrade(job.targetId, tradeFields).map((field) => `tradeFields.${field}`) : []),
+    ...(planFields && planId ? fillPlan(planId, planFields).map((field) => `planFields.${field}`) : []),
+  ];
+}
+
 /** Writes Claude's result to the target and closes the job, all or nothing. */
 export function completeJob(input: CompleteInput): JobOutcome {
-  const { id: jobId, summary, subtasks, energy, destination, task, ...review } = parseInput(completeInput, input);
+  return completeParsedJob(parseInput(completeInput, input));
+}
+
+/** For callers that have parsed the input already: a review's fields hold dates and minor units by then. */
+export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, ...parts }: z.output<typeof completeInput>): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -225,25 +293,40 @@ export function completeJob(input: CompleteInput): JobOutcome {
         if (!subtasks) throw invalid("A split_task job needs subtasks.");
         const done = appendSubtasks(job.targetId, subtasks);
         const steps = subtasks.length === 1 ? "1 step" : `${subtasks.length} steps`;
-        return { job: finish(jobId, summary ?? `Added ${steps}.`), task: done, item: null, trade: null };
+        return { ...NO_TARGET, job: finish(jobId, summary ?? `Added ${steps}.`), skipped: [], task: done };
       }
       case "tag_energy": {
         if (!energy) throw invalid("A tag_energy job needs energy.");
         const done = setEnergy(job.targetId, energy);
-        return { job: finish(jobId, summary ?? `Energy: ${energy}.`), task: done, item: null, trade: null };
+        return { ...NO_TARGET, job: finish(jobId, summary ?? `Energy: ${energy}.`), skipped: [], task: done };
       }
       case "sort_inbox": {
         if (!destination) throw invalid("A sort_inbox job needs a destination.");
         const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue");
         const where = sorted.task ? `task “${sorted.task.title}”` : DESTINATION_LABELS[destination].toLowerCase();
-        return { job: finish(jobId, summary ?? `Sorted to ${where}.`), task: sorted.task, item: sorted.item, trade: null };
+        return { ...NO_TARGET, job: finish(jobId, summary ?? `Sorted to ${where}.`), skipped: [], task: sorted.task, item: sorted.item };
       }
-      case "review_trade": {
-        const reviewed = setReview(job.targetId, review);
-        const reviewJob = finish(jobId, summary ?? reviewSummary(reviewed));
-        // Egor added a screenshot or comment after Claude read the trade: this review hasn't seen it.
+      case "review_trade":
+      case "review_plan":
+      case "review_day": {
+        const { wentWrong, didWell, nextTime, couldntRead } = parts;
+        if (!wentWrong || !didWell || !nextTime) throw invalid("A review needs wentWrong, didWell and nextTime.");
+        const skipped = fillFields(job, { tradeFields, planFields });
+        const review = { wentWrong, didWell, nextTime, couldntRead };
+        if (job.type === "review_trade") setCoach(job.targetId, review);
+        else if (job.type === "review_plan") setPlanCoach(job.targetId, review);
+        else setDayCoach(job.targetId, review);
+        const reviewJob = finish(jobId, summary ?? "Reviewed.");
+        // Egor added something after Claude read it: this review hasn't seen that.
         if (job.status === "queued" && job.claimedAt !== null) queueJobRow(job.type, job.targetTable, job.targetId);
-        return { job: reviewJob, task: null, item: null, trade: getTrade(job.targetId) };
+        return {
+          ...NO_TARGET,
+          job: reviewJob,
+          skipped,
+          trade: job.type === "review_trade" ? getTrade(job.targetId) : null,
+          plan: job.type === "review_plan" ? getPlan(job.targetId) : null,
+          day: job.type === "review_day" ? getTradingDayById(job.targetId) : null,
+        };
       }
     }
   });
