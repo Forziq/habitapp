@@ -135,8 +135,8 @@ test("every section in the settings nav opens", async ({ page }) => {
   await signIn(page);
   await page.goto("/settings");
   const links = page.getByRole("navigation", { name: "Settings sections" }).getByRole("link");
+  await expect(links).toHaveCount(7);
   const paths = await links.evaluateAll((all) => all.map((link) => link.getAttribute("href")!));
-  expect(paths).toHaveLength(7);
   for (const path of paths) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(200);
