@@ -13,6 +13,8 @@ import { INBOX_DESTINATIONS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_REASONS } from "@/lib/focus";
+import type { CsvMapping, Preset } from "@/lib/trade-csv";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, RULE_RESULTS, TAG_POLARITIES, TRADE_SOURCES } from "@/lib/trading";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -481,7 +483,7 @@ export const inboxItems = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     text: text("text").notNull(),
-    /** A photo in blob storage, once photos arrive (phase 19). */
+    /** The key of its photo in image storage. */
     photoKey: text("photo_key"),
     createdAt: createdAt(),
     sortedAt: integer("sorted_at", { mode: "timestamp_ms" }),
@@ -573,6 +575,199 @@ export const alarmLogs = sqliteTable(
   (t) => [index("alarm_logs_set_idx").on(t.setAt)],
 );
 
+// The trading journal (§6). One trades table for every source; Solana joins in phases 25–26.
+
+export const tradingAccounts = sqliteTable("trading_accounts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  source: text("source", { enum: LOGGED_SOURCES }).notNull(),
+  /** ISO 4217. Every trade in the account is in it. */
+  currency: text("currency").notNull().default("USD"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** What the trade was: a named setup ("Opening range break"). */
+export const setups = sqliteTable("setups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** Mistake or positive tags, shared by every source. Archiving hides one from pickers and keeps its history. */
+export const tradeTags = sqliteTable("trade_tags", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  polarity: text("polarity", { enum: TAG_POLARITIES }).notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const emotions = sqliteTable("emotions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const tradingRules = sqliteTable("trading_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** A trading day's plan and the pre-session mood tap. One per app day. */
+export const tradingSessions = sqliteTable("trading_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull().unique(),
+  plan: text("plan"),
+  bias: text("bias", { enum: BIASES }),
+  maxTrades: integer("max_trades"),
+  /** 1–5, asked only here. */
+  mood: integer("mood"),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** A column mapping saved for reuse, one per platform export. */
+export const csvTemplates = sqliteTable("csv_templates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  preset: text("preset").$type<Preset>(),
+  source: text("source", { enum: LOGGED_SOURCES }).notNull(),
+  accountId: integer("account_id").references(() => tradingAccounts.id),
+  mapping: text("mapping", { mode: "json" }).$type<CsvMapping>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export type ImportProblem = { row: number; error: string };
+
+/** One CSV import and its report. */
+export const tradeImports = sqliteTable("trade_imports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  templateId: integer("template_id").references(() => csvTemplates.id),
+  filename: text("filename").notNull(),
+  rows: integer("rows").notNull(),
+  imported: integer("imported").notNull(),
+  duplicates: integer("duplicates").notNull(),
+  problems: text("problems", { mode: "json" }).$type<ImportProblem[]>().notNull(),
+  createdAt: createdAt(),
+});
+
+export const trades = sqliteTable(
+  "trades",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    source: text("source", { enum: TRADE_SOURCES }).notNull(),
+    accountId: integer("account_id").references(() => tradingAccounts.id),
+    instrument: text("instrument").notNull(),
+    direction: text("direction", { enum: DIRECTIONS }).notNull(),
+    entryAt: integer("entry_at", { mode: "timestamp_ms" }).notNull(),
+    exitAt: integer("exit_at", { mode: "timestamp_ms" }),
+    /** Prices and size are decimal strings, exactly as entered or exported. */
+    entryPrice: text("entry_price").notNull(),
+    exitPrice: text("exit_price"),
+    stopPrice: text("stop_price"),
+    targetPrice: text("target_price"),
+    size: text("size").notNull(),
+    /** Money in minor units of currency. P&L is before fees; null while the trade is open. */
+    pnlMinor: integer("pnl_minor"),
+    /** Costs: commission, exchange fees, swap. */
+    feesMinor: integer("fees_minor").notNull().default(0),
+    currency: text("currency").notNull().default("USD"),
+    setupId: integer("setup_id").references(() => setups.id),
+    lesson: text("lesson"),
+    /** Claude's review (§7), kept apart from Egor's words and shown as "Added by Claude". */
+    claudeNotes: text("claude_notes"),
+    claudeFlags: text("claude_flags", { mode: "json" }).$type<string[]>(),
+    claudeAddition: text("claude_addition"),
+    claudeReviewedAt: integer("claude_reviewed_at", { mode: "timestamp_ms" }),
+    importId: integer("import_id").references(() => tradeImports.id),
+    /** Instrument, times and size: an import skips a trade it already has. */
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    /** Removed in the app. Kept for the activity history; left out everywhere else. */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("trades_entry_idx").on(t.entryAt), index("trades_dedupe_idx").on(t.dedupeKey)],
+);
+
+export const tradeTagLinks = sqliteTable(
+  "trade_tag_links",
+  {
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id),
+    tagId: integer("tag_id")
+      .notNull()
+      .references(() => tradeTags.id),
+  },
+  (t) => [primaryKey({ columns: [t.tradeId, t.tagId] })],
+);
+
+export const tradeEmotions = sqliteTable(
+  "trade_emotions",
+  {
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id),
+    emotionId: integer("emotion_id")
+      .notNull()
+      .references(() => emotions.id),
+  },
+  (t) => [primaryKey({ columns: [t.tradeId, t.emotionId] })],
+);
+
+/** A rule marked on a trade. An active rule with no row hasn't been checked. */
+export const ruleResults = sqliteTable(
+  "rule_results",
+  {
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id),
+    ruleId: integer("rule_id")
+      .notNull()
+      .references(() => tradingRules.id),
+    result: text("result", { enum: RULE_RESULTS }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tradeId, t.ruleId] })],
+);
+
+/** A screenshot in blob storage: key/thumb.webp and key/full.webp (≤ 1600 px). */
+export const tradeScreenshots = sqliteTable(
+  "trade_screenshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id),
+    key: text("key").notNull().unique(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("trade_screenshots_trade_idx").on(t.tradeId)],
+);
+
+/** Egor's comments on a trade, oldest first. */
+export const tradeComments = sqliteTable(
+  "trade_comments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tradeId: integer("trade_id")
+      .notNull()
+      .references(() => trades.id),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("trade_comments_trade_idx").on(t.tradeId)],
+);
+
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
@@ -583,7 +778,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -606,3 +801,6 @@ export type Activity = typeof activityLog.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
+export type Trade = typeof trades.$inferSelect;
+export type TradingSession = typeof tradingSessions.$inferSelect;
+export type CsvTemplate = typeof csvTemplates.$inferSelect;

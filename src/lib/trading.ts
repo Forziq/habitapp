@@ -1,0 +1,256 @@
+// The trading journal (§6): one trades model for every source. Money is kept in integer
+// minor units (cents) and prices and sizes as decimal strings, so nothing is ever a float
+// until it is shown or turned into a ratio.
+import { dublinParts, weekdayIndex } from "./day";
+
+/** solana is reserved for the Solana journal merge (phases 25–26). */
+export const TRADE_SOURCES = ["futures", "forex", "solana"] as const;
+export type TradeSource = (typeof TRADE_SOURCES)[number];
+/** The sources trades can be logged or imported for now. */
+export const LOGGED_SOURCES = ["futures", "forex"] as const satisfies readonly TradeSource[];
+export const SOURCE_LABELS: Record<TradeSource, string> = { futures: "Futures", forex: "Forex", solana: "Solana" };
+
+export const DIRECTIONS = ["long", "short"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+export const DIRECTION_LABELS: Record<Direction, string> = { long: "Long", short: "Short" };
+
+export const BIASES = ["long", "short", "neutral"] as const;
+export type Bias = (typeof BIASES)[number];
+export const BIAS_LABELS: Record<Bias, string> = { long: "Long", short: "Short", neutral: "Neutral" };
+
+export const TAG_POLARITIES = ["mistake", "positive"] as const;
+export type TagPolarity = (typeof TAG_POLARITIES)[number];
+
+export const RULE_RESULTS = ["followed", "broken"] as const;
+export type RuleResult = (typeof RULE_RESULTS)[number];
+
+/** The pre-session mood tap: the only mood the app asks for (§6). */
+export const MOODS = [1, 2, 3, 4, 5] as const;
+export const MOOD_LABELS: Record<number, string> = { 1: "Awful", 2: "Low", 3: "Okay", 4: "Good", 5: "Great" };
+export const MOOD_REASON = "Asked only before trading: the reviews compare it with rule breaks and results.";
+
+export const CURRENCY_RE = /^[A-Z]{3}$/;
+const UNSIGNED_RE = /^\d+(\.\d+)?$/;
+
+/** Groups with fewer trades than this are shown greyed out, without a judgement. */
+export const MIN_GROUP = 10;
+
+/**
+ * Cleans a number as platforms export it: "$1,234.50", "(25.00)", "1 234,5", "−3".
+ * Returns a plain decimal string ("1234.50", "-25.00") or null when it isn't a number.
+ */
+export function parseDecimal(raw: string | number | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null;
+  let text = String(raw).trim();
+  if (text === "") return null;
+  let negative = false;
+  text = text.replace(/[\s\u00a0\u202f'$€£¥]/g, "").replace(/[A-Za-z]{3}$/, "").replace(/^[A-Za-z]{3}/, "");
+  if (/^\(.*\)$/.test(text)) {
+    negative = true;
+    text = text.slice(1, -1);
+  }
+  if (/^[-−–]/.test(text)) {
+    negative = !negative;
+    text = text.slice(1);
+  } else if (text.startsWith("+")) {
+    text = text.slice(1);
+  }
+  const lastComma = text.lastIndexOf(",");
+  const lastDot = text.lastIndexOf(".");
+  if (lastComma !== -1 && lastDot !== -1) {
+    // Both: whichever comes last is the decimal mark.
+    text = lastComma > lastDot ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, "");
+  } else if (lastComma !== -1) {
+    // Only commas: one comma followed by 1–2 digits is a decimal comma, anything else groups thousands.
+    const decimals = text.length - lastComma - 1;
+    text = text.split(",").length === 2 && decimals > 0 && decimals <= 2 ? text.replace(",", ".") : text.replace(/,/g, "");
+  }
+  if (text.startsWith(".")) text = `0${text}`;
+  if (!UNSIGNED_RE.test(text)) return null;
+  text = text.replace(/^0+(?=\d)/, "");
+  return negative && !/^0(\.0+)?$/.test(text) ? `-${text}` : text;
+}
+
+/** A decimal string in minor units (2 decimals), rounded half away from zero. */
+export function toMinor(decimal: string): number {
+  const negative = decimal.startsWith("-");
+  const [whole, fraction = ""] = (negative ? decimal.slice(1) : decimal).split(".");
+  const padded = `${fraction}000`;
+  let minor = Number(whole) * 100 + Number(padded.slice(0, 2));
+  if (Number(padded[2]) >= 5) minor += 1;
+  if (!Number.isSafeInteger(minor)) throw new RangeError("Amount too large.");
+  return negative && minor !== 0 ? -minor : minor;
+}
+
+/** Money as typed or exported, in minor units, or null when it isn't a number. */
+export function parseMoney(raw: string | number | null | undefined): number | null {
+  const decimal = parseDecimal(raw);
+  return decimal === null ? null : toMinor(decimal);
+}
+
+/** "12.50" for 1250: for forms. */
+export function minorToDecimal(minor: number): string {
+  const sign = minor < 0 ? "-" : "";
+  const abs = Math.abs(minor);
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+/** "+$12.50", "−€3.00": always signed, for P&L. */
+export function formatPnl(minor: number, currency: string): string {
+  const amount = new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Math.abs(minor) / 100);
+  if (minor === 0) return amount;
+  return `${minor > 0 ? "+" : "−"}${amount}`;
+}
+
+export function formatR(r: number): string {
+  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(2)}R`;
+}
+
+/** P&L after fees. Null while the trade is open (no P&L yet). */
+export function netMinor(pnlMinor: number | null, feesMinor: number): number | null {
+  return pnlMinor === null ? null : pnlMinor - feesMinor;
+}
+
+export type RInput = { direction: Direction; entryPrice: string; exitPrice: string | null; stopPrice: string | null };
+
+/**
+ * Realised R from prices: the move from entry to exit over the risk from entry to stop.
+ * Null without an exit or a stop, or when the stop isn't on the losing side of the entry.
+ * Fees aren't in it: it measures the trade, not the account.
+ */
+export function tradeR({ direction, entryPrice, exitPrice, stopPrice }: RInput): number | null {
+  if (exitPrice === null || stopPrice === null) return null;
+  const entry = Number(entryPrice);
+  const exit = Number(exitPrice);
+  const stop = Number(stopPrice);
+  const risk = direction === "long" ? entry - stop : stop - entry;
+  if (!(risk > 0)) return null;
+  const move = direction === "long" ? exit - entry : entry - exit;
+  return Math.round((move / risk) * 100) / 100;
+}
+
+export type Outcome = "win" | "loss" | "breakeven";
+export function outcomeOf(net: number): Outcome {
+  return net > 0 ? "win" : net < 0 ? "loss" : "breakeven";
+}
+
+/** One trade as the stats need it. */
+export type StatTrade = {
+  /** Net P&L in minor units; null while open (left out of the stats). */
+  net: number | null;
+  r: number | null;
+  setup: string | null;
+  entryAt: Date;
+  emotions: string[];
+  /** The pre-session mood of the trade's day. */
+  mood: number | null;
+};
+
+export type StatLine = {
+  trades: number;
+  wins: number;
+  losses: number;
+  breakevens: number;
+  /** wins ÷ (wins + losses); breakevens are left out. Null with neither. */
+  winRate: number | null;
+  net: number;
+  /** Mean net P&L per trade (minor units, rounded). */
+  expectancy: number | null;
+  avgWin: number | null;
+  avgLoss: number | null;
+  /** Σ wins ÷ |Σ losses|. Infinity with no losses, null with no trades. */
+  profitFactor: number | null;
+  /** Mean R of the trades that have one. */
+  avgR: number | null;
+  rTrades: number;
+};
+
+export type StatGroup = StatLine & { key: string; label: string; enough: boolean };
+
+export type TradingStats = {
+  overall: StatLine;
+  open: number;
+  bySetup: StatGroup[];
+  byWeekday: StatGroup[];
+  byHour: StatGroup[];
+  byEmotion: StatGroup[];
+  byMood: StatGroup[];
+};
+
+const WEEKDAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function mean(values: number[]): number | null {
+  return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+function line(trades: StatTrade[]): StatLine {
+  const nets = trades.map((t) => t.net as number);
+  const wins = nets.filter((n) => n > 0);
+  const losses = nets.filter((n) => n < 0);
+  const winSum = wins.reduce((a, b) => a + b, 0);
+  const lossSum = losses.reduce((a, b) => a + b, 0);
+  const rs = trades.flatMap((t) => (t.r === null ? [] : [t.r]));
+  const round = (value: number | null) => (value === null ? null : Math.round(value));
+  const avgR = mean(rs);
+  return {
+    trades: trades.length,
+    wins: wins.length,
+    losses: losses.length,
+    breakevens: trades.length - wins.length - losses.length,
+    winRate: wins.length + losses.length === 0 ? null : wins.length / (wins.length + losses.length),
+    net: winSum + lossSum,
+    expectancy: round(mean(nets)),
+    avgWin: round(mean(wins)),
+    avgLoss: round(mean(losses)),
+    profitFactor: trades.length === 0 ? null : losses.length === 0 ? (wins.length ? Infinity : null) : winSum / Math.abs(lossSum),
+    avgR: avgR === null ? null : Math.round(avgR * 100) / 100,
+    rTrades: rs.length,
+  };
+}
+
+function group(trades: StatTrade[], keysOf: (t: StatTrade) => { key: string; label: string }[], order?: string[]): StatGroup[] {
+  const buckets = new Map<string, { label: string; trades: StatTrade[] }>();
+  for (const trade of trades) {
+    for (const { key, label } of keysOf(trade)) {
+      const bucket = buckets.get(key) ?? { label, trades: [] };
+      bucket.trades.push(trade);
+      buckets.set(key, bucket);
+    }
+  }
+  const groups = [...buckets].map(([key, { label, trades: members }]) => ({ key, label, ...line(members), enough: members.length >= MIN_GROUP }));
+  if (order) return groups.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  return groups.sort((a, b) => b.trades - a.trades || a.label.localeCompare(b.label));
+}
+
+/** Win rate, average R, expectancy and P&L by setup, weekday, hour (Dublin, at entry), emotion and mood. */
+export function tradingStats(all: StatTrade[]): TradingStats {
+  const closed = all.filter((t) => t.net !== null);
+  const hourOrder = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+  return {
+    overall: line(closed),
+    open: all.length - closed.length,
+    bySetup: group(closed, (t) => [t.setup ? { key: t.setup, label: t.setup } : { key: "", label: "No setup" }]),
+    byWeekday: group(
+      closed,
+      (t) => {
+        const index = weekdayIndex(dublinParts(t.entryAt).date);
+        return [{ key: String(index), label: WEEKDAY_LABELS[index] }];
+      },
+      WEEKDAY_LABELS.map((_, i) => String(i)),
+    ),
+    byHour: group(
+      closed,
+      (t) => {
+        const hour = String(dublinParts(t.entryAt).hour).padStart(2, "0");
+        return [{ key: hour, label: `${hour}:00` }];
+      },
+      hourOrder,
+    ),
+    byEmotion: group(closed, (t) => (t.emotions.length ? t.emotions.map((e) => ({ key: e, label: e })) : [{ key: "", label: "No emotion" }])),
+    byMood: group(
+      closed,
+      (t) => [t.mood === null ? { key: "", label: "Not asked" } : { key: String(t.mood), label: `${t.mood} · ${MOOD_LABELS[t.mood]}` }],
+      ["1", "2", "3", "4", "5", ""],
+    ),
+  };
+}

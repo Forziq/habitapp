@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { inboxItems, type InboxItem } from "@/db/schema";
 import { CAPTURE_MAX_LENGTH, INBOX_DESTINATIONS, type InboxDestination } from "@/lib/capture";
+import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { MAX_TITLE, createTask, quickAddTask, taskFields, type TaskItem } from "./tasks";
@@ -17,6 +18,8 @@ export type InboxItemView = {
   taskId: number | null;
   /** A sort is queued for Claude. */
   queued: boolean;
+  /** Its photo: signed links, valid for about 10 minutes. */
+  photo: ({ key: string } & ImageLinks) | null;
 };
 
 export const captureText = z
@@ -36,13 +39,14 @@ const KEPT: InboxDestination[] = ["trade_note", "brain"];
 
 function toViews(rows: InboxItem[]): InboxItemView[] {
   const queued = targetsWithOpenJob("sort_inbox", "inbox_items", rows.map((row) => row.id));
-  return rows.map(({ id, text, createdAt, sortedTo, taskId }) => ({
+  return rows.map(({ id, text, createdAt, sortedTo, taskId, photoKey }) => ({
     id,
     text,
     createdAt: createdAt.toISOString(),
     sortedTo,
     taskId,
     queued: queued.has(id),
+    photo: photoKey ? { key: photoKey, ...imageLinks(photoKey) } : null,
   }));
 }
 
@@ -52,9 +56,11 @@ function requireItem(itemId: number): InboxItem {
   return row;
 }
 
-export function addCapture(text: string): InboxItemView {
-  const value = parseInput(captureText, text);
-  const row = getDb().insert(inboxItems).values({ text: value }).returning().get();
+/** photoKey: a photo uploaded for this capture. A photo needs no words. */
+export function addCapture(text: string, photoKey: string | null = null): InboxItemView {
+  if (photoKey !== null && (!isMediaKey(photoKey) || !photoKey.startsWith("capture/"))) throw invalid("Unknown photo.");
+  const value = photoKey && !text.trim() ? "Photo" : parseInput(captureText, text);
+  const row = getDb().insert(inboxItems).values({ text: value, photoKey }).returning().get();
   return toViews([row])[0];
 }
 

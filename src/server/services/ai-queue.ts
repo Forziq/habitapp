@@ -2,14 +2,16 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { aiJobs, inboxItems, tasks, type AiJob } from "@/db/schema";
+import { aiJobs, inboxItems, tasks, trades, type AiJob } from "@/db/schema";
 import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
 import { DESTINATION_LABELS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
+import { longDate } from "@/lib/dates";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
 import { listLists, type ListItem } from "./lists";
+import { getTrade, reviewInput, setReview, tradeExists, tradingDay, type TradeView } from "./trading";
 import { appendSubtasks, isOpenTask, requireTaskItem, setEnergy, type TaskItem } from "./tasks";
 import { id } from "./validation";
 
@@ -42,15 +44,17 @@ export type JobDetail = {
   item: InboxItemView | null;
   /** For sort_inbox: lists the task can go to. */
   lists: ListItem[] | null;
+  /** For review_trade: the trade in full. Its screenshots come as images over MCP. */
+  trade: TradeView | null;
 };
 
-export type JobOutcome = { job: AiJobView; task: TaskItem | null; item: InboxItemView | null };
+export type JobOutcome = { job: AiJobView; task: TaskItem | null; item: InboxItemView | null; trade: TradeView | null };
 
 const SUMMARY_MAX = 80;
 const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading" };
 
 export const completeInput = z.object({
   id,
@@ -64,6 +68,7 @@ export const completeInput = z.object({
   energy: z.enum(ENERGY_LEVELS).optional().describe("tag_energy: how much energy the task takes."),
   destination: inboxDestination.optional().describe("sort_inbox: where the item goes. task makes a task from it."),
   task: taskFromItem.optional().describe("sort_inbox with destination task: the task's title, list and date. Left out, they're read from the note."),
+  ...reviewInput.shape,
 });
 export type CompleteInput = z.input<typeof completeInput>;
 
@@ -105,6 +110,7 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   parseInput(z.enum(AI_JOB_TYPES), type);
   if (TARGET_OF[type] === "tasks" && !isOpenTask(targetId)) throw notFound("Unknown task, or it's done.");
   if (TARGET_OF[type] === "inbox_items" && !isUnsorted(targetId)) throw notFound("Unknown inbox item, or it's sorted.");
+  if (TARGET_OF[type] === "trades" && !tradeExists(targetId)) throw notFound("Unknown trade.");
   const existing = openJob(type, targetId);
   if (existing) return toView(existing);
   return toView(getDb().insert(aiJobs).values({ type, targetTable: TARGET_OF[type], targetId }).returning().get());
@@ -157,7 +163,16 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .all()
       .map((row) => [row.id, row.text]),
   );
-  const summaryOf = (row: AiJob) => oneLine((row.targetTable === "tasks" ? titles : notes).get(row.targetId) ?? "");
+  const tradeNames = new Map(
+    db
+      .select({ id: trades.id, instrument: trades.instrument, direction: trades.direction, entryAt: trades.entryAt })
+      .from(trades)
+      .where(inArray(trades.id, rows.filter((r) => r.targetTable === "trades").map((r) => r.targetId)))
+      .all()
+      .map((row) => [row.id, `${row.instrument} ${row.direction} · ${longDate(tradingDay(row.entryAt))}`]),
+  );
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames };
+  const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
   return {
@@ -179,13 +194,13 @@ export function getJob(jobId: number): JobDetail {
   if (row.status === "queued") {
     row = getDb().update(aiJobs).set({ status: "claimed", claimedAt: new Date() }).where(eq(aiJobs.id, jobId)).returning().get();
   }
-  const onTask = row.targetTable === "tasks";
   return {
     job: toView(row),
     instructions: INSTRUCTIONS[row.type],
-    task: onTask ? requireTaskItem(row.targetId) : null,
-    item: onTask ? null : getInboxItem(row.targetId),
+    task: row.targetTable === "tasks" ? requireTaskItem(row.targetId) : null,
+    item: row.targetTable === "inbox_items" ? getInboxItem(row.targetId) : null,
     lists: row.type === "sort_inbox" ? listLists() : null,
+    trade: row.targetTable === "trades" ? getTrade(row.targetId) : null,
   };
 }
 
@@ -195,7 +210,7 @@ function finish(jobId: number, result: string): AiJobView {
 
 /** Writes Claude's result to the target and closes the job, all or nothing. */
 export function completeJob(input: CompleteInput): JobOutcome {
-  const { id: jobId, summary, subtasks, energy, destination, task } = parseInput(completeInput, input);
+  const { id: jobId, summary, subtasks, energy, destination, task, ...review } = parseInput(completeInput, input);
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -203,18 +218,24 @@ export function completeJob(input: CompleteInput): JobOutcome {
         if (!subtasks) throw invalid("A split_task job needs subtasks.");
         const done = appendSubtasks(job.targetId, subtasks);
         const steps = subtasks.length === 1 ? "1 step" : `${subtasks.length} steps`;
-        return { job: finish(jobId, summary ?? `Added ${steps}.`), task: done, item: null };
+        return { job: finish(jobId, summary ?? `Added ${steps}.`), task: done, item: null, trade: null };
       }
       case "tag_energy": {
         if (!energy) throw invalid("A tag_energy job needs energy.");
         const done = setEnergy(job.targetId, energy);
-        return { job: finish(jobId, summary ?? `Energy: ${energy}.`), task: done, item: null };
+        return { job: finish(jobId, summary ?? `Energy: ${energy}.`), task: done, item: null, trade: null };
       }
       case "sort_inbox": {
         if (!destination) throw invalid("A sort_inbox job needs a destination.");
         const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue");
         const where = sorted.task ? `task “${sorted.task.title}”` : DESTINATION_LABELS[destination].toLowerCase();
-        return { job: finish(jobId, summary ?? `Sorted to ${where}.`), task: sorted.task, item: sorted.item };
+        return { job: finish(jobId, summary ?? `Sorted to ${where}.`), task: sorted.task, item: sorted.item, trade: null };
+      }
+      case "review_trade": {
+        const reviewed = setReview(job.targetId, review);
+        const flags = reviewed.claude?.flags.length ?? 0;
+        const line = flags ? `Reviewed, ${flags} ${flags === 1 ? "flag" : "flags"}.` : "Reviewed.";
+        return { job: finish(jobId, summary ?? line), task: null, item: null, trade: reviewed };
       }
     }
   });

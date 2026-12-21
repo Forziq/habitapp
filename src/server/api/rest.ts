@@ -86,6 +86,8 @@ async function answer(request: Request, segments: string[]): Promise<Response> {
     const params = matchPath(operation.path, segments);
     return params ? [{ operation, params }] : [];
   });
+  // A fixed path wins over one with a parameter: /trades/stats isn't the trade "stats".
+  matches.sort((a, b) => Object.keys(a.params).length - Object.keys(b.params).length);
   if (matches.length === 0) return errorResponse(404, "not_found", "No such endpoint.");
   const match = matches.find((m) => m.operation.method === request.method);
   if (!match) {
