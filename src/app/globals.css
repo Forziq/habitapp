@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./lifeos.css";
 
 /*
  * Design tokens. Components use these names only: no raw colours or durations.

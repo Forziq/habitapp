@@ -102,6 +102,9 @@ function checkEntry(entry: ScreenEntry, { touch }: { touch: boolean }) {
       document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
     );
 
+    // React swaps the title out and in again when a save refreshes the page.
+    await page.waitForFunction(() => document.title !== "");
+
     await test.step("axe", async () => {
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

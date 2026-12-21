@@ -1,0 +1,139 @@
+"use client";
+
+import { Flame, Play, Plus, Square } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/Button";
+import type { HabitDraft } from "@/components/HabitForm";
+import { elapsed, useElapsed } from "@/components/useElapsed";
+import { countStep, weekText } from "@/lib/habits";
+import { HEALTH_INFO, type HealthMetric } from "@/lib/health";
+import { streakRiskSentence } from "@/lib/notifications";
+import type { HabitCard } from "@/server/services/habit-stats";
+import { HEADING_ACTION, ROW, ROWS, RowText, Section, Tag, Tick } from "./parts";
+
+const STARTERS: HabitDraft[] = [
+  { name: "Drink water", type: "count", target: 8, unit: "glasses" },
+  { name: "Read 20 pages" },
+  { name: "Walk 8,000 steps", type: "count", target: 8000, unit: "steps" },
+];
+
+export type HealthFigures = Record<HealthMetric, number | null> | null;
+
+type Props = {
+  habits: HabitCard[];
+  anyHabits: boolean;
+  /** Done and due, as the ring counts them. */
+  done: number;
+  due: number;
+  health: HealthFigures;
+  /** Habits whose streak ends tonight, once it's late enough to say so. */
+  atRisk: HabitCard[];
+  dayEndHour: number;
+  onToggle: (habit: HabitCard, row: Element) => void;
+  onLog: (habit: HabitCard, value: number, row: Element) => void;
+  onNew: (initial?: HabitDraft) => void;
+  /** Two columns on desktop, where this has the width of two. */
+  wide: boolean;
+};
+
+const figure = (value: number) => value.toLocaleString("en-GB");
+
+/** What stands under a habit's name. */
+function detailOf(habit: HabitCard, health: HealthFigures, timer: string | null): string {
+  const unit = habit.type === "duration" ? "min" : habit.unit;
+  const sent = habit.healthMetric && health?.[habit.healthMetric];
+  const amount = timer
+    ? `Timer ${timer}`
+    : habit.fromHealthToday && habit.healthMetric
+      ? `${sent ? `${figure(sent)} ${HEALTH_INFO[habit.healthMetric].unit} · ` : ""}from Apple Health`
+      : habit.type === "count" || habit.type === "duration"
+        ? `${figure(habit.todayValue)} / ${figure(habit.target)}${unit ? ` ${unit}` : ""}`
+        : null;
+  const week = habit.weekProgress && weekText(habit.weekProgress, habit.doneToday);
+  const streak = habit.currentStreak > 0 && `${habit.currentStreak}-${habit.streakUnit} streak`;
+  return [amount, week, streak].filter(Boolean).join(" · ") || (habit.schedule === "daily" ? "Daily" : "Due today");
+}
+
+function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pick<Props, "health" | "onToggle" | "onLog">) {
+  const running = habit.timerStartedAt !== null;
+  const time = useElapsed(habit.timerStartedAt);
+  const timed = habit.type === "duration";
+  const label = timed ? `${running ? "Stop" : "Start"} the timer for ${habit.name}` : `Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`;
+  const Icon = running ? Square : Play;
+  const week = habit.weekProgress;
+  return (
+    <li className={ROW}>
+      <Tick
+        done={habit.doneToday && !running}
+        pressed={timed ? running : habit.doneToday}
+        label={label}
+        onPress={(event) => onToggle(habit, event.currentTarget)}
+        icon={timed && (running || !habit.doneToday) ? <Icon aria-hidden fill="currentColor" strokeWidth={0} className="size-3" /> : undefined}
+      />
+      <Link href={`/habits/${habit.id}`} className="flex h-full min-w-0 flex-1 items-center rounded-lg -outline-offset-2">
+        <RowText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null)} />
+      </Link>
+      {habit.fromHealthToday && habit.doneToday && <Tag tone="done">Auto</Tag>}
+      {week && week.target > 0 && (
+        <span aria-hidden className="flex shrink-0 gap-[3px]">
+          {Array.from({ length: Math.max(week.target, week.done) }, (_, i) => <span key={i} className={`h-1.5 w-3.5 rounded-[2px] ${i < week.done ? "bg-ok" : "bg-track"}`} />)}
+        </span>
+      )}
+      {habit.type === "count" && !habit.fromHealthToday && (
+        <button
+          type="button"
+          aria-label={`Increase ${habit.name}`}
+          onClick={(event) => onLog(habit, habit.todayValue + countStep(habit.target), event.currentTarget)}
+          className="pressable -mr-1 grid size-11 shrink-0 place-items-center rounded-xl border border-line text-ink-2"
+        >
+          <Plus aria-hidden strokeWidth={2} className="size-4.5" />
+        </button>
+      )}
+    </li>
+  );
+}
+
+export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHour, onToggle, onLog, onNew, wide }: Props) {
+  const risk = atRisk.length > 0 ? streakRiskSentence(atRisk, dayEndHour) : null;
+  return (
+    <Section
+      label="Habits"
+      className="[grid-area:habits]"
+      aside={
+        anyHabits && (
+          <span className="flex items-center gap-2">
+            {due > 0 && <span className="small-mono text-ink-3">{done} of {due}</span>}
+            <Link href="/habits" className={HEADING_ACTION}>Manage</Link>
+          </span>
+        )
+      }
+    >
+      {risk && (
+        <p role="note" aria-label="Streaks at risk" className="flex items-start gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3 text-sm">
+          <Flame aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn-text" />
+          <span><b className="font-semibold">{risk.lead}</b>{risk.rest}</span>
+        </p>
+      )}
+      {habits.length > 0 ? (
+        <ul className={wide ? `${ROWS} wide:grid wide:grid-cols-2` : ROWS}>
+          {habits.map((habit) => <HabitRow key={habit.id} habit={habit} health={health} onToggle={onToggle} onLog={onLog} />)}
+        </ul>
+      ) : anyHabits ? (
+        <p className="rounded-[14px] border border-dashed border-ink-3 p-4 text-sm text-ink-2">Nothing scheduled today. Enjoy the day off.</p>
+      ) : (
+        <div className="row flex flex-col items-start gap-3 rounded-[20px] p-5">
+          <h3 className="text-title">No habits yet</h3>
+          <p className="text-sm text-ink-2">Start with one small thing you’ll do every day. You can add more later.</p>
+          <Button onClick={() => onNew()}>Add your first habit</Button>
+          <div className="flex flex-wrap gap-2">
+            {STARTERS.map((starter) => (
+              <button key={starter.name} type="button" onClick={() => onNew(starter)} className="min-h-11 rounded-[10px] border border-line px-3 text-sm font-medium text-ink-2 hover:border-accent">
+                {starter.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}

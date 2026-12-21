@@ -13,13 +13,12 @@ import { timeAgo } from "@/lib/dates";
 import { cancelInboxSort, queueInboxSort, restoreInboxItem, sortInboxItem } from "@/server/actions/capture";
 import type { InboxItemView } from "@/server/services/inbox";
 
-type Props = { now: number; items: InboxItemView[]; kept: InboxItemView[] };
 
 const SORT_BUTTON = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-raised px-3 text-small font-semibold text-ink transition-colors duration-fast hover:bg-line";
 const NONE: ReadonlySet<number> = new Set();
 
 /** Captured notes, one tap each to sort, or a few picked and queued for Claude. */
-export function InboxView({ now, items, kept }: Props) {
+export function InboxItems({ now, items }: { now: number; items: InboxItemView[] }) {
   const toast = useToast();
   const [selected, setSelected] = useState<ReadonlySet<number>>(NONE);
   const [hidden, hide] = useOptimistic(NONE, (ids, id: number) => new Set(ids).add(id));
@@ -83,12 +82,7 @@ export function InboxView({ now, items, kept }: Props) {
   }
 
   return (
-    <div className="space-y-4.5 desk:space-y-5">
-      <PageHeader
-        title="To sort"
-        back={{ href: "/track", label: "Track" }}
-        subtitle={shown.length === 0 ? undefined : `${shown.length} waiting`}
-      />
+    <>
       {picked.length > 0 && (
         <div className="flex items-center gap-3 rounded-card bg-accent-soft p-2 pl-3.5">
           <p className="text-small flex-1 text-ink-2">Claude sorts them when you ask it to do the AI tasks.</p>
@@ -160,6 +154,15 @@ export function InboxView({ now, items, kept }: Props) {
           ))}
         </ListGroup>
       )}
+    </>
+  );
+}
+
+export function InboxView({ now, items, kept }: { now: number; items: InboxItemView[]; kept: InboxItemView[] }) {
+  return (
+    <div className="space-y-4.5 desk:space-y-5">
+      <PageHeader title="To sort" back={{ href: "/track", label: "Track" }} subtitle={items.length === 0 ? undefined : `${items.length} waiting`} />
+      <InboxItems now={now} items={items} />
       {kept.length > 0 && (
         <section aria-labelledby="kept" className="space-y-1.5">
           <SectionLabel id="kept">Kept for later</SectionLabel>

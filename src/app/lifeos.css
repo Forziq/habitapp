@@ -1,0 +1,171 @@
+/*
+ * Life OS look (Neural + Spatial), only inside .lifeos: AppShell puts that class around the cockpit.
+ * It sets the app's own tokens to the Life OS values, so shared parts such as sheets and forms follow,
+ * and adds what is new: glass, the field and the slower motion.
+ */
+.lifeos {
+  --ground: light-dark(#edf0f6, #070a12);
+  --surface: light-dark(#ffffff, #111827);
+  --raised: light-dark(#e9edf5, #1c2537);
+  --line: light-dark(rgb(20 32 70 / 0.1), rgb(150 172 215 / 0.16));
+  --line-strong: light-dark(#9aa6bf, #46536c);
+  --ink: light-dark(#0b1222, #e8eef8);
+  --ink-2: light-dark(#46526a, #a3aec2);
+  --ink-3: light-dark(#56627a, #8b98af);
+  --track: light-dark(rgb(20 32 70 / 0.1), rgb(150 172 215 / 0.16));
+
+  --accent: light-dark(#0369a1, #3cc8ff);
+  --accent-hover: light-dark(#075985, #7bdaff);
+  --accent-press: light-dark(#0c4a6e, #22b2ea);
+  --accent-ring: var(--accent);
+  --accent-soft: light-dark(rgb(3 105 161 / 0.11), rgb(60 200 255 / 0.14));
+  --on-accent: light-dark(#ffffff, #04111c);
+  --accent-text: var(--accent);
+  --toast-action: var(--accent);
+
+  --warn: light-dark(#b45309, #f5b547);
+  --warn-soft: light-dark(rgb(245 158 11 / 0.18), rgb(245 181 71 / 0.14));
+  /* Small words on their own tint, a shade deeper in light so they pass AA. */
+  --warn-text: light-dark(#8a3f07, #f5b547);
+  --ok: light-dark(#15803d, #43d68a);
+  --ok-soft: light-dark(rgb(21 128 61 / 0.12), rgb(67 214 138 / 0.14));
+  --ok-text: light-dark(#0f6630, #43d68a);
+
+  --glass: light-dark(rgb(255 255 255 / 0.48), rgb(22 30 54 / 0.44));
+  --glass-strong: light-dark(rgb(255 255 255 / 0.62), rgb(26 34 60 / 0.58));
+  --row: light-dark(rgb(255 255 255 / 0.58), rgb(24 32 56 / 0.52));
+  --hairline: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.07));
+  --outline: light-dark(rgb(40 50 110 / 0.045), rgb(0 0 0 / 0.22));
+  --node: light-dark(rgb(50 70 160 / 0.45), rgb(110 215 255 / 0.6));
+  --edge: light-dark(rgb(70 90 190 / 0.16), rgb(60 200 255 / 0.13));
+  --glow: light-dark(rgb(96 112 230 / 0.3), rgb(60 200 255 / 0.32));
+  --blob-indigo: light-dark(rgb(99 102 241 / 0.34), rgb(79 70 229 / 0.36));
+  --blob-teal: light-dark(rgb(20 184 166 / 0.26), rgb(13 148 136 / 0.26));
+  --blob-peach: light-dark(rgb(251 146 60 / 0.28), rgb(234 88 12 / 0.16));
+  --blob-lilac: light-dark(rgb(167 139 250 / 0.24), rgb(139 92 246 / 0.22));
+
+  --scrim: light-dark(rgb(20 28 50 / 0.28), rgb(2 4 10 / 0.6));
+  --shadow-toast: 0 12px 32px -12px light-dark(rgb(20 28 60 / 0.35), rgb(0 0 0 / 0.6));
+  --shadow-sheet: 0 -12px 40px rgb(10 15 40 / 0.25);
+  --shadow-dialog: 0 32px 72px -24px rgb(10 15 40 / 0.4);
+
+  /* A re-sort, the field settling, the streak up the spine, a ring's halo, a moved row's tint. */
+  --glide: 620ms;
+  --settle: 1800ms;
+  --streak: 950ms;
+  --halo: 1200ms;
+  --tint: 1400ms;
+  --rings: 1100ms;
+  --second: 1000ms;
+  --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --sidebar: 248px;
+  --font-sans: var(--font-lexend), system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+:root[data-dark="black"] .lifeos { --ground: light-dark(#edf0f6, #000000); }
+
+@theme inline {
+  --color-warn-text: var(--warn-text);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-text: var(--ok-text);
+  --color-node: var(--node);
+  --color-edge: var(--edge);
+}
+
+/* The glass: blur only on large panels, never on list rows. */
+@utility glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 0 0 1px var(--outline);
+}
+@utility glass-strong { background: var(--glass-strong); }
+/* The phone's bar: lists scroll under it, so it lets less through. */
+@utility glass-bar { background: color-mix(in srgb, var(--ground) 80%, transparent); }
+@utility row {
+  background: var(--row);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 0 0 1px var(--outline);
+}
+@utility pressable {
+  transition: border-color var(--fast) var(--ease-standard), scale var(--fast) var(--ease-standard);
+  &:active { scale: 0.97; }
+  @media (hover: hover) { &:hover { border-color: var(--accent); } }
+}
+/* Section headings and the small capitals above a figure. */
+@utility eyebrow { font-size: 0.75rem; line-height: 1rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+@utility small-mono { @apply mono; font-size: 0.75rem; line-height: 1rem; letter-spacing: 0; }
+@utility scroll-quiet { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+@keyframes blob-drift { to { transform: translate(36px, -28px) scale(1.08); } }
+@keyframes field-drift { to { transform: translate(-18px, -14px); } }
+@keyframes node-breathe { to { opacity: 0.4; } }
+@keyframes dial-breathe { 50% { transform: scale(1.5); opacity: 0.05; } }
+/* Pairs of the same keyframes: switching from one to the other starts the animation again. */
+@keyframes thread-a { from { stroke: var(--accent); stroke-opacity: 0.5; } }
+@keyframes thread-b { from { stroke: var(--accent); stroke-opacity: 0.5; } }
+@keyframes swell-a { from { opacity: 1; transform: scale(1.5); } }
+@keyframes swell-b { from { opacity: 1; transform: scale(1.5); } }
+@keyframes halo-a { from { opacity: 0.6; transform: scale(0.92); } to { opacity: 0; transform: scale(1.32); } }
+@keyframes halo-b { from { opacity: 0.6; transform: scale(0.92); } to { opacity: 0; transform: scale(1.32); } }
+@keyframes arc-in { from { stroke-dashoffset: var(--arc); } }
+@keyframes knob-in { from { transform: rotate(0deg); } }
+
+@layer components {
+  .field-blob { position: absolute; border-radius: 50%; animation: blob-drift 46s ease-in-out infinite alternate; }
+  .field-net { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); animation: field-drift 50s ease-in-out infinite alternate; }
+  .field-glow { animation: node-breathe 7s ease-in-out infinite alternate; }
+  .field-node, .dial-breathe { transform-box: fill-box; transform-origin: center; }
+  .dial-breathe { animation: dial-breathe 2.4s ease-in-out infinite; }
+  [data-press="a"] .field-thread { animation: thread-a var(--settle) var(--ease-soft); }
+  [data-press="b"] .field-thread { animation: thread-b var(--settle) var(--ease-soft); }
+  [data-press="a"] .field-node { animation: swell-a var(--settle) var(--ease-soft); }
+  [data-press="b"] .field-node { animation: swell-b var(--settle) var(--ease-soft); }
+
+  .halo { opacity: 0; }
+  .halo[data-press="a"] { animation: halo-a var(--halo) var(--ease-soft); }
+  .halo[data-press="b"] { animation: halo-b var(--halo) var(--ease-soft); }
+
+  .arc { transition: stroke-dashoffset var(--count) var(--ease-standard); }
+  .knob { transition: transform var(--count) var(--ease-standard); }
+  [data-first] .arc { animation: arc-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
+  [data-first] .knob { animation: knob-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
+  /* The dial and the now line keep pace with the clock. */
+  .paced { transition-duration: var(--second); transition-timing-function: linear; }
+  .tick-mark { transition: stroke-dashoffset 260ms var(--ease-enter); }
+
+  /* Calm drops what moves by itself and keeps rings, timer and reactions. Hidden tabs stand still. */
+  [data-motion="calm"] :is(.field-blob, .field-net, .field-glow, .dial-breathe) { animation: none; }
+  [data-asleep] :is(.field-blob, .field-net, .field-glow, .dial-breathe) { animation-play-state: paused; }
+}
+
+/* A toast is a solid card here, not an ink panel. Outside the layers, so it beats the toast's own utilities. */
+.lifeos .toast-panel:not([data-tone="error"]) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; }
+
+/* Which appearance is showing, for words and icons that name the other one. */
+[data-theme="dark"] .when-light, [data-theme="light"] .when-dark { display: none; }
+@media (prefers-color-scheme: dark) { [data-theme="system"] .when-light { display: none; } }
+@media (prefers-color-scheme: light) { [data-theme="system"] .when-dark { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lifeos :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .dial-breathe, .arc, .knob) { animation: none !important; }
+}
+
+/* The cockpit's desktop grid. Cockpit.tsx sets the areas, so a part that isn't there leaves no gap. */
+@media (min-width: 1024px) {
+  .cockpit-grid { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: var(--areas); }
+}
+@media (min-width: 1280px) {
+  .cockpit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: var(--areas-wide); }
+}

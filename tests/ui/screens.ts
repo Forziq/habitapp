@@ -104,11 +104,30 @@ async function fillNewTask(page: Page) {
 
 const openWeekendAway = (page: Page) => openDialog(page, "Weekend away", click(page, "button", /^Weekend away/));
 
+/** Moves the browser's clock and tells the page. The jump doesn't count as time away, which would refresh the page mid-check. */
+async function jumpTo(page: Page, at: Date) {
+  await page.clock.setFixedTime(at);
+  await page.evaluate(() => {
+    sessionStorage.setItem("timetable-last-used", String(Date.now()));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+/** The cockpit at a time of day, on the browser's clock: before noon and in the evening it has more to show. */
+const atTime = (time: string) => async (page: Page) => {
+  await jumpTo(page, dublinInstant(dayFor(new Date(), 4), time));
+  await page.getByRole("region", { name: `Your day, now ${time}` }).waitFor();
+};
+
+/** Walks the wind-down to one of its steps without saving anything. */
+const windDownStep = (heading: string) => async (page: Page) => {
+  while (!(await page.getByRole("heading", { level: 2, name: heading }).isVisible())) await click(page, "button", "Skip")();
+};
+
 /** The past-midnight screen: 01:30 on the browser's clock, while the server is still on the same app day. */
 async function afterMidnight(page: Page) {
   const tomorrow = addDays(dayFor(new Date(), 4), 1);
-  await page.clock.setFixedTime(dublinInstant(tomorrow, "01:30"));
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await jumpTo(page, dublinInstant(tomorrow, "01:30"));
   await page.getByText(/^Still /).first().waitFor();
 }
 
@@ -157,12 +176,19 @@ export const screens: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
   { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "connect-app-refused", path: "/oauth/authorize?client_id=unknown", signedIn: true },
-  { id: "today", path: "/", signedIn: true },
+  { id: "today", path: "/", signedIn: true, open: atTime("13:20") },
+  { id: "today-morning", path: "/", signedIn: true, open: atTime("09:20") },
+  { id: "today-evening", path: "/", signedIn: true, open: atTime("21:30") },
   { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
+  { id: "wind-down-habits", path: "/wind-down", signedIn: true },
+  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines") },
+  { id: "wind-down-inbox", path: "/wind-down", signedIn: true, open: windDownStep("Sort the inbox") },
+  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("Tomorrow’s Top 3") },
+  { id: "wind-down-bedtime", path: "/wind-down", signedIn: true, open: windDownStep("Bedtime") },
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
@@ -193,7 +219,10 @@ export const screens: ScreenEntry[] = [
 export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
-  { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up (today|tomorrow)/i)) },
+  { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up/)) },
+  { id: "today-stuck", path: "/", signedIn: true, open: (page) => openDialog(page, "What’s in the way?", click(page, "button", "I’m stuck")) },
+  { id: "today-top-3", path: "/", signedIn: true, open: (page) => openDialog(page, "Today’s Top 3", () => page.getByRole("region", { name: "Top 3 today" }).getByRole("button", { name: "Edit" }).click()) },
+  { id: "today-switch-task", path: "/", signedIn: true, open: (page) => openDialog(page, "What now?", click(page, "button", "Switch task")) },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
@@ -201,20 +230,14 @@ export const openStates: ScreenEntry[] = [
   { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
   { id: "trading-session", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Trading session", click(page, "button", /^(Edit|Plan the) session$/)) },
   {
-    id: "today-search",
-    path: "/",
+    id: "track-search",
+    path: "/track",
     signedIn: true,
     open: async (page) => {
       await openDialog(page, "Search or add", click(page, "button", "Search"));
       await page.getByRole("combobox", { name: /^Search/ }).fill("re");
       await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
     },
-  },
-  {
-    id: "today-new-task",
-    path: "/",
-    signedIn: true,
-    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
   },
   {
     id: "habits-new-habit",
@@ -537,7 +560,11 @@ export const openStates: ScreenEntry[] = [
 export const desktopInventory: ScreenEntry[] = [
   { id: "login", path: "/login", signedIn: false },
   { id: "connect-app", path: CONSENT, signedIn: true },
-  { id: "today", path: "/", signedIn: true },
+  { id: "today", path: "/", signedIn: true, open: atTime("13:20") },
+  { id: "today-morning", path: "/", signedIn: true, open: atTime("09:20") },
+  { id: "today-evening", path: "/", signedIn: true, open: atTime("21:30") },
+  { id: "wind-down-habits", path: "/wind-down", signedIn: true },
+  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("Tomorrow’s Top 3") },
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
@@ -649,12 +676,8 @@ export const desktopInventory: ScreenEntry[] = [
       await dialog.getByRole("switch", { name: "Reminder on" }).click();
     },
   },
-  {
-    id: "today-new-task",
-    path: "/",
-    signedIn: true,
-    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
-  },
+  { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", () => page.keyboard.press("n")) },
+  { id: "today-stuck", path: "/", signedIn: true, open: (page) => openDialog(page, "What’s in the way?", click(page, "button", "I’m stuck")) },
   {
     id: "search",
     path: "/",

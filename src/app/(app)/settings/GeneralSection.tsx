@@ -66,11 +66,24 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
             ))}
           </select>
         </Row>
+        <Row className="justify-between">
+          <label htmlFor="trading-open">
+            New York opens at
+            <span className="text-small block text-ink-2">Shown on Today once you use the trading journal.</span>
+          </label>
+          <input
+            id="trading-open"
+            type="time"
+            value={current.tradingOpenTime}
+            onChange={(e) => e.target.value && save({ tradingOpenTime: e.target.value })}
+            className={`${fieldClass} mono w-24! shrink-0 appearance-none px-0! text-center [&::-webkit-calendar-picker-indicator]:hidden`}
+          />
+        </Row>
       </Section>
 
       <Section
         title="Appearance"
-        note={<span className="desk:hidden">Calm keeps counting and charts and drops the rest. Saved to your account, so your phone and laptop agree. Reduce Motion on the device always wins.</span>}
+        note={<span className="desk:hidden">Calm keeps counting, charts, the timer and Today’s reactions to a press, and drops the rest. Saved to your account, so your phone and laptop agree. Reduce Motion on the device always wins.</span>}
       >
         <ControlRow label="Theme">
           <SegmentedControl
@@ -130,7 +143,7 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
             </label>
           </div>
         </ControlRow>
-        <ControlRow label="Motion" note="Full: cards rise, rings draw, the day bar refills. Calm: counting and charts only. Your device's Reduce Motion always wins.">
+        <ControlRow label="Motion" note="Full: cards rise, rings draw, Today’s background drifts. Calm: counting, charts, the timer and Today’s reactions to a press. Your device's Reduce Motion always wins.">
           <SegmentedControl
             name="motion"
             legend="Motion"

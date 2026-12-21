@@ -221,7 +221,7 @@ test("a photo can be captured and shows in To sort", async ({ page }) => {
   await sheet.getByLabel("Choose a photo").setInputFiles({ name: "note.png", mimeType: "image/png", buffer: await png() });
   await expect(sheet.getByRole("img", { name: "Photo to save" })).toBeVisible();
   await sheet.getByLabel("What's on your mind?").fill("Whiteboard from class");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Add to inbox" }).click();
   await expect(sheet).toBeHidden();
   await page.goto("/inbox");
   const item = page.getByRole("listitem").filter({ hasText: "Whiteboard from class" });

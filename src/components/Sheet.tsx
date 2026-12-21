@@ -25,6 +25,13 @@ type SheetProps = {
   locked?: boolean;
   /** Medium sheets size to their content; large ones fill the space above the keyboard. */
   detent?: "medium" | "large";
+  /**
+   * The cockpit's own sheets: a large heading, a line under it and a close button. Their actions
+   * are part of the content. heading replaces the title on screen.
+   */
+  soft?: boolean;
+  heading?: string;
+  intro?: ReactNode;
 };
 
 const DISMISS_DISTANCE = 120;
@@ -53,10 +60,10 @@ function lockBodyScroll() {
  * sits above the on-screen keyboard. Drag the header down to dismiss. On desktop it is a
  * centred dialog with its actions in a footer.
  */
-export function Sheet({ open, onClose, title, children, primaryAction, cancelLabel = "Cancel", locked = false, detent = "medium" }: SheetProps) {
+export function Sheet({ open, onClose, title, children, primaryAction, cancelLabel = "Cancel", locked = false, detent = "medium", soft = false, heading, intro }: SheetProps) {
   const { dialogProps, panelRef, visible } = useSheetDialog(open, locked ? () => {} : onClose);
   // Keep showing what was open while the sheet slides away, even if the caller has cleared it.
-  const shown = useHeldWhileClosing(open, { title, children, primaryAction });
+  const shown = useHeldWhileClosing(open, { title, children, primaryAction, heading, intro });
 
   useEffect(() => {
     if (!open) return;
@@ -142,12 +149,14 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
           ref={panelRef}
           data-sheet-panel
           tabIndex={-1}
-          className={`sheet-panel outline-hidden! absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[min(100dvh-84px,var(--sheet-space,100dvh)-env(safe-area-inset-top)-32px)] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:w-[560px] desk:-translate-x-1/2 desk:rounded-card desk:shadow-dialog ${
+          className={`sheet-panel outline-hidden! absolute inset-x-0 bottom-[var(--sheet-bottom,0px)] flex max-h-[min(100dvh-84px,var(--sheet-space,100dvh)-env(safe-area-inset-top)-32px)] flex-col overflow-hidden bg-surface shadow-sheet desk:inset-x-auto desk:bottom-auto desk:left-1/2 desk:top-20 desk:max-h-[calc(100dvh-10rem)] desk:-translate-x-1/2 desk:shadow-dialog ${
+            soft ? "rounded-t-3xl desk:w-[540px] desk:rounded-3xl" : "rounded-t-sheet desk:w-[560px] desk:rounded-card"
+          } ${
             detent === "large" ? "h-full desk:h-auto" : ""
           }`}
         >
           <div
-            className="shrink-0 touch-none select-none desk:touch-auto desk:border-b desk:border-line"
+            className={`shrink-0 touch-none select-none desk:touch-auto ${soft ? "" : "desk:border-b desk:border-line"}`}
             onPointerDown={(e) => {
               if (isDesktop() || (e.target as HTMLElement).closest("button")) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -162,29 +171,41 @@ export function Sheet({ open, onClose, title, children, primaryAction, cancelLab
             onPointerCancel={endDrag}
           >
             <div aria-hidden className="mx-auto mt-2 h-[5px] w-9 rounded-[3px] bg-line-strong desk:hidden" />
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-2 desk:flex desk:justify-between desk:px-5 desk:py-3">
-              {/* With nothing to submit, the one button that closes sits where the action would. */}
-              <Button variant="ghost" onClick={onClose} className={`desk:hidden ${action ? "-ml-2 justify-self-start" : "order-last -mr-2 justify-self-end"}`}>
-                {cancelLabel}
-              </Button>
-              <h2 className="text-head col-start-2 min-w-0 truncate text-center desk:text-title">{shown.title}</h2>
-              {primary("justify-self-end desk:hidden")}
-              <IconButton
-                variant="plain"
-                label="Close"
-                onClick={onClose}
-                icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
-                className="-mr-2 max-desk:hidden"
-              />
-            </div>
+            {soft ? (
+              <div className="flex items-start justify-between gap-3 pl-5 pr-3 pt-2 desk:pl-7 desk:pr-5 desk:pt-5">
+                <div className="pt-2">
+                  <h2 className="text-xl font-semibold tracking-[-0.02em] desk:text-[1.375rem]">{shown.heading ?? shown.title}</h2>
+                  {shown.intro && <p className="mt-1 text-sm text-ink-2">{shown.intro}</p>}
+                </div>
+                <IconButton variant="plain" label="Close" onClick={onClose} icon={<X aria-hidden strokeWidth={2} className="size-4.5" />} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-2 desk:flex desk:justify-between desk:px-5 desk:py-3">
+                {/* With nothing to submit, the one button that closes sits where the action would. */}
+                <Button variant="ghost" onClick={onClose} className={`desk:hidden ${action ? "-ml-2 justify-self-start" : "order-last -mr-2 justify-self-end"}`}>
+                  {cancelLabel}
+                </Button>
+                <h2 className="text-head col-start-2 min-w-0 truncate text-center desk:text-title">{shown.title}</h2>
+                {primary("justify-self-end desk:hidden")}
+                <IconButton
+                  variant="plain"
+                  label="Close"
+                  onClick={onClose}
+                  icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
+                  className="-mr-2 max-desk:hidden"
+                />
+              </div>
+            )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3.5 desk:p-5">
+          <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${soft ? "px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 desk:px-7 desk:pb-7" : "px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3.5 desk:p-5"}`}>
             {shown.children}
           </div>
-          <div className="hidden shrink-0 justify-end gap-2 border-t border-line px-5 py-3.5 desk:flex">
-            <Button variant="quiet" onClick={onClose}>{cancelLabel}</Button>
-            {primary("", action?.desktopLabel)}
-          </div>
+          {!soft && (
+            <div className="hidden shrink-0 justify-end gap-2 border-t border-line px-5 py-3.5 desk:flex">
+              <Button variant="quiet" onClick={onClose}>{cancelLabel}</Button>
+              {primary("", action?.desktopLabel)}
+            </div>
+          )}
         </div>
       )}
     </dialog>

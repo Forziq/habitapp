@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isCockpit } from "./cockpit/AppShell";
 import { EASE, duration, isDesktop, motionLevel } from "@/lib/motion";
 
 /** Pages that have already played their entrance. Lives as long as the app stays open. */
@@ -74,7 +75,11 @@ export function PageTransition({ children }: { children: ReactNode }) {
       <div
         ref={ref}
         data-first={page.first ? "" : undefined}
-        className="px-4 pb-[calc(5.75rem+var(--dock,0px)+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] desk:px-9 desk:py-7"
+        className={
+          isCockpit(pathname)
+            ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8"
+            : "px-4 pb-[calc(5.75rem+var(--dock,0px)+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] desk:px-9 desk:py-7"
+        }
       >
         {children}
       </div>

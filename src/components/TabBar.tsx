@@ -4,18 +4,24 @@ import { LayoutGrid, Plus, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCapture } from "./Capture";
+import { isCockpit } from "./cockpit/AppShell";
+import { CockpitTabBar } from "./cockpit/CockpitBars";
 
 /** Everything that isn't Today lives under Track for now; Brain and Grow join when they have content. */
 const TRACKED = ["/track", "/habits", "/tasks", "/classes", "/inbox", "/settings"];
 
 const TABS = [
-  { href: "/", label: "Today", match: (p: string) => p === "/", Icon: Sun },
+  { href: "/", label: "Today", match: (p: string) => p.startsWith("/wind-down"), Icon: Sun },
   { href: "/track", label: "Track", match: (p: string) => TRACKED.some((path) => p.startsWith(path)), Icon: LayoutGrid },
 ];
 
-/** Bottom tab bar on phones: Today and Track, with the Capture button raised between them. */
+/** Bottom tab bar on phones: Today and Track, with the Capture button raised between them. The cockpit has its own. */
 export function TabBar() {
   const pathname = usePathname()!;
+  return isCockpit(pathname) ? <CockpitTabBar /> : <PlainTabBar pathname={pathname} />;
+}
+
+function PlainTabBar({ pathname }: { pathname: string }) {
   const capture = useCapture();
   const [today, track] = TABS.map(({ href, label, match, Icon }) => (
     <Link

@@ -173,7 +173,7 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
 
   return (
     <>
-      <Section title="Notifications" note="Streak at risk sends one late reminder when a habit with a streak is still open, and shows the same on Today.">
+      <Section title="Notifications" note="Streak at risk sends one late reminder when a habit with a streak is still open, and shows the same on Today. Wind-down is skipped once you’ve finished it for the day.">
         <SummaryRow
           label="Morning summary"
           on={summaries.morningOn}
@@ -194,6 +194,13 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
           time={summaries.streakAlertTime}
           onToggle={(streakAlertOn) => save({ streakAlertOn })}
           onTime={(streakAlertTime) => save({ streakAlertTime })}
+        />
+        <SummaryRow
+          label="Wind-down"
+          on={summaries.windDownOn}
+          time={summaries.windDownTime}
+          onToggle={(windDownOn) => save({ windDownOn })}
+          onTime={(windDownTime) => save({ windDownTime })}
         />
       </Section>
 

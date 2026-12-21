@@ -8,6 +8,7 @@ import { searchAll } from "@/server/actions/search";
 import type { ListItem } from "@/server/services/lists";
 import type { SearchResults } from "@/server/services/search";
 import { fieldClass } from "./Field";
+import { IconButton } from "./IconButton";
 import { HabitsIcon } from "./icons";
 import { UnderstoodChips, useQuickAdd, useUnderstood } from "./QuickAdd";
 import { Sheet } from "./Sheet";
@@ -22,7 +23,12 @@ export function useSearch(): () => void {
 const TYPING_PAUSE_MS = 120;
 const MAX_TITLE = 200;
 
-/** Search or add, from the Today header, the sidebar and ⌘K anywhere. */
+/** Opens search from a page's header. */
+export function SearchButton() {
+  return <IconButton label="Search" onClick={useSearch()} icon={<SearchIcon aria-hidden strokeWidth={1.75} className="size-5" />} />;
+}
+
+/** Search or add, from Track's header, the sidebar and ⌘K anywhere. */
 export function SearchProvider({ today, lists, children }: { today: string; lists: ListItem[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);

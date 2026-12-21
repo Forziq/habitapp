@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import type { ListItem } from "@/server/services/lists";
 import { useCapture } from "./Capture";
+import { isCockpit } from "./cockpit/AppShell";
+import { CockpitSidebar } from "./cockpit/CockpitBars";
 import { HabitsIcon } from "./icons";
 import { Logo } from "./Logo";
 import { useSearch } from "./Search";
@@ -16,9 +18,14 @@ type Props = {
   lists: ListItem[];
 };
 
-/** Desktop navigation. Folds to icons below 1280 px and never animates on a page change. */
-export function Sidebar({ dayEndHour, counts, lists }: Props) {
+/** Desktop navigation. The cockpit has its own. */
+export function Sidebar(props: Props) {
   const pathname = usePathname()!;
+  return isCockpit(pathname) ? <CockpitSidebar /> : <PlainSidebar {...props} pathname={pathname} />;
+}
+
+/** Folds to icons below 1280 px and never animates on a page change. */
+function PlainSidebar({ dayEndHour, counts, lists, pathname }: Props & { pathname: string }) {
   const openSearch = useSearch();
   const capture = useCapture();
   const inbox = lists.find((list) => list.isInbox);

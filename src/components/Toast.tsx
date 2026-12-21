@@ -64,6 +64,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           key={current.key}
           inert={current.leaving}
           data-leaving={current.leaving ? "" : undefined}
+          data-tone={current.options.tone}
           className={`toast-panel text-control pointer-events-auto flex min-h-14 w-full max-w-md items-center gap-3 rounded-card py-1.5 pl-4 pr-2 desk:w-[360px] ${
             error ? "bg-danger-soft text-danger" : "bg-ink text-ground shadow-toast"
           }`}

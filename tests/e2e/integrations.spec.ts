@@ -76,7 +76,7 @@ test.describe.serial("integrations", () => {
     const created = await api.post("/api/v1/tasks", { headers: bearer(token), data: { title, dueDate: appToday() } });
     expect(created.status()).toBeLessThan(300);
 
-    await page.goto("/");
+    await page.goto("/tasks/today");
     await expect(page.getByRole("button", { name: title }).first()).toBeVisible();
 
     await page.goto("/settings/activity");

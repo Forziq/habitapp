@@ -23,11 +23,10 @@ test("the week's wake-up times, the next morning and the Sleep page", async ({ p
   await expect(page.getByRole("region", { name: "Wake-up times this week" })).toBeHidden();
 
   // The card shows the next morning; changing it changes that morning only.
-  const card = page.getByRole("region", { name: "Wake-up" });
-  const next = card.getByRole("button", { name: /^Wake-up (today|tomorrow)/i });
+  const next = page.getByRole("region", { name: "Next up" }).getByRole("button", { name: /^Wake-up/ });
   await next.click();
   const sheet = page.getByRole("dialog", { name: /^Wake-up (today|tomorrow)$/ });
-  await sheet.getByLabel(/^Wake-up,/).fill("06:45");
+  await sheet.getByLabel("Another time").fill("06:45");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await expect(next).toContainText("06:45");

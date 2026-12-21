@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { HabitsIcon } from "@/components/icons";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { SearchButton } from "@/components/Search";
 import { relativeDay } from "@/lib/dates";
 import { getTrackView } from "@/server/queries";
 
@@ -13,7 +14,7 @@ export default async function TrackPage() {
   const count = (n: number) => <span className="mono text-small text-ink-3">{n}</span>;
   return (
     <div className="space-y-4.5 desk:space-y-5">
-      <PageHeader title="Track" />
+      <PageHeader title="Track" actions={<SearchButton />} />
       <ListGroup label="Track">
         <ListRow href="/inbox" leading={icon(Inbox)} title="To sort" subtitle={toSort === 0 ? "Nothing waiting" : "Captured, waiting to be sorted"} after={toSort > 0 ? count(toSort) : undefined} />
         <ListRow href="/habits" leading={<HabitsIcon aria-hidden strokeWidth={1.75} className="size-5 text-ink-2" />} title="Habits" after={count(habits)} />

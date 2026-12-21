@@ -14,7 +14,7 @@ async function capture(page: Page, text: string) {
   await page.getByRole("button", { name: "Capture", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Capture" });
   await sheet.getByRole("textbox").fill(text);
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Add to inbox" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText("Saved to Inbox")).toBeVisible();
 }
