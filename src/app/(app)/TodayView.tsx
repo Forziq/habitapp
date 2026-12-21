@@ -41,6 +41,8 @@ import type { AlarmItem, WakeDay, WeekPrompt } from "@/server/services/sleep";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { FocusCard } from "./FocusCard";
 import { MorningCard, WakeCard, WeekPromptCard } from "./SleepCards";
+import { TradingStrip } from "./TradingStrip";
+import type { TradingToday } from "@/server/services/trading";
 import type { ModuleOption } from "./tasks/TaskFields";
 import { EditClassSheet } from "./classes/ClassSheet";
 import { EditTaskSheet, NewTaskSheet } from "./tasks/TaskForm";
@@ -79,6 +81,7 @@ type Props = {
   weekPrompt: WeekPrompt | null;
   /** The alarm set last night, for the morning view. */
   alarm: AlarmItem | null;
+  trading: TradingToday;
 };
 
 const STARTERS: HabitDraft[] = [
@@ -101,7 +104,7 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
   };
 }
 
-export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists, energy, focus, assignments, modules, wake, wakeDefault, weekPrompt, alarm }: Props) {
+export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, streakAlert, overdue, dueToday, classes, events, series, hasSchedule, nextClass, upcoming, inboxId, lists, energy, focus, assignments, modules, wake, wakeDefault, weekPrompt, alarm, trading }: Props) {
   const toast = useToast();
   const openSearch = useSearch();
   const clock = useClock(now, dayEndHour, today);
@@ -348,6 +351,7 @@ export function TodayView({ today, now, dayEndHour, anyHabits, habits, perDay, s
       <div className="space-y-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-4 desk:space-y-0">
         <FocusCard focus={focus} tasks={[...overdue, ...dueToday]} index={6} />
         <WakeCard wake={wake} today={today} wakeDefault={wakeDefault} index={7} />
+        {trading.active && <TradingStrip trading={trading} index={7} />}
         {assignments.length > 0 && (
           <Panel title="Assignments" index={7}>
             <div className="space-y-2 desk:space-y-0">

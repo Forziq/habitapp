@@ -1,12 +1,21 @@
 "use server";
 
 import type { InboxDestination } from "@/lib/capture";
+import { requireUser } from "@/server/auth/session";
+import { uploadUrl } from "@/server/media-links";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as inbox from "@/server/services/inbox";
 import { runService, runServiceFor, type ActionResult } from "./result";
 
-export async function addCapture(text: string): Promise<ActionResult> {
-  return runService(() => inbox.addCapture(text));
+/** photoKey: a photo already uploaded through captureUploadUrl. */
+export async function addCapture(text: string, photoKey: string | null = null): Promise<ActionResult> {
+  return runService(() => inbox.addCapture(text, photoKey));
+}
+
+/** A signed link the browser uploads the capture's photo to. */
+export async function captureUploadUrl(): Promise<ActionResult<{ url: string }>> {
+  await requireUser();
+  return { ok: true, data: { url: uploadUrl({ kind: "capture" }) } };
 }
 
 /** Returns the task's title when the item became one, for the toast. */

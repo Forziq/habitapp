@@ -207,6 +207,8 @@ async function main() {
       .run();
   }
 
+  await seedTrading(ago, new Date(Date.now() - 3_600_000));
+
   db.insert(templates)
     .values([
       {
@@ -347,6 +349,74 @@ async function main() {
   console.log(
     `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, ${classRows.length} classes, 2 calendars, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
   );
+}
+
+/** Two weeks of trades with a plan, tags, a rule, a comment, a screenshot, a review and an import. */
+async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
+  const trading = await import("../src/server/services/trading");
+  const { storeImage } = await import("../src/server/media");
+  const { commitImport } = await import("../src/server/services/trade-import");
+  const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
+  const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
+  trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", description: "No entries while the candle is still forming." });
+  trading.addListItem({ kind: "rule", name: "Stop never moves away from the entry" });
+  const setups = ["Opening range break", "Pullback to VWAP"];
+  for (let i = 0; i < 14; i++) {
+    const day = ago(i + 1);
+    const long = i % 3 !== 0;
+    const won = i % 5 !== 1 && i % 5 !== 3;
+    const move = won ? 8 + (i % 4) * 2 : -5;
+    if (i % 2 === 0) trading.startSession({ date: day, mood: 2 + (i % 4), plan: "Only the opening range.", maxTrades: 3 });
+    trading.createTrade({
+      instrument: "MES",
+      direction: long ? "long" : "short",
+      accountId: account.id,
+      entryAt: `${day} 14:${35 + i}`,
+      exitAt: `${day} 15:${10 + i}`,
+      entryPrice: "6012.25",
+      exitPrice: String(6012.25 + (long ? move : -move)),
+      stopPrice: String(6012.25 + (long ? -5 : 5)),
+      size: 2,
+      pnl: String(move * 10),
+      fees: "2.48",
+      setup: setups[i % 2],
+      tags: won ? ["Followed plan"] : ["Early entry"],
+      emotions: [won ? "Calm" : "Anxious"],
+      rules: [{ rule: "Wait for the 5-minute close", result: won ? "followed" : "broken" }],
+    });
+  }
+  const latest = trading.createTrade({
+    source: "forex",
+    instrument: "EURUSD",
+    direction: "short",
+    accountId: forex.id,
+    entryAt: anHourAgo.toISOString(),
+    entryPrice: "1.08450",
+    stopPrice: "1.08650",
+    size: "0.50",
+    setup: setups[0],
+    comment: "Entered on the retest. Spread was wide.",
+  });
+  const reviewed = trading.listTrades().trades.find((trade) => trade.instrument === "MES")!;
+  trading.updateTrade({ id: reviewed.id, comment: "Took it at the break, held to the target.", lesson: "Waiting for the close paid." });
+  trading.setReview(reviewed.id, {
+    claudeNotes: "The entry followed the plan and the stop sat behind the range.\n\nThe exit left some of the move, which is fine for this setup.",
+    claudeFlags: ["No target recorded"],
+  });
+  const chart = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#10151c"/><polyline points="${Array.from({ length: 40 }, (_, i) => `${i * 41},${620 - i * 9 + Math.sin(i) * 60}`).join(" ")}" fill="none" stroke="#6fb3ff" stroke-width="6"/></svg>`,
+  );
+  for (const tradeId of [reviewed.id, latest.id]) trading.addScreenshot(tradeId, await storeImage("trade", chart));
+  const day = (date: string) => date.split("-").reverse().slice(0, 2).reverse().join("/") + `/${date.slice(0, 4)}`;
+  commitImport({
+    filename: "Performance.csv",
+    accountId: account.id,
+    csv: [
+      "symbol,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp",
+      `MNQH7,1,21480.25,21502.75,$45.00,${day(ago(20))} 14:31:05,${day(ago(20))} 14:40:10`,
+      `MNQH7,,21480.25,21502.75,$45.00,${day(ago(20))} 15:31:05,${day(ago(20))} 15:40:10`,
+    ].join("\n"),
+  });
 }
 
 main().catch((err: Error) => {

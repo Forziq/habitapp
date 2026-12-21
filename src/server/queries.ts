@@ -23,6 +23,11 @@ import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listRevokedTokens, listTokens } from "@/server/services/tokens";
+import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
+import { getSession, getTrade, getTradingStats, listTrades, tradingLists, tradingToday } from "@/server/services/trading";
+
+/** Before any trade: the "All" range. */
+const EVERYTHING_FROM = "2000-01-01";
 
 export async function getAppContext(): Promise<{ settings: Settings; today: string }> {
   const user = await requireUser();
@@ -113,6 +118,7 @@ export async function getTodayView() {
     wakeDefault: sleepSettings().wakeDefault,
     weekPrompt: weekPrompt(),
     alarm: lastNightAlarm(),
+    trading: tradingToday(),
   };
 }
 
@@ -120,6 +126,44 @@ export async function getTodayView() {
 export async function getSleepView() {
   const { today } = await getAppContext();
   return { today, week: wakeWeek(), settings: sleepSettings(), alarms: recentAlarms(7) };
+}
+
+/** The journal: today's session and the trades in the chosen range. */
+export async function getJournalView(filter: { days: number | null; source?: "futures" | "forex"; tag?: string }) {
+  const { today } = await getAppContext();
+  const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
+  return {
+    today,
+    ...listTrades({ from, to: today, source: filter.source, tag: filter.tag, limit: 200 }),
+    session: getSession(today),
+    lists: tradingLists(),
+  };
+}
+
+export async function getTradeView(id: number) {
+  const { today } = await getAppContext();
+  try {
+    return { today, trade: getTrade(id), lists: tradingLists() };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
+}
+
+export async function getTradingStatsView(filter: { days: number | null; currency?: string }) {
+  const { today } = await getAppContext();
+  const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
+  return getTradingStats({ from, to: today, currency: filter.currency });
+}
+
+export async function getTradeImportView() {
+  await requireUser();
+  return { templates: listTradeTemplates(), accounts: tradingLists().accounts, imports: recentImports() };
+}
+
+export async function getTradingListsView() {
+  await requireUser();
+  return tradingLists(true);
 }
 
 /** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */
@@ -147,6 +191,7 @@ export async function getTrackView() {
     habits: listHabits(today).filter((h) => !h.archived).length,
     openTasks: listLists().reduce((sum, list) => sum + list.openCount, 0),
     wake: wakeWeek().next,
+    trading: tradingToday(),
   };
 }
 

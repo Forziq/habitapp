@@ -1,9 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { ImagePlus, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CAPTURE_MAX_LENGTH } from "@/lib/capture";
-import { addCapture } from "@/server/actions/capture";
+import { uploadImage } from "@/lib/upload";
+import { addCapture, captureUploadUrl } from "@/server/actions/capture";
+import { Button } from "./Button";
 import { fieldClass } from "./Field";
+import { IconButton } from "./IconButton";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
 
@@ -21,20 +25,35 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const empty = text.trim() === "" && photo === null;
   const show = useCallback(() => setOpen(true), []);
+
+  // The preview's object URL is freed once another photo, or none, takes its place.
+  useEffect(() => () => void (photo && URL.revokeObjectURL(photo.preview)), [photo]);
+
+  async function send() {
+    if (!photo) return addCapture(text);
+    const link = await captureUploadUrl();
+    if (!link.ok) return link;
+    const uploaded = await uploadImage(link.data.url, photo.file);
+    return uploaded.ok ? addCapture(text, uploaded.key) : uploaded;
+  }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (saving || text.trim() === "") return;
+    if (saving || empty) return;
     setSaving(true);
-    const result = await addCapture(text);
+    const result = await send();
     setSaving(false);
     if (!result.ok) {
       toast(result.error, { tone: "error" });
       return;
     }
     setText("");
+    setPhoto(null);
     setOpen(false);
     toast("Saved to Inbox");
   }
@@ -46,7 +65,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Capture"
-        primaryAction={{ label: "Save", form: FORM_ID, disabled: saving || text.trim() === "" }}
+        primaryAction={{ label: "Save", form: FORM_ID, disabled: saving || empty }}
       >
         <form id={FORM_ID} onSubmit={save}>
           <label htmlFor="capture-text" className="sr-only">
@@ -66,6 +85,30 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             placeholder="What's on your mind?"
             className={`${fieldClass} h-auto resize-none py-2.5`}
           />
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            aria-label="Choose a photo"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setPhoto({ file, preview: URL.createObjectURL(file) });
+              e.target.value = "";
+            }}
+          />
+          {photo ? (
+            <div className="mt-3 flex items-start gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.preview} alt="Photo to save" className="h-24 rounded-control border border-line object-cover" />
+              <IconButton label="Remove photo" onClick={() => setPhoto(null)} icon={<X aria-hidden strokeWidth={1.75} className="size-5" />} />
+            </div>
+          ) : (
+            <Button variant="quiet" className="mt-3" onClick={() => input.current?.click()}>
+              <ImagePlus aria-hidden strokeWidth={1.75} className="size-4" />
+              Add a photo
+            </Button>
+          )}
         </form>
       </Sheet>
     </CaptureContext.Provider>

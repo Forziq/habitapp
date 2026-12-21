@@ -65,7 +65,10 @@ export type Preset = (typeof PRESETS)[number];
 
 export type PresetInfo = { label: string; source: "futures" | "forex"; how: string; mapping: CsvMapping };
 
-/** Starting points for common exports. Column names follow each platform's documented export; every field stays editable. */
+/**
+ * Starting points for common exports. The platforms don't publish their column names and versions
+ * differ, so a preset only applies when its columns are in the file, and every field stays editable.
+ */
 export const PRESET_INFO: Record<Preset, PresetInfo> = {
   tradovate: {
     label: "Tradovate",

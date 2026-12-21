@@ -23,6 +23,19 @@ async function goToHabitDetail(page: Page, name = /^Drink water/) {
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
 
+/** The latest futures trade: it has a screenshot and a review. */
+async function goToTrade(page: Page) {
+  await page.getByRole("list", { name: "Trades", exact: true }).getByRole("link", { name: /^MES/ }).first().click();
+  await page.waitForURL(/\/track\/trading\/\d+$/);
+  await page.getByRole("heading", { level: 1, name: /^MES/ }).waitFor();
+}
+
+async function chooseCsv(page: Page) {
+  const csv = "symbol,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp\nMESH7,2,6012.25,6015.50,$32.50,12/14/2026 14:31:05,12/14/2026 14:40:10";
+  await page.locator('input[type="file"]').setInputFiles({ name: "Performance.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("region", { name: "Preview" }).waitFor();
+}
+
 async function goToTaskList(page: Page, name: string) {
   await page
     .getByRole("navigation", { name: "Task views" })
@@ -129,6 +142,11 @@ export const screens: ScreenEntry[] = [
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
+  { id: "trading", path: "/track/trading", signedIn: true },
+  { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
+  { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
+  { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
+  { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "classes", path: "/classes", signedIn: true },
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-import", path: "/classes/import", signedIn: true },
@@ -148,6 +166,8 @@ export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up (today|tomorrow)/i)) },
+  { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
+  { id: "trading-session", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Trading session", click(page, "button", /^(Edit|Plan the) session$/)) },
   {
     id: "today-search",
     path: "/",
@@ -487,6 +507,11 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "today", path: "/", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
+  { id: "trading", path: "/track/trading", signedIn: true },
+  { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
+  { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
+  { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
+  { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },

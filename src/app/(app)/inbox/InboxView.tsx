@@ -123,6 +123,13 @@ export function InboxView({ now, items, kept }: Props) {
                 )}
                 <div className="min-w-0 flex-1 py-2.5">
                   <p className="line-clamp-4 whitespace-pre-line break-words">{item.text}</p>
+                  {item.photo && (
+                    <a href={item.photo.full} target="_blank" rel="noreferrer" className="mt-2 block w-fit">
+                      {/* Signed links change every few minutes, so next/image can't cache them. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.photo.thumb} alt="Photo, open full size" loading="lazy" className="h-28 rounded-control border border-line object-cover" />
+                    </a>
+                  )}
                   <p className="text-small mt-0.5 text-ink-2">
                     {timeAgo(item.createdAt, now)}
                     {item.queued && <span className="font-semibold text-accent-text"> · Queued for Claude</span>}

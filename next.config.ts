@@ -37,8 +37,10 @@ const nextConfig: NextConfig = {
     // Tab links prefetch in full and are kept for a minute, so switching tabs needs no server
     // round trip. Every server action revalidates the layout, which clears this cache.
     staleTimes: { static: 60 },
+    // A trading CSV can be up to 5 MB.
+    serverActions: { bodySizeLimit: "6mb" },
   },
-  serverExternalPackages: ["better-sqlite3", "argon2"],
+  serverExternalPackages: ["better-sqlite3", "argon2", "sharp"],
   outputFileTracingIncludes: {
     "/**": ["./drizzle/**/*"],
   },
