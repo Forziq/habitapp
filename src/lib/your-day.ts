@@ -1,6 +1,7 @@
 // "Your day" on the cockpit (§3): what's on today as pills on a time axis.
+import { tzOffset } from "@date-fns/tz";
+import { TIME_ZONE, dublinInstant, type DayClock } from "./day";
 import { FALL_ASLEEP_RANGE, CYCLE_MINUTES } from "./sleep";
-import type { DayClock } from "./day";
 
 /** Each state also differs by shape or icon, not only by colour. */
 export type PillState = "past" | "done" | "current" | "planned" | "trading" | "neutral";
@@ -64,6 +65,17 @@ export function sleepBy(wake: string, fallAsleepMin: number, cycles = 5): string
   const [hour, minute] = wake.split(":").map(Number);
   const asleep = Math.min(FALL_ASLEEP_RANGE.max, Math.max(FALL_ASLEEP_RANGE.min, fallAsleepMin));
   return text((hour * 60 + minute - cycles * CYCLE_MINUTES - asleep + 2880) % 1440);
+}
+
+/** Minutes Dublin is ahead of New York when both are on winter time, or both on summer time. */
+const USUAL_GAP = 300;
+
+/** When New York opens on a day, in Dublin time: an hour before the usual time while only one side has changed its clocks. */
+export function newYorkOpen(date: string, usual: string): string {
+  const instant = dublinInstant(date, usual);
+  const gap = tzOffset(TIME_ZONE, instant) - tzOffset("America/New_York", instant);
+  const [hour, minute] = usual.split(":").map(Number);
+  return text((hour * 60 + minute + gap - USUAL_GAP + 1440) % 1440);
 }
 
 /** Puts every pill in the first lane where its label doesn't run into the one before. */

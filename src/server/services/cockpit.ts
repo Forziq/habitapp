@@ -1,6 +1,6 @@
 // What the cockpit (Today) shows (§3), gathered from the other services.
 import { addDays, weekdayIndex } from "@/lib/day";
-import { sleepBy, type DayInput } from "@/lib/your-day";
+import { newYorkOpen, sleepBy, type DayInput } from "@/lib/your-day";
 import type { Settings } from "@/db/schema";
 import { classesBetween, nextClass, type ClassOnDay } from "./classes";
 import { focusState } from "./focus";
@@ -40,7 +40,7 @@ function dayPlan(today: string, habits: HabitCard[], classes: ClassOnDay[], even
         .filter((habit) => habit.reminderTime !== null && (habit.dueToday || habit.doneToday))
         .map((habit) => ({ key: `habit-${habit.id}`, label: habit.name, time: habit.reminderTime!, done: habit.doneToday })),
     ],
-    tradingOpen: trading ? settings.tradingOpenTime : null,
+    tradingOpen: trading ? newYorkOpen(today, settings.tradingOpenTime) : null,
   };
 }
 

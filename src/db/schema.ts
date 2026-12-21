@@ -107,7 +107,7 @@ export const settings = sqliteTable("settings", {
   windDownTime: text("wind_down_time").notNull().default("22:00"),
   /** The last app day whose wind-down was finished. */
   windDownDoneOn: text("wind_down_done_on"),
-  /** When the session Egor trades opens (New York), in Dublin time. */
+  /** When the session Egor trades (New York) usually opens, in Dublin time. newYorkOpen() gives a day's own time. */
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
   /** The task picked for the Now card, for that day only. */
   nowTaskId: integer("now_task_id"),

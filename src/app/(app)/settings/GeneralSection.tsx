@@ -68,8 +68,8 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
         </Row>
         <Row className="justify-between">
           <label htmlFor="trading-open">
-            New York opens at
-            <span className="text-small block text-ink-2">Shown on Today once you use the trading journal.</span>
+            New York usually opens at
+            <span className="text-small block text-ink-2">Shown on Today once you use the trading journal. Weeks when only one side has changed its clocks are worked out for you.</span>
           </label>
           <input
             id="trading-open"

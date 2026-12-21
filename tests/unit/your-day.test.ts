@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isBestNow, orderTop, pickTop } from "@/lib/top-three";
-import { axisMinutes, sleepBy, yourDay, type DayInput } from "@/lib/your-day";
+import { axisMinutes, newYorkOpen, sleepBy, yourDay, type DayInput } from "@/lib/your-day";
 
 const input = (over: Partial<DayInput> = {}): DayInput => ({
   clock: { time: "11:20" },
@@ -96,5 +96,26 @@ describe("Top 3 rules", () => {
     expect(isBestNow(task("hard", "high"), 0, "low")).toBe(false);
     expect(isBestNow(task("easy", "low"), 1, "low")).toBe(false);
     expect(isBestNow(task("easy", "low"), 0, null)).toBe(false);
+  });
+});
+
+describe("When New York opens", () => {
+  it.each([
+    ["2027-01-15", "14:30", "both on winter time"],
+    ["2027-03-12", "14:30", "the last trading day before New York changes"],
+    ["2027-03-15", "13:30", "only New York is on summer time"],
+    ["2027-03-26", "13:30", "the last trading day before Dublin changes"],
+    ["2027-03-29", "14:30", "both on summer time"],
+    ["2027-10-29", "14:30", "the last trading day before Dublin changes back"],
+    ["2027-11-01", "13:30", "only Dublin is back on winter time"],
+    ["2027-11-05", "13:30", "the last trading day before New York changes back"],
+    ["2027-11-08", "14:30", "both on winter time again"],
+  ])("on %s it's %s: %s", (date, time) => {
+    expect(newYorkOpen(date, "14:30")).toBe(time);
+  });
+
+  it("moves whatever usual time is set, also over midnight", () => {
+    expect(newYorkOpen("2027-03-15", "15:00")).toBe("14:00");
+    expect(newYorkOpen("2027-03-15", "00:15")).toBe("23:15");
   });
 });

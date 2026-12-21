@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, healthDays, settings, topTasks, users } from "@/db/schema";
+import { getCockpit } from "@/server/services/cockpit";
 import { focusState, pauseFocus, resumeFocus, startFocus, stopFocus } from "@/server/services/focus";
 import { healthOn, syncHealth } from "@/server/services/health";
 import { finishWindDown, journalOn, listJournal, saveJournal } from "@/server/services/journal";
-import { setClaudeAccess } from "@/server/services/settings";
+import { setClaudeAccess, settingsFor } from "@/server/services/settings";
 import { completeTask, createTask, deleteTask } from "@/server/services/tasks";
 import { pickedNowTask, setNowTask, setTopThree, topCandidates, topThree } from "@/server/services/top-tasks";
+import { startSession } from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 // Wed 16 Dec 2026, noon in Dublin (GMT).
@@ -135,6 +137,20 @@ describe("the journal", () => {
   it("remembers that today's wind-down is finished", () => {
     finishWindDown();
     expect(getDb().select().from(settings).get()?.windDownDoneOn).toBe(TODAY);
+  });
+});
+
+describe("New York's opening time", () => {
+  const open = (date: string) => getCockpit(date, [], settingsFor(ownerId)).day.tradingOpen;
+
+  it("is an hour earlier while only one side has changed its clocks, and the setting stays", () => {
+    startSession({ mood: 4 });
+    expect(open(TODAY)).toBe("14:30");
+    expect(open("2027-03-15")).toBe("13:30");
+    expect(open("2027-03-29")).toBe("14:30");
+    // A Saturday in between: no session.
+    expect(open("2027-03-20")).toBeNull();
+    expect(settingsFor(ownerId).tradingOpenTime).toBe("14:30");
   });
 });
 

@@ -26,7 +26,7 @@ export const settingsFields = z.object({
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
   windDownOn: z.boolean().describe("Send one notification to start the wind-down. Always sent, unless the day's wind-down is finished already."),
   windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
-  tradingOpenTime: timeOfDay.describe("When New York opens, HH:MM in Dublin time. Shown on the cockpit on weekdays once the trading journal is in use."),
+  tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
