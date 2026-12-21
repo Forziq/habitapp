@@ -1,7 +1,7 @@
 name: Test
 
 # Runs on every pull request (Dependabot's too, which get no secrets: the tests need none)
-# and before every deploy, which calls it.
+# and before every deploy, which calls it. The jobs run side by side, each on its own machine.
 on:
   pull_request:
   workflow_call:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  code:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -22,14 +22,34 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
-      - run: npm run test:ui
-      - run: npm run lighthouse
+
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: e2e, run: "npm run test:e2e", browsers: chromium }
+          - { name: lighthouse, run: "npm run lighthouse", browsers: chromium }
+          # A quarter each: one screen size, in light and dark.
+          - { name: ui-1, run: "npm run test:ui -- --shard=1/4", browsers: chromium webkit }
+          - { name: ui-2, run: "npm run test:ui -- --shard=2/4", browsers: chromium webkit }
+          - { name: ui-3, run: "npm run test:ui -- --shard=3/4", browsers: chromium webkit }
+          - { name: ui-4, run: "npm run test:ui -- --shard=4/4", browsers: chromium webkit }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browsers }}
+      - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: report-${{ matrix.name }}
           path: |
             playwright-report/
             playwright-report-ui/
