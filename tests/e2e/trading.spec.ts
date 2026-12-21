@@ -134,3 +134,12 @@ test("a photo can be captured and shows in To sort", async ({ page }) => {
   const item = page.getByRole("listitem").filter({ hasText: "Whiteboard from class" });
   await expect(item.getByRole("img", { name: /^Photo/ })).toBeVisible();
 });
+
+test("the journal is reachable from the desktop sidebar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Track" }).click();
+  await page.getByRole("main").getByRole("link", { name: /^Trading/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Trading" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Track" })).toHaveAttribute("aria-current", "page");
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, GraduationCap, Inbox, Plus, Search, SlidersHorizontal, Sparkles, Sun, type LucideIcon } from "lucide-react";
+import { Calendar, GraduationCap, Inbox, LayoutGrid, Plus, Search, SlidersHorizontal, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -55,6 +55,7 @@ export function Sidebar({ dayEndHour, counts, lists }: Props) {
         <kbd aria-hidden className="text-tick ml-auto max-wide:hidden">⌘K</kbd>
       </button>
       <Item href="/" label="Today" count={counts.today} active={pathname === "/"} icon={icon(Sun)} />
+      <Item href="/track" label="Track" active={pathname.startsWith("/track")} icon={icon(LayoutGrid)} />
       <Item href="/inbox" label="To sort" count={counts.toSort} active={pathname === "/inbox"} icon={icon(Sparkles)} />
       <Item href="/habits" label="Habits" count={counts.habits} active={pathname.startsWith("/habits")} icon={icon(HabitsIcon)} />
       <Item href="/classes" label="Classes" active={pathname.startsWith("/classes")} icon={icon(GraduationCap)} />
