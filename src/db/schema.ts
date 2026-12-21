@@ -102,6 +102,16 @@ export const settings = sqliteTable("settings", {
   sleepAllowanceMin: integer("sleep_allowance_min").notNull().default(10),
   /** Monday of the last week whose wake-up prompt was answered or put off on Today. */
   sleepWeekAsked: text("sleep_week_asked"),
+  /** One push at a time Egor picks, to start the wind-down. */
+  windDownOn: integer("wind_down_on", { mode: "boolean" }).notNull().default(false),
+  windDownTime: text("wind_down_time").notNull().default("22:00"),
+  /** The last app day whose wind-down was finished. */
+  windDownDoneOn: text("wind_down_done_on"),
+  /** When the session Egor trades opens (New York), in Dublin time. */
+  tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
+  /** The task picked for the Now card, for that day only. */
+  nowTaskId: integer("now_task_id"),
+  nowTaskDate: text("now_task_date"),
 });
 
 export const habits = sqliteTable("habits", {
@@ -554,6 +564,10 @@ export const focusSessions = sqliteTable(
     preset: integer("preset").notNull(),
     minutes: integer("minutes"),
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+    /** Set while it's paused. */
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
+    /** Milliseconds of the pauses that are over. */
+    pausedMs: integer("paused_ms").notNull().default(0),
   },
   (t) => [index("focus_sessions_started_idx").on(t.startedAt)],
 );
@@ -849,6 +863,40 @@ export const tradeComments = sqliteTable(
   (t) => [index("trade_comments_trade_idx").on(t.tradeId), index("trade_comments_plan_idx").on(t.planId)],
 );
 
+/** The Top 3 of a day, in order. Chosen in the wind-down the evening before, or on the cockpit. */
+export const topTasks = sqliteTable(
+  "top_tasks",
+  {
+    date: text("date").notNull(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.date, t.taskId] })],
+);
+
+/** The wind-down's three short lines, one row a day. */
+export const journalEntries = sqliteTable("journal_entries", {
+  date: text("date").primaryKey(),
+  wentWell: text("went_well").notNull().default(""),
+  wentBadly: text("went_badly").notNull().default(""),
+  forTomorrow: text("for_tomorrow").notNull().default(""),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** What Apple Health sent for a day. A figure that wasn't sent stays null. */
+export const healthDays = sqliteTable("health_days", {
+  date: text("date").primaryKey(),
+  steps: integer("steps"),
+  /** Minutes asleep the night before. */
+  sleepMinutes: integer("sleep_minutes"),
+  workouts: integer("workouts"),
+  mindfulMinutes: integer("mindful_minutes"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const activityLog = sqliteTable("activity_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   at: integer("at", { mode: "timestamp_ms" })
@@ -859,7 +907,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -881,6 +929,8 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type Activity = typeof activityLog.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
+export type JournalEntry = typeof journalEntries.$inferSelect;
+export type HealthDay = typeof healthDays.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;

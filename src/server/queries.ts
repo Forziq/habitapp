@@ -12,14 +12,17 @@ import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/c
 import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
+import { getCockpit } from "@/server/services/cockpit";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept } from "@/server/services/inbox";
-import { inboxId, listLists } from "@/server/services/lists";
+import { journalOn } from "@/server/services/journal";
+import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
-import { lastNightAlarm, recentAlarms, sleepSettings, wakeWeek, weekPrompt } from "@/server/services/sleep";
+import { getBedtime, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
+import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
@@ -88,41 +91,46 @@ export async function getHabitDetail(id: number): Promise<({ today: string } & H
   }
 }
 
+/** The cockpit. */
 export async function getTodayView() {
   const { settings: s, today } = await getAppContext();
-  const { habits, thisWeek } = habitOverview(today, s.weekStart);
-  const { overdue, dueToday, classes, events, energy, focus, assignments } = getToday(today);
-  const series = listSeries();
+  const all = habitOverview(today, s.weekStart).habits;
+  // Due today, weekly ones (any day counts), or done today though it wasn't due.
+  const habits = todayHabits(all);
   return {
     today,
     now: Date.now(),
     dayEndHour: s.dayEndHour,
-    anyHabits: habits.some((h) => !h.archived),
-    // Due today, weekly ones (any day counts), or done today though it wasn't due.
-    habits: todayHabits(habits),
-    perDay: thisWeek.perDay,
+    anyHabits: all.some((h) => !h.archived),
+    habits,
     streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
-    overdue,
-    dueToday,
-    classes,
-    events,
-    // The weekly classes behind today's, for editing them.
-    series: series.filter((item) => classes.some((one) => one.classId === item.id)),
-    hasSchedule: series.length > 0 || listCalendars().length > 0,
-    nextClass: nextClass(today),
-    upcoming: countUpcoming(today),
-    inboxId: inboxId(),
     lists: listLists(),
-    energy: energy.level,
-    focus,
-    assignments,
     modules: classModules(),
-    wake: wakeWeek().next,
-    wakeDefault: sleepSettings().wakeDefault,
-    weekPrompt: weekPrompt(),
-    alarm: lastNightAlarm(),
-    trading: tradingToday(),
     tradingLists: tradingLists(),
+    ...getCockpit(today, habits, s),
+  };
+}
+
+export type TodayViewData = Awaited<ReturnType<typeof getTodayView>>;
+
+/** The wind-down's five steps. */
+export async function getWindDownView() {
+  const { settings: s, today } = await getAppContext();
+  const tomorrow = addDays(today, 1);
+  const next = wakeWeek().next;
+  return {
+    today,
+    tomorrow,
+    now: Date.now(),
+    habits: todayHabits(habitOverview(today, s.weekStart).habits),
+    journal: journalOn(today),
+    inbox: listInbox(),
+    top: topThree(tomorrow),
+    candidates: topCandidates(),
+    wake: next,
+    wakeDefault: sleepSettings().wakeDefault,
+    wakeClass: classesBetween(next.date, next.date).find((one) => one.status !== "cancelled")?.start ?? null,
+    bedtime: next.wake ? getBedtime().sentence : null,
   };
 }
 

@@ -1,7 +1,7 @@
-import { and, asc, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { habits } from "@/db/schema";
+import { habits, healthDays, type HealthDay } from "@/db/schema";
 import { addDays } from "@/lib/day";
 import { HEALTH_INFO, HEALTH_METRICS, healthMayChange, healthValue, type HealthMetrics } from "@/lib/health";
 import { invalid, parseInput } from "./errors";
@@ -56,7 +56,13 @@ export function syncHealth(input: z.input<typeof healthInput>, today = currentDa
     .where(and(isNull(habits.archivedAt), isNotNull(habits.healthMetric)))
     .orderBy(asc(habits.sortOrder), asc(habits.id))
     .all();
-  db.transaction(() => {
+  db.transaction((tx) => {
+    const figures = Object.fromEntries(Object.entries(metrics).map(([name, value]) => [name, Math.round(value)]));
+    const updatedAt = new Date();
+    tx.insert(healthDays)
+      .values({ date, ...figures, updatedAt })
+      .onConflictDoUpdate({ target: healthDays.date, set: { ...figures, updatedAt } })
+      .run();
     for (const habit of linked) {
       const value = healthValue(habit, metrics);
       if (value === null) continue;
@@ -72,6 +78,11 @@ export function syncHealth(input: z.input<typeof healthInput>, today = currentDa
   });
   result.text = describe(result, Object.keys(metrics).length);
   return result;
+}
+
+/** What Health sent for a day, or null if nothing came. */
+export function healthOn(date: string): HealthDay | null {
+  return getDb().select().from(healthDays).where(eq(healthDays.date, date)).get() ?? null;
 }
 
 function describe({ ticked, notYet, keptManual }: HealthSync, sentCount: number): string {

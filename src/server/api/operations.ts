@@ -14,6 +14,8 @@ import { csvMapping, PRESETS } from "@/lib/trade-csv";
 import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine } from "@/lib/trading";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
 import * as focus from "@/server/services/focus";
+import * as journal from "@/server/services/journal";
+import * as top from "@/server/services/top-tasks";
 import * as sleep from "@/server/services/sleep";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
@@ -306,11 +308,26 @@ const focusOutput = z.object({
       taskTitle: z.string().nullable(),
       startedAt: z.string(),
       preset: z.number().int().describe("Minutes."),
-      endsAt: z.string().describe("When it ends by itself (ISO 8601)."),
+      endsAt: z.string().describe("When it ends by itself (ISO 8601). While paused: when it would if it carried on now."),
+      paused: z.boolean(),
+      secondsLeft: z.number().int(),
     })
     .nullable(),
   minutesToday: z.number().int().describe("Focus minutes of today's finished sessions."),
 }) satisfies z.ZodType<focus.FocusState>;
+
+const topThreeOutput = z.object({
+  date: calendarDate,
+  tasks: z.array(taskOutput.extend({ doneAt: z.string().nullable().describe("When it was ticked, HH:MM.") })).describe("At most three, in order."),
+  chosen: z.boolean().describe("false: nothing was chosen, so these are the first three due today."),
+}) satisfies z.ZodType<top.TopThree>;
+
+const journalOutput = z.object({
+  date: calendarDate,
+  wentWell: z.string(),
+  wentBadly: z.string(),
+  forTomorrow: z.string(),
+}) satisfies z.ZodType<journal.JournalItem>;
 
 const inboxItemOutput = z.object({
   id,
@@ -1528,6 +1545,32 @@ export const operations: Operation[] = [
     module: "tasks",
   }),
   operation({
+    name: "pause_focus",
+    title: "Pause focus",
+    description: "Pause the running focus session. Its minutes stop counting until resume_focus.",
+    method: "POST",
+    path: "/focus/pause",
+    idempotent: true,
+    input: z.strictObject({}),
+    output: focusOutput,
+    run: () => focus.pauseFocus(),
+    log: ({ running }) => ({ action: "pause", entity: "focus", entityId: running!.id, summary: "Paused focus" }),
+    module: "tasks",
+  }),
+  operation({
+    name: "resume_focus",
+    title: "Resume focus",
+    description: "Carry on with the paused focus session.",
+    method: "POST",
+    path: "/focus/resume",
+    idempotent: true,
+    input: z.strictObject({}),
+    output: focusOutput,
+    run: () => focus.resumeFocus(),
+    log: ({ running }) => ({ action: "resume", entity: "focus", entityId: running!.id, summary: "Resumed focus" }),
+    module: "tasks",
+  }),
+  operation({
     name: "stop_focus",
     title: "Stop focus",
     description: "End the running focus session early. Its whole minutes count; with save false they're thrown away.",
@@ -1541,6 +1584,68 @@ export const operations: Operation[] = [
     run: ({ save }) => focus.stopFocus(save),
     log: ({ session }) => ({ action: "stop", entity: "focus", entityId: session.id, summary: `Stopped focus after ${session.minutes} min` }),
     module: "tasks",
+  }),
+  operation({
+    name: "get_top3",
+    title: "Get the Top 3",
+    description: "A day's Top 3 tasks (today unless date names another). Egor chooses them in the wind-down the evening before, or on Today.",
+    method: "GET",
+    path: "/top3",
+    input: z.strictObject({ date: calendarDate.optional() }),
+    output: topThreeOutput,
+    run: ({ date }) => top.topThree(date),
+    module: "tasks",
+  }),
+  operation({
+    name: "set_top3",
+    title: "Set the Top 3",
+    description: "Choose a day's Top 3: up to three open tasks, in order. Replaces what was chosen for that day. Only with tasks Egor has agreed to.",
+    method: "PUT",
+    path: "/top3",
+    idempotent: true,
+    input: top.topThreeInput,
+    output: topThreeOutput,
+    run: (input) => top.setTopThree(input),
+    log: ({ date }, { taskIds }) => ({ action: "set", entity: "top3", entityId: null, summary: taskIds.length === 0 ? `Cleared the Top 3 for ${date}` : `Chose ${taskIds.length} for the Top 3 on ${date}` }),
+    module: "tasks",
+  }),
+  operation({
+    name: "set_now_task",
+    title: "Set the Now task",
+    description: "Put a task on Today's Now card, for today only. With taskId null the card goes back to the first open one of the Top 3.",
+    method: "PUT",
+    path: "/now",
+    idempotent: true,
+    input: z.strictObject({ taskId: id.nullable() }),
+    output: z.object({ task: taskOutput.nullable() }),
+    run: ({ taskId }) => ({ task: top.setNowTask(taskId) }),
+    log: ({ task }) => ({ action: "set", entity: "task", entityId: task?.id ?? null, summary: task ? `Put “${task.title}” on the Now card` : "Cleared the Now card" }),
+    module: "tasks",
+  }),
+  operation({
+    name: "get_journal",
+    title: "Get the journal",
+    description: "Egor's three-line journal from the wind-down, newest day first: what went well, what didn't, one thing for tomorrow. The last two weeks unless from and to say otherwise.",
+    method: "GET",
+    path: "/journal",
+    input: journal.journalRange,
+    output: z.object({ entries: z.array(journalOutput) }),
+    run: (range) => ({ entries: journal.listJournal(range) }),
+    module: "journal",
+  }),
+  operation({
+    name: "add_journal_entry",
+    title: "Add to the journal",
+    description: "Save a day's journal lines in Egor's own words, as he said them. Never write your own thoughts here. Lines left out stay as they are; an empty one is cleared.",
+    method: "POST",
+    path: "/journal",
+    idempotent: true,
+    input: journal.journalInput,
+    output: z.object({ entry: journalOutput }),
+    run: (input) => ({ entry: journal.saveJournal(input) }),
+    // The words stay out of the log: it's a private journal.
+    log: ({ entry }) => ({ action: "write", entity: "journal", entityId: null, summary: `Wrote in the journal for ${entry.date}` }),
+    module: "journal",
   }),
   operation({
     name: "log_stuck",
@@ -1874,7 +1979,7 @@ export const operations: Operation[] = [
   operation({
     name: "get_settings",
     title: "Get settings",
-    description: "The app's settings: day end, summaries, theme, accent, motion and first day of the week.",
+    description: "The app's settings: day end, summaries, wind-down reminder, theme, accent, motion and first day of the week.",
     method: "GET",
     path: "/settings",
     input: z.strictObject({}),

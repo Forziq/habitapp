@@ -21,6 +21,10 @@ export type NotificationSettings = {
   eveningOn: boolean;
   streakAlertOn: boolean;
   streakAlertTime: string;
+  windDownOn: boolean;
+  windDownTime: string;
+  /** The last app day whose wind-down was finished. */
+  windDownDoneOn: string | null;
 };
 
 export type ReminderHabit = {
@@ -150,6 +154,18 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
   if (settings.streakAlertOn && atRisk.length > 0 && isDueNow(at(settings.streakAlertTime), now)) {
     const { lead, rest } = streakRiskSentence(atRisk, settings.dayEndHour);
     out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/", essential: false });
+  }
+
+  if (settings.windDownOn && settings.windDownDoneOn !== today && isDueNow(at(settings.windDownTime), now)) {
+    const open = undone.length > 0 ? `${plural(undone.length, "habit")} still open, then three lines and tomorrow's Top 3.` : "Three lines, then tomorrow's Top 3.";
+    out.push({
+      key: `winddown:${today}`,
+      title: "Time to wind down",
+      body: `Your ${settings.windDownTime} reminder. ${open}`,
+      url: "/wind-down",
+      // Egor asked for this one at this time.
+      essential: true,
+    });
   }
 
   for (const t of tasks) {

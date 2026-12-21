@@ -1,9 +1,9 @@
 // The focus timer and "I'm stuck" (§3). The timer runs on the server, so closing the app doesn't stop it.
-import { and, asc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { focusSessions, stuckLogs, tasks, type FocusSession } from "@/db/schema";
-import { DEFAULT_PRESET, FOCUS_PRESETS, STUCK_REASONS, focusEndsAt, focusMinutes, stuckOffers, type StuckReason } from "@/lib/focus";
+import { DEFAULT_PRESET, FOCUS_PRESETS, STUCK_REASONS, focusEndsAt, focusLeft, focusMinutes, stuckOffers, type StuckReason } from "@/lib/focus";
 import { invalid, notFound, parseInput } from "./errors";
 import { isOpenTask, requireTaskItem, type TaskItem } from "./tasks";
 import { currentDayRange } from "./settings";
@@ -16,7 +16,10 @@ export type RunningFocus = {
   taskTitle: string | null;
   startedAt: string;
   preset: number;
+  /** When it ends by itself; while paused, when it would if it carried on now. */
   endsAt: string;
+  paused: boolean;
+  secondsLeft: number;
 };
 
 export type FocusState = {
@@ -44,19 +47,17 @@ export const stuckInput = z.strictObject({
 
 const isRunning = isNull(focusSessions.endedAt);
 
-/** Sessions whose time is up end by themselves, with their whole preset. */
+function endSession(row: FocusSession, minutes: number, endedAt: Date): FocusSession {
+  return getDb().update(focusSessions).set({ minutes, endedAt, pausedAt: null }).where(eq(focusSessions.id, row.id)).returning().get();
+}
+
+/** Sessions whose time is up end by themselves, with their whole preset. One left paused since before today ends where it was paused. */
 function closeFinished(now: Date): void {
-  const db = getDb();
-  const due = db
-    .select()
-    .from(focusSessions)
-    .where(and(isRunning, lte(sql`${focusSessions.startedAt} + ${focusSessions.preset} * 60000`, now.getTime())))
-    .all();
-  for (const session of due) {
-    db.update(focusSessions)
-      .set({ minutes: session.preset, endedAt: focusEndsAt(session.startedAt, session.preset) })
-      .where(eq(focusSessions.id, session.id))
-      .run();
+  const { start } = currentDayRange(now);
+  for (const row of getDb().select().from(focusSessions).where(isRunning).all()) {
+    if (row.pausedAt) {
+      if (row.pausedAt < start) endSession(row, focusMinutes(row, row.pausedAt), row.pausedAt);
+    } else if (focusLeft(row, now) === 0) endSession(row, row.preset, focusEndsAt(row, now));
   }
 }
 
@@ -86,7 +87,9 @@ export function focusState(now = new Date()): FocusState {
           taskTitle: title,
           startedAt: row.startedAt.toISOString(),
           preset: row.preset,
-          endsAt: focusEndsAt(row.startedAt, row.preset).toISOString(),
+          endsAt: focusEndsAt(row, now).toISOString(),
+          paused: row.pausedAt !== null,
+          secondsLeft: Math.ceil(focusLeft(row, now) / 1000),
         }
       : null,
     minutesToday: total,
@@ -103,13 +106,33 @@ export function startFocus(input: z.input<typeof focusStartInput>, now = new Dat
   return focusState(now);
 }
 
-/** Ends the running session early, keeping its whole minutes. With save false they're thrown away. */
-export function stopFocus(save = true, now = new Date()): { session: FocusSessionItem; state: FocusState } {
+function requireRunning(now: Date): FocusSession {
   closeFinished(now);
   const row = runningRow();
   if (!row) throw invalid("No focus session is running.");
-  const minutes = save ? focusMinutes(row.startedAt, row.preset, now) : 0;
-  const ended = getDb().update(focusSessions).set({ minutes, endedAt: now }).where(eq(focusSessions.id, row.id)).returning().get();
+  return row;
+}
+
+/** Stops the clock until it's resumed. Pausing a paused session changes nothing. */
+export function pauseFocus(now = new Date()): FocusState {
+  const row = requireRunning(now);
+  if (!row.pausedAt) getDb().update(focusSessions).set({ pausedAt: now }).where(eq(focusSessions.id, row.id)).run();
+  return focusState(now);
+}
+
+export function resumeFocus(now = new Date()): FocusState {
+  const row = requireRunning(now);
+  if (row.pausedAt) {
+    const pausedMs = row.pausedMs + Math.max(0, now.getTime() - row.pausedAt.getTime());
+    getDb().update(focusSessions).set({ pausedAt: null, pausedMs }).where(eq(focusSessions.id, row.id)).run();
+  }
+  return focusState(now);
+}
+
+/** Ends the running session early, keeping its whole minutes. With save false they're thrown away. */
+export function stopFocus(save = true, now = new Date()): { session: FocusSessionItem; state: FocusState } {
+  const row = requireRunning(now);
+  const ended = endSession(row, save ? focusMinutes(row, now) : 0, now);
   return { session: itemOf(ended), state: focusState(now) };
 }
 

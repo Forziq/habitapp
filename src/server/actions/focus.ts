@@ -14,6 +14,14 @@ export async function startFocus(preset: FocusPreset, taskId: number | null): Pr
   return runService(() => focus.startFocus({ preset, taskId: taskId ?? undefined }));
 }
 
+export async function pauseFocus(): Promise<ActionResult> {
+  return runService(() => focus.pauseFocus());
+}
+
+export async function resumeFocus(): Promise<ActionResult> {
+  return runService(() => focus.resumeFocus());
+}
+
 /** Returns the minutes that counted, for the toast. */
 export async function stopFocus(): Promise<ActionResult<number>> {
   return runServiceFor(() => focus.stopFocus().session.minutes);

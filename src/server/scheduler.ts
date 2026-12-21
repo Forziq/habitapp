@@ -21,6 +21,9 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   eveningOn: true,
   streakAlertOn: true,
   streakAlertTime: "22:30",
+  windDownOn: false,
+  windDownTime: "22:00",
+  windDownDoneOn: null,
 };
 
 /** One pass: work out what is due, record it in notification_log, send what is new. */

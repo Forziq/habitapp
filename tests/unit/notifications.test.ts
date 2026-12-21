@@ -18,6 +18,9 @@ const settings: NotificationSettings = {
   eveningOn: true,
   streakAlertOn: false,
   streakAlertTime: "22:30",
+  windDownOn: false,
+  windDownTime: "22:00",
+  windDownDoneOn: null,
 };
 
 const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({

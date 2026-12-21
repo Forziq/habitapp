@@ -24,6 +24,9 @@ export const settingsFields = z.object({
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
+  windDownOn: z.boolean().describe("Send one notification to start the wind-down. Always sent, unless the day's wind-down is finished already."),
+  windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
+  tradingOpenTime: timeOfDay.describe("When New York opens, HH:MM in Dublin time. Shown on the cockpit on weekdays once the trading journal is in use."),
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
@@ -80,7 +83,6 @@ export function currentDay(now = new Date()): string {
   return dayFor(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
 }
 
-/** Where now sits in the app's day: the day itself and Dublin's wall-clock time. */
 /** The app day `now` is in, and when it started and ends. */
 export function currentDayRange(now = new Date()): { day: string; start: Date; end: Date } {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
@@ -89,6 +91,7 @@ export function currentDayRange(now = new Date()): { day: string; start: Date; e
   return { day, ...appDayRange(day, dayEndHour) };
 }
 
+/** Where now sits in the app's day: the day itself and Dublin's wall-clock time. */
 export function currentClock(now = new Date()): DayClock {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
   return dayClock(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);

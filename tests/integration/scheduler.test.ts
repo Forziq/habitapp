@@ -49,6 +49,19 @@ describe("scheduler", () => {
     expect(sent.map((m) => m.tag)).toEqual([`habit:${run.id}:2026-12-16`]);
   });
 
+  it("sends the wind-down reminder at its time, unless the wind-down is finished", async () => {
+    getDb().update(settings).set({ windDownOn: true, windDownTime: "22:15" }).run();
+    habits.createHabit({ name: "Read" });
+    at("2026-12-16T22:15:00Z");
+    await runTick();
+    await runTick();
+    expect(sent).toMatchObject([{ tag: "winddown:2026-12-16", title: "Time to wind down", body: "Your 22:15 reminder. 1 habit still open, then three lines and tomorrow's Top 3." }]);
+    getDb().update(settings).set({ windDownDoneOn: "2026-12-17" }).run();
+    at("2026-12-17T22:15:00Z");
+    await runTick();
+    expect(sent).toHaveLength(1);
+  });
+
   it("sends at most three a day, but always a deadline today", async () => {
     for (const name of ["A", "B", "C", "D"]) habits.createHabit({ name, reminderTime: name === "A" ? "09:00" : "18:00" });
     createTask({ title: "Hand in essay", energy: "high", dueDate: "2026-12-16", dueTime: "18:30", reminderOffsetMin: 15 });

@@ -33,7 +33,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, focusSessions, habitLogs, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, focusSessions, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -165,6 +165,13 @@ async function main() {
   for (const [title, steps] of Object.entries(checklists)) {
     steps.forEach(([step, done], sortOrder) => db.insert(subtasks).values({ taskId: taskIds.get(title)!, title: step, done, sortOrder }).run());
   }
+
+  // Today's Top 3, last night from Apple Health and yesterday's journal.
+  ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].forEach((title, position) =>
+    db.insert(topTasks).values({ date: today, taskId: taskIds.get(title)!, position }).run(),
+  );
+  db.insert(healthDays).values({ date: today, steps: 5140, sleepMinutes: 432, updatedAt: new Date() }).run();
+  db.insert(journalEntries).values({ date: ago(1), wentWell: "Finished the lab early", wentBadly: "Phone in bed again", forTomorrow: "Gym before college", updatedAt: new Date() }).run();
 
   // Captured notes: three to sort (one queued for Claude), one kept as a trade note. A split waits for Claude.
   const captured = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);

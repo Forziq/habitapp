@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { focusSessions, inboxItems, lists, stuckLogs, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
@@ -335,6 +335,25 @@ export function listTasks(filter: TaskFilter = {}): TaskItem[] {
 /** Open tasks due today or earlier, earliest first. */
 export function tasksDueBy(today: string): TaskItem[] {
   return toItems(selectTasks().where(and(isOpen, lte(tasks.dueDate, today))).orderBy(...byDue).all());
+}
+
+/** The day's tasks in due order: open ones due by then, and those ticked during it that were. */
+export function tasksForDay(today: string, start: Date, end: Date): TaskItem[] {
+  const doneInDay = and(gte(tasks.completedAt, start), lt(tasks.completedAt, end));
+  return toItems(selectTasks().where(and(notDeleted, lte(tasks.dueDate, today), or(isNull(tasks.completedAt), doneInDay))).orderBy(...byDue).all());
+}
+
+/** The tasks with these ids, in this order. Deleted ones are left out. */
+export function tasksByIds(ids: number[]): TaskItem[] {
+  if (ids.length === 0) return [];
+  const found = new Map(toItems(selectTasks().where(and(notDeleted, inArray(tasks.id, ids))).all()).map((task) => [task.id, task]));
+  return ids.flatMap((taskId) => found.get(taskId) ?? []);
+}
+
+export function completionTimes(ids: number[]): Map<number, Date> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb().select({ id: tasks.id, at: tasks.completedAt }).from(tasks).where(inArray(tasks.id, ids)).all();
+  return new Map(rows.flatMap((row) => (row.at ? [[row.id, row.at] as const] : [])));
 }
 
 export function countUpcoming(today: string): number {

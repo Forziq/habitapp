@@ -13,7 +13,8 @@ Screenshots coming soon.
 - Habits with streaks, completion rates, per-day charts and a 12-week history you can correct
 - Tick, count, timed (with a timer that keeps running on the server) and quit habits; daily, chosen days or a number of times a week
 - Skip a day (once a week) or pause a habit without breaking its streak, a note per day, an optional daily mood, and a late "streak at risk" reminder
-- Today view with the day's progress, ending at a configurable hour (default 04:00)
+- Today as a cockpit: your day on a timeline, one task with a focus timer, a Top 3 that follows your energy, habits and what's next. Before noon it leads with the night and the day's classes. The day ends at a configurable hour (default 04:00)
+- A wind-down for the evening in five skippable steps: habits, a three-line journal, the inbox, tomorrow's Top 3 and bedtime
 - Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - Repeating tasks, checklists, and templates that add a set of tasks from a start date
 - College timetable: weekly classes with odd, even or numbered weeks, changed for one week or from now on, and imported from CSV, JSON or by Claude
@@ -94,6 +95,9 @@ curl https://your-host/api/v1/tasks \
 | `GET` `POST` `DELETE /timetable-link`, `POST /timetable-link/refresh` | The calendar link the timetable follows |
 | `GET` `POST /timetable-link/changes` | What the link changed, and which versions to keep |
 | `GET /events`, `GET` `POST /calendars`, `PATCH` `DELETE /calendars/{id}` | Events from connected calendars, and the calendars |
+| `GET` `PUT /top3`, `PUT /now` | A day's Top 3, and the task on the Now card |
+| `GET` `POST /focus`, `POST /focus/pause`, `/resume`, `/stop` | The focus timer |
+| `GET` `POST /journal` | The three-line journal |
 | `GET /templates`, `POST /templates/{id}/apply` | Task templates, and adding one's tasks from a start date |
 
 Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.

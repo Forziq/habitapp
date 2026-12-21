@@ -120,6 +120,13 @@
       "when": 1797884216516,
       "tag": "0016_lifeos_trade_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797888537242,
+      "tag": "0017_lifeos_cockpit",
+      "breakpoints": true
     }
   ]
 }

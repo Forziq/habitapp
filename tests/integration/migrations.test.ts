@@ -316,3 +316,29 @@ describe("0016_lifeos_trade_plans", () => {
     expect(db.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
   });
 });
+
+describe("0017_lifeos_cockpit", () => {
+  it("keeps settings, tasks and focus sessions, with the reminder off and nothing paused", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0017").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, evening_time, motion) VALUES (1, '20:15', 'calm');
+      INSERT INTO lists (id, name, is_inbox) VALUES (9, 'College', 0);
+      INSERT INTO tasks (id, list_id, title) VALUES (1, 9, 'Essay');
+      INSERT INTO focus_sessions (id, task_id, started_at, preset, minutes, ended_at) VALUES (1, 1, 1797000000000, 25, 25, 1797001500000), (2, NULL, 1797002000000, 5, NULL, NULL);
+    `);
+    const read = () => ["settings", "tasks", "focus_sessions"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [settings, tasks, sessions] = read();
+
+    apply(db, files.find((file) => file.startsWith("0017"))!);
+
+    const added = { wind_down_on: 0, wind_down_time: "22:00", wind_down_done_on: null, trading_open_time: "14:30", now_task_id: null, now_task_date: null };
+    expect(read()).toEqual([settings.map((row) => ({ ...row, ...added })), tasks, sessions.map((row) => ({ ...row, paused_at: null, paused_ms: 0 }))]);
+    // A task that's purged leaves the Top 3 too.
+    db.exec("INSERT INTO top_tasks (date, task_id, position) VALUES ('2026-12-21', 1, 0); DELETE FROM focus_sessions; DELETE FROM tasks WHERE id = 1");
+    expect(db.prepare("SELECT * FROM top_tasks").all()).toEqual([]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});
