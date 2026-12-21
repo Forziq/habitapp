@@ -14,7 +14,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_REASONS } from "@/lib/focus";
 import type { CsvMapping, Preset } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, RULE_RESULTS, TAG_POLARITIES, TRADE_SOURCES } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES } from "@/lib/trading";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -663,6 +663,8 @@ export const trades = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     source: text("source", { enum: TRADE_SOURCES }).notNull(),
+    /** Live, paper or backtest. Never added together in the stats. */
+    kind: text("kind", { enum: TRADE_KINDS }).notNull().default("live"),
     accountId: integer("account_id").references(() => tradingAccounts.id),
     instrument: text("instrument").notNull(),
     direction: text("direction", { enum: DIRECTIONS }).notNull(),
@@ -676,6 +678,8 @@ export const trades = sqliteTable(
     size: text("size").notNull(),
     /** Money in minor units of currency. P&L is before fees; null while the trade is open. */
     pnlMinor: integer("pnl_minor"),
+    /** The P&L was worked out from a forex pair's prices, not typed: it follows them when they change. */
+    pnlAuto: integer("pnl_auto", { mode: "boolean" }).notNull().default(false),
     /** Costs: commission, exchange fees, swap. */
     feesMinor: integer("fees_minor").notNull().default(0),
     currency: text("currency").notNull().default("USD"),
@@ -749,6 +753,8 @@ export const tradeScreenshots = sqliteTable(
     key: text("key").notNull().unique(),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
+    /** Egor's comment on this screenshot. */
+    note: text("note"),
     createdAt: createdAt(),
   },
   (t) => [index("trade_screenshots_trade_idx").on(t.tradeId)],

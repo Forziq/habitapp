@@ -36,6 +36,10 @@ export async function removeScreenshot(screenshotId: number): Promise<ActionResu
   });
 }
 
+export async function setScreenshotNote(id: number, note: string): Promise<ActionResult> {
+  return runService(() => trading.setScreenshotNote({ id, note }));
+}
+
 export async function startSession(input: trading.SessionInput): Promise<ActionResult> {
   return runService(() => trading.startSession(input));
 }

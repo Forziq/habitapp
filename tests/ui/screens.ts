@@ -30,6 +30,13 @@ async function goToTrade(page: Page) {
   await page.getByRole("heading", { level: 1, name: /^MES/ }).waitFor();
 }
 
+/** The forex backtest: pips, a worked-out P&L and a commented screenshot. */
+async function goToBacktest(page: Page) {
+  await page.getByRole("list", { name: "Trades", exact: true }).getByRole("link", { name: /^GBPUSD/ }).first().click();
+  await page.waitForURL(/\/track\/trading\/\d+$/);
+  await page.getByRole("heading", { level: 1, name: /^GBPUSD/ }).waitFor();
+}
+
 async function chooseCsv(page: Page) {
   const csv = "symbol,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp\nMESH7,2,6012.25,6015.50,$32.50,12/14/2026 14:31:05,12/14/2026 14:40:10";
   await page.locator('input[type="file"]').setInputFiles({ name: "Performance.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -144,6 +151,7 @@ export const screens: ScreenEntry[] = [
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
+  { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
@@ -509,6 +517,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
+  { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },

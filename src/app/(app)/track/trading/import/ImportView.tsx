@@ -15,7 +15,7 @@ import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts, shortDate } from "@/lib/dates";
 import { DATE_ORDERS, DATE_ORDER_LABELS, PRESETS, PRESET_INFO, type CsvMapping } from "@/lib/trade-csv";
-import { LOGGED_SOURCES, SOURCE_LABELS } from "@/lib/trading";
+import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type TradeKind } from "@/lib/trading";
 import { commitImport, deleteTemplate, previewImport, saveTemplate } from "@/server/actions/trading";
 import type { ImportItem, ImportPreview, ImportReport, TemplateView } from "@/server/services/trade-import";
 import type { TradingLists } from "@/server/services/trading";
@@ -50,6 +50,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<CsvMapping>(EMPTY);
   const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>("futures");
+  const [kind, setKind] = useState<TradeKind>("live");
   const [accountId, setAccountId] = useState<number | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [changed, setChanged] = useState(false);
@@ -98,7 +99,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
   function commit() {
     if (!file) return;
     startTransition(async () => {
-      const result = await commitImport({ csv: file.csv, filename: file.name, mapping: clean(mapping), source, accountId });
+      const result = await commitImport({ csv: file.csv, filename: file.name, mapping: clean(mapping), source, kind, accountId });
       if (!result.ok) return void toast(result.error, { tone: "error" });
       setReport(result.data);
       setPreview(null);
@@ -143,6 +144,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
             <Card className="space-y-4 p-4">
               {preview.mapping === null && <p className="text-ink-2">These columns are new to the app. Say what each one holds.</p>}
               <SegmentedControl name="import-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => { setSource(value); setChanged(true); }} />
+              <SegmentedControl name="import-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
               <Field as="select" id="import-account" label="Account" value={accountId ?? ""} onChange={(e) => { setAccountId(e.target.value ? Number(e.target.value) : null); setChanged(true); }}>
                 <option value="">None (US dollars)</option>
                 {accounts.map((account) => (
@@ -214,7 +216,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
                     key={row}
                     title={`${trade!.instrument} ${trade!.direction}`}
                     subtitle={`${shortDate(instantParts(trade!.entryAt).date)} ${instantParts(trade!.entryAt).time} · size ${trade!.size} · fees ${trade!.fees}`}
-                    after={<span className="text-right"><span className="mono block">{trade!.pnl ?? "Open"}</span>{status === "duplicate" && <span className="text-small block text-ink-2">In journal</span>}</span>}
+                    after={<span className="text-right"><span className="mono block">{trade!.pnl ?? (trade!.exitAt ? "–" : "Open")}</span>{status === "duplicate" && <span className="text-small block text-ink-2">In journal</span>}</span>}
                   />
                 ))}
               </ListGroup>

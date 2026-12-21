@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { addDays, dayFor, startOfWeek } from "@/lib/day";
+import type { TradeKind } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -129,12 +130,12 @@ export async function getSleepView() {
 }
 
 /** The journal: today's session and the trades in the chosen range. */
-export async function getJournalView(filter: { days: number | null; source?: "futures" | "forex"; tag?: string }) {
+export async function getJournalView(filter: { days: number | null; source?: "futures" | "forex"; kind?: TradeKind; tag?: string }) {
   const { today } = await getAppContext();
   const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
   return {
     today,
-    ...listTrades({ from, to: today, source: filter.source, tag: filter.tag, limit: 200 }),
+    ...listTrades({ from, to: today, source: filter.source, kind: filter.kind, tag: filter.tag, limit: 200 }),
     session: getSession(today),
     lists: tradingLists(),
   };
@@ -150,10 +151,10 @@ export async function getTradeView(id: number) {
   }
 }
 
-export async function getTradingStatsView(filter: { days: number | null; currency?: string }) {
+export async function getTradingStatsView(filter: { days: number | null; source?: "futures" | "forex"; kind: TradeKind; currency?: string }) {
   const { today } = await getAppContext();
   const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
-  return getTradingStats({ from, to: today, currency: filter.currency });
+  return getTradingStats({ from, to: today, source: filter.source, kind: filter.kind, currency: filter.currency });
 }
 
 export async function getTradeImportView() {

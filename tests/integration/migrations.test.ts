@@ -259,3 +259,25 @@ describe("0012_lifeos_energy_focus", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0015_lifeos_practice_forex", () => {
+  it("keeps every trade as it is, as a live one, and screenshots without a comment", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0015").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO trades (id, source, instrument, direction, entry_at, exit_at, entry_price, exit_price, size, pnl_minor, fees_minor, currency, dedupe_key, updated_at)
+      VALUES (1, 'futures', 'MES', 'long', 1797000000000, 1797000600000, '6000', '6010', '2', 10000, 420, 'USD', 'a', 1797000600000),
+             (2, 'forex', 'EURUSD', 'short', 1797000000000, NULL, '1.0845', NULL, '0.5', NULL, 0, 'EUR', 'b', 1797000600000);
+      INSERT INTO trade_screenshots (id, trade_id, key, width, height) VALUES (1, 1, 'trade/k', 1600, 900);
+    `);
+    const trades = db.prepare("SELECT * FROM trades").all() as object[];
+    const shots = db.prepare("SELECT * FROM trade_screenshots").all() as object[];
+
+    apply(db, files.find((file) => file.startsWith("0015"))!);
+
+    expect(db.prepare("SELECT * FROM trades").all()).toEqual(trades.map((row) => ({ ...row, kind: "live", pnl_auto: 0 })));
+    expect(db.prepare("SELECT * FROM trade_screenshots").all()).toEqual(shots.map((row) => ({ ...row, note: null })));
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

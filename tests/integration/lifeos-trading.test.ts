@@ -12,8 +12,11 @@ import { imageUrl, uploadUrl, verifyImageUrl } from "@/server/media-links";
 import { addCapture } from "@/server/services/inbox";
 import { setClaudeAccess } from "@/server/services/settings";
 import { commitImport, listTemplates, previewImport, recentImports, saveTemplate } from "@/server/services/trade-import";
+import { completeJob, getJob, listQueue } from "@/server/services/ai-queue";
 import {
+  addComment,
   addListItem,
+  addScreenshot,
   archiveListItem,
   createTrade,
   deleteTrade,
@@ -21,6 +24,7 @@ import {
   getTrade,
   getTradingStats,
   listTrades,
+  setScreenshotNote,
   startSession,
   tradingLists,
   tradingToday,
@@ -160,7 +164,7 @@ describe("sessions, today and stats", () => {
     startSession({ plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3 });
     expect(getSession()).toEqual({ date: "2026-12-21", plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3, mood: 4, trades: 0 });
     createTrade(base);
-    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ currency: "USD", net: "95.80" }] });
+    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ kind: "live", currency: "USD", net: "95.80" }] });
   });
 
   it("works out stats in the most used currency, with the session's mood", () => {
@@ -174,6 +178,132 @@ describe("sessions, today and stats", () => {
     expect(stats.byMood[0]).toMatchObject({ label: "2 · Low", trades: 2 });
     expect(stats.byEmotion.map((g) => g.label).sort()).toEqual(["Calm", "Focused", "No emotion"]);
     expect(getTradingStats({ currency: "EUR" }).stats.overall.trades).toBe(1);
+  });
+});
+
+describe("practice trades", () => {
+  const backtest = { ...base, kind: "backtest" as const, entryAt: "2024-03-05 14:30", exitAt: "2024-03-05 14:45" };
+
+  it("keeps live, paper and backtest trades apart in the stats", () => {
+    createTrade(base);
+    createTrade({ ...base, kind: "paper", pnl: "40", fees: "0" });
+    createTrade({ ...backtest, pnl: "-30", fees: "0" });
+    expect(getTradingStats()).toMatchObject({ kind: "live", stats: { overall: { trades: 1, net: 9580 } } });
+    expect(getTradingStats().kinds.sort()).toEqual(["live", "paper"]);
+    expect(getTradingStats({ kind: "paper" }).stats.overall).toMatchObject({ trades: 1, net: 4000 });
+    expect(getTradingStats({ kind: "backtest" }).stats.overall.trades).toBe(0);
+    expect(getTradingStats({ kind: "backtest", from: "2024-01-01" }).stats.overall).toMatchObject({ trades: 1, net: -3000 });
+    // With nothing live in the range, the default is what there is.
+    expect(getTradingStats({ from: "2024-01-01", to: "2024-12-31" }).kind).toBe("backtest");
+  });
+
+  it("leaves backtests out of the day's session, and its mood out of theirs", () => {
+    startSession({ mood: 2 });
+    createTrade({ ...base, kind: "backtest" });
+    expect(tradingToday()).toMatchObject({ session: { trades: 0 }, net: [] });
+    expect(getTradingStats({ kind: "backtest" }).stats.byMood[0].label).toBe("Not asked");
+    createTrade(base);
+    createTrade({ ...base, kind: "paper", fees: "0" });
+    expect(tradingToday()).toMatchObject({
+      session: { trades: 2 },
+      net: [
+        { kind: "live", net: "95.80" },
+        { kind: "paper", net: "100.00" },
+      ],
+    });
+  });
+
+  it("filters the list by kind, and says which rows are closed without a P&L", () => {
+    createTrade(base);
+    const { id } = createTrade({ ...backtest, pnl: null });
+    expect(listTrades({ kind: "backtest" }).trades).toHaveLength(0);
+    expect(listTrades({ kind: "backtest", from: "2024-01-01" }).trades).toMatchObject([{ id, kind: "backtest", open: false, net: null, r: 2 }]);
+    expect(listTrades({ kind: "live" }).trades).toHaveLength(1);
+  });
+
+  it("marks every trade of an import", () => {
+    commitImport({ csv: CSV, kind: "paper" });
+    expect(listTrades().trades.map((t) => t.kind)).toEqual(["paper", "paper"]);
+  });
+});
+
+describe("forex", () => {
+  const forex = { source: "forex" as const, instrument: "EURUSD", direction: "long" as const, entryAt: "2026-12-21 10:00", exitAt: "2026-12-21 11:00", entryPrice: "1.0845", exitPrice: "1.0870", stopPrice: "1.0835", size: "0.5" };
+
+  it("gives pips, and P&L from the prices when none is typed", () => {
+    const trade = createTrade(forex);
+    expect(trade).toMatchObject({ pnl: "125.00", pnlAuto: true, net: "125.00", r: 2.5, pips: { result: 25, risk: 10, target: null } });
+    expect(listTrades().trades[0].pips).toBe(25);
+    expect(getTradingStats({ source: "forex" }).stats.overall).toMatchObject({ net: 12500, pips: 25 });
+    expect(createTrade(base)).toMatchObject({ pips: null, pnlAuto: false });
+  });
+
+  it("follows the prices until a P&L is typed", () => {
+    const { id } = createTrade(forex);
+    expect(updateTrade({ id, exitPrice: "1.0840" })).toMatchObject({ pnl: "-25.00", pnlAuto: true });
+    expect(updateTrade({ id, pnl: "-26.10" })).toMatchObject({ pnl: "-26.10", pnlAuto: false });
+    expect(updateTrade({ id, exitPrice: "1.0870" })).toMatchObject({ pnl: "-26.10", pnlAuto: false });
+    expect(updateTrade({ id, pnl: null })).toMatchObject({ pnl: "125.00", pnlAuto: true });
+    expect(updateTrade({ id, source: "futures" })).toMatchObject({ pnl: null, pnlAuto: false, pips: null });
+  });
+
+  it("leaves the P&L empty when the account's currency isn't in the pair", () => {
+    const { id: accountId } = addListItem({ kind: "account", name: "UK demo", source: "forex", currency: "GBP" });
+    expect(createTrade({ ...forex, accountId })).toMatchObject({ pnl: null, pnlAuto: false, pips: { result: 25 } });
+  });
+});
+
+describe("what goes back to Claude", () => {
+  const jobs = () => getDb().select().from(aiJobs).all().map((job) => job.status);
+  const review = (id: number) => completeJob({ id, claudeNotes: "Fine." });
+  const jobId = () => listQueue().groups[0].jobs[0].id;
+  const shot = { key: "trade/x", width: 1, height: 1 };
+
+  it("queues a reviewed trade again for a screenshot, a comment on one, or a comment", () => {
+    const { id } = createTrade(base);
+    review(jobId());
+    expect(getTrade(id).reviewQueued).toBe(false);
+    addScreenshot(id, shot);
+    expect(jobs()).toEqual(["done", "queued"]);
+    // One open job, however much is added.
+    addComment({ id, body: "Late entry." });
+    expect(jobs()).toEqual(["done", "queued"]);
+    review(jobId());
+    const [{ id: shotId }] = getTrade(id).screenshots;
+    setScreenshotNote({ id: shotId, note: "Entry here" });
+    expect(getTrade(id)).toMatchObject({ reviewQueued: true, claude: { notes: "Fine." }, screenshots: [{ note: "Entry here" }] });
+    review(jobId());
+    setScreenshotNote({ id: shotId, note: "Entry here " });
+    setScreenshotNote({ id: shotId, note: "" });
+    expect(getTrade(id)).toMatchObject({ reviewQueued: false, screenshots: [{ note: null }] });
+  });
+
+  it("queues another review for what's added while Claude has the trade", () => {
+    const { id } = createTrade(base);
+    const first = jobId();
+    getJob(first);
+    addComment({ id, body: "I moved the stop." });
+    review(first);
+    expect(jobs()).toEqual(["done", "queued"]);
+    // Read again with the comment, and then it's finished.
+    const second = jobId();
+    expect(getJob(second).trade?.comments).toHaveLength(1);
+    review(second);
+    expect(jobs()).toEqual(["done", "done"]);
+  });
+
+  it("queues a review when a trade closes, but not for a comment Claude writes down", () => {
+    const { id } = createTrade({ ...base, exitAt: null, exitPrice: null, pnl: null });
+    review(jobId());
+    updateTrade({ id, comment: "Said in the chat." });
+    expect(getTrade(id).reviewQueued).toBe(false);
+    updateTrade({ id, exitAt: "2026-12-21 15:00", exitPrice: "6010", pnl: "100" });
+    expect(getTrade(id).reviewQueued).toBe(true);
+  });
+
+  it("says in the queue which trades are practice", () => {
+    createTrade({ ...base, kind: "backtest" });
+    expect(listQueue().groups[0].jobs[0].summary).toBe("MES long · Monday 21 December · backtest");
   });
 });
 
@@ -310,8 +440,8 @@ describe("review_trade and Claude's tools", () => {
     const id = added.body.trade.id;
     const updated = await rest("PATCH", `/trades/${id}`, { token, body: { tags: ["Early exit"], comment: "Out too soon." } });
     expect(updated.body.trade).toMatchObject({ tags: [{ name: "Early exit" }], comments: [{ body: "Out too soon." }] });
-    const stats = await rest("GET", "/trades/stats?from=2026-12-01", { token });
-    expect(stats.body).toMatchObject({ currency: "USD", overall: { trades: 1, net: "95.80", profitFactor: null } });
+    const stats = await rest("GET", "/trades/stats?from=2026-12-01&kind=live", { token });
+    expect(stats.body).toMatchObject({ kind: "live", kinds: ["live"], currency: "USD", overall: { trades: 1, net: "95.80", profitFactor: null } });
     const preview = await rest("POST", "/trades/import", { token, body: { csv: CSV } });
     expect(preview.body).toMatchObject({ importId: null, counts: { new: 2 } });
     const imported = await rest("POST", "/trades/import", { token, body: { csv: CSV, commit: true } });

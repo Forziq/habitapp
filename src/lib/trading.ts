@@ -10,6 +10,15 @@ export type TradeSource = (typeof TRADE_SOURCES)[number];
 export const LOGGED_SOURCES = ["futures", "forex"] as const satisfies readonly TradeSource[];
 export const SOURCE_LABELS: Record<TradeSource, string> = { futures: "Futures", forex: "Forex", solana: "Solana" };
 
+/** live: real money. paper: a demo account in real time. backtest: practice on past charts. */
+export const TRADE_KINDS = ["live", "paper", "backtest"] as const;
+export type TradeKind = (typeof TRADE_KINDS)[number];
+export const KIND_LABELS: Record<TradeKind, string> = { live: "Live", paper: "Paper", backtest: "Backtest" };
+
+export function isTradeKind(value: unknown): value is TradeKind {
+  return (TRADE_KINDS as readonly unknown[]).includes(value);
+}
+
 export const DIRECTIONS = ["long", "short"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 export const DIRECTION_LABELS: Record<Direction, string> = { long: "Long", short: "Short" };
@@ -144,6 +153,8 @@ export type StatTrade = {
   emotions: string[];
   /** The pre-session mood of the trade's day. */
   mood: number | null;
+  /** Forex only: the result in pips. */
+  pips?: number | null;
 };
 
 export type StatLine = {
@@ -163,6 +174,8 @@ export type StatLine = {
   /** Mean R of the trades that have one. */
   avgR: number | null;
   rTrades: number;
+  /** Pips made and lost, over the forex trades. Null with none. */
+  pips: number | null;
 };
 
 export type StatGroup = StatLine & { key: string; label: string; enough: boolean };
@@ -190,6 +203,7 @@ function line(trades: StatTrade[]): StatLine {
   const winSum = wins.reduce((a, b) => a + b, 0);
   const lossSum = losses.reduce((a, b) => a + b, 0);
   const rs = trades.flatMap((t) => (t.r === null ? [] : [t.r]));
+  const pips = trades.flatMap((t) => (t.pips == null ? [] : [t.pips]));
   const round = (value: number | null) => (value === null ? null : Math.round(value));
   const avgR = mean(rs);
   return {
@@ -205,6 +219,7 @@ function line(trades: StatTrade[]): StatLine {
     profitFactor: trades.length === 0 ? null : losses.length === 0 ? (wins.length ? Infinity : null) : winSum / Math.abs(lossSum),
     avgR: avgR === null ? null : Math.round(avgR * 100) / 100,
     rTrades: rs.length,
+    pips: pips.length === 0 ? null : Math.round(pips.reduce((a, b) => a + b, 0) * 10) / 10,
   };
 }
 

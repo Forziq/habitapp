@@ -27,6 +27,19 @@ export function dismissOpenJobs(table: AiJobTarget, targetId: number, reason: st
     .run();
 }
 
+/**
+ * Queues a job again because its target has new material. One Claude has read but not finished goes
+ * back to queued and keeps its claimedAt: completing it then queues a fresh one (see completeJob).
+ */
+export function requeueJobRow(type: AiJobType, table: AiJobTarget, targetId: number): void {
+  const { changes } = getDb()
+    .update(aiJobs)
+    .set({ status: "queued" })
+    .where(and(isOpen, eq(aiJobs.type, type), eq(aiJobs.targetTable, table), eq(aiJobs.targetId, targetId)))
+    .run();
+  if (changes === 0) queueJobRow(type, table, targetId);
+}
+
 /** Queues a job unless one is open already. For services the queue itself imports, such as tasks. */
 export function queueJobRow(type: AiJobType, table: AiJobTarget, targetId: number): void {
   getDb().insert(aiJobs).values({ type, targetTable: table, targetId }).onConflictDoNothing().run();

@@ -7,7 +7,9 @@ import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type
 import { DESTINATION_LABELS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
+import { KIND_LABELS } from "@/lib/trading";
 import { ENERGY_LEVELS } from "@/lib/energy";
+import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
 import { listLists, type ListItem } from "./lists";
@@ -165,11 +167,11 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
   );
   const tradeNames = new Map(
     db
-      .select({ id: trades.id, instrument: trades.instrument, direction: trades.direction, entryAt: trades.entryAt })
+      .select({ id: trades.id, kind: trades.kind, instrument: trades.instrument, direction: trades.direction, entryAt: trades.entryAt })
       .from(trades)
       .where(inArray(trades.id, rows.filter((r) => r.targetTable === "trades").map((r) => r.targetId)))
       .all()
-      .map((row) => [row.id, `${row.instrument} ${row.direction} · ${longDate(tradingDay(row.entryAt))}`]),
+      .map((row) => [row.id, `${row.instrument} ${row.direction} · ${longDate(tradingDay(row.entryAt))}${row.kind === "live" ? "" : ` · ${KIND_LABELS[row.kind].toLowerCase()}`}`]),
   );
   const names = { tasks: titles, inbox_items: notes, trades: tradeNames };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
@@ -204,6 +206,11 @@ export function getJob(jobId: number): JobDetail {
   };
 }
 
+function reviewSummary({ claude }: TradeView): string {
+  const flags = claude?.flags.length ?? 0;
+  return flags ? `Reviewed, ${flags} ${flags === 1 ? "flag" : "flags"}.` : "Reviewed.";
+}
+
 function finish(jobId: number, result: string): AiJobView {
   return toView(getDb().update(aiJobs).set({ status: "done", doneAt: new Date(), result }).where(eq(aiJobs.id, jobId)).returning().get());
 }
@@ -233,9 +240,10 @@ export function completeJob(input: CompleteInput): JobOutcome {
       }
       case "review_trade": {
         const reviewed = setReview(job.targetId, review);
-        const flags = reviewed.claude?.flags.length ?? 0;
-        const line = flags ? `Reviewed, ${flags} ${flags === 1 ? "flag" : "flags"}.` : "Reviewed.";
-        return { job: finish(jobId, summary ?? line), task: null, item: null, trade: reviewed };
+        const reviewJob = finish(jobId, summary ?? reviewSummary(reviewed));
+        // Egor added a screenshot or comment after Claude read the trade: this review hasn't seen it.
+        if (job.status === "queued" && job.claimedAt !== null) queueJobRow(job.type, job.targetTable, job.targetId);
+        return { job: reviewJob, task: null, item: null, trade: getTrade(job.targetId) };
       }
     }
   });

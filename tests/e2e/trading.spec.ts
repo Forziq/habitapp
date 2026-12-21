@@ -56,6 +56,46 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await expect(page.getByRole("region", { name: "Trading" })).toContainText("Plan done · mood good");
 });
 
+test("log a forex backtest with a screenshot, comment on it, and find it under Backtests", async ({ page }) => {
+  await page.goto("/track/trading?kind=backtest");
+  await page.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await expect(form.getByRole("radio", { name: "Backtest" })).toBeChecked();
+  await form.getByRole("radio", { name: "Forex" }).check({ force: true });
+  await form.getByLabel("Instrument").fill("EURUSD");
+  await form.getByLabel("Size (lots)").fill("0.50");
+  await form.getByLabel("Entry time on the chart").fill("2024-03-05T10:00");
+  await form.getByLabel(/^Exit time/).fill("2024-03-05T11:00");
+  await form.getByLabel("Entry price").fill("1.0845");
+  await form.getByLabel("Exit price").fill("1.0870");
+  await form.getByLabel("Stop").fill("1.0835");
+  await expect(form.getByText("Result +25.0 pips · risk 10.0")).toBeVisible();
+  await expect(form.getByText("P&L left empty: worked out as +$125.00.")).toBeVisible();
+  await form.getByLabel("Comment").fill("Retest of the range low.");
+  const files = await Promise.all(["before", "after"].map(async (name) => ({ name: `${name}.png`, mimeType: "image/png", buffer: await png() })));
+  await form.getByLabel("Choose screenshots").setInputFiles(files);
+  await expect(form.getByRole("img", { name: "Screenshot 2 to add" })).toBeVisible();
+  await form.getByRole("button", { name: "Remove screenshot 2" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+
+  await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+  await expect(page.getByText("+$125.00")).toBeVisible();
+  await expect(page.getByText(/^P&L worked out from the prices/)).toBeVisible();
+  await expect(page.getByLabel("Comments").getByText("Retest of the range low.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Screenshot 2" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Screenshot 1" }).click();
+  const sheet = page.getByRole("dialog", { name: "Screenshot" });
+  await sheet.getByLabel("Comment on this screenshot").fill("Entry on the third touch.");
+  await sheet.getByRole("button", { name: "Save comment" }).click();
+  await sheet.getByRole("button", { name: "Close" }).first().click();
+  await expect(page.getByRole("region", { name: "Screenshots" }).getByRole("listitem").getByText("Entry on the third touch.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Trading" }).first().click();
+  await expect(page.getByRole("list", { name: "Trades" })).toContainText("Backtest · 5 Mar 2024 10:00");
+  await page.goto("/track/trading/stats?kind=backtest");
+  await expect(page.getByText("Forex result: +25.0 pips.")).toBeVisible();
+});
+
 test("import a CSV through a preview, save the template, and skip it the second time", async ({ page }) => {
   const csv = [
     "symbol,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp",

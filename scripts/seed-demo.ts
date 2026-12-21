@@ -397,6 +397,35 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     setup: setups[0],
     comment: "Entered on the retest. Spread was wide.",
   });
+  // Practice: one paper trade, and a backtest on last year's chart with its P&L worked out from the pips.
+  trading.createTrade({
+    kind: "paper",
+    instrument: "MNQ",
+    direction: "long",
+    entryAt: `${ago(2)} 15:05`,
+    exitAt: `${ago(2)} 15:30`,
+    entryPrice: "21480.25",
+    exitPrice: "21502.75",
+    stopPrice: "21470.25",
+    size: 1,
+    pnl: "45",
+    setup: setups[1],
+  });
+  const backtest = trading.createTrade({
+    kind: "backtest",
+    source: "forex",
+    instrument: "GBPUSD",
+    direction: "long",
+    entryAt: `${ago(400)} 09:15`,
+    exitAt: `${ago(400)} 11:40`,
+    entryPrice: "1.26480",
+    exitPrice: "1.26905",
+    stopPrice: "1.26310",
+    targetPrice: "1.26990",
+    size: "0.50",
+    setup: setups[1],
+    comment: "London open, second touch of the level.",
+  });
   const reviewed = trading.listTrades().trades.find((trade) => trade.instrument === "MES")!;
   trading.updateTrade({ id: reviewed.id, comment: "Took it at the break, held to the target.", lesson: "Waiting for the close paid." });
   trading.setReview(reviewed.id, {
@@ -406,7 +435,8 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const chart = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#10151c"/><polyline points="${Array.from({ length: 40 }, (_, i) => `${i * 41},${620 - i * 9 + Math.sin(i) * 60}`).join(" ")}" fill="none" stroke="#6fb3ff" stroke-width="6"/></svg>`,
   );
-  for (const tradeId of [reviewed.id, latest.id]) trading.addScreenshot(tradeId, await storeImage("trade", chart));
+  for (const tradeId of [reviewed.id, latest.id, backtest.id]) trading.addScreenshot(tradeId, await storeImage("trade", chart));
+  trading.setScreenshotNote({ id: trading.getTrade(backtest.id).screenshots[0].id, note: "Entry on the close back above the level." });
   const day = (date: string) => date.split("-").reverse().slice(0, 2).reverse().join("/") + `/${date.slice(0, 4)}`;
   commitImport({
     filename: "Performance.csv",

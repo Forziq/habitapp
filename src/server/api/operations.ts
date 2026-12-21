@@ -11,7 +11,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/focus";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, RULE_RESULTS, TAG_POLARITIES, TRADE_SOURCES, type StatGroup, type StatLine } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, type StatGroup, type StatLine } from "@/lib/trading";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
 import * as focus from "@/server/services/focus";
 import * as sleep from "@/server/services/sleep";
@@ -322,6 +322,7 @@ const moneyText = z.string().describe("A decimal in the trade's currency.");
 const tradeOutput = z.object({
   id,
   source: z.enum(TRADE_SOURCES),
+  kind: z.enum(TRADE_KINDS).describe("live, paper (a demo account) or backtest (practice on past charts)."),
   account: named.extend({ currency: z.string() }).nullable(),
   instrument: z.string(),
   direction: z.enum(DIRECTIONS),
@@ -337,10 +338,15 @@ const tradeOutput = z.object({
   size: z.string(),
   currency: z.string(),
   pnl: moneyText.nullable().describe("Before fees."),
+  pnlAuto: z.boolean().describe("The P&L was worked out from a forex pair's prices, not typed or imported."),
   fees: moneyText,
   net: moneyText.nullable().describe("P&L minus fees. null while open."),
   netMinor: z.number().int().nullable().describe("net in minor units (cents)."),
   r: z.number().nullable().describe("Realised R from the prices, when there's a stop."),
+  pips: z
+    .object({ result: z.number().nullable(), risk: z.number().nullable().describe("Entry to stop."), target: z.number().nullable().describe("Entry to target.") })
+    .nullable()
+    .describe("Forex pairs only."),
   outcome: z.enum(["win", "loss", "breakeven"]).nullable(),
   setup: named.nullable(),
   tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES) })),
@@ -349,7 +355,7 @@ const tradeOutput = z.object({
   lesson: z.string().nullable(),
   comments: z.array(z.object({ id, body: z.string(), createdAt: z.string() })).describe("Egor's own words."),
   screenshots: z
-    .array(z.object({ id, key: z.string(), width: z.number().int(), height: z.number().int(), thumb: z.string(), full: z.string() }))
+    .array(z.object({ id, key: z.string(), width: z.number().int(), height: z.number().int(), note: z.string().nullable().describe("Egor's comment on this one."), thumb: z.string(), full: z.string() }))
     .describe("thumb and full are links on this site, valid for about 10 minutes."),
   claude: z
     .object({ notes: z.string().nullable(), flags: z.array(z.string()), addition: z.string().nullable(), reviewedAt: z.string() })
@@ -384,10 +390,11 @@ const statLine = z.object({
   profitFactor: z.number().nullable().describe("null with no losses."),
   avgR: z.number().nullable(),
   rTrades: z.number().int().describe("Trades with a stop, so with an R."),
+  pips: z.number().nullable().describe("Pips over the forex trades; null with none."),
 });
 const statGroup = statLine.extend({ label: z.string(), enough: z.boolean().describe("At least 10 trades. Don't draw conclusions from fewer.") });
 
-function apiLine({ trades, wins, losses, breakevens, winRate, net, expectancy, avgWin, avgLoss, profitFactor, avgR, rTrades }: StatLine): z.output<typeof statLine> {
+function apiLine({ trades, wins, losses, breakevens, winRate, net, expectancy, avgWin, avgLoss, profitFactor, avgR, rTrades, pips }: StatLine): z.output<typeof statLine> {
   const text = (minor: number | null) => (minor === null ? null : minorToDecimal(minor));
   return {
     trades,
@@ -402,6 +409,7 @@ function apiLine({ trades, wins, losses, breakevens, winRate, net, expectancy, a
     profitFactor: profitFactor === Infinity ? null : profitFactor,
     avgR,
     rTrades,
+    pips,
   };
 }
 const apiGroups = (groups: StatGroup[]) => groups.map((g) => ({ ...apiLine(g), label: g.label, enough: g.enough }));
@@ -1510,6 +1518,8 @@ export const operations: Operation[] = [
         z.object({
           id,
           source: z.enum(TRADE_SOURCES),
+          kind: z.enum(TRADE_KINDS),
+          open: z.boolean(),
           instrument: z.string(),
           direction: z.enum(DIRECTIONS),
           day: calendarDate,
@@ -1518,6 +1528,7 @@ export const operations: Operation[] = [
           net: z.string().nullable(),
           netMinor: z.number().int().nullable(),
           r: z.number().nullable(),
+          pips: z.number().nullable().describe("Forex pairs only."),
           outcome: z.enum(["win", "loss", "breakeven"]).nullable(),
           setup: z.string().nullable(),
           screenshots: z.number().int(),
@@ -1547,7 +1558,7 @@ export const operations: Operation[] = [
   operation({
     name: "add_trade",
     title: "Log a trade",
-    description: "Log a futures or forex trade. Only instrument, direction, entry time, entry price and size are needed; add the exit and P&L once it's closed. It's queued for review.",
+    description: "Log a futures or forex trade: live, paper or a backtest (kind). Only instrument, direction, entry time, entry price and size are needed; add the exit and P&L once it's closed. It's queued for review.",
     method: "POST",
     path: "/trades",
     input: trading.tradeInput,
@@ -1604,13 +1615,15 @@ export const operations: Operation[] = [
     name: "get_trading_stats",
     title: "Get trading stats",
     description:
-      "Win rate, expectancy, average R, profit factor and P&L by setup, weekday, hour, emotion and pre-session mood. Default: the last 90 days. One currency at a time. Groups under 10 trades (enough: false) prove nothing: say so.",
+      "Win rate, expectancy, average R, profit factor and P&L by setup, weekday, hour, emotion and pre-session mood. Default: the last 90 days. One kind (live, paper or backtest) and one currency at a time; a backtest counts on its chart's date, so ask from an early date. Groups under 10 trades (enough: false) prove nothing: say so.",
     method: "GET",
     path: "/trades/stats",
     input: trading.statsFilter,
     output: z.object({
       from: calendarDate,
       to: calendarDate,
+      kind: z.enum(TRADE_KINDS).nullable().describe("What these stats are for."),
+      kinds: z.array(z.enum(TRADE_KINDS)).describe("Kinds with trades in the range."),
       currency: z.string().nullable(),
       currencies: z.array(z.string()).describe("Currencies with trades in the range."),
       open: z.number().int().describe("Trades without a P&L yet: left out."),

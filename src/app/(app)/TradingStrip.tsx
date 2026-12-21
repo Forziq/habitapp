@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Card, SectionLabel } from "@/components/Card";
-import { MOOD_LABELS, formatPnl, parseMoney } from "@/lib/trading";
+import { KIND_LABELS, MOOD_LABELS, formatPnl, parseMoney } from "@/lib/trading";
 import type { TradingToday } from "@/server/services/trading";
 import { SessionSheet } from "./track/trading/SessionSheet";
 
@@ -28,7 +28,7 @@ export function TradingStrip({ trading, index }: { trading: TradingToday; index:
         <span className="min-w-0 flex-1">
           <span className="block">{planDone ? "Plan done" : "Plan not written"}{session.mood !== null && ` · mood ${MOOD_LABELS[session.mood].toLowerCase()}`}</span>
           <span className="text-small block text-ink-2">
-            {[count, ...net.map((one) => formatPnl(parseMoney(one.net) ?? 0, one.currency))].join(" · ")}
+            {[count, ...net.map((one) => `${formatPnl(parseMoney(one.net) ?? 0, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`)].join(" · ")}
           </span>
         </span>
         <span className="text-small text-accent-text">{planDone ? "Edit" : "Plan"}</span>

@@ -14,50 +14,60 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { fullDate, instantParts, shortDate } from "@/lib/dates";
-import { DIRECTION_LABELS, SOURCE_LABELS, type RuleResult } from "@/lib/trading";
+import { formatPips } from "@/lib/forex";
+import { DIRECTION_LABELS, KIND_LABELS, SOURCE_LABELS, type RuleResult } from "@/lib/trading";
 import { uploadImage } from "@/lib/upload";
-import { addComment, deleteTrade, removeScreenshot, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
+import { addComment, deleteTrade, removeScreenshot, screenshotUploadUrl, setScreenshotNote, updateTrade } from "@/server/actions/trading";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { Fact, Pnl, RValue } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
-type Props = { today: string; trade: TradeView; lists: TradingLists };
+type Props = { trade: TradeView; lists: TradingLists };
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
-export function TradeDetail({ today, trade, lists }: Props) {
+export function TradeDetail({ trade, lists }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // An old backtest isn't in the journal's last 30 days, so back goes to the backtests.
+  const journal = trade.kind === "backtest" ? "/track/trading?kind=backtest" : "/track/trading";
 
   async function remove() {
     setRemoving(false);
     const result = await deleteTrade(trade.id);
     if (!result.ok) return toast(result.error, { tone: "error" });
     toast("Trade removed");
-    router.push("/track/trading");
+    router.push(journal);
   }
 
   return (
     <div className="space-y-5 desk:max-w-3xl">
       <PageHeader
         title={`${trade.instrument} ${DIRECTION_LABELS[trade.direction].toLowerCase()}`}
-        back={{ href: "/track/trading", label: "Trading" }}
-        subtitle={`${fullDate(trade.day)} · ${SOURCE_LABELS[trade.source]}${trade.account ? ` · ${trade.account.name}` : ""}`}
+        back={{ href: journal, label: "Trading" }}
+        subtitle={`${fullDate(trade.day)} · ${SOURCE_LABELS[trade.source]} · ${KIND_LABELS[trade.kind]}${trade.account ? ` · ${trade.account.name}` : ""}`}
       />
 
       <Card as="section" aria-label="Numbers" className="space-y-4 p-4">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 desk:grid-cols-4">
-          <Fact label="Net P&L"><Pnl minor={trade.netMinor} currency={trade.currency} className="font-semibold" /></Fact>
+          <Fact label="Net P&L"><Pnl minor={trade.netMinor} currency={trade.currency} open={trade.exitAt === null} className="font-semibold" /></Fact>
           <Fact label="R"><RValue r={trade.r} /></Fact>
-          <Fact label="Size"><span className="mono">{trade.size}</span></Fact>
+          <Fact label="Size"><span className="mono">{trade.size}</span>{trade.source === "forex" && " lots"}</Fact>
           <Fact label="Fees"><span className="mono">{trade.fees} {trade.currency}</span></Fact>
           <Fact label="Entry"><span className="mono">{trade.entryPrice}</span> <span className="text-small text-ink-2">{trade.entryTime}</span></Fact>
           <Fact label="Exit">{trade.exitPrice ? <><span className="mono">{trade.exitPrice}</span> <span className="text-small text-ink-2">{trade.exitTime}</span></> : <span className="text-ink-2">Open</span>}</Fact>
           <Fact label="Stop"><span className="mono">{trade.stopPrice ?? "–"}</span></Fact>
           <Fact label="Target"><span className="mono">{trade.targetPrice ?? "–"}</span></Fact>
           <Fact label="Setup">{trade.setup?.name ?? "–"}</Fact>
+          {trade.pips && (
+            <>
+              <Fact label="Result"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact>
+              <Fact label="Risk"><span className="mono">{trade.pips.risk === null ? "–" : `${trade.pips.risk.toFixed(1)} pips`}</span></Fact>
+            </>
+          )}
         </dl>
+        {trade.pnlAuto && <p className="text-small text-ink-2">P&amp;L worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}
         {trade.lesson && <p className="break-words"><span className="font-semibold">Lesson: </span>{trade.lesson}</p>}
         <Button variant="quiet" onClick={() => setEditing(true)}>Edit trade</Button>
       </Card>
@@ -81,6 +91,7 @@ export function TradeDetail({ today, trade, lists }: Props) {
               {trade.claude.notes && <p className="whitespace-pre-line break-words">{trade.claude.notes}</p>}
               {trade.claude.addition && <p className="whitespace-pre-line break-words text-ink-2">{trade.claude.addition}</p>}
               <p className="text-small text-ink-2">{shortDate(instantParts(trade.claude.reviewedAt).date)}</p>
+              {trade.reviewQueued && <p className="text-ink-2">Queued for Claude again, with what you&apos;ve added since.</p>}
             </>
           ) : (
             <p className="text-ink-2">{trade.reviewQueued ? "Queued for Claude. Ask it to do the AI tasks and the review appears here." : "No review yet."}</p>
@@ -90,7 +101,7 @@ export function TradeDetail({ today, trade, lists }: Props) {
 
       <Button variant="danger" onClick={() => setRemoving(true)}>Remove trade</Button>
 
-      <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} today={today} trade={trade} />
+      <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} trade={trade} />
       <ConfirmSheet open={removing} title="Remove this trade?" message="It leaves the journal and the stats." confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
     </div>
   );
@@ -139,6 +150,7 @@ function Screenshots({ trade }: { trade: TradeView }) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={shot.thumb} alt={`Screenshot ${index + 1}`} width={shot.width} height={shot.height} loading="lazy" className="aspect-video w-full object-cover" />
                 </button>
+                {shot.note && <p className="text-small mt-1 break-words text-ink-2">{shot.note}</p>}
               </li>
             ))}
           </ul>
@@ -152,15 +164,42 @@ function Screenshots({ trade }: { trade: TradeView }) {
       <Sheet open={shown !== undefined} onClose={() => setOpenId(null)} title="Screenshot" cancelLabel="Close" detent="large">
         {shown && (
           <div className="space-y-3">
-            <a href={shown.full} target="_blank" rel="noreferrer" aria-label="Open full size">
+            <a href={shown.full} target="_blank" rel="noreferrer" aria-label="Open full size" className="block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={shown.full} alt="Screenshot, larger" width={shown.width} height={shown.height} className="h-auto w-full rounded-control" />
             </a>
+            <ShotNote key={shown.id} id={shown.id} note={shown.note} />
             <IconButton label="Delete screenshot" onClick={() => remove(shown.id)} icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5" />} />
           </div>
         )}
       </Sheet>
     </section>
+  );
+}
+
+/** The comment on one screenshot. */
+function ShotNote({ id, note }: { id: number; note: string | null }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [text, setText] = useState(note ?? "");
+  const [pending, start] = useTransition();
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    start(async () => {
+      const result = await setScreenshotNote(id, text);
+      if (!result.ok) return void toast(result.error, { tone: "error" });
+      toast("Comment saved");
+      router.refresh();
+    });
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-3">
+      <Field as="textarea" id="shot-note" label="Comment on this screenshot" rows={2} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+      <Button type="submit" variant="quiet" disabled={pending || text.trim() === (note ?? "")}>Save comment</Button>
+    </form>
   );
 }
 

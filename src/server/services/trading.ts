@@ -1,6 +1,6 @@
 // The trading journal (§6): trades for every source, their tags, emotions, rules, comments and
 // screenshots, the day's session (plan and mood tap), and the lists they pick from.
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import {
@@ -22,6 +22,7 @@ import {
   type TradingSession,
 } from "@/db/schema";
 import { OPEN_STATUSES } from "@/lib/ai-queue";
+import { forexPnl, tradePips, type Pips } from "@/lib/forex";
 import { addDays, appDayRange, dayFor, dublinParts, TIME_ZONE } from "@/lib/day";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
 import {
@@ -31,6 +32,7 @@ import {
   LOGGED_SOURCES,
   RULE_RESULTS,
   TAG_POLARITIES,
+  TRADE_KINDS,
   TRADE_SOURCES,
   minorToDecimal,
   netMinor,
@@ -44,11 +46,12 @@ import {
   type Outcome,
   type RuleResult,
   type TagPolarity,
+  type TradeKind,
   type TradeSource,
   type TradingStats,
 } from "@/lib/trading";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
-import { dismissOpenJobs, queueJobRow } from "./ai-queue-rows";
+import { dismissOpenJobs, queueJobRow, requeueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { calendarDate, defined, id } from "./validation";
 
@@ -103,8 +106,11 @@ export const ruleMark = z.strictObject({ rule: name.describe("The rule's name.")
 
 const commentText = z.string().trim().min(1).max(TEXT_MAX);
 
+const tradeKind = z.enum(TRADE_KINDS);
+
 const tradeShape = {
   source: z.enum(LOGGED_SOURCES),
+  kind: tradeKind.describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times."),
   accountId: id.nullable().describe("A trading account (list_trading_lists). Its currency is the trade's."),
   instrument: z.string().trim().min(1).max(40).describe("e.g. MES, NQ 03-27, EURUSD."),
   direction: z.enum(DIRECTIONS),
@@ -114,8 +120,8 @@ const tradeShape = {
   exitPrice: price("Exit price").nullable(),
   stopPrice: price("Stop").nullable().describe("Where the stop was. R is worked out from it."),
   targetPrice: price("Target").nullable(),
-  size: price("Size").describe("Contracts or lots."),
-  pnl: money("P&L").nullable().describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\". Null while open."),
+  size: price("Size").describe("Contracts for futures, lots for forex (0.10 is a mini lot)."),
+  pnl: money("P&L").nullable().describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\". Null while open. Left out for a closed forex trade, it's worked out from the prices when the pair has the account's currency in it."),
   fees: money("Fees").describe("Commission and other costs, as a positive amount."),
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a 3-letter currency code.").describe("Only without an account. Default USD."),
   setup: name.nullable().describe("The setup's name; a new name adds it."),
@@ -128,6 +134,7 @@ const tradeShape = {
 export const tradeInput = z.strictObject({
   ...tradeShape,
   source: tradeShape.source.default("futures"),
+  kind: tradeShape.kind.default("live"),
   accountId: tradeShape.accountId.optional(),
   exitAt: tradeShape.exitAt.optional(),
   exitPrice: tradeShape.exitPrice.optional(),
@@ -152,6 +159,7 @@ export const tradeFilter = z.strictObject({
   from: calendarDate.optional().describe("First day (app days, by entry). Default: 30 days ago."),
   to: calendarDate.optional().describe("Last day. Default: today."),
   source: z.enum(TRADE_SOURCES).optional(),
+  kind: tradeKind.optional().describe("Default: all three."),
   accountId: id.optional(),
   setup: name.optional(),
   tag: name.optional(),
@@ -184,6 +192,7 @@ export type TagView = Named & { polarity: TagPolarity };
 export type TradeView = {
   id: number;
   source: TradeSource;
+  kind: TradeKind;
   account: (Named & { currency: string }) | null;
   instrument: string;
   direction: Direction;
@@ -201,9 +210,13 @@ export type TradeView = {
   currency: string;
   /** Decimal strings in currency. net = pnl − fees; null while open. */
   pnl: string | null;
+  /** The P&L was worked out from a forex pair's prices, not typed. */
+  pnlAuto: boolean;
   fees: string;
   net: string | null;
   netMinor: number | null;
+  /** Forex pairs only. */
+  pips: Pips | null;
   r: number | null;
   outcome: Outcome | null;
   setup: Named | null;
@@ -213,7 +226,7 @@ export type TradeView = {
   lesson: string | null;
   comments: { id: number; body: string; createdAt: string }[];
   /** thumb and full are signed links on this site, valid for about 10 minutes. */
-  screenshots: ({ id: number; key: string; width: number; height: number } & ImageLinks)[];
+  screenshots: ({ id: number; key: string; width: number; height: number; note: string | null } & ImageLinks)[];
   /** Claude's review, kept apart from Egor's words. */
   claude: { notes: string | null; flags: string[]; addition: string | null; reviewedAt: string } | null;
   reviewQueued: boolean;
@@ -223,8 +236,8 @@ export type TradeView = {
 
 export type TradeRow = Pick<
   TradeView,
-  "id" | "source" | "instrument" | "direction" | "day" | "entryTime" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
-> & { setup: string | null; screenshots: number; reviewed: boolean };
+  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryTime" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
+> & { open: boolean; pips: number | null; setup: string | null; screenshots: number; reviewed: boolean };
 
 export type SessionView = {
   date: string;
@@ -272,6 +285,7 @@ function numbers(row: Trade) {
     net: net === null ? null : minorToDecimal(net),
     netMinor: net,
     r: tradeR(row),
+    pips: row.source === "forex" ? tradePips(row) : null,
     outcome: net === null ? null : outcomeOf(net),
   };
 }
@@ -312,7 +326,7 @@ export function getTrade(tradeId: number): TradeView {
     .all()
     .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString() }));
   const screenshots = db
-    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height })
+    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, note: tradeScreenshots.note })
     .from(tradeScreenshots)
     .where(eq(tradeScreenshots.tradeId, tradeId))
     .orderBy(asc(tradeScreenshots.id))
@@ -321,6 +335,7 @@ export function getTrade(tradeId: number): TradeView {
   return {
     id: row.id,
     source: row.source,
+    kind: row.kind,
     account,
     instrument: row.instrument,
     direction: row.direction,
@@ -336,6 +351,7 @@ export function getTrade(tradeId: number): TradeView {
     size: row.size,
     currency: row.currency,
     ...numbers(row),
+    pnlAuto: row.pnlAuto,
     setup,
     tags,
     emotions: feelings,
@@ -381,6 +397,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
   const limit = filter.limit ?? 50;
   const where: (SQL | undefined)[] = [isNull(trades.deletedAt), gte(trades.entryAt, start), lt(trades.entryAt, end)];
   if (filter.source) where.push(eq(trades.source, filter.source));
+  if (filter.kind) where.push(eq(trades.kind, filter.kind));
   if (filter.accountId) where.push(eq(trades.accountId, filter.accountId));
   if (filter.before) {
     // Newest first by entry, so the next page starts after that trade's entry, not after its id.
@@ -421,10 +438,12 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
     to,
     next: rows.length > limit ? page[page.length - 1].trade.id : null,
     trades: page.map(({ trade, setup }) => {
-      const { net, netMinor: minor, r, outcome } = numbers(trade);
+      const { net, netMinor: minor, r, outcome, pips } = numbers(trade);
       return {
         id: trade.id,
         source: trade.source,
+        kind: trade.kind,
+        open: trade.exitAt === null,
         instrument: trade.instrument,
         direction: trade.direction,
         day: tradingDay(trade.entryAt),
@@ -433,6 +452,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         net,
         netMinor: minor,
         r,
+        pips: pips?.result ?? null,
         outcome,
         setup,
         screenshots: shots.get(trade.id) ?? 0,
@@ -493,9 +513,22 @@ function checkTimes(entryAt: Date, exitAt: Date | null, exitPrice: string | null
   if (entryAt.getTime() > Date.now() + 60_000) throw invalid("The entry is in the future.");
 }
 
+/** A closed forex trade without a P&L gets one from its prices, when that can be known. */
+function withForexPnl(trade: Pick<Trade, "source" | "instrument" | "direction" | "entryPrice" | "exitPrice" | "size" | "currency" | "pnlMinor">) {
+  if (trade.pnlMinor !== null || trade.source !== "forex") return { pnlMinor: trade.pnlMinor, pnlAuto: false };
+  const pnlMinor = forexPnl(trade);
+  return { pnlMinor, pnlAuto: pnlMinor !== null };
+}
+
+/** Puts the trade back in Claude's queue: there's something new to look at. */
+function requestReview(tradeId: number): void {
+  requeueJobRow("review_trade", "trades", tradeId);
+}
+
 /** The columns of a new trade, from parsed input or an imported row. */
 export type NewTrade = {
   source: (typeof LOGGED_SOURCES)[number];
+  kind: TradeKind;
   accountId: number | null;
   instrument: string;
   direction: Direction;
@@ -520,6 +553,7 @@ export function insertTrade(values: NewTrade, extra: { setup?: string | null; le
     .insert(trades)
     .values({
       ...values,
+      ...withForexPnl({ ...values, currency }),
       instrument: values.instrument.trim(),
       currency,
       setupId: extra.setup === undefined ? null : setupId(extra.setup),
@@ -544,6 +578,7 @@ export function createParsedTrade(data: z.output<typeof tradeInput>): TradeView 
     const tradeId = insertTrade(
       {
         source: data.source,
+        kind: data.kind,
         accountId: data.accountId ?? null,
         instrument: data.instrument,
         direction: data.direction,
@@ -573,7 +608,8 @@ export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings
   return getDb().transaction(() => {
     const row = requireTradeRow(tradeId);
     const patch = defined({ ...rest, pnlMinor: pnl, feesMinor: fees });
-    const next = { ...row, ...patch };
+    // A worked-out P&L is worked out again: the prices, size or currency may have changed.
+    const next = { ...row, ...(row.pnlAuto && { pnlMinor: null }), ...patch };
     checkTimes(next.entryAt, next.exitAt, next.exitPrice);
     if (patch.accountId) next.currency = accountCurrency(patch.accountId);
     else if (row.accountId && patch.accountId === undefined && patch.currency) throw invalid("The trade's account sets its currency.");
@@ -581,6 +617,7 @@ export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings
       .update(trades)
       .set({
         ...patch,
+        ...withForexPnl(next),
         currency: next.currency,
         ...(setup === undefined ? {} : { setupId: setupId(setup) }),
         dedupeKey: dedupeKey(next),
@@ -590,6 +627,7 @@ export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings
       .run();
     writeLinks(tradeId, { tags, emotions: feelings, rules });
     if (comment) getDb().insert(tradeComments).values({ tradeId, body: comment }).run();
+    if (row.exitAt === null && next.exitAt !== null) requestReview(tradeId);
     return getTrade(tradeId);
   });
 }
@@ -605,16 +643,37 @@ export function deleteTrade(tradeId: number): void {
 
 export const commentInput = z.strictObject({ id, body: commentText });
 
+/** A comment typed in the app. It asks for a review again; one Claude writes down through update_trade doesn't. */
 export function addComment(input: z.input<typeof commentInput>): TradeView {
   const { id: tradeId, body } = parseInput(commentInput, input);
-  requireTradeRow(tradeId);
-  getDb().insert(tradeComments).values({ tradeId, body }).run();
-  return getTrade(tradeId);
+  return getDb().transaction(() => {
+    requireTradeRow(tradeId);
+    getDb().insert(tradeComments).values({ tradeId, body }).run();
+    requestReview(tradeId);
+    return getTrade(tradeId);
+  });
 }
 
 export function addScreenshot(tradeId: number, image: { key: string; width: number; height: number }): void {
-  requireTradeRow(tradeId);
-  getDb().insert(tradeScreenshots).values({ tradeId, ...image }).run();
+  getDb().transaction(() => {
+    requireTradeRow(tradeId);
+    getDb().insert(tradeScreenshots).values({ tradeId, ...image }).run();
+    requestReview(tradeId);
+  });
+}
+
+export const screenshotNoteInput = z.strictObject({ id, note: z.string().trim().max(500) });
+
+/** Egor's comment on one screenshot. Empty clears it. App only. */
+export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): void {
+  const { id: screenshotId, note } = parseInput(screenshotNoteInput, input);
+  getDb().transaction(() => {
+    const row = getDb().select().from(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).get();
+    if (!row) throw notFound("Unknown screenshot.");
+    if ((row.note ?? "") === note) return;
+    getDb().update(tradeScreenshots).set({ note: note || null }).where(eq(tradeScreenshots.id, screenshotId)).run();
+    if (note) requestReview(row.tradeId);
+  });
 }
 
 /** Removes a screenshot's row and returns its key, so the caller can delete the images. App only. */
@@ -650,13 +709,16 @@ export function setReview(tradeId: number, review: z.output<typeof reviewInput>)
 
 // Sessions -----------------------------------------------------------------------------------
 
+/** Trades taken that day, live or paper. A backtest happens on a past chart, not in the day's session. */
+const inSession = ne(trades.kind, "backtest");
+
 function tradesOn(day: string): number {
   const { start, end } = dayBounds(day, day);
   return (
     getDb()
       .select({ n: sql<number>`count(*)` })
       .from(trades)
-      .where(and(isNull(trades.deletedAt), gte(trades.entryAt, start), lt(trades.entryAt, end)))
+      .where(and(isNull(trades.deletedAt), inSession, gte(trades.entryAt, start), lt(trades.entryAt, end)))
       .get()?.n ?? 0
   );
 }
@@ -696,8 +758,8 @@ export type TradingToday = {
   active: boolean;
   session: SessionView;
   planDone: boolean;
-  /** Net P&L of today's closed trades, per currency. */
-  net: { currency: string; net: string }[];
+  /** Net P&L of today's closed trades, live and paper apart, per currency. */
+  net: { kind: TradeKind; currency: string; net: string }[];
 };
 
 /** The trading strip on Today (and the cockpit in phase 20). */
@@ -711,16 +773,17 @@ export function tradingToday(now = new Date()): TradingToday {
     !!db.select({ id: tradingSessions.id }).from(tradingSessions).limit(1).get();
   const { start, end } = dayBounds(day, day);
   const nets = db
-    .select({ currency: trades.currency, net: sql<number>`sum(${trades.pnlMinor} - ${trades.feesMinor})` })
+    .select({ kind: trades.kind, currency: trades.currency, net: sql<number>`sum(${trades.pnlMinor} - ${trades.feesMinor})` })
     .from(trades)
-    .where(and(isNull(trades.deletedAt), gte(trades.entryAt, start), lt(trades.entryAt, end), sql`${trades.pnlMinor} is not null`))
-    .groupBy(trades.currency)
+    .where(and(isNull(trades.deletedAt), inSession, gte(trades.entryAt, start), lt(trades.entryAt, end), sql`${trades.pnlMinor} is not null`))
+    .groupBy(trades.kind, trades.currency)
+    .orderBy(asc(trades.kind), asc(trades.currency))
     .all();
   return {
     active,
     session,
     planDone: !!session.plan,
-    net: nets.map((n) => ({ currency: n.currency, net: minorToDecimal(n.net) })),
+    net: nets.map((n) => ({ kind: n.kind, currency: n.currency, net: minorToDecimal(n.net) })),
   };
 }
 
@@ -730,24 +793,28 @@ export const statsFilter = z.strictObject({
   from: calendarDate.optional().describe("Default: 90 days ago."),
   to: calendarDate.optional().describe("Default: today."),
   source: z.enum(TRADE_SOURCES).optional(),
+  kind: tradeKind.optional().describe("One kind at a time: practice never mixes with real money. Default: live if there are any in the range, else the kind with most trades."),
   accountId: id.optional(),
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE).optional().describe("Default: the currency most trades are in."),
 });
 
-export type StatsResult = { from: string; to: string; currency: string | null; currencies: string[]; stats: TradingStats };
+export type StatsResult = { from: string; to: string; kind: TradeKind | null; kinds: TradeKind[]; currency: string | null; currencies: string[]; stats: TradingStats };
 
 export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsResult {
   const filter = parseInput(statsFilter, input);
   const { from, to } = defaultRange(filter, 90);
   const { start, end } = dayBounds(from, to);
   const db = getDb();
-  const where = and(
+  const inRange = and(
     isNull(trades.deletedAt),
     gte(trades.entryAt, start),
     lt(trades.entryAt, end),
     filter.source ? eq(trades.source, filter.source) : undefined,
     filter.accountId ? eq(trades.accountId, filter.accountId) : undefined,
   );
+  const kinds = db.select({ kind: trades.kind }).from(trades).where(inRange).groupBy(trades.kind).orderBy(desc(sql`count(*)`)).all().map((k) => k.kind);
+  const kind = filter.kind ?? (kinds.includes("live") ? "live" : (kinds[0] ?? null));
+  const where = and(inRange, kind ? eq(trades.kind, kind) : undefined);
   const counts = db.select({ currency: trades.currency, n: sql<number>`count(*)` }).from(trades).where(where).groupBy(trades.currency).orderBy(desc(sql`count(*)`)).all();
   const currency = filter.currency ?? counts[0]?.currency ?? null;
   const rows = currency
@@ -780,10 +847,11 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       setup,
       entryAt: trade.entryAt,
       emotions: feelings.get(trade.id) ?? [],
-      mood: moods.get(tradingDay(trade.entryAt)) ?? null,
+      mood: trade.kind === "backtest" ? null : (moods.get(tradingDay(trade.entryAt)) ?? null),
+      pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
     })),
   );
-  return { from, to, currency, currencies: counts.map((c) => c.currency), stats };
+  return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), stats };
 }
 
 // Lists: accounts, setups, tags, emotions, rules -------------------------------------------------
