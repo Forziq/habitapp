@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openNewTask } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -14,7 +15,7 @@ async function capture(page: Page, text: string) {
   await page.getByRole("button", { name: "Capture", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Capture" });
   await sheet.getByRole("textbox").fill(text);
-  await sheet.getByRole("button", { name: "Add to inbox" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText("Saved to Inbox")).toBeVisible();
 }
@@ -47,31 +48,34 @@ test("Delete hides an item and Undo brings it back", async ({ page }) => {
 test("picked items queue for Claude and can be cancelled", async ({ page }) => {
   await capture(page, "Sort me with Claude");
   await page.goto("/inbox");
-  await item(page, "Sort me with Claude").getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Pick" }).click();
+  await item(page, "Sort me with Claude").getByRole("checkbox").check({ force: true });
   await page.getByRole("button", { name: "Queue 1 for Claude" }).click();
-  await expect(item(page, "Sort me with Claude").getByText("Queued for Claude")).toBeVisible();
+  const queued = page.getByRole("list", { name: "Queued" }).getByRole("listitem").filter({ hasText: "Sort me with Claude" });
+  await expect(queued).toContainText("Queued for Claude");
+  await expect(item(page, "Sort me with Claude")).toHaveCount(0);
 
-  await item(page, "Sort me with Claude").getByRole("button", { name: "Queued · Cancel" }).click();
-  await expect(item(page, "Sort me with Claude").getByText("Queued for Claude")).toBeHidden();
-  await expect(item(page, "Sort me with Claude").getByRole("checkbox")).toBeVisible();
+  await queued.getByRole("button", { name: "Cancel" }).click();
+  await expect(queued).toHaveCount(0);
+  await expect(item(page, "Sort me with Claude")).toBeVisible();
 });
 
 test("Ask Claude to split queues the task, marks its row, and Cancel takes it back", async ({ page }) => {
   await page.goto("/tasks/inbox");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await openNewTask(page);
   const create = page.getByRole("dialog", { name: "New task" });
   await create.getByLabel("Title").fill("Plan the move");
-  await create.getByRole("button", { name: "Add", exact: true }).click();
+  await create.getByRole("button", { name: "Add task" }).click();
   await expect(create).toBeHidden();
 
   await page.getByRole("button", { name: /^Plan the move/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit task" });
   await edit.getByRole("button", { name: "Ask Claude to split" }).click();
   await expect(edit.getByText("Queued for Claude")).toBeVisible();
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await edit.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: /^Plan the move/ })).toContainText("Queued for Claude");
 
   await page.getByRole("button", { name: /^Plan the move/ }).click();
-  await edit.getByRole("button", { name: "Queued · Cancel" }).click();
+  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(edit.getByRole("button", { name: "Ask Claude to split" })).toBeVisible();
 });

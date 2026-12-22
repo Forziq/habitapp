@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { dayFor } from "../../src/lib/day";
+import { openNewHabit, openNewTask } from "./helpers";
 
 // The app's day runs until 04:00, so in the small hours "today" is still the day before.
 const appToday = () => dayFor(new Date(), 4);
@@ -13,7 +14,7 @@ test("habit and task flow", async ({ page }) => {
 
   await nav.getByRole("link", { name: "Track" }).click();
   await page.getByRole("main").getByRole("link", { name: /^Habits/ }).click();
-  await page.getByRole("button", { name: "New habit" }).click();
+  await openNewHabit(page);
   await page.getByLabel("Name").fill("Drink water");
   await page.getByLabel("Emoji").fill("💧");
   await page.getByText("Tick once", { exact: true }).first().click();
@@ -30,8 +31,10 @@ test("habit and task flow", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Habits: 1 of 1 done" })).toBeVisible();
 
   await nav.getByRole("link", { name: "Track" }).click();
+  await nav.getByRole("link", { name: /^Tasks/ }).click();
   await nav.getByRole("link", { name: /^Inbox/ }).click();
-  await page.getByRole("button", { name: "Add task" }).click();
+  await page.waitForURL("**/tasks/inbox");
+  await openNewTask(page);
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("Buy milk");
   await dialog.getByLabel("Due date").fill(appToday());
@@ -57,7 +60,7 @@ test("a task ticked on Today stays in its place and can be reopened", async ({ p
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();
   await page.goto("/tasks/today");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await openNewTask(page);
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("Reopen me");
   await dialog.getByLabel("Due date").fill(appToday());

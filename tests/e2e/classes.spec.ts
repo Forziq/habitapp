@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 const inGrid = (page: Page) => page.getByRole("button", { name: /Algebra/ });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Edit class" });
-const answer = (page: Page, name: string) => page.getByRole("alertdialog", { name: "Change Algebra" }).getByRole("button", { name }).click();
+const answer = (page: Page, name: string) => page.getByRole("alertdialog", { name: "Change which ones?" }).getByRole("button", { name }).click();
 
 async function expectWeek(page: Page, week: number, text: RegExp) {
   await page.goto(`/classes?week=${monday(week)}`);
@@ -27,19 +27,20 @@ async function expectWeek(page: Page, week: number, text: RegExp) {
 
 test("import a timetable, change one week, then every week from a date on", async ({ page }) => {
   await page.goto("/classes");
-  await page.getByRole("main").getByRole("link", { name: "Import", exact: true }).last().click();
+  await page.getByRole("main").getByRole("link", { name: "Import a timetable" }).click();
+  await page.getByText("Paste or file", { exact: true }).click();
   await page.getByLabel(/as CSV or JSON$/).fill("title,day\nAlgebra,Tue");
   await page.getByRole("button", { name: "Check it" }).click();
   await expect(page.getByText("There's no start column.")).toBeVisible();
   await page.getByLabel(/as CSV or JSON$/).fill(timetable);
   await page.getByRole("button", { name: "Check it" }).click();
-  await expect(page.getByRole("list", { name: "Preview" })).toContainText("MATH1001 · Lecture · A-1");
+  await expect(page.getByRole("region", { name: "Preview" })).toContainText(/MATH1001.*Lecture.*A-1/);
   await page.getByRole("button", { name: "Add 1 class" }).click();
   await expect(page).toHaveURL(/\/classes$/);
   await expect(inGrid(page)).toHaveAccessibleName(/09:00 to 10:00.*A-1/);
 
   await page.getByRole("link", { name: "Week after" }).click();
-  await expect(page.getByText("Next week")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Week 5" })).toBeVisible();
   await inGrid(page).click();
   await dialog(page).getByLabel("Room").fill("B-9");
   await dialog(page).getByRole("button", { name: "Save" }).click();
@@ -84,6 +85,6 @@ test("a calendar link that can't be used is explained, and nothing is added", as
     await add.getByRole("button", { name: "Add calendar" }).click();
     await expect(add.getByRole("alert")).toContainText(message);
   }
-  await add.getByRole("button", { name: "Cancel" }).click();
+  await add.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: /^Family/ })).toBeHidden();
 });

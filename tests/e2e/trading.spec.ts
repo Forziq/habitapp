@@ -17,23 +17,23 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await page.goto("/track/trading");
   await page.getByRole("button", { name: "Plan the session" }).click();
   const session = page.getByRole("dialog", { name: "Trading session" });
-  await expect(session.getByText("Asked only before trading")).toBeVisible();
+  await expect(session.getByRole("heading", { name: "How are you, right now?" })).toBeVisible();
   await session.getByRole("radio", { name: "4" }).check({ force: true });
-  await session.getByLabel("Plan").fill("One setup only.");
-  await session.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Mood: 4 (good)")).toBeVisible();
+  await session.getByLabel("Plan for the session").fill("One setup only.");
+  await session.getByRole("button", { name: "Start the session" }).click();
+  await expect(page.getByRole("region", { name: "Today's session" })).toContainText("Good");
 
   await page.getByRole("region", { name: "Today's session" }).getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
   await form.getByLabel("Instrument").fill("MES");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
-  await form.getByLabel("Size (contracts)").fill("1");
+  await form.getByLabel("Contracts").fill("1");
   await form.getByLabel("Entry time").fill("2026-01-05T14:35");
   await form.getByLabel(/^Exit time/).fill("2026-01-05T14:50");
   await form.getByLabel("Entry price").fill("6000");
   await form.getByLabel("Exit price").fill("6010");
   await form.getByLabel("Stop").fill("5995");
-  await form.getByLabel(/^P&L/).fill("50");
+  await form.getByLabel(/^P&L before fees/).fill("50");
   await form.getByLabel(/^Fees/).fill("1.24");
   await form.getByRole("button", { name: "Followed plan" }).click();
   await form.getByRole("button", { name: "Save" }).click();
@@ -41,12 +41,12 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
   await expect(page.getByText("+$48.76")).toBeVisible();
   await expect(page.getByText("+2.00R")).toBeVisible();
-  await expect(page.getByText(/^Queued for Claude/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Review coach" })).toContainText("Queued for Claude");
 
   await page.getByLabel("Choose screenshots").setInputFiles({ name: "chart.png", mimeType: "image/png", buffer: await png() });
   const shot = page.getByRole("button", { name: "Screenshot 1" });
   await expect(shot).toBeVisible();
-  await expect.poll(() => shot.getByRole("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
+  await expect.poll(() => shot.getByRole("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600);
 
   await page.getByLabel("Add a comment").fill("Clean break.");
   await page.getByRole("button", { name: "Save comment" }).click();
@@ -66,7 +66,7 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await form.getByRole("radio", { name: "Forex" }).check({ force: true });
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Instrument").fill("EURUSD");
-  await form.getByLabel("Size (lots)").fill("0.50");
+  await form.getByLabel("Lots").fill("0.50");
   await form.getByLabel("Entry time on the chart").fill("2024-03-05T10:00");
   await form.getByLabel(/^Exit time/).fill("2024-03-05T11:00");
   await form.getByLabel("Entry price").fill("1.0845");
@@ -83,7 +83,7 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
 
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
   await expect(page.getByText("+$125.00")).toBeVisible();
-  await expect(page.getByText(/^P&L worked out from the prices/)).toBeVisible();
+  await expect(page.getByText(/^Worked out from the prices/)).toBeVisible();
   await expect(page.getByLabel("Comments").getByText("Retest of the range low.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Screenshot 2" })).toHaveCount(0);
   await page.getByRole("button", { name: "Screenshot 1" }).click();
@@ -94,9 +94,9 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await expect(page.getByRole("region", { name: "Screenshots" }).getByRole("listitem").getByText("Entry on the third touch.")).toBeVisible();
 
   await page.getByRole("link", { name: "Trading" }).first().click();
-  await expect(page.getByRole("list", { name: "5 Mar 2024" })).toContainText("Backtest · 10:00");
+  await expect(page.getByRole("list", { name: "5 Mar 2024" })).toContainText(/10:00.*Backtest/);
   await page.goto("/track/trading/stats?kind=backtest");
-  await expect(page.getByText("Forex result: +25.0 pips.")).toBeVisible();
+  await expect(page.getByText("+25.0 pips in forex")).toBeVisible();
 });
 
 test("a planned trade that never fills, on a day without trades", async ({ page }) => {
@@ -132,32 +132,35 @@ test("a planned trade that never fills, on a day without trades", async ({ page 
   await expect(card.getByRole("button", { name: /^NQ/ })).toHaveCount(0);
 
   await page.goto("/track/trading");
-  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Not filled: I cancelled it/ }).click();
+  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /I cancelled it.*Not filled/ }).click();
   await expect(page).toHaveURL(/\/track\/trading\/plan\/\d+$/);
-  await expect(page.getByText("Would have hit target")).toBeVisible();
+  await expect(page.getByText("Would have hit target", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "AI review coach" })).toContainText("Queued for Claude.");
+  await expect(page.getByRole("region", { name: "Review coach" })).toContainText("Queued for Claude");
   await page.getByLabel("Choose “after” screenshots").setInputFiles({ name: "after.png", mimeType: "image/png", buffer: await png() });
   await expect(page.getByRole("button", { name: "Screenshot 2, after" })).toBeVisible();
 });
 
 test("a past day with no trades gets a reason and a wrap-up", async ({ page }) => {
   await page.goto("/track/trading");
-  await page.getByLabel("Open another day").fill("2026-01-09");
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Open another day" }).click();
+  const another = page.getByRole("dialog", { name: "Open another day" });
+  await another.getByLabel("Day").fill("2026-01-09");
+  await another.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Friday" })).toBeVisible();
   await page.getByRole("button", { name: "No trades this day" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Stayed out on purpose" }).click();
   await expect(page.getByText("No trades: stayed out on purpose")).toBeVisible();
   await page.getByRole("button", { name: "Wrap up the day" }).click();
   const form = page.getByRole("dialog", { name: "Wrap up the day" });
-  await form.getByLabel("How the day went").fill("News all day.");
+  await form.getByLabel("In a few lines").fill("News all day.");
   await form.getByLabel("Choose screenshots").setInputFiles({ name: "day.png", mimeType: "image/png", buffer: await png() });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("News all day.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
   await page.goto("/track/trading?days=all");
-  await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("0 trades");
+  await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("Stayed out on purpose");
 });
 
 test("a trade saved as a screenshot needs details, and a plan fills the trade form", async ({ page }) => {
@@ -167,7 +170,9 @@ test("a trade saved as a screenshot needs details, and a plan fills the trade fo
   await form.getByLabel("Choose screenshots").setInputFiles({ name: "chart.png", mimeType: "image/png", buffer: await png() });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
-  await expect(page.getByText("Missing: instrument, direction, entry time, entry price, size.")).toBeVisible();
+  for (const detail of ["Instrument", "Direction", "Entry time", "Entry price", "Size"]) {
+    await expect(page.getByRole("region", { name: "Needs details" }).getByRole("button", { name: detail, exact: true })).toBeVisible();
+  }
 
   await page.goto("/track/trading");
   await page.getByRole("button", { name: "Add plan" }).click();
@@ -175,7 +180,7 @@ test("a trade saved as a screenshot needs details, and a plan fills the trade fo
   await plan.getByLabel("Instrument").fill("ES");
   await plan.getByRole("radio", { name: "Short" }).check({ force: true });
   await plan.getByLabel("Entry price").fill("6040");
-  await plan.getByLabel("Size (contracts)").fill("1");
+  await plan.getByLabel("Contracts").fill("1");
   await plan.getByLabel("Status").selectOption("filled");
   await plan.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/plan\/\d+$/);
@@ -184,8 +189,8 @@ test("a trade saved as a screenshot needs details, and a plan fills the trade fo
   await expect(form.getByRole("radio", { name: "Short" })).toBeChecked();
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
-  await expect(page.getByRole("region", { name: "The plan" })).toContainText("6040");
-  await page.getByRole("link", { name: "Open the plan" }).click();
+  await expect(page.getByRole("region", { name: "The plan" })).toContainText("ES short");
+  await page.getByRole("region", { name: "The plan" }).getByRole("link").click();
   await expect(page.getByRole("link", { name: "Open the trade" })).toBeVisible();
 });
 
@@ -199,20 +204,22 @@ test("import a CSV through a preview, save the template, and skip it the second 
   await page.goto("/track/trading/import");
   await page.getByLabel("Choose a CSV file").setInputFiles(file);
   const preview = page.getByRole("region", { name: "Preview" });
-  await expect(preview).toContainText("1 new, 0 already in the journal, 1 with problems.");
+  await expect(preview.getByRole("region", { name: "New" })).toContainText("1");
   await expect(preview).toContainText("Row 3: No size.");
   await page.getByRole("button", { name: "Save as a template" }).click();
-  await expect(page.getByRole("list", { name: "Templates" })).toContainText("Tradovate");
+  await expect(page.getByText("Template saved")).toBeVisible();
   await preview.getByRole("button", { name: "Import 1 trade" }).click();
-  await expect(page.getByRole("heading", { name: "Imported 1 trade" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /1\s*trade\s*imported/ })).toBeVisible();
 
   await page.getByLabel("Choose a CSV file").setInputFiles(file);
-  await expect(preview).toContainText("0 new, 1 already in the journal");
+  await expect(preview).toContainText("1 row matches a trade already in the journal");
   await expect(preview.getByRole("button", { name: "Import 0 trades" })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Templates" })).toContainText("Tradovate");
 
   await page.goto("/track/trading/stats?days=all");
   await expect(page.getByRole("heading", { name: "Trading stats" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "By setup" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Group by" })).toBeVisible();
 });
 
 test("a photo can be captured and shows in To sort", async ({ page }) => {
@@ -220,8 +227,8 @@ test("a photo can be captured and shows in To sort", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: "Capture" });
   await sheet.getByLabel("Choose a photo").setInputFiles({ name: "note.png", mimeType: "image/png", buffer: await png() });
   await expect(sheet.getByRole("img", { name: "Photo to save" })).toBeVisible();
-  await sheet.getByLabel("What's on your mind?").fill("Whiteboard from class");
-  await sheet.getByRole("button", { name: "Add to inbox" }).click();
+  await sheet.getByLabel("What’s on your mind?").fill("Whiteboard from class");
+  await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await page.goto("/inbox");
   const item = page.getByRole("listitem").filter({ hasText: "Whiteboard from class" });

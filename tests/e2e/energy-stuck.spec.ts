@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { dayFor } from "../../src/lib/day";
+import { openNewTask } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -14,12 +15,12 @@ test.beforeEach(async ({ page }) => {
 /** Adds a task due today on its Tasks page. */
 async function addTask(page: Page, title: string, energy?: "Low" | "Okay" | "High") {
   await page.goto("/tasks/today");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await openNewTask(page);
   const sheet = page.getByRole("dialog", { name: "New task" });
   await sheet.getByLabel("Title").fill(title);
   await sheet.getByLabel("Due date").fill(dayFor(new Date(), 4));
   if (energy) await sheet.getByRole("group", { name: "Energy" }).getByText(energy, { exact: true }).click();
-  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add task" }).click();
   await expect(sheet).toBeHidden();
 }
 
@@ -69,17 +70,16 @@ test("I'm stuck → Unclear offers a split from Claude", async ({ page }) => {
   // Closing the reason sheet leaves the task open.
   await edit.getByRole("button", { name: "I’m stuck" }).click();
   const stuck = page.getByRole("dialog", { name: "What’s in the way?" });
-  await stuck.getByRole("button", { name: "Cancel" }).click();
+  await stuck.getByRole("button", { name: "Close" }).click();
   await expect(stuck).toBeHidden();
   await expect(edit).toBeVisible();
 
   await edit.getByRole("button", { name: "I’m stuck" }).click();
   await stuck.getByRole("button", { name: "Unclear" }).click();
-  const offers = page.getByRole("dialog", { name: "This might help" });
-  await offers.getByRole("button", { name: "Ask Claude to split" }).click();
+  await stuck.getByRole("button", { name: "Ask Claude to split" }).click();
   await expect(page.getByText("Queued for Claude to split")).toBeVisible();
-  await expect(offers).toBeHidden();
+  await expect(stuck).toBeHidden();
   await expect(edit.getByText("Queued for Claude")).toBeVisible();
-  await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+  await edit.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: /^Write the dissertation intro/ })).toContainText("Queued for Claude");
 });

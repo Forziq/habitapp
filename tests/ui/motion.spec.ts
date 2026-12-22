@@ -7,7 +7,7 @@ test("a sheet animates out before it closes, keeping its content", async ({ page
   const dialog = page.getByRole("dialog", { name: "Edit task" });
   await expect(dialog.getByLabel("Title")).toHaveValue("Book dentist");
 
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   // Mid-exit: still open, marked closing, and still showing the task it was editing.
   await expect(dialog).toHaveAttribute("data-closing", "");
   await expect(dialog.getByLabel("Title")).toHaveValue("Book dentist");

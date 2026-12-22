@@ -35,7 +35,7 @@ test("a link that can't be used is explained, and nothing is added", async ({ pa
     await page.getByRole("button", { name: "Check link" }).click();
     await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
   }
-  await expect(page.getByRole("list", { name: "Preview" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Preview" })).toBeHidden();
 });
 
 test("review what the link changed when the app is opened again, then disconnect", async ({ page }) => {
@@ -48,7 +48,7 @@ test("review what the link changed when the app is opened again, then disconnect
   const edit = page.getByRole("dialog", { name: "Edit class" });
   await edit.getByLabel("Room").fill("My bench");
   await edit.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("alertdialog", { name: "Change Chemistry" }).getByRole("button", { name: "From now on" }).click();
+  await page.getByRole("alertdialog", { name: "Change which ones?" }).getByRole("button", { name: "From now on" }).click();
   await expect(inGrid(page, "Chemistry")).toHaveAccessibleName(/My bench/);
 
   await refreshLink(calendar({ physics: "P-2", chemistry: "C-2" }));
@@ -64,7 +64,8 @@ test("review what the link changed when the app is opened again, then disconnect
   const physics = review(opened).getByRole("group", { name: /Physics/ });
   const chemistry = review(opened).getByRole("group", { name: /Chemistry/ });
   await expect(physics.getByRole("radio", { name: /New.*P-2/ })).toBeChecked();
-  await expect(chemistry.getByRole("radio", { name: /Current.*My bench.*You edited this/ })).not.toBeChecked();
+  await expect(chemistry.getByRole("radio", { name: /Current.*My bench/ })).not.toBeChecked();
+  await expect(chemistry).toContainText("You edited this");
   await expect(review(opened).getByRole("button", { name: "Save choices" })).toBeDisabled();
 
   // Put off, it stays away for this visit and can be opened on Classes.
@@ -81,9 +82,10 @@ test("review what the link changed when the app is opened again, then disconnect
   await expect(inGrid(opened, "Chemistry")).toHaveAccessibleName(/C-2/);
 
   await opened.goto("/classes/import");
-  await expect(opened.getByText("Following timetable.example.com")).toBeVisible();
+  await expect(opened.getByRole("region", { name: "Timetable link" })).toContainText("timetable.example.com");
   await opened.getByRole("button", { name: "Disconnect" }).click();
   await opened.getByRole("alertdialog").getByRole("button", { name: "Remove the classes" }).click();
+  await expect(opened.getByText("Link disconnected, classes removed")).toBeVisible();
   await expect(opened.getByLabel("Calendar link of your timetable")).toBeVisible();
   await opened.goto(`/classes?week=${monday(1)}`);
   await expect(inGrid(opened, "Physics")).toBeHidden();

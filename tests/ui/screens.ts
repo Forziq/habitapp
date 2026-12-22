@@ -49,7 +49,7 @@ async function goToBacktest(page: Page) {
 
 /** A limit order that never filled, reviewed. */
 async function goToPlan(page: Page) {
-  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Not filled: Price never got there/ }).click();
+  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Price never got there.*Not filled/ }).click();
   await page.waitForURL(/\/track\/trading\/plan\/\d+$/);
   await page.getByRole("heading", { name: "Do this next time" }).waitFor();
 }
@@ -60,26 +60,28 @@ async function chooseCsv(page: Page) {
   await page.getByRole("region", { name: "Preview" }).waitFor();
 }
 
+/** Own lists open from the menu on phones. */
 async function goToTaskList(page: Page, name: string) {
-  await page
-    .getByRole("navigation", { name: "Task views" })
-    .getByRole("link", { name: new RegExp(`^${name}`) })
-    .click();
+  await page.getByRole("button", { name: "Lists and templates" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
   await page.waitForURL(/\/tasks\/\d+$/);
   await page.getByRole("heading", { level: 1, name }).waitFor();
 }
 
-const passkeyRow = (page: Page) => () =>
-  page.getByRole("list", { name: "Passkeys" }).getByRole("button", { name: /^iPhone/ }).click();
-
 const click = (page: Page, role: "button" | "menuitem" | "radio", name: string | RegExp) => () =>
   page.getByRole(role, { name, exact: typeof name === "string" }).click();
 
-/** On phones the lists and templates share one menu. */
-async function openTasksMenu(page: Page, item: "Edit lists" | "Templates") {
-  await click(page, "button", "Lists and templates")();
-  await openDialog(page, item === "Edit lists" ? "Lists" : "Templates", click(page, "menuitem", item));
-}
+const openNewTask = (page: Page) =>
+  openDialog(page, "New task", async () => {
+    await click(page, "button", "Lists and templates")();
+    await click(page, "menuitem", "New task")();
+  });
+
+const openLists = (page: Page) =>
+  openDialog(page, "Your lists", async () => {
+    await click(page, "button", "Lists and templates")();
+    await click(page, "menuitem", "Edit lists")();
+  });
 
 const QUICK_ADD = "Hand in the report fri 3pm #work !high remind 1h every 2 weeks";
 
@@ -90,7 +92,7 @@ async function typeQuickAdd(page: Page) {
 
 /** A new task that repeats on set days and has a checklist. */
 async function fillNewTask(page: Page) {
-  await openDialog(page, "New task", click(page, "button", "Add task"));
+  await openNewTask(page);
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("Water the garden tomorrow 7am every mon,thu");
   await dialog.getByLabel("Notes").focus();
@@ -101,8 +103,6 @@ async function fillNewTask(page: Page) {
   }
   await dialog.getByLabel("Add a step").scrollIntoViewIfNeeded();
 }
-
-const openWeekendAway = (page: Page) => openDialog(page, "Weekend away", click(page, "button", /^Weekend away/));
 
 /** Moves the browser's clock and tells the page. The jump doesn't count as time away, which would refresh the page mid-check. */
 async function jumpTo(page: Page, at: Date) {
@@ -121,7 +121,7 @@ const atTime = (time: string) => async (page: Page) => {
 
 /** Walks the wind-down to one of its steps without saving anything. */
 const windDownStep = (heading: string) => async (page: Page) => {
-  while (!(await page.getByRole("heading", { level: 2, name: heading }).isVisible())) await click(page, "button", "Skip")();
+  while (!(await page.getByRole("heading", { level: 1, name: heading }).isVisible())) await click(page, "button", "Skip")();
 };
 
 /** The past-midnight screen: 01:30 on the browser's clock, while the server is still on the same app day. */
@@ -159,8 +159,10 @@ async function askAboutClass(page: Page) {
   await openClass(page, /Study group/);
   const dialog = page.getByRole("dialog", { name: "Edit class" });
   await dialog.getByLabel("Room").fill("Canteen");
-  await openDialog(page, "Change Study group", () => dialog.getByRole("button", { name: "Save" }).click());
+  await openDialog(page, "Change which ones?", () => dialog.getByRole("button", { name: "Save" }).click());
 }
+
+const openAccentWheel = (page: Page) => openDialog(page, "Your own accent", click(page, "button", "Empty, add your own colour"));
 
 /** Claude, as seeded, asking to connect. */
 const CONSENT = `/oauth/authorize?${new URLSearchParams({
@@ -185,10 +187,10 @@ export const screens: ScreenEntry[] = [
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   { id: "wind-down-habits", path: "/wind-down", signedIn: true },
-  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines") },
-  { id: "wind-down-inbox", path: "/wind-down", signedIn: true, open: windDownStep("Sort the inbox") },
-  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("Tomorrow’s Top 3") },
-  { id: "wind-down-bedtime", path: "/wind-down", signedIn: true, open: windDownStep("Bedtime") },
+  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines about today") },
+  { id: "wind-down-inbox", path: "/wind-down", signedIn: true, open: windDownStep("Where does this go?") },
+  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("What matters tomorrow?") },
+  { id: "wind-down-bedtime", path: "/wind-down", signedIn: true, open: windDownStep("Up at") },
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
@@ -210,9 +212,13 @@ export const screens: ScreenEntry[] = [
   { id: "tasks-list", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Work") },
   { id: "tasks-list-empty", path: "/tasks/inbox", signedIn: true, open: (page) => goToTaskList(page, "Someday") },
   { id: "settings", path: "/settings", signedIn: true },
+  { id: "settings-appearance", path: "/settings/appearance", signedIn: true },
+  { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
+  { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
+  { id: "settings-data", path: "/settings/data", signedIn: true },
 ];
 
 /** Dialogs and states opened on top of a screen. */
@@ -258,7 +264,7 @@ export const openStates: ScreenEntry[] = [
     path: "/habits",
     signedIn: true,
     open: async (page) => {
-      await page.getByText(/^Archived · /).click();
+      await page.getByText("Archived", { exact: true }).filter({ visible: true }).click();
       await openDialog(page, "Delete Learn Spanish?", click(page, "button", "Delete Learn Spanish"));
     },
   },
@@ -296,13 +302,9 @@ export const openStates: ScreenEntry[] = [
     signedIn: true,
     open: async (page) => {
       await goToHabitDetail(page);
-      const button = page.getByRole("button", { name: "Pause", exact: true }).filter({ visible: true });
       await openDialog(page, "Pause Drink water", async () => {
-        if (await button.count()) await button.click();
-        else {
-          await click(page, "button", "More actions")();
-          await page.getByRole("menuitem", { name: "Pause" }).click();
-        }
+        await click(page, "button", "More actions")();
+        await click(page, "menuitem", "Pause until…")();
       });
     },
   },
@@ -345,7 +347,7 @@ export const openStates: ScreenEntry[] = [
     id: "tasks-new-task",
     path: "/tasks/inbox",
     signedIn: true,
-    open: (page) => openDialog(page, "New task", click(page, "button", "Add task")),
+    open: openNewTask,
   },
   {
     id: "tasks-edit-task",
@@ -371,7 +373,7 @@ export const openStates: ScreenEntry[] = [
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "New task", click(page, "button", "Add task"));
+      await openNewTask(page);
       const dialog = page.getByRole("dialog", { name: "New task" });
       await dialog.getByRole("switch", { name: "Assignment" }).click();
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
@@ -387,7 +389,7 @@ export const openStates: ScreenEntry[] = [
       await openDialog(page, "Edit task", click(page, "button", /^Renew car insurance/));
       const dialog = page.getByRole("dialog", { name: "Edit task" });
       await dialog.getByLabel("Notes").fill("Compare quotes first.");
-      await openDialog(page, "Change a repeating task", () => dialog.getByRole("button", { name: "Save" }).click());
+      await openDialog(page, "Change which ones?", () => dialog.getByRole("button", { name: "Save" }).click());
     },
   },
   {
@@ -399,25 +401,22 @@ export const openStates: ScreenEntry[] = [
       await page.getByRole("menuitem", { name: "Templates" }).waitFor();
     },
   },
-  { id: "tasks-templates", path: "/tasks/inbox", signedIn: true, open: (page) => openTasksMenu(page, "Templates") },
+  { id: "tasks-templates", path: "/tasks/templates", signedIn: true },
+  { id: "tasks-use-template", path: "/tasks/templates", signedIn: true, open: (page) => openDialog(page, "Weekend away", click(page, "button", "Use Weekend away")) },
   {
-    id: "tasks-use-template",
-    path: "/tasks/inbox",
+    id: "tasks-edit-template",
+    path: "/tasks/templates",
     signedIn: true,
     open: async (page) => {
-      await openTasksMenu(page, "Templates");
-      await openWeekendAway(page);
+      await page.getByRole("link", { name: "Edit Weekend away" }).click();
+      await page.getByRole("heading", { level: 1, name: "Weekend away" }).waitFor();
     },
   },
   {
-    id: "tasks-edit-template",
-    path: "/tasks/inbox",
+    id: "tasks-template-task",
+    path: "/tasks/templates/new",
     signedIn: true,
-    open: async (page) => {
-      await openTasksMenu(page, "Templates");
-      await openWeekendAway(page);
-      await openDialog(page, "Edit template", click(page, "button", "Edit template"));
-    },
+    open: (page) => openDialog(page, "New task", click(page, "button", "Add a task")),
   },
   {
     id: "tasks-swiped-open",
@@ -431,35 +430,25 @@ export const openStates: ScreenEntry[] = [
     id: "habits-reorder",
     path: "/habits",
     signedIn: true,
-    open: (page) => click(page, "button", "Reorder")(),
-  },
-  {
-    id: "tasks-edit-lists",
-    path: "/tasks/upcoming",
-    signedIn: true,
-    open: (page) => openTasksMenu(page, "Edit lists"),
-  },
-  {
-    id: "tasks-reorder-lists",
-    path: "/tasks/upcoming",
-    signedIn: true,
     open: async (page) => {
-      await openTasksMenu(page, "Edit lists");
-      await click(page, "button", "Reorder")();
+      await click(page, "button", "More")();
+      await click(page, "menuitem", "Reorder")();
     },
   },
+  { id: "tasks-edit-lists", path: "/tasks/upcoming", signedIn: true, open: openLists },
   {
     id: "tasks-delete-list",
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openTasksMenu(page, "Edit lists");
+      await openLists(page);
       await openDialog(page, "Delete Someday?", click(page, "button", "Delete Someday"));
     },
   },
+  { id: "settings-own-accent", path: "/settings/appearance", signedIn: true, open: openAccentWheel },
   {
     id: "settings-change-password",
-    path: "/settings",
+    path: "/settings/sign-in",
     signedIn: true,
     open: (page) => openDialog(page, "Change password", click(page, "button", "Change password")),
   },
@@ -473,43 +462,40 @@ export const openStates: ScreenEntry[] = [
     id: "settings-rename-passkey",
     path: "/settings/sign-in",
     signedIn: true,
-    open: (page) => openDialog(page, "Rename passkey", passkeyRow(page)),
+    open: (page) => openDialog(page, "Rename passkey", click(page, "button", "Rename iPhone")),
   },
   {
     id: "settings-remove-passkey",
     path: "/settings/sign-in",
     signedIn: true,
-    open: async (page) => {
-      await openDialog(page, "Rename passkey", passkeyRow(page));
-      await openDialog(page, "Remove iPhone?", click(page, "button", "Remove passkey"));
-    },
+    open: (page) => openDialog(page, "Remove iPhone?", click(page, "button", "Remove iPhone")),
   },
   {
     id: "settings-remove-device",
-    path: "/settings",
+    path: "/settings/notifications",
     signedIn: true,
     open: (page) => openDialog(page, "Remove iPhone?", click(page, "button", "Remove iPhone")),
   },
   {
     id: "settings-regenerate-calendar",
-    path: "/settings",
+    path: "/settings/calendar",
     signedIn: true,
     open: (page) => openDialog(page, "Make a new calendar link?", click(page, "button", "Make a new link")),
   },
-  { id: "settings-add-calendar", path: "/settings", signedIn: true, open: (page) => openDialog(page, "Add a calendar", click(page, "button", "Add a calendar")) },
-  { id: "settings-edit-calendar", path: "/settings", signedIn: true, open: (page) => openDialog(page, "Edit calendar", click(page, "button", /^Film society/)) },
+  { id: "settings-add-calendar", path: "/settings/calendar", signedIn: true, open: (page) => openDialog(page, "Add a calendar", click(page, "button", "Add a calendar")) },
+  { id: "settings-edit-calendar", path: "/settings/calendar", signedIn: true, open: (page) => openDialog(page, "Edit calendar", click(page, "button", /^Film society/)) },
   {
     id: "integrations-create-token",
     path: "/settings/integrations",
     signedIn: true,
-    open: (page) => openDialog(page, "Create a token", click(page, "button", "Create a token")),
+    open: (page) => openDialog(page, "Create a token", click(page, "button", "New token")),
   },
   {
     id: "integrations-new-token",
     path: "/settings/integrations",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "Create a token", click(page, "button", "Create a token"));
+      await openDialog(page, "Create a token", click(page, "button", "New token"));
       const dialog = page.getByRole("dialog", { name: "Create a token" });
       await dialog.getByLabel("Name").fill("Shortcuts");
       await openDialog(page, "Your new token", () => dialog.getByRole("button", { name: /^Create/ }).click());
@@ -562,7 +548,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "today-morning", path: "/", signedIn: true, open: atTime("09:20") },
   { id: "today-evening", path: "/", signedIn: true, open: atTime("21:30") },
   { id: "wind-down-habits", path: "/wind-down", signedIn: true },
-  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("Tomorrow’s Top 3") },
+  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("What matters tomorrow?") },
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
@@ -609,7 +595,7 @@ export const desktopInventory: ScreenEntry[] = [
     path: "/tasks/inbox",
     signedIn: true,
     open: async (page) => {
-      await openDialog(page, "New task", click(page, "button", "Add task"));
+      await openNewTask(page);
       const dialog = page.getByRole("dialog", { name: "New task" });
       await dialog.getByRole("switch", { name: "Assignment" }).click();
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
@@ -626,16 +612,13 @@ export const desktopInventory: ScreenEntry[] = [
       await page.getByRole("group", { name: /^This task repeats/ }).waitFor();
     },
   },
-  {
-    id: "tasks-use-template",
-    path: "/tasks/inbox",
-    signedIn: true,
-    open: async (page) => {
-      await openDialog(page, "Templates", click(page, "button", "Templates"));
-      await openWeekendAway(page);
-    },
-  },
+  { id: "track", path: "/track", signedIn: true },
+  { id: "to-sort", path: "/inbox", signedIn: true },
+  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines about today") },
+  { id: "tasks-use-template", path: "/tasks/templates", signedIn: true, open: (page) => openDialog(page, "Weekend away", click(page, "button", "Use Weekend away")) },
   { id: "settings", path: "/settings", signedIn: true },
+  { id: "settings-appearance", path: "/settings/appearance", signedIn: true },
+  { id: "settings-own-accent", path: "/settings/appearance", signedIn: true, open: openAccentWheel },
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
@@ -670,7 +653,7 @@ export const desktopInventory: ScreenEntry[] = [
       await dialog.getByText("Count", { exact: true }).click();
       await dialog.getByLabel("Target").fill("20");
       await dialog.getByLabel("Unit").fill("minutes");
-      for (const day of ["Mon", "Wed", "Fri"]) await click(page, "button", day)();
+      await dialog.getByText("Some days").click();
       await dialog.getByRole("switch", { name: "Reminder on" }).click();
     },
   },

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openNewHabit, openNewTask } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -10,15 +11,15 @@ test("the wind-down: a habit, three lines, the inbox, tomorrow's Top 3 and bedti
   await page.getByRole("navigation", { name: "Main" }).waitFor();
 
   await page.goto("/habits");
-  await page.getByRole("button", { name: "New habit" }).click();
+  await openNewHabit(page);
   await page.getByLabel("Name").fill("Evening stretch");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Add habit" }).click();
   await expect(page.getByRole("link", { name: /Evening stretch/ })).toBeVisible();
   await page.goto("/tasks/inbox");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await openNewTask(page);
   const task = page.getByRole("dialog", { name: "New task" });
   await task.getByLabel("Title").fill("Start the lab report");
-  await task.getByRole("button", { name: "Add", exact: true }).click();
+  await task.getByRole("button", { name: "Add task" }).click();
   await expect(task).toBeHidden();
   await page.getByRole("button", { name: "Capture", exact: true }).click();
   const capture = page.getByRole("dialog", { name: "Capture" });
@@ -32,21 +33,27 @@ test("the wind-down: a habit, three lines, the inbox, tomorrow's Top 3 and bedti
   await expect(page.getByRole("button", { name: "Mark Evening stretch not done" })).toBeVisible();
   await next.click();
 
-  await expect(page.getByRole("heading", { name: "Three lines" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Three lines about today" })).toBeVisible();
   await page.getByLabel("What went well").fill("Finished the reading");
-  await page.getByLabel("One thing for tomorrow").fill("Gym first");
+  await page.getByLabel("For tomorrow").fill("Gym first");
   await next.click();
 
-  await expect(page.getByRole("heading", { name: "Sort the inbox" })).toBeVisible();
-  const note = page.getByRole("list", { name: "To sort" }).getByRole("listitem").filter({ hasText: "Buy blue tack" });
-  await note.getByRole("button", { name: "Brain" }).click();
-  await expect(note).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Where does this go?" })).toBeVisible();
+  // One note at a time, the one that has waited longest first.
+  const note = page.getByText("Buy blue tack");
+  const brain = page.getByRole("button", { name: "Brain" });
+  await expect(async () => {
+    if (!(await note.isVisible())) await brain.click();
+    await expect(note).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await brain.click();
+  await expect(note).toBeHidden();
   await next.click();
 
   await page.getByRole("checkbox", { name: /Start the lab report/ }).click();
   await next.click();
 
-  await expect(page.getByRole("heading", { name: "Bedtime" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Up at" })).toBeVisible();
   await page.getByRole("button", { name: "Good night" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("link", { name: /^Wind down/ })).toHaveCount(0);

@@ -57,7 +57,7 @@ test("Claude connects by signing in, uses the tools and is cut off when revoked"
   await signInFrom(page, address);
   await expect(page.getByText("claude.ai")).toBeVisible();
 
-  const answer = await answerAt(page, () => page.getByRole("button", { name: "Allow access" }).click());
+  const answer = await answerAt(page, () => page.getByRole("button", { name: "Allow", exact: true }).click());
   expect(answer.get("state")).toBe("e2e-state");
   await transport.finishAuth(answer.get("code")!);
 
@@ -72,11 +72,10 @@ test("Claude connects by signing in, uses the tools and is cut off when revoked"
   expect(claude.signInAt).toBeUndefined();
 
   await page.goto("/settings/integrations");
-  const row = page.getByRole("row", { name: /^Claude\s*Signed in/ });
-  await expect(row).toContainText("Read and write");
-  await row.getByRole("button", { name: "Revoke Claude" }).click();
+  await page.getByRole("button", { name: /^Claude\s*Read and write/ }).click();
+  await page.getByRole("dialog", { name: "Claude" }).getByRole("button", { name: "Revoke access" }).click();
   await page.getByRole("alertdialog", { name: "Revoke Claude?" }).getByRole("button", { name: "Revoke access" }).click();
-  await expect(row).toContainText("Revoked");
+  await expect(page.getByText(/^Revoked /).first()).toBeVisible();
   await expect(client.listTools()).rejects.toThrow();
   await client.close();
 });
@@ -92,7 +91,7 @@ test("read only and Don't allow are respected", async ({ page }) => {
   await page.goto(address);
   await page.getByText("Read only", { exact: true }).click();
   await expect(page.getByText("but not change them")).toBeVisible();
-  const allowed = await answerAt(page, () => page.getByRole("button", { name: "Allow access" }).click());
+  const allowed = await answerAt(page, () => page.getByRole("button", { name: "Allow", exact: true }).click());
   await transport.finishAuth(allowed.get("code")!);
   const client = newClient();
   await client.connect(new StreamableHTTPClientTransport(MCP, { authProvider: claude }));
@@ -107,5 +106,5 @@ test("an unknown app is stopped before it can send anyone anywhere", async ({ pa
   wrong.searchParams.set("redirect_uri", "https://evil.example.test/callback");
   await page.goto(wrong.href);
   await expect(page.getByRole("heading", { name: "This app can't connect" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Allow access" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
 });

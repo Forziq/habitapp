@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openNewHabit } from "./helpers";
 
 async function signIn(page: Page) {
   await page.goto("/login");
@@ -11,7 +12,7 @@ test.describe("sheets", () => {
   test("Esc closes a sheet, focus returns to the opener and Tab stays inside", async ({ page }) => {
     await signIn(page);
     await page.goto("/habits");
-    const opener = page.getByRole("button", { name: "New habit" });
+    const opener = page.getByRole("button", { name: /^(New habit|Add a habit)$/ });
     await opener.click();
     const dialog = page.getByRole("dialog", { name: "New habit" });
     await expect(dialog).toBeVisible();
@@ -28,23 +29,26 @@ test.describe("sheets", () => {
     await expect(opener).toBeFocused();
   });
 
-  test("a confirmation sheet starts with focus on Cancel", async ({ page }) => {
+  test("a confirmation sheet starts with focus on the question, not on a button", async ({ page }) => {
     await signIn(page);
     await page.goto("/habits");
-    await page.getByRole("button", { name: "New habit" }).click();
+    await openNewHabit(page);
     await page.getByLabel("Name").fill("Sheet check");
     await page.getByRole("button", { name: "Add habit" }).click();
     await page.getByRole("link", { name: /Sheet check/ }).click();
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
 
     const confirm = page.getByRole("alertdialog", { name: "Delete Sheet check?" });
     await expect(confirm).toBeVisible();
-    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expect(confirm.locator("[tabindex='-1']")).toBeFocused();
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeVisible();
     await expect(confirm.getByRole("button", { name: "Delete habit" })).toBeVisible();
 
     // The safe way out keeps the history.
     await confirm.getByRole("button", { name: "Archive instead" }).click();
     await expect(page.getByText("Sheet check archived")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Restore" })).toBeVisible();
   });
 });

@@ -5,45 +5,100 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const MOCKUPS = path.resolve("design-exports/screens");
+const MOCKUPS = path.resolve("design-exports/lifeos/shots");
 const ROOT = path.resolve("screenshots");
-const SCHEMES = ["light", "dark"] as const;
-
-/** Mockup file → screenshot id. */
+/** Mockup → screenshot id. The dark mockups are fewer: most screens were drawn in light only. */
 const PHONE: [string, string][] = [
-  ["01-today--phone-21-40", "today"],
-  ["01-today--phone-01-30-past-midnight", "today-past-midnight"],
-  ["01-today--phone-day-closed", "today-day-closed"],
-  ["02-habits--phone", "habits"],
-  ["03-habit-detail--phone", "habit-detail"],
-  ["04-tasks--phone-upcoming-one-row-swiped", "tasks-swiped-open"],
-  ["05-sheets-dialogs--new-task-sheet", "today-new-task"],
-  ["05-sheets-dialogs--new-habit-sheet", "habits-new-habit"],
-  ["05-sheets-dialogs--edit-lists-sheet", "tasks-edit-lists"],
-  ["05-sheets-dialogs--confirm-delete-undo-toast", "habit-detail-delete"],
-  ["06-settings--phone-top", "settings"],
-  ["07-integrations-activity--phone-integrations", "settings-integrations"],
-  ["07-integrations-activity--phone-new-token-shown-once", "integrations-new-token"],
-  ["07-integrations-activity--phone-activity", "settings-activity"],
-  ["08-login-states--login-wrong-password", "login"],
+  ["TodayEvening", "today-evening"],
+  ["TodayMorning", "today-morning"],
+  ["TodayMidnight", "today-past-midnight"],
+  ["TodayDone", "today-day-closed"],
+  ["Top3Sheet", "today-top-3"],
+  ["WakeSheet", "today-wake-up"],
+  ["CaptureSheet", "today-capture"],
+  ["TrackPage", "track"],
+  ["Search", "track-search"],
+  ["Habits", "habits"],
+  ["HabitCount", "habit-detail"],
+  ["HabitTimed", "habit-timed"],
+  ["HabitQuit", "habit-quit"],
+  ["HabitNew", "habits-new-habit"],
+  ["DaySheet", "habit-detail-past-day"],
+  ["ConfirmSafe", "habit-detail-delete"],
+  ["TasksInbox", "tasks-inbox"],
+  ["TasksToday", "tasks-today"],
+  ["TasksUpcoming", "tasks-upcoming"],
+  ["TasksSwiped", "tasks-swiped-open"],
+  ["TasksQuickAdd", "tasks-quick-add"],
+  ["TaskNew", "tasks-new-task"],
+  ["TaskEdit", "tasks-edit-task"],
+  ["TaskLists", "tasks-edit-lists"],
+  ["Templates", "tasks-templates"],
+  ["TemplateEdit", "tasks-edit-template"],
+  ["Classes", "classes"],
+  ["ClassChanges", "classes-link-changes"],
+  ["Sleep", "sleep"],
+  ["ToSort", "to-sort"],
+  ["Trading", "trading"],
+  ["Trade", "trading-trade"],
+  ["Plan", "trading-plan"],
+  ["TradingDay", "trading-day"],
+  ["TradingStats", "trading-stats"],
+  ["LogTrade", "trading-log"],
+  ["SessionSheet", "trading-session"],
+  ["Wind1", "wind-down-habits"],
+  ["Wind2", "wind-down-journal"],
+  ["Wind3", "wind-down-inbox"],
+  ["Wind4", "wind-down-top-3"],
+  ["Wind5", "wind-down-bedtime"],
+  ["Settings", "settings"],
+  ["Appearance", "settings-appearance"],
+  ["AccentWheel", "settings-own-accent"],
+  ["Notifications", "settings-notifications"],
+  ["Calendars", "settings-calendar"],
+  ["Integrations", "settings-integrations"],
+  ["TokenOnce", "integrations-new-token"],
+  ["Activity", "settings-activity"],
+  ["SignIn", "settings-sign-in"],
+  ["Login", "login"],
+  ["ConnectApp", "connect-app"],
+];
+const PHONE_DARK: [string, string][] = [
+  ["TasksTodayDark", "tasks-today"],
+  ["TrackPageDark", "track"],
+  ["HabitsDark", "habits"],
+  ["ClassesDark", "classes"],
+  ["SleepDark", "sleep"],
+  ["TradingDark", "trading"],
+  ["TradeDark", "trading-trade"],
+  ["SearchDark", "track-search"],
+  ["Wind5Dark", "wind-down-bedtime"],
+  ["AppearanceDark", "settings-appearance"],
+  ["LoginDark", "login"],
 ];
 const DESKTOP: [string, string][] = [
-  ["01-today--desktop", "today"],
-  ["02-habits--desktop", "habits"],
-  ["03-habit-detail--desktop", "habit-detail"],
-  ["04-tasks--desktop-upcoming-with-a-task-open", "tasks-task-open"],
-  ["05-sheets-dialogs--desktop-new-habit-dialog", "habits-new-habit"],
-  ["06-settings--desktop-general", "settings"],
-  ["07-integrations-activity--desktop-settings-integrations", "settings-integrations"],
-  ["07-integrations-activity--desktop-settings-activity", "settings-activity"],
-  ["08-login-states--desktop-login", "login"],
+  ["HabitsDesk", "habits"],
+  ["HabitDesk", "habit-detail"],
+  ["TasksDesk", "tasks-task-open"],
+  ["ClassesDesk", "classes"],
+  ["ToSortDesk", "to-sort"],
+  ["TradingDesk", "trading"],
+  ["TradeDesk", "trading-trade"],
+  ["PlanDesk", "trading-plan"],
+  ["DayDesk", "trading-day"],
+  ["StatsDesk", "trading-stats"],
+  ["WindDesk", "wind-down-journal"],
+  ["GeneralDesk", "settings"],
+  ["IntegrationsDesk", "settings-integrations"],
+  ["ActivityDesk", "settings-activity"],
+  ["LoginDesk", "login"],
 ];
 
-function sheet(pairs: [string, string][], scheme: string, project: string, width: number): string {
+function sheet(pairs: [string, string][], project: string, width: number): string {
   const cells = pairs
-    .filter(([mockup]) => fs.existsSync(path.join(MOCKUPS, scheme, `${mockup}.png`)))
+    .filter(([mockup]) => fs.existsSync(path.join(MOCKUPS, `${mockup}.png`)))
     .map(([mockup, id]) => {
-      const images = [path.join(MOCKUPS, scheme, `${mockup}.png`), path.join(ROOT, project, `${id}.png`)];
+      const images = [path.join(MOCKUPS, `${mockup}.png`), path.join(ROOT, project, `${id}.png`)];
       return `<figure><figcaption>${id}: mockup · app</figcaption>${images
         .map((file) => (fs.existsSync(file) ? `<img width="${width}" src="file://${file}">` : `<b>missing</b>`))
         .join("")}</figure>`;
@@ -58,21 +113,19 @@ figcaption{width:100%}
 }
 
 async function main() {
-  if (!fs.existsSync(MOCKUPS)) throw new Error("No mockups in design-exports/screens, so there is nothing to compare with.");
+  if (!fs.existsSync(MOCKUPS)) throw new Error("No mockups in design-exports/lifeos/shots, so there is nothing to compare with.");
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 2040, height: 900 } });
-  for (const scheme of SCHEMES) {
-    for (const [kind, pairs, project, width] of [
-      ["phone", PHONE, `iphone-${scheme}`, 300],
-      ["desktop", DESKTOP, `desk-${scheme}`, 980],
-    ] as const) {
-      const name = `compare-${kind}-${scheme}`;
-      const html = path.join(ROOT, `${name}.html`);
-      fs.writeFileSync(html, sheet([...pairs], scheme, project, width));
-      await page.goto(`file://${html}`);
-      await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete && img.naturalWidth > 0));
-      await page.screenshot({ path: path.join(ROOT, `${name}.png`), fullPage: true });
-    }
+  for (const [name, pairs, project, width] of [
+    ["compare-phone-light", PHONE, "iphone-light", 300],
+    ["compare-phone-dark", PHONE_DARK, "iphone-dark", 300],
+    ["compare-desktop-light", DESKTOP, "desk-light", 980],
+  ] as const) {
+    const html = path.join(ROOT, `${name}.html`);
+    fs.writeFileSync(html, sheet([...pairs], project, width));
+    await page.goto(`file://${html}`);
+    await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete && img.naturalWidth > 0));
+    await page.screenshot({ path: path.join(ROOT, `${name}.png`), fullPage: true });
   }
   await browser.close();
   console.log(`Comparison sheets written to ${path.relative(process.cwd(), ROOT)}/`);
