@@ -118,7 +118,7 @@ export function recordRenewals(today = currentDay()): number {
       let date = one.nextRenewal;
       for (; date <= today; date = renewalAfter(date, one.cadence, one.anchorDay)) {
         tx.insert(moneyEntries)
-          .values({ listId: one.listId, kind: "expense", amountMinor: one.amountMinor, currency: one.currency, date, note: one.name, subscriptionId: one.id, updatedAt: new Date() })
+          .values({ listId: one.listId, kind: "expense", amountMinor: one.amountMinor, currency: one.currency, date, note: one.name, category: "subscriptions", subscriptionId: one.id, updatedAt: new Date() })
           .run();
         added += 1;
       }

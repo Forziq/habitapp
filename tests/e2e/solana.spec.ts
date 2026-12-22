@@ -33,9 +33,14 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await expect(main.getByRole("status").filter({ hasText: "Synced just now" })).toBeVisible({ timeout: 20_000 });
   await expect(main.getByRole("region", { name: "In the journal" })).toContainText("2 trades from 7 transactions");
 
-  // Trades from January, so every date.
-  await page.goto("/track/trading?source=solana&days=all");
+  // Real money, so they're under Live. Trades from January.
+  await page.goto("/track/trading?source=solana&days=all&month=2026-01");
+  await expect(page.getByRole("region", { name: "Days" }).getByRole("link", { name: /^T/ })).toHaveCount(0);
+  await page.getByText("Live", { exact: true }).filter({ visible: true }).click();
+  await expect(page.getByText("Real money")).toBeVisible();
+  await page.goto("/track/trading?source=solana&days=all&month=2026-01");
   const days = page.getByRole("region", { name: "Days" });
+  await page.getByRole("button", { name: "Show as a list" }).click();
   await expect(days.getByRole("link", { name: /^T/ })).toHaveCount(2);
   await days.getByRole("link", { name: /\+0\.0079 SOL/ }).click();
   await expect(page.getByRole("region", { name: "Result" })).toContainText("+€1.19");
@@ -65,6 +70,9 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await page.goto(trade);
   await expect(page.getByText("Sold into strength")).toBeVisible();
 
-  await page.goto("/track/trading/stats?source=solana&days=all");
+  await page.goto("/track/trading?source=solana&days=all");
   await expect(page.getByRole("region", { name: "Net P&L" })).toContainText("+0.0079 SOL");
+  // Back to paper, where the other tests begin.
+  await page.getByText("Paper", { exact: true }).filter({ visible: true }).click();
+  await expect(page.getByText("Paper money")).toBeVisible();
 });

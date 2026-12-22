@@ -139,7 +139,7 @@ export function TradeDetail({ trade, lists }: Props) {
         </div>
       </div>
 
-      <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} trade={trade} />
+      <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} kind={trade.kind} trade={trade} />
       <ConfirmSheet open={removing} title="Remove this trade?" message={trade.solana ? "It leaves the journal and the stats. You can put it back in Settings, under Solana wallet." : "It leaves the journal and the stats."} confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
     </div>
   );

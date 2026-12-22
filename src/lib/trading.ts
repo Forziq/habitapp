@@ -15,6 +15,10 @@ export const TRADE_KINDS = ["live", "paper", "backtest"] as const;
 export type TradeKind = (typeof TRADE_KINDS)[number];
 export const KIND_LABELS: Record<TradeKind, string> = { live: "Live", paper: "Paper", backtest: "Backtest" };
 
+/** What the Trading tab switches between. Backtests are apart from both. */
+export const TRADING_MODES = ["paper", "live"] as const satisfies readonly TradeKind[];
+export type TradingMode = (typeof TRADING_MODES)[number];
+
 export function isTradeKind(value: unknown): value is TradeKind {
   return (TRADE_KINDS as readonly unknown[]).includes(value);
 }
@@ -266,6 +270,10 @@ export type StatTrade = {
   pips?: number | null;
   /** Solana only: a result close to nothing is a breakeven there. Left out: any gain is a win. */
   outcome?: Outcome | null;
+  /** What it was: "MES long". */
+  name?: string;
+  /** The rules marked on it that were broken. null: no rule was marked. */
+  broken?: string[] | null;
 };
 
 export type StatLine = {
@@ -294,6 +302,9 @@ export type StatGroup = StatLine & { key: string; label: string; enough: boolean
 /** The running total after a trade, in minor units. */
 export type CurvePoint = { at: number; net: number; total: number };
 
+/** A trade's result in R, for the bars. */
+export type RResult = { at: number; name: string; r: number };
+
 export type TradingStats = {
   overall: StatLine;
   /** The running total, trade by trade, oldest first. */
@@ -304,6 +315,12 @@ export type TradingStats = {
   byHour: StatGroup[];
   byEmotion: StatGroup[];
   byMood: StatGroup[];
+  /** Two groups at most: kept, then broken. Trades without a marked rule are in neither. */
+  byRules: StatGroup[];
+  /** How often each rule was broken, the most first. */
+  brokenRules: { name: string; trades: number }[];
+  /** The trades that had a stop, oldest first. */
+  results: RResult[];
 };
 
 const WEEKDAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -362,6 +379,12 @@ function runningTotal(closed: StatTrade[]): CurvePoint[] {
     .map((trade) => ({ at: trade.entryAt.getTime(), net: trade.net!, total: (total += trade.net!) }));
 }
 
+function brokenRules(closed: StatTrade[]): TradingStats["brokenRules"] {
+  const counts = new Map<string, number>();
+  for (const rule of closed.flatMap((t) => t.broken ?? [])) counts.set(rule, (counts.get(rule) ?? 0) + 1);
+  return [...counts].map(([name, trades]) => ({ name, trades })).sort((a, b) => b.trades - a.trades || a.name.localeCompare(b.name));
+}
+
 /** Win rate, average R, expectancy and P&L by setup, weekday, hour (Dublin, at entry), emotion and mood. */
 export function tradingStats(all: StatTrade[]): TradingStats {
   const closed = all.filter((t) => t.net !== null);
@@ -393,5 +416,10 @@ export function tradingStats(all: StatTrade[]): TradingStats {
       (t) => [t.mood === null ? { key: "", label: "Not asked" } : { key: String(t.mood), label: `${t.mood} · ${MOOD_LABELS[t.mood]}` }],
       ["1", "2", "3", "4", "5", ""],
     ),
+    byRules: group(closed, (t) => (t.broken ? [t.broken.length > 0 ? { key: "broken", label: "A rule broken" } : { key: "kept", label: "Rules kept" }] : []), ["kept", "broken"]),
+    brokenRules: brokenRules(closed),
+    results: closed
+      .flatMap((t) => (t.r === null ? [] : [{ at: t.entryAt.getTime(), name: t.name ?? "Trade", r: t.r }]))
+      .sort((a, b) => a.at - b.at),
   };
 }

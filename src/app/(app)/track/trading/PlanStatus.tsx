@@ -140,7 +140,7 @@ export function PlanStatusButtons({ plan, lists, ask = false, onDone }: { plan: 
         </div>
       )}
       <OutcomeSheet plan={plan} status={ending} onClose={() => setEnding(null)} onDone={onDone} />
-      <TradeSheet open={filling} onClose={() => setFilling(false)} lists={lists} plan={plan} onCreated={(id) => router.push(`/track/trading/${id}`)} />
+      <TradeSheet open={filling} onClose={() => setFilling(false)} lists={lists} kind={plan.kind} plan={plan} onCreated={(id) => router.push(`/track/trading/${id}`)} />
     </div>
   );
 }

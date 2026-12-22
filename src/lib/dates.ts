@@ -21,6 +21,14 @@ export const dayMonthLong = formatter({ day: "numeric", month: "long" });
 /** "13 Dec 2026" */
 export const fullDate = formatter({ day: "numeric", month: "short", year: "numeric" });
 
+const longMonth = formatter({ month: "long" });
+
+/** "December", or "December 2025" once the year has changed. month: YYYY-MM. */
+export function monthName(month: string, today: string): string {
+  const name = longMonth(`${month}-01`);
+  return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${month.slice(0, 4)}`;
+}
+
 /** "Today", "Tomorrow" or "Fri 18 Dec". `today` is the app's day. */
 export function relativeDay(date: string, today: string): string {
   if (date === today) return "Today";

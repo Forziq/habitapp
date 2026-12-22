@@ -7,6 +7,7 @@ import { csvTemplates, tradeImports, tradingAccounts, trades, type CsvTemplate, 
 import { csvMapping, csvTable, dedupeKey, detectPreset, mapRow, PRESET_INFO, PRESETS, type CsvMapping, type CsvTable, type ImportedTrade, type Preset } from "@/lib/trade-csv";
 import { LOGGED_SOURCES, minorToDecimal, TRADE_KINDS } from "@/lib/trading";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
+import { currentTradingMode } from "./settings";
 import { insertTrade, tradingDay } from "./trading";
 import { id } from "./validation";
 
@@ -73,7 +74,7 @@ export const importInput = z.strictObject({
   templateId: id.optional().describe("A saved template, from list_trading_lists."),
   mapping: csvMapping.optional().describe("Column mapping. Left out: the template's, else a preset the columns match."),
   source: z.enum(LOGGED_SOURCES).optional().describe("Default: the template's or preset's."),
-  kind: z.enum(TRADE_KINDS).default("live").describe("What every trade in the file is: ask Egor if it could be a demo account or a backtest."),
+  kind: z.enum(TRADE_KINDS).optional().describe("What every trade in the file is: ask Egor if it isn't clear. Default: the mode the Trading tab is in."),
   accountId: id.nullable().optional().describe("Sets the currency. Without one, trades are in USD."),
 });
 export type ImportInput = z.input<typeof importInput>;
@@ -226,7 +227,7 @@ export function commitImport(input: ImportInput): ImportReport {
       .returning({ id: tradeImports.id })
       .get();
     for (const trade of fresh) {
-      insertTrade({ ...trade, source, kind: parsed.kind, accountId, targetPrice: null, currency: IMPORT_CURRENCY, importId: report.id });
+      insertTrade({ ...trade, source, kind: parsed.kind ?? currentTradingMode(), accountId, targetPrice: null, currency: IMPORT_CURRENCY, importId: report.id });
     }
     return {
       headers: table.headers,

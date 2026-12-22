@@ -16,13 +16,14 @@ import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts, shortDate } from "@/lib/dates";
 import { DATE_ORDERS, DATE_ORDER_LABELS, PRESETS, PRESET_INFO, type CsvMapping } from "@/lib/trade-csv";
-import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, parseMoney, type TradeKind } from "@/lib/trading";
+import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, parseMoney, type TradeKind, type TradingMode } from "@/lib/trading";
+import { updateSettings } from "@/server/actions/settings";
 import { commitImport, deleteTemplate, previewImport, saveTemplate } from "@/server/actions/trading";
 import type { ImportItem, ImportPreview, ImportReport, TemplateView } from "@/server/services/trade-import";
 import type { TradingLists } from "@/server/services/trading";
 import { DirectionTile, Fact, Pnl } from "../shared";
 
-type Props = { templates: TemplateView[]; accounts: TradingLists["accounts"]; imports: ImportItem[] };
+type Props = { /** The one the Trading tab is in. */ mode: TradingMode; templates: TemplateView[]; accounts: TradingLists["accounts"]; imports: ImportItem[] };
 type File_ = { name: string; csv: string };
 
 const EMPTY: CsvMapping = { mode: "sides", instrument: "", size: "", fees: [], feesSigned: false, dateOrder: "ymd", timeZone: "Europe/Dublin" };
@@ -44,7 +45,7 @@ const BUY_SELL: [keyof CsvMapping, string, boolean][] = [
 ];
 
 /** CSV import: choose a file, check the columns, look at the rows, import. Nothing is saved before Import. */
-export function ImportView({ templates, accounts, imports }: Props) {
+export function ImportView({ mode, templates, accounts, imports }: Props) {
   const router = useRouter();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -53,7 +54,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<CsvMapping>(EMPTY);
   const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>("futures");
-  const [kind, setKind] = useState<TradeKind>("live");
+  const [kind, setKind] = useState<TradeKind>(mode);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [changed, setChanged] = useState(false);
@@ -110,6 +111,15 @@ export function ImportView({ templates, accounts, imports }: Props) {
     });
   }
 
+  /** Opens the journal where the imported trades are: their mode and their latest month. */
+  function see() {
+    startTransition(async () => {
+      if (kind !== "backtest" && kind !== mode) await updateSettings({ tradingMode: kind });
+      const latest = report?.rows.flatMap((row) => (row.trade ? [row.trade.day] : [])).sort().at(-1);
+      router.push(kind === "backtest" ? "/track/trading?kind=backtest" : `/track/trading?days=all${latest ? `&month=${latest.slice(0, 7)}` : ""}`);
+    });
+  }
+
   function change(patch: Partial<CsvMapping>) {
     setMapping((all) => ({ ...all, ...patch }));
     setChanged(true);
@@ -151,7 +161,7 @@ export function ImportView({ templates, accounts, imports }: Props) {
           <p className="text-small text-ink-2">Each new trade is queued for Claude&apos;s review.</p>
           <div className="flex gap-3">
             <Button variant="quiet" disabled={pending} onClick={() => input.current?.click()} className="flex-1 px-3!">Another file</Button>
-            <Button onClick={() => router.push("/track/trading?days=all")} className="flex-1 px-3!">See the trades</Button>
+            <Button disabled={pending} onClick={see} className="flex-1 px-3!">See the trades</Button>
           </div>
         </Card>
       )}

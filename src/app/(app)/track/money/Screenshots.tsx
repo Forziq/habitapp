@@ -48,7 +48,7 @@ export function AddScreenshot() {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       <input
         ref={input}
         type="file"
@@ -61,12 +61,12 @@ export function AddScreenshot() {
           event.target.value = "";
         }}
       />
-      <Button variant="quiet" size="small" working={uploading} onClick={() => input.current?.click()} className="flex-1 desk:flex-none">
+      <Button working={uploading} onClick={() => input.current?.click()} className="flex-1 px-3! desk:flex-none desk:px-5!">
         <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5" />
         {uploading ? "Uploading…" : "Add a screenshot"}
       </Button>
-      <PasteButton size="small" label="Paste a screenshot" disabled={uploading} onImages={(files) => void add(files)} />
-    </div>
+      <PasteButton iconOnly label="Paste a screenshot" disabled={uploading} onImages={(files) => void add(files)} />
+    </>
   );
 }
 

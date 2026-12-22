@@ -1,5 +1,6 @@
 "use server";
 
+import type { Category } from "@/lib/money";
 import { uploadUrl } from "@/server/media-links";
 import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
@@ -15,6 +16,11 @@ export async function createEntry(input: money.EntryInput): Promise<ActionResult
 
 export async function updateEntry(entryId: number, input: money.EntryInput): Promise<ActionResult> {
   return runService(() => money.updateEntry(entryId, input));
+}
+
+/** What an expense was for, when Claude wasn't sure. */
+export async function categoriseEntry(entryId: number, category: Category): Promise<ActionResult> {
+  return runService(() => money.categoriseEntries([{ id: entryId, category }]));
 }
 
 export async function deleteEntry(entryId: number): Promise<ActionResult> {

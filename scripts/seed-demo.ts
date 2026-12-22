@@ -55,7 +55,7 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live" })
     .run();
   // The buttons only show where the server has a key, which the screenshots' server has (a made-up one).
   db.insert(aiUsage).values([1_200_000, 635_000, 5_000].map((costMicros) => ({ at: new Date(), kind: "review_trade" as const, model: "fake/vision-1", costMicros }))).run();
@@ -366,14 +366,14 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   const side = money.createMoneyList({ name: "Print shop side project with a long name", colour: "lagoon" }).id;
   money.archiveMoneyList(money.createMoneyList({ name: "Summer trip", colour: "berry" }).id, true);
 
-  const usual = [["Groceries", "23.40"], ["Lunch", "8.50"], ["Bus", "2"], ["Coffee", "3.80"], ["Haircut", "18"], ["Groceries", "31.15"], ["Cinema with Sam", "12.50"]] as const;
+  const usual = [["Groceries", "23.40", "groceries"], ["Lunch", "8.50", "eating_out"], ["Bus", "2", "transport"], ["Coffee", "3.80", "eating_out"], ["Haircut", "18", "other"], ["Shoes", "31.15", "shopping"], ["Cinema with Sam", "12.50", "fun"]] as const;
   for (let day = 60; day >= 1; day--) {
-    const [note, amount] = usual[day % usual.length];
-    if (day % 3 !== 0) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day), note });
+    const [note, amount, category] = usual[day % usual.length];
+    if (day % 3 !== 0) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day), note, category });
   }
   for (const day of [0, 30]) money.createEntry({ kind: "income", amount: "640", currency: "EUR", listId: personal.id, date: ago(day), note: "Wages" });
-  money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account" });
-  money.createEntry({ kind: "expense", amount: "20", currency: "USD", listId: trading, date: ago(0), note: "Charting" });
+  money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account", category: "other" });
+  money.createEntry({ kind: "expense", amount: "20", currency: "USD", listId: trading, date: ago(0), note: "Charting", category: "subscriptions" });
   money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: "Business cards, 250 of them, on the thicker paper with rounded corners" });
   money.createEntry({ kind: "expense", amount: "12.40", currency: "EUR", listId: personal.id, date: ago(0), note: "" });
 

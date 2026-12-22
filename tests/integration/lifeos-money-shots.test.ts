@@ -106,6 +106,15 @@ describe("a screenshot of the banking app", () => {
     expect(money.usualListId()).toBe(1);
   });
 
+  it("brings what each expense was for, and sees what the same shop was before", async () => {
+    money.createEntry({ kind: "expense", amount: "3.80", currency: "EUR", listId: 1, date: TODAY, note: "Tesco", category: "groceries" });
+    await upload();
+    expect(getJob(jobs()[0].id).shot!.recorded).toEqual(["21 Dec: €3.80 Tesco (Personal, groceries)"]);
+    complete({ entries: [{ ...lunch, category: "eating_out" }, { ...lunch, note: "SumUp" }] });
+    const byNote = Object.fromEntries(entries().map((entry) => [entry.note, entry.category]));
+    expect(byNote).toEqual({ Tesco: "groceries", Lunch: "eating_out", SumUp: null });
+  });
+
   it("saves all of its entries or none, and keeps the image until then", async () => {
     const id = await upload();
     expect(() => complete({ entries: [lunch, { ...lunch, list: "Holidays" }] })).toThrow("Unknown list “Holidays”");

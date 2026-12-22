@@ -9,10 +9,11 @@ import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { addDays } from "@/lib/day";
-import { CURRENCIES, formatMoney, HOME_CURRENCY, MONEY_KIND_LABELS, MONEY_KINDS, type Currency, type MoneyKind } from "@/lib/money";
+import { CURRENCIES, formatMoney, HOME_CURRENCY, MONEY_KIND_LABELS, MONEY_KINDS, type Category, type Currency, type MoneyKind } from "@/lib/money";
 import { minorToDecimal, parseMoney } from "@/lib/trading";
 import { createEntry, deleteEntry, restoreEntry, updateEntry } from "@/server/actions/money";
 import type { EntryItem, MoneyListItem } from "@/server/services/money";
+import { CategoryPicker } from "./categories";
 import { AmountField, ListPicker } from "./shared";
 
 const FORM_ID = "money-entry-form";
@@ -69,6 +70,7 @@ function EntryForm({ entry, today, lists, usualList, saving, setSaving, onClose 
   const [date, setDate] = useState(entry?.date ?? today);
   const [picking, setPicking] = useState(entry !== undefined && entry.date !== today && entry.date !== yesterday);
   const [note, setNote] = useState(entry?.note ?? "");
+  const [category, setCategory] = useState<Category | null>(entry?.category ?? null);
   const [currency, setCurrency] = useState<Currency>(entry?.currency ?? HOME_CURRENCY);
   const [error, setError] = useState<string>();
 
@@ -77,7 +79,8 @@ function EntryForm({ entry, today, lists, usualList, saving, setSaving, onClose 
     if (saving) return;
     setSaving(true);
     const input = { kind, amount, currency, listId, date, note };
-    const result = entry ? await updateEntry(entry.id, input) : await createEntry(input);
+    // Left open on a new entry, it takes what the same note had last time.
+    const result = entry ? await updateEntry(entry.id, { ...input, category }) : await createEntry({ ...input, category: category ?? undefined });
     setSaving(false);
     if (!result.ok) return setError(result.error);
     onClose();
@@ -120,6 +123,7 @@ function EntryForm({ entry, today, lists, usualList, saving, setSaving, onClose 
         {picking && <input type="date" aria-label="Date" required max={today} value={date} onChange={(event) => setDate(event.target.value)} className={`${fieldClass} mono appearance-none`} />}
       </div>
       <Field id="entry-note" label="Note (optional)" maxLength={200} autoComplete="off" placeholder={kind === "income" ? "Wages" : "Groceries"} value={note} onChange={(event) => setNote(event.target.value)} />
+      {kind === "expense" && <CategoryPicker value={category} onChange={setCategory} />}
       <details open={currency !== HOME_CURRENCY || undefined} className="group">
         <summary className="-mx-2 flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-lg px-2 text-sm font-medium text-accent [&::-webkit-details-marker]:hidden">
           Another currency

@@ -107,8 +107,8 @@ export function setDayCoach(dayId: number, review: CoachInput, origin?: ReviewOr
 export type JournalFilter = { from: string; to: string; source?: TradeSource; kind?: TradeKind; tag?: string };
 
 /**
- * Days with something in them, newest first. A filter is about trades and plans, so with one on
- * only days with a match are shown. Plans have no tags and are never backtests or for Solana.
+ * Days with something in them, newest first. A market or a tag is about trades and plans, so with one
+ * on only days with a match are shown. So it is for backtests: they carry a past chart's dates. Plans have no tags and are never backtests or for Solana.
  */
 export function journalDays({ from, to, source, kind, tag }: JournalFilter): { days: DayView[]; next: number | null } {
   const { trades, next } = listTrades({ from, to, source, kind, tag, limit: DAY_TRADES });
@@ -118,7 +118,7 @@ export function journalDays({ from, to, source, kind, tag }: JournalFilter): { d
   const dates = new Set([...trades, ...plans].map((item) => item.day));
   const db = getDb();
   const wraps = db.select().from(tradingDays).where(and(gte(tradingDays.date, first), lte(tradingDays.date, to))).orderBy(desc(tradingDays.date)).all();
-  if (!source && !kind && !tag) {
+  if (!source && !tag && kind !== "backtest") {
     const sessions = db.select({ date: tradingSessions.date }).from(tradingSessions).where(and(gte(tradingSessions.date, first), lte(tradingSessions.date, to))).all();
     for (const { date } of [...sessions, ...wraps]) dates.add(date);
   }

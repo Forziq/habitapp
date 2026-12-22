@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Chip } from "@/components/Chip";
 import { formatR, type StatGroup } from "@/lib/trading";
-import { Pnl } from "../shared";
+import { Pnl } from "./shared";
 
 /** One bar per group from a zero line in the middle: gains to the right, losses to the left, always with the amount. */
 export function GroupBars({ rows, currency }: { rows: StatGroup[]; currency: string }) {
@@ -41,7 +41,7 @@ export function GroupBars({ rows, currency }: { rows: StatGroup[]; currency: str
 export function Groups({ groups, currency }: { groups: { name: string; rows: StatGroup[] }[]; currency: string }) {
   const [shown, setShown] = useState(groups[0].name);
   return (
-    <div className="glass flex flex-col gap-2 rounded-panel p-5 desk:p-6">
+    <div className="flex flex-col gap-2">
       <div role="group" aria-label="Group by" className="flex flex-wrap gap-2">
         {groups.map(({ name }) => <Chip key={name} selected={name === shown} onClick={() => setShown(name)}>{name}</Chip>)}
       </div>

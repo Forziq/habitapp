@@ -31,11 +31,12 @@ import {
   TRADE_KINDS,
   TRADE_SOURCES,
   type CoachReview,
+  TRADING_MODES,
 } from "@/lib/trading";
 import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
-import { CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
+import { CATEGORIES, CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -119,6 +120,8 @@ export const settings = sqliteTable("settings", {
   windDownDoneOn: text("wind_down_done_on"),
   /** When the session Egor trades (New York) usually opens, in Dublin time. newYorkOpen() gives a day's own time. */
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
+  /** Which trades the Trading tab shows, and what a new one starts as. */
+  tradingMode: text("trading_mode", { enum: TRADING_MODES }).notNull().default("paper"),
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),
@@ -1264,6 +1267,8 @@ export const moneyEntries = sqliteTable(
     /** The app day it belongs to. */
     date: text("date").notNull(),
     note: text("note").notNull().default(""),
+    /** What an expense was for. null: nobody has said, or money that came in. */
+    category: text("category", { enum: CATEGORIES }),
     /** The subscription that added it. */
     subscriptionId: integer("subscription_id").references(() => subscriptions.id),
     /** The screenshot it was read from. */

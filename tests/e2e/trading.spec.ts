@@ -23,6 +23,8 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
 
   await page.getByRole("region", { name: "Today's session" }).getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
+  // It starts in paper, so that's what a trade is.
+  await expect(form.getByRole("radio", { name: "Paper" })).toBeChecked();
   await form.getByLabel("Instrument").fill("MES");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Contracts").fill("1");
@@ -92,9 +94,9 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await expect(page.getByRole("region", { name: "Screenshots" }).getByRole("listitem").getByText("Entry on the third touch.")).toBeVisible();
 
   await page.getByRole("link", { name: "Trading" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Backtests" })).toBeVisible();
   await expect(page.getByRole("list", { name: "5 Mar 2024" })).toContainText(/10:00.*Backtest/);
-  await page.goto("/track/trading/stats?kind=backtest");
-  await expect(page.getByText("+25.0 pips in forex")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Stats" })).toContainText("+25.0 pips in forex");
 });
 
 test("a planned trade that never fills, on a day without trades", async ({ page }) => {
@@ -130,6 +132,7 @@ test("a planned trade that never fills, on a day without trades", async ({ page 
   await expect(card.getByRole("button", { name: /^NQ/ })).toHaveCount(0);
 
   await page.goto("/track/trading");
+  await page.getByRole("button", { name: "Show as a list" }).click();
   await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /I cancelled it.*Not filled/ }).click();
   await expect(page).toHaveURL(/\/track\/trading\/plan\/\d+$/);
   await expect(page.getByText("Would have hit target", { exact: true })).toBeVisible();
@@ -157,7 +160,9 @@ test("a past day with no trades gets a reason and a wrap-up", async ({ page }) =
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("News all day.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
-  await page.goto("/track/trading?days=all");
+  // On the calendar the day has its cup, and opens under it.
+  await page.goto("/track/trading?month=2026-01");
+  await page.getByRole("button", { name: /^9 Jan 2026.*No trades: stayed out on purpose/ }).click();
   await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("Stayed out on purpose");
 });
 
@@ -215,9 +220,33 @@ test("import a CSV through a preview, save the template, and skip it the second 
   await page.reload();
   await expect(page.getByRole("list", { name: "Templates" })).toContainText("Tradovate");
 
-  await page.goto("/track/trading/stats?days=all");
-  await expect(page.getByRole("heading", { name: "Trading stats" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Group by" })).toBeVisible();
+  await page.goto("/track/trading?days=all&month=2026-01");
+  await expect(page.getByRole("button", { name: /^6 Jan 2026.*\+\$45\.00, 1 trade/ })).toBeVisible();
+  const stats = page.getByRole("region", { name: "Stats", exact: true });
+  await expect(stats.getByRole("group", { name: "Group by" })).toBeVisible();
+  await stats.getByRole("button", { name: /^Stats/ }).click();
+  await expect(stats.getByRole("group", { name: "Group by" })).toBeHidden();
+});
+
+test("paper and live are the same page over different trades", async ({ page }) => {
+  await page.goto("/track/trading?days=all&month=2026-01");
+  const traded = page.getByRole("button", { name: /^6 Jan 2026.*1 trade/ });
+  await expect(traded).toBeVisible();
+  await page.getByText("Live", { exact: true }).filter({ visible: true }).click();
+  await expect(page.getByText("Real money")).toBeVisible();
+  await expect(traded).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Stats", exact: true })).not.toContainText("$");
+
+  // It stays that way, and new trades follow.
+  await page.reload();
+  await expect(page.getByText("Real money")).toBeVisible();
+  await page.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await expect(form.getByRole("radio", { name: "Live" })).toBeChecked();
+  await form.getByRole("button", { name: "Close" }).first().click();
+  await expect(form).toBeHidden();
+  await page.getByText("Paper", { exact: true }).filter({ visible: true }).click();
+  await expect(page.getByText("Paper money")).toBeVisible();
 });
 
 test("copied pictures can be pasted wherever one can be picked", async ({ page }) => {

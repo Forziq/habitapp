@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
   const { id } = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get();
-  getDb().insert(settings).values({ userId: id }).run();
+  getDb().insert(settings).values({ userId: id, tradingMode: "live" }).run();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -223,7 +223,8 @@ describe("days", () => {
     const dates = (filter: object) => journalDays({ from: "2026-12-01", to: TODAY, ...filter }).days.map((day) => day.date);
     expect(dates({})).toEqual([TODAY, FRIDAY, "2026-12-17", "2026-12-16"]);
     expect(dates({ source: "forex" })).toEqual([FRIDAY]);
-    expect(dates({ kind: "paper" })).toEqual(["2026-12-17"]);
+    // A day's session and wrap-up belong to both modes.
+    expect(dates({ kind: "paper" })).toEqual(["2026-12-17", "2026-12-16"]);
     expect(dates({ tag: "fomo" })).toEqual([TODAY]);
     expect(dates({ kind: "backtest" })).toEqual([]);
   });

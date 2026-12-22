@@ -5,10 +5,10 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { moneyEntries } from "@/db/schema";
 import { addDays, daysBetween } from "@/lib/day";
-import { CURRENCIES, type MoneyKind } from "@/lib/money";
+import { CATEGORIES, CATEGORY_LABELS, CURRENCIES, type Category, type MoneyKind } from "@/lib/money";
 import { readStatement, StatementError, type LeftOut, type Statement, type StatementProblem, type StatementRow } from "@/lib/statement";
 import { invalid, notFound, parseInput } from "./errors";
-import { entriesBetween, latestDate, moneyListNamed, requireMoneyList, type EntryItem } from "./money";
+import { entriesBetween, latestDate, moneyListNamed, requireMoneyList, usualCategory, type EntryItem } from "./money";
 import { currentDayEndHour } from "./settings";
 import { id } from "./validation";
 
@@ -27,10 +27,17 @@ export type StatementLine = {
   currency: string;
   note: string;
   list: string | null;
+  category: string | null;
   /** Why it isn't picked. recorded: it's in Money already. */
   leftOut: LeftOut | "recorded" | null;
 };
 export type StatementPreview = { lines: StatementLine[]; problems: StatementProblem[] };
+
+/** "Eating out" or "eating_out". A bank's own categories have other names, and say nothing here. */
+function categoryNamed(name: string | null): Category | undefined {
+  const wanted = name?.trim().toLowerCase();
+  return CATEGORIES.find((one) => one === wanted || CATEGORY_LABELS[one].toLowerCase() === wanted);
+}
 
 /** How far apart the same payment's days may be: a subscription is entered on its renewal day, the bank can be later. */
 const DAYS_APART = { byHand: 1, subscription: 4 };
@@ -108,10 +115,10 @@ export function importStatement(input: StatementInput, { byColumn = false } = {}
     if (wanted && picked.length !== wanted.size) throw invalid("Some of those rows aren’t in the file.");
     if (picked.length === 0) throw invalid("There’s nothing new in this statement.");
     // Oldest first, so the newest payment also has the newest entry.
-    const ids = picked.toReversed().map(({ row, date, kind, amountMinor, currency, note, list }) => {
+    const ids = picked.toReversed().map(({ row, date, kind, amountMinor, currency, note, list, category }) => {
       const known = CURRENCIES.find((one) => one === currency);
       if (!known || amountMinor === 0) throw invalid(`Row ${row} can’t be an entry.`);
-      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: known, date, note, updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
+      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: known, date, note, category: kind === "income" ? null : (categoryNamed(category) ?? usualCategory(kind, note)), updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
     });
     return { ids };
   });

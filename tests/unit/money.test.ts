@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, currencySymbol, formatEntry, formatMoney, isMonth, mainCurrency, monthRange, monthWeeks, renewalAfter, splitCents } from "@/lib/money";
+import { addMonths, currencySymbol, formatEntry, formatMoney, isMonth, mainCurrency, monthRange, renewalAfter, splitCents } from "@/lib/money";
 import { dueNotifications, withinSoftCap, type NotificationSettings } from "@/lib/notifications";
 
 describe("amounts", () => {
@@ -26,18 +26,6 @@ describe("months", () => {
     expect(addMonths("2026-05", -17)).toBe("2024-12");
     expect(monthRange("2028-02")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
     expect(["2026-12", "2026-13", "26-12", undefined].map((value) => isMonth(value))).toEqual([true, false, false, false]);
-  });
-
-  it("split into weeks cut off at the month", () => {
-    // 1 December 2026 is a Tuesday.
-    expect(monthWeeks("2026-12", "monday")).toEqual([
-      { from: "2026-12-01", to: "2026-12-06" },
-      { from: "2026-12-07", to: "2026-12-13" },
-      { from: "2026-12-14", to: "2026-12-20" },
-      { from: "2026-12-21", to: "2026-12-27" },
-      { from: "2026-12-28", to: "2026-12-31" },
-    ]);
-    expect(monthWeeks("2026-12", "sunday")[0]).toEqual({ from: "2026-12-01", to: "2026-12-05" });
   });
 });
 

@@ -12,6 +12,7 @@ import { Section } from "@/components/Section";
 import { longDate } from "@/lib/dates";
 import { addDays } from "@/lib/day";
 import type { TradingLists } from "@/server/services/trading";
+import type { TradingMode } from "@/lib/trading";
 import type { DayView } from "@/server/services/trading-days";
 import { CoachSection } from "../../Coach";
 import { PlanSheet } from "../../PlanForm";
@@ -23,7 +24,7 @@ import { TradeSheet } from "../../TradeForm";
 import { WrapUpCard } from "../../WrapUp";
 
 /** One trading day, today or past, with or without trades. Everything on it can be added and edited. */
-export function DayDetail({ today, day, lists }: { today: string; day: DayView; lists: TradingLists }) {
+export function DayDetail({ today, mode, day, lists }: { today: string; mode: TradingMode; day: DayView; lists: TradingLists }) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -68,8 +69,8 @@ export function DayDetail({ today, day, lists }: { today: string; day: DayView; 
       </div>
 
       <SessionSheet open={editing} onClose={() => setEditing(false)} session={session} />
-      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} day={day.date} onCreated={(id) => router.push(`/track/trading/${id}`)} />
-      <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={day.date} today={today} />
+      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={mode} day={day.date} onCreated={(id) => router.push(`/track/trading/${id}`)} />
+      <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={day.date} today={today} kind={mode} />
     </div>
   );
 }

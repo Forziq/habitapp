@@ -52,6 +52,7 @@ import {
   type TradeSource,
   type ReviewOrigin,
   type TradingStats,
+  tradeName,
 } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -81,6 +82,7 @@ import {
   type NewImage,
   type Screenshot,
 } from "./trading-shared";
+import { currentTradingMode } from "./settings";
 import { calendarDate, defined, id } from "./validation";
 
 export { tradingDay } from "./trading-shared";
@@ -124,7 +126,7 @@ const tradeShape = {
 export const tradeInput = z.strictObject({
   ...z.strictObject(tradeShape).partial().shape,
   source: tradeShape.source.default("futures"),
-  kind: tradeShape.kind.default("live"),
+  kind: tradeShape.kind.optional().describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times. Default: the mode the Trading tab is in (get_settings, tradingMode)."),
   comment: commentText.optional().describe("Egor's comment, in his words."),
   planId: id.optional().describe("The planned trade it came from: the plan becomes filled and the two are linked."),
 });
@@ -359,6 +361,9 @@ function defaultRange(filter: { from?: string; to?: string }, days = 30): { from
   return { from, to };
 }
 
+const hasTag = (tag: string): SQL =>
+  inArray(trades.id, getDb().select({ id: tradeTagLinks.tradeId }).from(tradeTagLinks).where(eq(tradeTagLinks.tagId, idByName(tradeTags, tag) ?? -1)));
+
 /** Trades, newest first, as compact rows. */
 export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from: string; to: string; next: number | null } {
   const filter = parseInput(tradeFilter, input);
@@ -376,10 +381,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
     where.push(or(lt(trades.entryAt, last.entryAt), and(eq(trades.entryAt, last.entryAt), lt(trades.id, filter.before))));
   }
   if (filter.setup) where.push(eq(trades.setupId, idByName(setups, filter.setup) ?? -1));
-  if (filter.tag) {
-    const tagId = idByName(tradeTags, filter.tag) ?? -1;
-    where.push(inArray(trades.id, getDb().select({ id: tradeTagLinks.tradeId }).from(tradeTagLinks).where(eq(tradeTagLinks.tagId, tagId))));
-  }
+  if (filter.tag) where.push(hasTag(filter.tag));
   const db = getDb();
   const rows = db
     .select({ trade: trades, setup: setups.name })
@@ -546,7 +548,7 @@ export function createTrade(input: TradeInput, images: NewImage[] = []): TradeVi
 
 /** For callers that have parsed the input already: it holds dates and minor units, so it can't be parsed twice. */
 export function createParsedTrade(data: z.output<typeof tradeInput>, images: NewImage[] = []): TradeView {
-  const { source, kind, accountId, day, currency, fees, planId, ...content } = data;
+  const { source, kind = currentTradingMode(), accountId, day, currency, fees, planId, ...content } = data;
   if (images.length === 0 && !Object.values(content).some((value) => (Array.isArray(value) ? value.length > 0 : value != null))) {
     throw invalid("Fill in at least one thing, or add a screenshot.");
   }
@@ -824,6 +826,7 @@ export const statsFilter = z.strictObject({
   source: z.enum(TRADE_SOURCES).optional(),
   kind: tradeKind.optional().describe("One kind at a time: practice never mixes with real money. Default: live if there are any in the range, else the kind with most trades."),
   accountId: id.optional(),
+  tag: name.optional().describe("Only trades with this tag."),
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE).optional().describe("Default: the currency most trades are in."),
 });
 
@@ -840,6 +843,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
     lt(trades.entryAt, end),
     filter.source ? eq(trades.source, filter.source) : undefined,
     filter.accountId ? eq(trades.accountId, filter.accountId) : undefined,
+    filter.tag ? hasTag(filter.tag) : undefined,
   );
   const inRange = and(matching, isComplete);
   const kinds = db.select({ kind: trades.kind }).from(trades).where(inRange).groupBy(trades.kind).orderBy(desc(sql`count(*)`)).all().map((k) => k.kind);
@@ -863,6 +867,18 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       feelings.set(link.tradeId, [...(feelings.get(link.tradeId) ?? []), link.name]);
     }
   }
+  /** The rules broken in each trade that has any marked. */
+  const broken = new Map<number, string[]>();
+  if (ids.length) {
+    for (const mark of db
+      .select({ tradeId: ruleResults.tradeId, name: tradingRules.name, result: ruleResults.result })
+      .from(ruleResults)
+      .innerJoin(tradingRules, eq(tradingRules.id, ruleResults.ruleId))
+      .where(inArray(ruleResults.tradeId, ids))
+      .all()) {
+      broken.set(mark.tradeId, [...(broken.get(mark.tradeId) ?? []), ...(mark.result === "broken" ? [mark.name] : [])]);
+    }
+  }
   const moods = new Map(
     db
       .select({ date: tradingSessions.date, mood: tradingSessions.mood })
@@ -876,6 +892,8 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       net: netMinor(trade.pnlMinor, trade.feesMinor),
       r: tradeR(trade),
       setup,
+      name: tradeName(trade, "Trade"),
+      broken: broken.get(trade.id) ?? null,
       entryAt: trade.entryAt,
       emotions: feelings.get(trade.id) ?? [],
       mood: trade.kind === "backtest" ? null : (moods.get(tradingDay(trade.entryAt)) ?? null),

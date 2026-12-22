@@ -10,7 +10,8 @@ import { activityLog, aiJobs, settings, trades, users } from "@/db/schema";
 import { PRESET_INFO } from "@/lib/trade-csv";
 import { imageUrl, uploadUrl, verifyImageUrl } from "@/server/media-links";
 import { addCapture } from "@/server/services/inbox";
-import { setClaudeAccess } from "@/server/services/settings";
+import { setClaudeAccess, updateSettings } from "@/server/services/settings";
+import { createPlan } from "@/server/services/trade-plans";
 import { commitImport, listTemplates, previewImport, recentImports, saveTemplate } from "@/server/services/trade-import";
 import { completeJob, getJob, listQueue } from "@/server/services/ai-queue";
 import {
@@ -47,7 +48,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
   ownerId = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get().id;
-  getDb().insert(settings).values({ userId: ownerId }).run();
+  getDb().insert(settings).values({ userId: ownerId, tradingMode: "live" }).run();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -198,6 +199,32 @@ describe("practice trades", () => {
     expect(getTradingStats({ kind: "backtest", from: "2024-01-01" }).stats.overall).toMatchObject({ trades: 1, net: -3000 });
     // With nothing live in the range, the default is what there is.
     expect(getTradingStats({ from: "2024-01-01", to: "2024-12-31" }).kind).toBe("backtest");
+  });
+
+  it("starts a trade, a plan and an import in the mode the Trading tab is in, unless they say otherwise", () => {
+    const quick = { instrument: "MES" };
+    expect(createTrade(quick).kind).toBe("live");
+    updateSettings(ownerId, { tradingMode: "paper" });
+    expect(createTrade(quick).kind).toBe("paper");
+    expect(createTrade({ ...quick, kind: "live" }).kind).toBe("live");
+    expect(createPlan({ instrument: "MES" }).kind).toBe("paper");
+    expect(createPlan({ instrument: "MES", kind: "live" }).kind).toBe("live");
+  });
+
+  it("compares trades that kept their rules with those that broke one", () => {
+    addListItem({ kind: "rule", name: "Never chase" });
+    addListItem({ kind: "rule", name: "Stop stays put" });
+    const marked = (pnl: string, rules: { rule: string; result: "followed" | "broken" }[], extra = {}) => createTrade({ ...base, pnl, fees: "0", rules, ...extra });
+    marked("50", [{ rule: "Never chase", result: "followed" }]);
+    marked("-20", [{ rule: "Never chase", result: "broken" }, { rule: "Stop stays put", result: "followed" }]);
+    marked("-30", [{ rule: "Never chase", result: "broken" }, { rule: "Stop stays put", result: "broken" }], { stopPrice: null });
+    // Nothing marked: it says nothing about rules.
+    marked("5", []);
+    const { byRules, brokenRules, results } = getTradingStats().stats;
+    expect(byRules.map(({ key, trades, net }) => [key, trades, net])).toEqual([["kept", 1, 5000], ["broken", 2, -5000]]);
+    expect(brokenRules).toEqual([{ name: "Never chase", trades: 2 }, { name: "Stop stays put", trades: 1 }]);
+    expect(results).toHaveLength(3);
+    expect(results[0].name).toBe("MES long");
   });
 
   it("leaves backtests out of the day's session, and its mood out of theirs", () => {

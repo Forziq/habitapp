@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
-import { BIAS_LABELS, formatR } from "@/lib/trading";
+import { BIAS_LABELS, formatR, type TradingMode } from "@/lib/trading";
 import type { SessionView } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
 import { SessionSheet } from "./SessionSheet";
@@ -49,14 +50,14 @@ export function SessionFacts({ session }: { session: SessionView }) {
 }
 
 /** Today's session: the result so far big, then the plan it goes by. children: the buttons that log and plan. */
-export function SessionCard({ day, children }: { day: DayView; children: ReactNode }) {
+export function SessionCard({ day, mode, children }: { day: DayView; mode: TradingMode; children: ReactNode }) {
   const [planning, setPlanning] = useState(false);
   const { session } = day;
   const written = session.plan !== null || session.mood !== null || session.bias !== null;
   return (
-    <Card as="section" hero aria-label="Today's session" className="flex flex-col gap-4 p-5 desk:p-7">
+    <Card as="section" hero aria-label="Today's session" className={`flex flex-col gap-4 p-5 desk:p-7 ${mode === "paper" ? "border-dashed! border-ink-3/60!" : ""}`}>
       <div className="-my-2.5 flex items-center justify-between gap-3">
-        <h2 className="eyebrow">Today’s session</h2>
+        <h2 className="eyebrow flex flex-wrap items-center gap-x-3 gap-y-1">Today’s session<Badge tone={mode === "paper" ? "dashed" : "neutral"} className="tracking-normal normal-case">{mode === "paper" ? "Paper money" : "Real money"}</Badge></h2>
         <Button variant="ghost" size="small" onClick={() => setPlanning(true)} className="-mr-3">{written ? "Edit session" : "Plan the session"}</Button>
       </div>
       {netOf(day.trades).sums.length > 0 ? <DayNet trades={day.trades}> · {tradeCount(session)}</DayNet> : !written && <p className="text-title">{session.trades > 0 ? tradeCount(session) : "No plan written yet"}</p>}

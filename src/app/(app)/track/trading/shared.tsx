@@ -1,24 +1,8 @@
 import { ArrowDownRight, ArrowUpRight, Crosshair } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/Badge";
-import { formatPnl, formatR, type TradeKind } from "@/lib/trading";
+import { formatPnl, formatR } from "@/lib/trading";
 import type { TradeRow } from "@/server/services/trading";
-
-export const RANGES = [
-  { value: "7", label: "7 days", days: 7 },
-  { value: "30", label: "30 days", days: 30 },
-  { value: "90", label: "90 days", days: 90 },
-  { value: "all", label: "All", days: null },
-] as const;
-
-/** Backtests carry the chart's dates, often years back, so they show every date unless one is picked. */
-export function defaultRange(kind: TradeKind | undefined, otherwise: "30" | "90") {
-  return kind === "backtest" ? "all" : otherwise;
-}
-
-export function rangeOf(value: string | string[] | undefined, fallback: "30" | "90" | "all") {
-  return RANGES.find((range) => range.value === value) ?? RANGES.find((range) => range.value === fallback)!;
-}
 
 /** Signed money, green or red as well as signed. A closed trade can have no P&L, e.g. a backtest. */
 export function Pnl({ minor, currency, open = true, className = "" }: { minor: number | null; currency: string; open?: boolean; className?: string }) {

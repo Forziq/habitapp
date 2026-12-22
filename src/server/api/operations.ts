@@ -32,7 +32,7 @@ import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
-import { CADENCES, formatMoney, MONEY_KINDS } from "@/lib/money";
+import { CADENCES, CATEGORIES, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
@@ -656,7 +656,7 @@ const moneyShotOutput = z.object({
   photo: z.object({ key: z.string(), thumb: z.string(), full: z.string() }).nullable().describe("Links on this site, valid for about 10 minutes. null once it has been read: the image is deleted then."),
   lists: z.array(z.string()),
   usualList: z.string().describe("Where an entry goes when list is left out."),
-  recorded: z.array(z.string()).describe("What is written down already, from two weeks before: date, amount (+ for money in), note and list."),
+  recorded: z.array(z.string()).describe("What is written down already, from two weeks before: date, amount (+ for money in), note, list and category."),
 }) satisfies z.ZodType<MoneyShotView>;
 
 const SUMMARY_LENGTH = 120;
@@ -1820,7 +1820,7 @@ export const operations: Operation[] = [
     name: "get_trading_stats",
     title: "Get trading stats",
     description:
-      "Win rate, expectancy, average R, profit factor and P&L by setup, weekday, hour, emotion and pre-session mood. Default: the last 90 days. One kind (live, paper or backtest) and one currency at a time; a backtest counts on its chart's date, so ask from an early date. Groups under 10 trades (enough: false) prove nothing: say so.",
+      "Win rate, expectancy, average R, profit factor and P&L by setup, weekday, hour, emotion, pre-session mood and rules kept or broken. Default: the last 90 days. One kind (live, paper or backtest) and one currency at a time; a backtest counts on its chart's date, so ask from an early date. Groups under 10 trades (enough: false) prove nothing: say so.",
     method: "GET",
     path: "/trades/stats",
     input: trading.statsFilter,
@@ -1839,6 +1839,8 @@ export const operations: Operation[] = [
       byHour: z.array(statGroup),
       byEmotion: z.array(statGroup),
       byMood: z.array(statGroup),
+      byRules: z.array(statGroup).describe("Trades where every marked rule was kept, against those where one was broken. Trades without a marked rule are in neither."),
+      brokenRules: z.array(z.object({ name: z.string(), trades: z.number().int() })).describe("How often each rule was broken."),
       solana: z
         .object({
           eurNet: euroText,
@@ -1864,6 +1866,8 @@ export const operations: Operation[] = [
         byHour: groups(stats.byHour),
         byEmotion: groups(stats.byEmotion),
         byMood: groups(stats.byMood),
+        byRules: groups(stats.byRules),
+        brokenRules: stats.brokenRules,
         solana: solana && { eurNet: solana.eurNet, otherFees: solana.otherFees, byHold: groups(solana.byHold), byAge: groups(solana.byAge), byVenue: groups(solana.byVenue) },
       };
     },
@@ -2038,11 +2042,11 @@ export const operations: Operation[] = [
     path: "/money/entries",
     input: money.namedEntryInput,
     output: z.object({
-      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string() }),
+      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string(), category: z.enum(CATEGORIES).nullable() }),
     }),
     run: (input) => {
-      const { id: entryId, kind, amountMinor, currency, date, note, listName } = money.createNamedEntry(input);
-      return { entry: { id: entryId, kind, amount: formatMoney(amountMinor, currency), date, note, list: listName } };
+      const { id: entryId, kind, amountMinor, currency, date, note, listName, category } = money.createNamedEntry(input);
+      return { entry: { id: entryId, kind, amount: formatMoney(amountMinor, currency), date, note, list: listName, category } };
     },
     log: ({ entry }) => ({ action: "create", entity: "money", entityId: entry.id, summary: `Added ${entry.amount} ${entry.kind === "income" ? "that came in" : "spent"} to ${entry.list}` }),
     say: ({ entry }) => `Added ${entry.amount} to ${entry.list}.`,
@@ -2058,7 +2062,7 @@ export const operations: Operation[] = [
     output: z.object({
       from: calendarDate,
       to: calendarDate,
-      entries: z.array(z.object({ id, line: z.string().describe("Date, amount (+ for money in), note and list.") })),
+      entries: z.array(z.object({ id, line: z.string().describe("Date, amount (+ for money in), note, list and category.") })),
       more: z.boolean().describe("There are more: narrow the dates or raise the limit."),
     }),
     run: (input) => money.listEntryLines(input),
@@ -2067,7 +2071,7 @@ export const operations: Operation[] = [
   operation({
     name: "money_summary",
     title: "Sum up money",
-    description: "What was spent, what came in and the difference, in all and per list, plus what renews in the next 30 days. Default: this month so far. Also gives the lists' names.",
+    description: "What was spent, what came in and the difference, in all, per category and per list, plus what renews in the next 30 days. Default: this month so far. Also gives the lists' names.",
     method: "GET",
     path: "/money/summary",
     input: money.summaryFilter,
@@ -2075,6 +2079,7 @@ export const operations: Operation[] = [
       from: calendarDate,
       to: calendarDate,
       totals: moneyTotals,
+      categories: z.array(z.object({ category: z.enum(CATEGORIES).nullable().describe("null: expenses without one. categorise_money gives them one."), spent: z.string() })).describe("What the expenses were for, once per currency."),
       lists: z.array(z.object({ name: z.string(), totals: moneyTotals })),
       renewals: z.array(z.object({ name: z.string(), amount: z.string(), date: calendarDate, cadence: z.enum(CADENCES), list: z.string() })),
     }),
@@ -2088,6 +2093,19 @@ export const operations: Operation[] = [
           .map((one) => ({ name: one.name, amount: formatMoney(one.amountMinor, one.currency), date: one.nextRenewal, cadence: one.cadence, list: one.listName })),
       };
     },
+    module: "money",
+  }),
+  operation({
+    name: "categorise_money",
+    title: "Categorise money entries",
+    description: "Say what expenses were for, also to correct one. list_money with category none gives those that have none yet. Go by the note, and by what the same shop was before. Leave out any you aren't sure of and tell Egor which. Money that came in has no category.",
+    method: "POST",
+    path: "/money/entries/categories",
+    idempotent: true,
+    input: z.strictObject({ entries: money.categoryPicks }),
+    output: z.object({ entries: z.array(z.object({ id, line: z.string() })) }),
+    run: ({ entries }) => ({ entries: money.categoriseEntries(entries).map((entry) => ({ id: entry.id, line: money.entryLine(entry) })) }),
+    log: ({ entries }) => ({ action: "update", entity: "money", entityId: null, summary: `Categorised ${entries.length === 1 ? "1 expense" : `${entries.length} expenses`}` }),
     module: "money",
   }),
   operation({
@@ -2130,7 +2148,7 @@ export const operations: Operation[] = [
     name: "import_bank_statement",
     title: "Import a bank statement",
     description:
-      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
+      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Always add a Category column too when you make or can edit the table: one of groceries, eating_out, shopping, transport, subscriptions, health, fun or other, left empty when you aren't sure. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
     method: "POST",
     path: "/money/statement",
     input: z.strictObject({
@@ -2159,9 +2177,9 @@ export const operations: Operation[] = [
         lastId: ids.at(-1) ?? null,
         list: name,
         counts: { new: fresh, leftOut: lines.length - fresh, problems: problems.length },
-        rows: lines.slice(0, STATEMENT_ROWS_SHOWN).map(({ row, date, kind, amountMinor, currency, note, list: own, leftOut }) => ({
+        rows: lines.slice(0, STATEMENT_ROWS_SHOWN).map(({ row, date, kind, amountMinor, currency, note, list: own, category, leftOut }) => ({
           row,
-          line: `${date}: ${currency} ${kind === "income" ? "+" : "-"}${minorToDecimal(amountMinor, currency)} ${note}`.trim() + (own ? ` (${own})` : ""),
+          line: `${date}: ${currency} ${kind === "income" ? "+" : "-"}${minorToDecimal(amountMinor, currency)} ${note}`.trim() + (own || category ? ` (${[own, category].filter(Boolean).join(", ")})` : ""),
           leftOut,
         })),
         problems: problems.slice(0, STATEMENT_ROWS_SHOWN),

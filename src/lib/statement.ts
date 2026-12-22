@@ -18,6 +18,8 @@ export type StatementRow = {
   note: string;
   /** The money list a column names, in a table Claude made. */
   list: string | null;
+  /** The same for what an expense was for. */
+  category: string | null;
   leftOut: LeftOut | null;
 };
 export type StatementProblem = { row: number; error: string };
@@ -38,6 +40,7 @@ const COLUMNS = {
   type: ["type", "transaction type"],
   product: ["product"],
   list: ["list"],
+  category: ["category"],
 } as const;
 type Column = keyof typeof COLUMNS;
 
@@ -109,7 +112,7 @@ export function readStatement(text: string, dayEndHour: number): Statement {
     else if (minor === 0) leftOut = "zero";
     else if (UNFINISHED.test(get("state").toLowerCase())) leftOut = "unfinished";
     else if (isOwn(type, get("product").toLowerCase(), note)) leftOut = "own";
-    rows.push({ row, date, kind: minor > 0 ? "income" : "expense", amountMinor: Math.abs(minor), currency, note, list: get("list") || null, leftOut });
+    rows.push({ row, date, kind: minor > 0 ? "income" : "expense", amountMinor: Math.abs(minor), currency, note, list: get("list") || null, category: get("category") || null, leftOut });
   });
   return { rows, problems };
 }

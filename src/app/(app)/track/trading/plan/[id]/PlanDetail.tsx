@@ -114,8 +114,8 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
         </div>
       </div>
 
-      <PlanSheet open={editing} onClose={() => setEditing(false)} lists={lists} day={plan.day} today={today} plan={plan} />
-      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} plan={row} onCreated={(id) => router.push(`/track/trading/${id}`)} />
+      <PlanSheet open={editing} onClose={() => setEditing(false)} lists={lists} day={plan.day} today={today} kind={plan.kind} plan={plan} />
+      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={row.kind} plan={row} onCreated={(id) => router.push(`/track/trading/${id}`)} />
       <Sheet open={linking} onClose={() => setLinking(false)} title="Link a trade" heading="Which trade was it?" intro={`${tradeName(plan, "Planned trade")}, ${shortDate(plan.day)}`}>
         {linkable.length === 0 ? (
           <EmptyState icon={ChartCandlestick} title="No trades to link" message="Log it, or import it first." className="py-6" />

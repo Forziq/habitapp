@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { longDate } from "../../src/lib/dates";
 import { addDays, dayFor, dublinInstant } from "../../src/lib/day";
 import { swipeRow } from "./gestures";
@@ -26,8 +26,21 @@ async function goToHabitDetail(page: Page, name = /^Drink water/) {
 /** A trade's row in the journal, not a plan's. */
 const tradeRow = (page: Page, name: RegExp) => page.getByRole("region", { name: "Days" }).locator('a[href^="/track/trading/"]:not([href*="/plan/"])').filter({ hasText: name }).first();
 
+/** Lists the month's days, and goes back a month or two if the row is in an earlier one. */
+async function listUntil(page: Page, row: Locator) {
+  const days = page.getByRole("region", { name: "Your days" });
+  await days.getByRole("button", { name: "Show as a list" }).click();
+  await days.getByRole("button", { name: "Show the calendar" }).waitFor();
+  for (let back = 0; back < 2 && (await row.count()) === 0; back++) {
+    const heading = await days.getByRole("heading", { level: 3 }).textContent();
+    await days.getByRole("button").nth(1).click();
+    await expect(days.getByRole("heading", { level: 3 })).not.toHaveText(heading ?? "");
+  }
+}
+
 /** The latest futures trade: it has a screenshot and a review. */
 async function goToTrade(page: Page) {
+  await listUntil(page, tradeRow(page, /^MES/));
   await tradeRow(page, /^MES/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByRole("heading", { level: 1, name: /^MES/ }).waitFor();
@@ -35,6 +48,7 @@ async function goToTrade(page: Page) {
 
 /** The wallet's trade that closed: amounts in SOL and euro, fees and every buy and sell. */
 async function goToSolana(page: Page) {
+  await listUntil(page, tradeRow(page, /^GIGACAT.*\+/));
   await tradeRow(page, /^GIGACAT.*\+/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByRole("region", { name: "Buys and sells" }).waitFor();
@@ -42,6 +56,7 @@ async function goToSolana(page: Page) {
 
 /** A trade with a screenshot and little else. */
 async function goToGaps(page: Page) {
+  await listUntil(page, tradeRow(page, /^MGC/));
   await tradeRow(page, /^MGC/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByText("Needs details").waitFor();
@@ -56,7 +71,9 @@ async function goToBacktest(page: Page) {
 
 /** A limit order that never filled, reviewed. */
 async function goToPlan(page: Page) {
-  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Price never got there.*Not filled/ }).click();
+  const plan = page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Price never got there.*Not filled/ });
+  await listUntil(page, plan);
+  await plan.click();
   await page.waitForURL(/\/track\/trading\/plan\/\d+$/);
   await page.getByRole("heading", { name: "Do this next time" }).waitFor();
 }
@@ -243,11 +260,10 @@ export const screens: ScreenEntry[] = [
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading?source=solana", signedIn: true },
   { id: "trading-solana-trade", path: "/track/trading?source=solana", signedIn: true, open: goToSolana },
-  { id: "trading-solana-stats", path: "/track/trading/stats?source=solana", signedIn: true },
   { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
-  { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
+  { id: "trading-list", path: "/track/trading", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "classes", path: "/classes", signedIn: true },
@@ -268,6 +284,7 @@ export const screens: ScreenEntry[] = [
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "money", path: "/track/money", signedIn: true },
+  { id: "money-list", path: "/track/money", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "money-lists", path: "/track/money/lists", signedIn: true },
   { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
   { id: "money-one-list", path: "/track/money?list=2", signedIn: true },
@@ -292,8 +309,8 @@ export const openStates: ScreenEntry[] = [
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up/)) },
   { id: "today-top-3", path: "/", signedIn: true, open: (page) => openDialog(page, "Today’s Top 3", () => page.getByRole("region", { name: "Top 3 today" }).getByRole("button", { name: "Edit" }).click()) },
-  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Add an entry")) },
-  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).filter({ visible: true }).click()) },
+  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Type one in")) },
+  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).click()) },
   { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
   { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
   { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
@@ -629,20 +646,20 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading?source=solana", signedIn: true },
   { id: "trading-solana-trade", path: "/track/trading?source=solana", signedIn: true, open: goToSolana },
-  { id: "trading-solana-stats", path: "/track/trading/stats?source=solana", signedIn: true },
   { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
-  { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
+  { id: "trading-list", path: "/track/trading", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "money", path: "/track/money", signedIn: true },
+  { id: "money-list", path: "/track/money", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "money-lists", path: "/track/money/lists", signedIn: true },
   { id: "money-import", path: "/track/money/import", signedIn: true },
   { id: "money-import-check", path: "/track/money/import", signedIn: true, open: chooseStatement },
   { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
-  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Add an entry")) },
-  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).filter({ visible: true }).click()) },
+  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Type one in")) },
+  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).click()) },
   { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
   { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
   { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },

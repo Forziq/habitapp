@@ -19,7 +19,7 @@ export type FilterGroup = {
 type Choice = Record<string, string>;
 
 /** What is on show, as chips. Any of them opens one sheet with every filter. The address holds the choice. */
-export function FilterBar({ path, groups }: { path: string; groups: FilterGroup[] }) {
+export function FilterBar({ path, groups, keep = {} }: { path: string; groups: FilterGroup[]; /** What else the address holds. */ keep?: Choice }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const current = Object.fromEntries(groups.map(({ key, value }) => [key, value]));
@@ -32,17 +32,15 @@ export function FilterBar({ path, groups }: { path: string; groups: FilterGroup[
 
   function apply(choice: Choice) {
     setOpen(false);
-    router.replace(`${path}?${new URLSearchParams(Object.entries(choice).filter(([, value]) => value))}`, { scroll: false });
+    router.replace(`${path}?${new URLSearchParams(Object.entries({ ...keep, ...choice }).filter(([, value]) => value))}`, { scroll: false });
   }
 
   function choose(key: string, value: string) {
     setChosen((all) => ({
       ...all,
       [key]: value,
-      // Backtests are dated by their chart, so picking them shows every date.
-      ...(key === "kind" && value === "backtest" && { days: "all" }),
-      // Another type or market may not have trades in the chosen currency.
-      ...((key === "kind" || key === "source") && "currency" in all && { currency: "" }),
+      // Another market may not have trades in the chosen currency.
+      ...(key === "source" && "currency" in all && { currency: "" }),
     }));
   }
 

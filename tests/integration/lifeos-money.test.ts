@@ -6,6 +6,7 @@ import { activityLog, moneyEntries, settings, users } from "@/db/schema";
 import { exportUrl } from "@/server/media-links";
 import { moneyPdf, printable } from "@/server/money-pdf";
 import * as money from "@/server/services/money";
+import { moneyCharts } from "@/server/services/money-charts";
 import { exportFileName, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { setClaudeAccess } from "@/server/services/settings";
 import * as subscriptions from "@/server/services/subscriptions";
@@ -71,7 +72,7 @@ describe("lists", () => {
     // It keeps its entries: they can be changed, but no new ones go in.
     money.updateEntry(entry.id, { kind: "expense", amount: 11, currency: "EUR", listId: side, date: TODAY, note: "Hosting" });
     expect(() => add(1, { listId: side })).toThrow("Side project is archived.");
-    expect(money.moneyMonth("2026-12", "monday").total.expense).toBe(1100);
+    expect(money.moneyMonth("2026-12").total.expense).toBe(1100);
     expect(money.usualListId()).toBe(PERSONAL);
   });
 });
@@ -118,14 +119,86 @@ describe("a month", () => {
     add("45", { listId: trading, note: "Data feed", date: "2026-12-08" });
     add("20", { listId: trading, currency: "USD", date: "2026-12-08" });
     add("99", { date: "2026-11-30" });
-    const month = money.moneyMonth("2026-12", "monday");
+    const month = money.moneyMonth("2026-12");
     expect(month.total).toEqual({ currency: "EUR", expense: 7500, income: 64000 });
     expect(month.others).toEqual([{ currency: "USD", expense: 2000, income: 0 }]);
-    expect(month.weeks.map((week) => week.minor)).toEqual([660, 4500, 2340, 0, 0]);
-    expect(month.shares.map((share) => [share.name, share.minor])).toEqual([["Trading", 4500], ["Personal", 3000]]);
     expect(month.entries.map((entry) => entry.date)).toEqual(["2026-12-16", "2026-12-08", "2026-12-08", "2026-12-02", "2026-12-01"]);
-    // Inside one list it goes by note, whatever its case.
-    expect(money.moneyMonth("2026-12", "monday", PERSONAL).shares.map((share) => share.minor)).toEqual([3000]);
+    expect(money.moneyMonth("2026-12", PERSONAL).total.expense).toBe(3000);
+  });
+});
+
+describe("what it was for", () => {
+  const categoryOf = (id: number) => money.getEntry(id).category;
+
+  it("is kept for expenses only, and carried over to the next entry with the same note", () => {
+    const first = add("23.40", { note: "Tesco", category: "groceries" }).id;
+    expect(categoryOf(first)).toBe("groceries");
+    expect(categoryOf(add("9", { note: " tesco" }).id)).toBe("groceries");
+    expect(categoryOf(add("9", { note: "Tesco", category: null }).id)).toBeNull();
+    expect(categoryOf(add("9", { note: "Lidl" }).id)).toBeNull();
+    expect(categoryOf(add("9", { note: "Tesco", kind: "income", category: "groceries" }).id)).toBeNull();
+    // Filed differently since: the latest answer counts.
+    at("2026-12-16T12:05:00Z");
+    money.categoriseEntries([{ id: first, category: "other" }]);
+    expect(categoryOf(add("9", { note: "Tesco" }).id)).toBe("other");
+  });
+
+  it("stays when an entry is edited without a word about it, and goes when it turns into income", () => {
+    const { id } = add("9", { note: "Bus", category: "transport" });
+    const values = { kind: "expense", amount: "10", currency: "EUR", listId: PERSONAL, date: TODAY, note: "Bus" } as const;
+    money.updateEntry(id, values);
+    expect(categoryOf(id)).toBe("transport");
+    money.updateEntry(id, { ...values, kind: "income" });
+    expect(categoryOf(id)).toBeNull();
+  });
+
+  it("is subscriptions for what a subscription adds", () => {
+    subscribe({ nextRenewal: TODAY });
+    subscriptions.recordRenewals(TODAY);
+    expect(money.entriesBetween({ from: TODAY, to: TODAY })[0].category).toBe("subscriptions");
+  });
+
+  it("can be said through the API, all or none, and asked for", async () => {
+    const token = newToken("write");
+    const [a, b] = [add("9", { note: "Zara" }).id, add("4", { note: "Coffee" }).id];
+    const wages = add("640", { kind: "income", note: "Wages" }).id;
+    const call = (entries: unknown) => rest("POST", "/money/entries/categories", { token, body: { entries } });
+    expect((await call([{ id: a, category: "shopping" }, { id: wages, category: "other" }])).status).toBe(400);
+    expect(categoryOf(a)).toBeNull();
+    expect((await call([{ id: a, category: "shopping" }])).status).toBe(200);
+    expect(money.listEntryLines({ category: "none", limit: 50 }).entries.map((entry) => entry.id)).toEqual([b]);
+    expect(money.listEntryLines({ category: "shopping", limit: 50 }).entries[0].line).toBe("16 Dec: €9.00 Zara (Personal, shopping)");
+    expect(money.summariseMoney({}).categories).toEqual([{ category: "shopping", spent: "€9.00" }, { category: null, spent: "€4.00" }]);
+  });
+});
+
+describe("the charts", () => {
+  const charts = (month = "2026-12", listId?: number) => moneyCharts({ month, today: TODAY, currency: "EUR", listId });
+
+  it("add up day by day, against the whole of last month", () => {
+    add("10", { date: "2026-11-02", category: "groceries" });
+    add("30", { date: "2026-11-20", category: "groceries" });
+    add("5", { date: "2026-12-01", category: "groceries" });
+    add("7", { date: "2026-12-16" });
+    add("99", { date: "2026-12-16", currency: "USD" });
+    const { pace, paceBefore, categories, months } = charts();
+    expect(pace).toHaveLength(17);
+    expect([pace[0], pace[1], pace[15], pace[16]]).toEqual([0, 500, 500, 1200]);
+    expect([paceBefore?.length, paceBefore?.[16], paceBefore?.[30]]).toEqual([31, 1000, 4000]);
+    // Only what had gone by the 16th last month.
+    expect(categories).toEqual([{ category: null, minor: 700, before: 0 }, { category: "groceries", minor: 500, before: 1000 }]);
+    expect(months.map((one) => one.month)).toEqual(["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
+    expect(months.slice(-2).map((one) => one.expense)).toEqual([4000, 1200]);
+    // A month that's over runs to its end.
+    expect(charts("2026-11").pace).toHaveLength(31);
+  });
+
+  it("compare with nothing when last month's first week wasn't written down", () => {
+    add("10", { date: "2026-11-20" });
+    add("5", { date: "2026-12-01" });
+    const { paceBefore, categories } = charts();
+    expect(paceBefore).toBeNull();
+    expect(categories[0].before).toBeNull();
   });
 });
 
@@ -295,6 +368,7 @@ describe("the API and Claude", () => {
       from: "2026-12-01",
       to: TODAY,
       totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }],
+      categories: [{ category: null, spent: "€23.40" }],
       lists: [{ name: "Personal", totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }] }],
       renewals: [{ name: "Netflix", amount: "€12.99", date: "2026-12-31", cadence: "monthly", list: "Personal" }],
     });

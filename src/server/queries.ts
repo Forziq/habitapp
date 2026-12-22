@@ -6,9 +6,9 @@ import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
-import { addMonths } from "@/lib/money";
+import { addMonths, monthRange } from "@/lib/money";
 import { momentOf } from "@/lib/schedule";
-import { LOGGED_SOURCES, TRADE_SOURCES, type TradeKind, type TradeSource } from "@/lib/trading";
+import { LOGGED_SOURCES, TRADE_SOURCES, type TradeSource } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -25,6 +25,7 @@ import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/servi
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
+import { moneyCharts } from "@/server/services/money-charts";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
@@ -161,25 +162,61 @@ function tradeSources(): TradeSource[] {
 }
 
 /** The journal: today, plans waiting for an answer, and the days in the chosen range. */
-export async function getJournalView(filter: { days: number | null; source?: TradeSource; kind?: TradeKind; tag?: string }) {
-  const { today } = await getAppContext();
-  const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
+export const STATS_RANGES = ["month", "90", "all"] as const;
+export type StatsRange = (typeof STATS_RANGES)[number];
+const STATS_DAYS = 90;
+
+type JournalQuery = {
+  /** The practice on past charts, apart from both modes and always all of it: it carries the charts' dates. */
+  backtests: boolean;
+  month?: string;
+  range: StatsRange;
+  source?: TradeSource;
+  tag?: string;
+  currency?: string;
+};
+
+/** The Trading tab: today, one month's days and the stats, all in the mode it's in. */
+export async function getJournalView({ backtests, month: asked, range, source: market, tag, currency }: JournalQuery) {
+  const { settings: s, today } = await getAppContext();
+  const mode = s.tradingMode;
+  const kind = backtests ? "backtest" : mode;
+  // The wallet only holds real trades.
+  const sources = tradeSources().filter((one) => one !== "solana" || kind === "live");
+  const source = sources.find((one) => one === market);
+  const month = asked && asked < today.slice(0, 7) ? asked : today.slice(0, 7);
+  const { from, to } = monthRange(month);
+  const end = to < today ? to : today;
+  const statsFrom = backtests || range === "all" ? EVERYTHING_FROM : range === "month" ? from : addDays(today, 1 - STATS_DAYS);
+  const day = getTradingDay(today);
+  const trades = day.trades.filter((trade) => trade.kind === kind);
   return {
     today,
-    ...journalDays({ from, to: today, source: filter.source, kind: filter.kind, tag: filter.tag }),
-    current: getTradingDay(today),
-    unanswered: openPlans().filter((plan) => plan.overdue),
+    mode,
+    backtests,
+    month,
+    weekStart: s.weekStart,
+    range,
+    source: source ?? "",
+    tag: tag ?? "",
+    ...journalDays({ from: backtests ? EVERYTHING_FROM : from, to: backtests ? today : end, source, kind, tag }),
+    /** Today as it is, for the wrap-up, and with this mode's trades only. */
+    whole: day,
+    current: { ...day, trades, session: { ...day.session, trades: trades.length } },
+    unanswered: backtests ? [] : openPlans().filter((plan) => plan.overdue && plan.kind === mode),
+    stats: getTradingStats({ from: statsFrom, to: range === "month" && !backtests ? end : today, source, kind, tag, currency }),
     lists: tradingLists(),
-    sources: tradeSources(),
+    sources,
     solana: solanaStatus(),
     now: Date.now(),
   };
 }
+export type JournalViewData = Awaited<ReturnType<typeof getJournalView>>;
 
 export async function getTradingDayView(date: string) {
-  const { today } = await getAppContext();
+  const { settings: s, today } = await getAppContext();
   if (!isValidDate(date) || date > today) return null;
-  return { today, day: getTradingDay(date), lists: tradingLists() };
+  return { today, mode: s.tradingMode, day: getTradingDay(date), lists: tradingLists() };
 }
 
 export async function getPlanDetail(id: number) {
@@ -203,15 +240,9 @@ export async function getTradeView(id: number) {
   }
 }
 
-export async function getTradingStatsView(filter: { days: number | null; source?: TradeSource; kind: TradeKind; currency?: string }) {
-  const { today } = await getAppContext();
-  const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
-  return { ...getTradingStats({ from, to: today, source: filter.source, kind: filter.kind, currency: filter.currency }), sources: tradeSources() };
-}
-
 export async function getTradeImportView() {
-  await requireUser();
-  return { templates: listTradeTemplates(), accounts: tradingLists().accounts, imports: recentImports() };
+  const { settings: s } = await getAppContext();
+  return { mode: s.tradingMode, templates: listTradeTemplates(), accounts: tradingLists().accounts, imports: recentImports() };
 }
 
 export async function getTradingListsView() {
@@ -230,17 +261,23 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
   const lists = moneyListItems(true);
   const chosen = lists.find((one) => one.id === list) ?? null;
   const soon = addDays(today, RENEWS_SOON_DAYS);
+  const subscriptions = listSubscriptions().filter((one) => !chosen || one.listId === chosen.id);
+  const shown = moneyMonth(month, chosen?.id);
   return {
     today,
     month,
+    weekStart: s.weekStart,
     previous: addMonths(month, -1),
     next: month < current ? addMonths(month, 1) : null,
     lists,
     chosen,
     usualList: chosen && !chosen.archived ? chosen.id : usualListId(),
-    renewsSoon: month === current ? listSubscriptions().filter((one) => one.nextRenewal <= soon && (!chosen || one.listId === chosen.id)) : [],
+    renewsSoon: month === current ? subscriptions.filter((one) => one.nextRenewal <= soon) : [],
+    /** For the calendar. */
+    renewals: subscriptions.filter((one) => one.nextRenewal.startsWith(month)),
     shots: waitingShots(),
-    ...moneyMonth(month, s.weekStart, chosen?.id),
+    ...shown,
+    ...moneyCharts({ month, today, currency: shown.currency, listId: chosen?.id }),
   };
 }
 
@@ -248,8 +285,8 @@ export type MoneyView = Awaited<ReturnType<typeof getMoneyView>>;
 
 /** Every list with what this month came to. */
 export async function getMoneyListsView() {
-  const { settings: s, today } = await getAppContext();
-  const { entries } = moneyMonth(today.slice(0, 7), s.weekStart);
+  const { today } = await getAppContext();
+  const { entries } = moneyMonth(today.slice(0, 7));
   return { today, lists: moneyListItems(true).map((list) => ({ ...list, sums: sumEntries(entries.filter((entry) => entry.listId === list.id)) })) };
 }
 
@@ -299,7 +336,7 @@ export async function getTrackView() {
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
     wake: wakeWeek().next,
     trading: tradingToday(),
-    money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7), s.weekStart).total },
+    money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7)).total },
   };
 }
 

@@ -1,15 +1,22 @@
-import { getJournalView } from "@/server/queries";
-import { isTradeKind, TRADE_SOURCES } from "@/lib/trading";
+import { isMonth } from "@/lib/money";
+import { TRADE_SOURCES } from "@/lib/trading";
+import { getJournalView, STATS_RANGES } from "@/server/queries";
 import { JournalView } from "./JournalView";
-import { defaultRange, rangeOf } from "./shared";
 
-type Search = Promise<{ days?: string; source?: string; kind?: string; tag?: string }>;
+type Search = Promise<{ kind?: string; month?: string; days?: string; source?: string; tag?: string; currency?: string }>;
 
 export default async function TradingPage({ searchParams }: { searchParams: Search }) {
-  const { days, source, kind: asked, tag } = await searchParams;
-  const kind = isTradeKind(asked) ? asked : undefined;
-  const range = rangeOf(days, defaultRange(kind, "30"));
-  const market = TRADE_SOURCES.find((value) => value === source);
-  const view = await getJournalView({ days: range.days, source: market, kind, tag: tag || undefined });
-  return <JournalView {...view} range={range.value} source={market ?? ""} kind={kind ?? ""} tag={tag ?? ""} />;
+  const { kind, month, days, source, tag, currency } = await searchParams;
+  return (
+    <JournalView
+      {...await getJournalView({
+        backtests: kind === "backtest",
+        month: isMonth(month) ? month : undefined,
+        range: STATS_RANGES.find((value) => value === days) ?? "90",
+        source: TRADE_SOURCES.find((value) => value === source),
+        tag: tag || undefined,
+        currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : undefined,
+      })}
+    />
+  );
 }

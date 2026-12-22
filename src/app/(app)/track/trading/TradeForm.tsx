@@ -23,7 +23,7 @@ type Props = {
   onClose: () => void;
   lists: TradingLists;
   /** What a new trade starts as. */
-  kind?: TradeKind;
+  kind: TradeKind;
   /** Its day while no entry time is given. Left out: today, which the server knows. */
   day?: string;
   /** The planned trade this one came from: its details are filled in, and saving links the two. */
@@ -59,7 +59,7 @@ function toLocal(time: string | null, iso: string | null): string {
 
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
-function TradeForm({ trade, plan, day, lists, kind: startKind = "live", onClose, onCreated, saving, setSaving }: FormProps) {
+function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreated, saving, setSaving }: FormProps) {
   const toast = useToast();
   const upload = useNewShots();
   const start = trade ?? plan;

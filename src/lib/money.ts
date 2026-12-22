@@ -1,9 +1,37 @@
 // Money (§9): amounts in minor units, how they are written, and when a subscription renews next.
-import { addDays, type WeekStart, startOfWeek } from "./day";
+import type { Tone } from "./classes";
+import { addDays } from "./day";
 
 export const MONEY_KINDS = ["expense", "income"] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 export const MONEY_KIND_LABELS: Record<MoneyKind, string> = { expense: "Spent", income: "Came in" };
+
+/** What an expense was for. Money that came in has none. */
+export const CATEGORIES = ["groceries", "eating_out", "shopping", "transport", "subscriptions", "health", "fun", "other"] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const CATEGORY_LABELS: Record<Category, string> = {
+  groceries: "Groceries",
+  eating_out: "Eating out",
+  shopping: "Shopping",
+  transport: "Transport",
+  subscriptions: "Subscriptions",
+  health: "Health",
+  fun: "Fun",
+  other: "Other",
+};
+/** The usual four keep a colour each. The rest share the grey and have their icon. */
+export const CATEGORY_TONES: Record<Category, Tone> = {
+  groceries: "cobalt",
+  eating_out: "violet",
+  shopping: "berry",
+  transport: "lagoon",
+  subscriptions: "slate",
+  health: "slate",
+  fun: "slate",
+  other: "slate",
+};
+export const CATEGORY_HELP =
+  "groceries: supermarkets and food to cook. eating_out: cafés, restaurants, takeaways, pubs, a shop's lunch. shopping: clothes, things for the house, gifts, electronics. transport: buses, trains, taxis, fuel. subscriptions: what renews by itself. health: pharmacy, doctor, gym by the visit. fun: cinema, concerts, games, trips. other: known, but none of these.";
 
 /** All with two decimals. The first is the default. */
 export const CURRENCIES = ["EUR", "USD", "GBP"] as const;
@@ -55,17 +83,6 @@ export function addMonths(month: string, count: number): string {
 
 export function monthRange(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) };
-}
-
-/** The weeks of a month, the first and last cut off where the month is. */
-export function monthWeeks(month: string, weekStart: WeekStart): { from: string; to: string }[] {
-  const { from: first, to: last } = monthRange(month);
-  const weeks: { from: string; to: string }[] = [];
-  for (let from = first; from <= last; from = addDays(weeks[weeks.length - 1].to, 1)) {
-    const end = addDays(startOfWeek(from, weekStart), 6);
-    weeks.push({ from, to: end < last ? end : last });
-  }
-  return weeks;
 }
 
 /**

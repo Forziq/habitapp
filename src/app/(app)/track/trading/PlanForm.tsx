@@ -37,6 +37,8 @@ type Props = {
   /** The day a new plan starts on. */
   day: string;
   today: string;
+  /** What a new plan starts as. */
+  kind: PlanKind;
   plan?: PlanView;
 };
 
@@ -59,12 +61,12 @@ export function PlanSheet({ open, onClose, plan, ...rest }: Props) {
 
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
-function PlanForm({ plan, lists, day, today, onClose, saving, setSaving }: FormProps) {
+function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, setSaving }: FormProps) {
   const toast = useToast();
   const router = useRouter();
   const upload = useNewShots();
   const [error, setError] = useState<string>();
-  const [kind, setKind] = useState<PlanKind>(plan?.kind ?? "live");
+  const [kind, setKind] = useState<PlanKind>(plan?.kind ?? startKind);
   const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(plan?.source ?? "futures");
   const [direction, setDirection] = useState<Direction | null>(plan?.direction ?? null);
   const [status, setStatus] = useState<PlanStatus>(plan?.status ?? "watching");

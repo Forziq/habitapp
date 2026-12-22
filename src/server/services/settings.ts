@@ -5,6 +5,7 @@ import { settings, users, type Settings } from "@/db/schema";
 import { ACCENT_SLOTS, DEFAULT_ACCENT } from "@/lib/accent";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
 import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
+import { TRADING_MODES, type TradingMode } from "@/lib/trading";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -34,6 +35,7 @@ export const settingsFields = z.object({
   windDownOn: z.boolean().describe("Send one notification to start the wind-down. Always sent, unless the day's wind-down is finished already."),
   windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
+  tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
@@ -107,6 +109,11 @@ export function currentDayRange(now = new Date()): { day: string; start: Date; e
 export function currentClock(now = new Date()): DayClock {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();
   return dayClock(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
+}
+
+/** What the Trading tab shows, and what a new trade is unless it says so. */
+export function currentTradingMode(): TradingMode {
+  return getDb().select({ mode: settings.tradingMode }).from(settings).get()?.mode ?? "paper";
 }
 
 /** The first day of the week, for figures that go by week. */

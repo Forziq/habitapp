@@ -34,6 +34,7 @@ describe("settings through the API", () => {
       windDownOn: false,
       windDownTime: "22:00",
       tradingOpenTime: "14:30",
+      tradingMode: "paper",
       sleepWakeDefault: "09:00",
       sleepFallAsleepMin: 15,
       sleepAllowanceMin: 10,

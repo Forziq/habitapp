@@ -21,16 +21,24 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   await expect(page.getByRole("heading", { level: 1, name: "Money" })).toBeVisible();
 
   // Tap, type, Save: the amount has the focus and the rest is filled in.
-  await page.getByRole("button", { name: "Add an entry" }).click();
+  await page.getByRole("button", { name: "Type one in" }).click();
   const sheet = page.getByRole("dialog", { name: "Add an entry" });
   await expect(sheet.getByLabel("Amount in euro")).toBeFocused();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("Type an amount");
   await sheet.getByLabel("Amount in euro").pressSequentially("23,40");
+  await sheet.getByLabel("Note (optional)").fill("Corner shop");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   const day = page.getByRole("region", { name: "Today", exact: true });
-  await expect(day.getByRole("button", { name: /^Spent/ })).toContainText("€23.40");
+  await expect(day.getByRole("button", { name: /^Corner shop/ })).toContainText("€23.40");
+
+  // Nobody said what it was for, so the page asks. One tap files it, and the split bar has it.
+  const asked = page.getByRole("region", { name: "What were these for?" });
+  await asked.getByRole("group", { name: "Category for Corner shop" }).getByRole("button", { name: "Shopping" }).click();
+  await expect(asked).toBeHidden();
+  await expect(page.getByRole("region", { name: "Where it went" })).toContainText("Shopping took 100%");
+  await expect(page.getByRole("img", { name: /^Spent €23\.40 by day/ }).filter({ visible: true })).toBeVisible();
 
   // The ring on Today opens today's entries.
   await page.goto("/");
@@ -46,7 +54,7 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   await page.getByRole("dialog", { name: "New list" }).getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("list", { name: "Lists" }).getByRole("listitem")).toHaveCount(2);
   await page.goto("/track/money");
-  await page.getByRole("button", { name: "Add an entry" }).click();
+  await page.getByRole("button", { name: "Type one in" }).click();
   await sheet.getByLabel("Amount in euro").fill("100");
   await sheet.getByText("Came in").click();
   await sheet.getByText("Side project").click();
@@ -59,8 +67,11 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   const yesterday = addDays(today, -1);
   await page.goto(`/track/money?month=${yesterday.slice(0, 7)}`);
   await page.getByRole("group", { name: "Lists" }).getByRole("link", { name: "Side project" }).filter({ visible: true }).click();
-  await expect(page.getByRole("button", { name: /^Flyers for Sam/ }).filter({ visible: true })).toContainText("+€100.00");
-  await expect(page.getByRole("button", { name: /^Spent/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Flyers for Sam/ })).toContainText("+€100.00");
+  await page.getByRole("button", { name: "Show as a list" }).click();
+  await expect(page.getByRole("button", { name: /^Corner shop/ })).toHaveCount(0);
+
+  await expect(page.getByRole("list", { name: "Yesterday" })).toContainText("Flyers for Sam");
 
   // Deleting can be undone.
   await page.getByRole("button", { name: /^Flyers for Sam/ }).filter({ visible: true }).click();

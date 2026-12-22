@@ -217,7 +217,7 @@ describe("a position as a trade", () => {
   });
 
   it("has stats of its own, never added to another currency's", () => {
-    createTrade({ instrument: "MES", direction: "long", entryAt: "2026-01-05 15:00", exitAt: "2026-01-05 15:30", entryPrice: "5000", exitPrice: "5010", size: "1", pnl: "50", fees: "2" });
+    createTrade({ kind: "live", instrument: "MES", direction: "long", entryAt: "2026-01-05 15:00", exitAt: "2026-01-05 15:30", entryPrice: "5000", exitPrice: "5010", size: "1", pnl: "50", fees: "2" });
     const { currency, currencies, stats, solana } = getTradingStats({ ...JANUARY, source: undefined, currency: "SOL" });
     expect({ currency, currencies: currencies.sort() }).toEqual({ currency: "SOL", currencies: ["SOL", "USD"] });
     expect(stats.overall).toMatchObject({ trades: 1, wins: 1, net: 7_907_502 });

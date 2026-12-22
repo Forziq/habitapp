@@ -12,8 +12,8 @@ describe("a Revolut statement", () => {
       "TOPUP,Current,2026-11-05 08:00:00,2026-11-05 08:00:01,Payment from Print Shop Ltd,640.00,0.00,EUR,COMPLETED,740.00",
     )).toEqual({
       rows: [
-        { row: 2, date: "2026-11-02", kind: "expense", amountMinor: 2340, currency: "EUR", note: "Tesco", list: null, leftOut: null },
-        { row: 3, date: "2026-11-05", kind: "income", amountMinor: 64000, currency: "EUR", note: "Payment from Print Shop Ltd", list: null, leftOut: null },
+        { row: 2, date: "2026-11-02", kind: "expense", amountMinor: 2340, currency: "EUR", note: "Tesco", list: null, category: null, leftOut: null },
+        { row: 3, date: "2026-11-05", kind: "income", amountMinor: 64000, currency: "EUR", note: "Payment from Print Shop Ltd", list: null, category: null, leftOut: null },
       ],
       problems: [],
     });

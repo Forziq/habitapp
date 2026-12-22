@@ -43,13 +43,14 @@ import {
   type NewImage,
   type Screenshot,
 } from "./trading-shared";
+import { currentTradingMode } from "./settings";
 import { calendarDate, defined, id } from "./validation";
 
 const words = z.string().trim().max(TEXT_MAX).transform((text) => text || null).nullable();
 
 const planShape = {
   day: calendarDate.describe("The day it was planned for. Not in the future. Default: today."),
-  kind: z.enum(PLAN_KINDS).describe("live: real money. paper: a demo account. Default: live."),
+  kind: z.enum(PLAN_KINDS).describe("live: real money. paper: a demo account. Default: the mode the Trading tab is in (get_settings, tradingMode)."),
   source: z.enum(LOGGED_SOURCES).describe("Default: futures."),
   instrument: FACTS.plan.instrument.nullable(),
   direction: FACTS.plan.direction.nullable(),
@@ -271,7 +272,7 @@ export function createPlan(input: PlanInput, images: NewImage[] = []): PlanView 
   return getDb().transaction(() => {
     const row = getDb()
       .insert(tradePlans)
-      .values({ ...fields, day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null), updatedAt: new Date() })
+      .values({ kind: currentTradingMode(), ...fields, day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null), updatedAt: new Date() })
       .returning()
       .get();
     attachImages({ planId: row.id }, images);
