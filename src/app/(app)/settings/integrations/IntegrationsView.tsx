@@ -20,6 +20,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ClaudeAccessSection } from "./ClaudeAccessSection";
 import { RemindersSection, type RemindersProps } from "./RemindersSection";
 import { Detail, SecretSheet, codeClass } from "./SecretSheet";
+import { ShortcutsSection } from "./ShortcutsSection";
 
 type Scope = TokenItem["scope"];
 
@@ -57,17 +58,21 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, clau
   const listed = [...tokens, ...revoked.filter(isRecent)];
   const older = revoked.filter((token) => !isRecent(token));
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
+  async function make(name: string, scope: Scope) {
     setBusy(true);
     const result = await createToken({ name, scope });
     setBusy(false);
     if (result.ok) {
-      setCreated({ token: result.data.token, name: name.trim(), scope });
+      setCreated({ token: result.data.token, name, scope });
       setCreating(false);
     } else {
       toast(result.error, { tone: "error" });
     }
+  }
+
+  function create(event: React.FormEvent) {
+    event.preventDefault();
+    void make(name.trim(), scope);
   }
 
   async function revoke() {
@@ -120,6 +125,8 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, clau
               ),
             )}
           </Section>
+
+          <ShortcutsSection origin={new URL(mcpUrl).origin} onMakeToken={() => void make("iPhone Shortcuts", "write")} busy={busy} />
 
           <RemindersSection now={now} {...reminders} />
 

@@ -107,6 +107,27 @@ test.describe.serial("integrations", () => {
     }
   });
 
+  test("the iPhone shortcuts can be fetched without signing in, and ask for a token of their own", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/settings/integrations");
+    const list = page.getByRole("list", { name: "iPhone shortcuts" });
+    const add = list.getByRole("link", { name: /^Add / });
+    await expect(add).toHaveCount(5);
+    for (const link of await add.all()) {
+      // What the Shortcuts app does with it, signed out.
+      const wanted = new URL(new URL((await link.getAttribute("href"))!).searchParams.get("url")!);
+      const file = await api.get(wanted.pathname, { maxRedirects: 0 });
+      expect(file.status()).toBe(200);
+      expect((await file.body()).subarray(0, 4).toString()).toBe("AEA1");
+    }
+
+    await list.getByRole("button", { name: "Make a token for them" }).click();
+    const shown = page.getByRole("dialog", { name: "Your new token" });
+    await expect(shown).toContainText("iPhone Shortcuts");
+    await expect(shown).toContainText("Read and write");
+    await copyAndClose(shown);
+  });
+
   // The protocol itself is tested in tests/integration: this is about Next.js letting it through.
   test("Reminders signs in with an app password and sees the lists", async ({ page }) => {
     await signIn(page);
