@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { Chip } from "@/components/Chip";
+import { Chip, chipClass } from "@/components/Chip";
 import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Toggle } from "@/components/Toggle";
@@ -13,7 +13,12 @@ import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, t
 import type { ListItem } from "@/server/services/lists";
 import type { TaskInput, TaskItem, TaskPatch } from "@/server/services/tasks";
 
-export const PRIORITIES = ["None", "Low", "Medium", "High"];
+const PRIORITIES = ["None", "Low", "Medium", "High"];
+/** The marks a task row shows, with their names for screen readers. */
+export const PRIORITY_OPTIONS = PRIORITIES.map((name, value) => ({
+  value,
+  label: value === 0 ? name : <><span aria-hidden className="mono">{"!".repeat(value)}</span><span className="sr-only">{name}</span></>,
+}));
 const ENERGY_OPTIONS: { value: Energy | ""; label: string }[] = [{ value: "", label: "Not set" }, ...ENERGY_LEVELS.map((value) => ({ value, label: ENERGY_LABELS[value] }))];
 
 /** A class module an assignment can be for. */
@@ -101,8 +106,6 @@ type Props = {
   today: string;
   /** A task that doesn't exist yet: the cursor starts in its title. */
   isNew?: boolean;
-  /** In the narrow side panel the date is a plain field instead of chips. */
-  panel?: boolean;
   /** A completed task keeps its rule: the next one carries it on. */
   fixedRule?: boolean;
   onTitleBlur?: () => void;
@@ -113,18 +116,7 @@ type Props = {
   modules?: ModuleOption[];
 };
 
-export function TaskFields({ draft, onChange, lists, today, isNew = false, panel, fixedRule, onTitleBlur, titleNote, checklist, modules = [] }: Props) {
-  const list = (
-    <Field as="select" id="task-list" label="List" value={draft.listId} onChange={(e) => onChange({ listId: Number(e.target.value) })}>
-      {lists.map((l) => (
-        <option key={l.id} value={l.id}>{l.name}</option>
-      ))}
-    </Field>
-  );
-  const time = (
-    <Field id="task-due-time" label="Time" type="time" figure disabled={!draft.dueDate} value={draft.dueTime} onChange={(e) => onChange({ dueTime: e.target.value })} />
-  );
-
+export function TaskFields({ draft, onChange, lists, today, isNew = false, fixedRule, onTitleBlur, titleNote, checklist, modules = [] }: Props) {
   return (
     <>
       <Field
@@ -139,45 +131,32 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, panel
         strong
       />
       {titleNote}
-      <Field as="textarea" id="task-notes" label="Notes" rows={panel ? 3 : 2} maxLength={2000} value={draft.notes} onChange={(e) => onChange({ notes: e.target.value })} />
-      {panel ? (
-        <>
-          <div className="grid grid-cols-[1.35fr_1fr] gap-2.5 [&_input]:px-2.5 [&_input]:text-[0.8125rem]">
-            <Field id="task-due-date" label="Due" type="date" figure value={draft.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
-            {time}
-          </div>
-          {list}
-        </>
-      ) : (
-        <>
-          <DueChips value={draft.dueDate} today={today} onChange={(dueDate) => onChange(withDate(draft, dueDate, isNew))} />
-          <div className="grid grid-cols-2 gap-2.5">
-            {time}
-            {list}
-          </div>
-        </>
-      )}
-      <SegmentedControl
-        name="task-priority"
-        legend="Priority"
-        options={PRIORITIES.map((label, value) => ({ value, label }))}
-        value={draft.priority}
-        onChange={(priority) => onChange({ priority })}
-      />
-      <div className={panel ? "space-y-3.5" : "grid grid-cols-2 gap-2.5"}>
-        <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>
-          {REMINDERS.map((r) => (
-            <option key={r.value} value={r.value}>{r.label}</option>
+      {checklist}
+      <DueChips optional value={draft.dueDate} today={today} onChange={(dueDate) => onChange(withDate(draft, dueDate, isNew))} />
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="task-due-time" label="Time" type="time" figure disabled={!draft.dueDate} value={draft.dueTime} onChange={(e) => onChange({ dueTime: e.target.value })} />
+        <Field as="select" id="task-list" label="List" value={draft.listId} onChange={(e) => onChange({ listId: Number(e.target.value) })}>
+          {lists.map((l) => (
+            <option key={l.id} value={l.id}>{l.name}</option>
           ))}
         </Field>
-        <RepeatFields draft={draft} today={today} disabled={fixedRule} wide={!panel} onChange={onChange} />
       </div>
+      <SegmentedControl name="task-priority" legend="Priority" options={PRIORITY_OPTIONS} value={draft.priority} onChange={(priority) => onChange({ priority })} />
       <div>
-        <SegmentedControl name="task-energy" legend="Energy" options={ENERGY_OPTIONS} value={draft.energy} onChange={(energy) => onChange({ energy })} />
-        {draft.energy === "" && <p className="text-small mt-1 text-ink-3">Left unset, Claude tags it.</p>}
+        <SegmentedControl name="task-energy" legend="Energy it takes" options={ENERGY_OPTIONS} value={draft.energy} onChange={(energy) => onChange({ energy })} />
+        {draft.energy === "" && <p className="text-small mt-1.5 text-ink-3">Left unset, Claude tags it.</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <RepeatFields draft={draft} today={today} disabled={fixedRule} onChange={onChange}>
+          <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>
+            {REMINDERS.map((r) => (
+              <option key={r.value} value={r.value}>{r.label}</option>
+            ))}
+          </Field>
+        </RepeatFields>
       </div>
       <AssignmentFields draft={draft} modules={modules} onChange={onChange} />
-      {checklist}
+      <Field as="textarea" id="task-notes" label="Notes" rows={2} maxLength={2000} placeholder="Optional" value={draft.notes} onChange={(e) => onChange({ notes: e.target.value })} />
     </>
   );
 }
@@ -187,16 +166,16 @@ function AssignmentFields({ draft, modules, onChange }: { draft: TaskDraft; modu
   // A module that's no longer in the timetable still shows.
   const options = draft.classModule && !modules.some((m) => m.key === draft.classModule) ? [...modules, { key: draft.classModule, label: draft.classModule }] : modules;
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-ink">Assignment</p>
-          <p className="text-small text-ink-3">Counts down on Today from 14 days before it’s due.</p>
+          <p className="font-medium">Assignment</p>
+          <p className="text-small text-ink-2">Counts down on Today, 14 days ahead</p>
         </div>
         <Toggle id="task-assignment" label="Assignment" checked={draft.isAssignment} onChange={(isAssignment) => onChange({ isAssignment })} />
       </div>
       {draft.isAssignment && options.length > 0 && (
-        <Field as="select" id="task-module" label="Module" value={draft.classModule} onChange={(e) => onChange({ classModule: e.target.value })} className="fade-in">
+        <Field as="select" id="task-module" label="Module" value={draft.classModule} onChange={(e) => onChange({ classModule: e.target.value })}>
           <option value="">No module</option>
           {options.map((m) => (
             <option key={m.key} value={m.key}>{m.label}</option>
@@ -207,8 +186,8 @@ function AssignmentFields({ draft, modules, onChange }: { draft: TaskDraft; modu
   );
 }
 
-/** The kind of repeat, and what that kind needs: its days, its day of the month or its number of days. */
-function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskDraft; today: string; disabled?: boolean; wide: boolean; onChange: Props["onChange"] }) {
+/** The kind of repeat, the field beside it, and what that kind needs: its days, its day of the month or its number of days. */
+function RepeatFields({ draft, today, disabled, onChange, children }: { draft: TaskDraft; today: string; disabled?: boolean; onChange: Props["onChange"]; children: ReactNode }) {
   const { recurrence, dueDate } = draft;
   const from = dueDate || today;
 
@@ -225,7 +204,6 @@ function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskD
     else choose({ type, days: 2 });
   }
 
-  const below = wide ? "col-span-2" : "";
   return (
     <>
       <Field as="select" id="task-repeat" label="Repeat" disabled={disabled} value={recurrence?.type ?? ""} onChange={(e) => chooseType(e.target.value as Recurrence["type"] | "")}>
@@ -233,8 +211,9 @@ function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskD
           <option key={r.value} value={r.value}>{r.label}</option>
         ))}
       </Field>
+      {children}
       {!disabled && recurrence?.type === "weekdays" && (
-        <div className={below}>
+        <div className="col-span-2">
           <WeekdayPicker value={recurrence.weekdays} onToggle={(bit) => choose({ ...recurrence, weekdays: recurrence.weekdays ^ (1 << bit) })} />
         </div>
       )}
@@ -250,7 +229,7 @@ function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskD
           required
           value={recurrence.day || ""}
           onChange={(e) => choose({ ...recurrence, day: Number(e.target.value) })}
-          className={`fade-in ${below}`}
+          className="col-span-2"
         />
       )}
       {!disabled && recurrence?.type === "interval" && (
@@ -265,41 +244,48 @@ function RepeatFields({ draft, today, disabled, wide, onChange }: { draft: TaskD
           required
           value={recurrence.days || ""}
           onChange={(e) => choose({ ...recurrence, days: Number(e.target.value) })}
-          className={`fade-in ${below}`}
+          className="col-span-2"
         />
       )}
     </>
   );
 }
 
-/** Today, Tomorrow, next Monday, or any date from the device's own picker. Tapping the chosen one clears it. */
-export function DueChips({ value, today, onChange, legend = "Due" }: { value: string; today: string; onChange: (date: string) => void; legend?: string }) {
+type DueProps = {
+  value: string;
+  today: string;
+  onChange: (date: string) => void;
+  legend?: string;
+  /** Offers "No date" too. */
+  optional?: boolean;
+  /** The first and last day that can be picked. */
+  from?: string;
+  to?: string;
+};
+
+/** No date, today, tomorrow, next Monday, or any date from the device's own picker. */
+export function DueChips({ value, today, onChange, legend = "Due", optional, from, to }: DueProps) {
   const input = useRef<HTMLInputElement>(null);
+  const monday = addDays(startOfWeek(today), 7);
   const quick = [
+    ...(optional ? [{ label: "No date", date: "" }] : []),
     { label: "Today", date: today },
     { label: "Tomorrow", date: addDays(today, 1) },
-    { label: "Next week", date: addDays(startOfWeek(today), 7) },
-  ];
+    { label: `Mon ${Number(monday.slice(8))}`, date: monday },
+  ].filter(({ date }) => date === "" || !from || date >= from);
   // On a Sunday next Monday is tomorrow; only one chip should light up.
   const chosen = quick.find(({ date }) => date === value);
   const other = value !== "" && !chosen;
 
   return (
     <fieldset>
-      <legend className="text-label text-ink-3">{legend}</legend>
-      <div className="mt-0.5 flex flex-wrap gap-x-2">
+      <legend className="text-field-label mb-1.5">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
         {quick.map(({ label, date }) => (
-          <Chip key={label} kind="choice" selected={chosen?.label === label} onClick={() => onChange(chosen?.label === label ? "" : date)}>
-            {label}
-          </Chip>
+          <Chip key={label} selected={chosen?.label === label} onClick={() => onChange(date)}>{label}</Chip>
         ))}
-        <span className="group relative flex h-11 items-center">
-          <span
-            aria-hidden
-            className={`flex h-9 items-center rounded-control border px-3 text-sm font-semibold transition-colors duration-fast group-focus-within:outline-2 group-focus-within:outline-offset-2 group-focus-within:outline-accent ${
-              other ? "border-accent-ring bg-accent-soft text-accent-text" : "border-line bg-surface text-ink-2 group-hover:bg-raised"
-            }`}
-          >
+        <span className="group relative">
+          <span aria-hidden className={`${chipClass(other)} group-focus-within:outline-2 group-focus-within:outline-offset-2 group-focus-within:outline-accent`}>
             {other ? shortDate(value) : "Pick…"}
           </span>
           {/* The real field lies over the chip, so a tap opens the device's date picker. */}
@@ -307,6 +293,8 @@ export function DueChips({ value, today, onChange, legend = "Due" }: { value: st
             ref={input}
             id="task-due-date"
             type="date"
+            min={from}
+            max={to}
             aria-label={`${legend} date`}
             value={value}
             onChange={(e) => onChange(e.target.value)}

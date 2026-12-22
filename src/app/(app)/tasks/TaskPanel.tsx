@@ -98,43 +98,49 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
   };
 
   return (
-    <aside aria-label="Edit task" className="side-panel m-0! fixed inset-y-0 right-0 z-30 flex w-[340px] flex-col gap-3.5 overflow-y-auto border-l border-line bg-surface p-6">
-      <div className="flex min-h-11 shrink-0 items-center justify-between">
-        <p role="status" className={`text-small flex items-center gap-1.5 text-ink-3 transition-opacity duration-base ${saved ? "" : "opacity-0"}`}>
+    <aside aria-label="Edit task" className="side-panel glass glass-strong scroll-quiet sticky top-8 flex max-h-[calc(100dvh-4rem)] min-w-0 flex-col gap-4 self-start overflow-y-auto rounded-panel p-6">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p role="status" className={`text-small flex flex-1 items-center gap-1.5 text-ink-2 transition-opacity duration-base ${saved ? "" : "opacity-0"}`}>
           {saved && (
             <>
-              <Check aria-hidden strokeWidth={1.75} className="size-4 text-accent-text" />
+              <Check aria-hidden strokeWidth={2.4} className="size-4 text-ok" />
               Saved
             </>
           )}
         </p>
-        <IconButton variant="plain" label="Close" onClick={onClose} icon={<X aria-hidden strokeWidth={1.75} className="size-5" />} className="-mr-2.5" />
+        <StuckButton task={task} size="small" />
+        <IconButton label="Close" onClick={onClose} icon={<X aria-hidden strokeWidth={1.8} className="size-4.5" />} />
       </div>
       {asking && (
-        <div role="group" aria-labelledby="scope-question" className="fade-in rounded-card bg-accent-soft p-3">
-          <p id="scope-question" className="text-small font-semibold text-accent-text">This task repeats. What should change?</p>
-          <div className="mt-2 flex gap-2">
-            <Button variant="quiet" onClick={() => answer("this")} className="flex-1 bg-surface! px-2!">Just this one</Button>
-            <Button variant="quiet" onClick={() => answer("future")} className="flex-1 bg-surface! px-2!">This and future</Button>
+        <div role="group" aria-labelledby="scope-question" className="fade-in flex flex-col gap-2.5 rounded-row bg-accent-soft p-4">
+          <p id="scope-question" className="text-sm font-medium">This task repeats. Change which ones?</p>
+          <div className="flex gap-2.5">
+            <Button variant="quiet" size="small" onClick={() => answer("this")} className="flex-1">Just this one</Button>
+            <Button variant="quiet" size="small" onClick={() => answer("future")} className="flex-1">This and future</Button>
           </div>
         </div>
       )}
       <TaskFields
-        panel
         draft={draft}
         onChange={change}
         lists={lists}
         today={today}
         fixedRule={task.completed}
-        checklist={<SavedChecklist task={task} />}
+        checklist={
+          <>
+            <SavedChecklist task={task} />
+            <AskClaudeSplit task={task} />
+          </>
+        }
         modules={modules}
       />
-      <AskClaudeSplit task={task} />
-      <StuckButton task={task} />
-      <div className="mt-auto flex gap-2 pt-3">
-        <Button variant="ghost" onClick={onDelete} className="mr-auto text-danger!">Delete</Button>
-        {!task.completed && <Button variant="quiet" onClick={afterSaving(onSnooze)}>Tomorrow</Button>}
-        <Button onClick={afterSaving(onToggle)}>{task.completed ? "Reopen" : "Complete"}</Button>
+      <div className="flex gap-2.5">
+        <Button onClick={afterSaving(onToggle)} className="flex-2 px-3!">
+          {!task.completed && <Check aria-hidden strokeWidth={2.4} className="size-4.5" />}
+          {task.completed ? "Reopen" : "Complete"}
+        </Button>
+        {!task.completed && <Button variant="quiet" onClick={afterSaving(onSnooze)} className="flex-1 px-3!">Tomorrow</Button>}
+        <Button variant="danger" onClick={onDelete} className="flex-1 px-3!">Delete</Button>
       </div>
     </aside>
   );

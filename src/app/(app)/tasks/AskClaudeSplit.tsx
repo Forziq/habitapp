@@ -35,17 +35,16 @@ export function AskClaudeSplit({ task }: { task: TaskItem }) {
   if (!queued) {
     return (
       <Button variant="quiet" onClick={run} disabled={busy} className="w-full">
-        <Sparkles aria-hidden strokeWidth={1.75} className="size-4" />
+        <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
         Ask Claude to split
       </Button>
     );
   }
   return (
-    <div role="status" className="flex items-center gap-3 rounded-card bg-accent-soft py-1.5 pl-3.5 pr-1.5">
-      <p className="text-small flex-1 font-semibold text-accent-text">Queued for Claude</p>
-      <Button variant="ghost" onClick={run} disabled={busy}>
-        Queued · Cancel
-      </Button>
+    <div role="status" className="flex min-h-12 items-center gap-2.5 rounded-button border border-accent bg-accent-soft pl-4 pr-1">
+      <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
+      <p className="flex-1 font-medium">Queued for Claude</p>
+      <Button variant="ghost" size="small" onClick={run} disabled={busy}>Cancel</Button>
     </div>
   );
 }

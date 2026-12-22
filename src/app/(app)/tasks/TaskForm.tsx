@@ -1,11 +1,11 @@
 "use client";
 
+import { CalendarArrowDown } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Checklist, SavedChecklist, checklistInput } from "@/components/Checklist";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
-import { UnderstoodChips, readQuickAdd, useUnderstood, whenLabel } from "@/components/QuickAdd";
+import { UnderstoodChips, readQuickAdd, useUnderstood } from "@/components/QuickAdd";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { recurrenceLabel } from "@/lib/recurrence";
@@ -18,7 +18,7 @@ import { TaskFields, draftChanges, draftInput, taskDraft, type ModuleOption, typ
 
 /** The Sheet's primary action submits this form. */
 const TASK_FORM_ID = "task-form";
-const formClass = "space-y-3.5 desk:space-y-4";
+const formClass = "flex flex-col gap-4";
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
 
@@ -87,9 +87,8 @@ function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
       <UnderstoodChips understood={typed} today={today} lists={lists} />
     </div>
   ) : settled && moved.words ? (
-    <div aria-live="polite" className="text-small flex flex-wrap items-center gap-x-1.5 text-ink-2">
-      {draft.dueDate && <Badge figure tone="accent">{whenLabel({ dueDate: draft.dueDate, dueTime: draft.dueTime || null }, today)}</Badge>}
-      understood from “{moved.words}”
+    <div aria-live="polite" className="-mt-1 flex items-center justify-between gap-3">
+      <p className="text-small text-ink-2">Understood from “{moved.words}”</p>
       <button
         type="button"
         onClick={() => {
@@ -97,7 +96,7 @@ function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
           setDraft(moved.from);
           setMoved(null);
         }}
-        className="-my-2 min-h-11 rounded-control px-1 font-semibold text-accent-text hover:underline"
+        className="-my-2 min-h-11 shrink-0 rounded-field px-1 text-sm font-semibold text-accent"
       >
         Keep as typed
       </button>
@@ -167,26 +166,29 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules 
         lists={lists}
         today={today}
         fixedRule={task.completed}
-        checklist={<SavedChecklist task={task} />}
+        checklist={
+          <>
+            <SavedChecklist task={task} />
+            <AskClaudeSplit task={task} />
+          </>
+        }
         modules={modules}
       />
-      <AskClaudeSplit task={task} />
-      <StuckButton task={task} />
-      <div className="flex gap-2 pt-1">
-        <Button variant="danger" onClick={onDelete} className="flex-1">
-          Delete task
-        </Button>
+      <div className="flex gap-3">
+        <StuckButton task={task} className="flex-1 px-3!" />
         {onSnooze && (
-          <Button variant="quiet" onClick={onSnooze} className="flex-1">
-            Move to tomorrow
+          <Button variant="quiet" aria-label="Move to tomorrow" onClick={onSnooze} className="flex-1 px-3!">
+            <CalendarArrowDown aria-hidden strokeWidth={1.8} className="size-4.5" />
+            Tomorrow
           </Button>
         )}
       </div>
+      <Button variant="ghost" onClick={onDelete} className="self-center text-danger!">Delete task</Button>
       <ConfirmSheet
         open={asking !== null}
         tone="choice"
-        title="Change a repeating task"
-        message={task.recurrence ? `“${task.title}” repeats: ${recurrenceLabel(task.recurrence)}.` : ""}
+        title="Change which ones?"
+        message={task.recurrence ? `${task.title} · ${recurrenceLabel(task.recurrence)}` : ""}
         confirmLabel="Just this one"
         onConfirm={() => asking && save(asking, "this")}
         alternative={{ label: "This and future", onClick: () => asking && void save(asking, "future") }}
@@ -198,7 +200,7 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules 
 
 export function NewTaskSheet({ open, onClose, ...form }: { open: boolean; onClose: () => void } & Omit<NewProps, "onDone">) {
   return (
-    <Sheet open={open} onClose={onClose} title="New task" detent="large" primaryAction={{ label: "Add", desktopLabel: "Add task", form: TASK_FORM_ID }}>
+    <Sheet open={open} onClose={onClose} title="New task" detent="large" primaryAction={{ label: "Add task", form: TASK_FORM_ID }}>
       <NewTaskForm {...form} onDone={onClose} />
     </Sheet>
   );

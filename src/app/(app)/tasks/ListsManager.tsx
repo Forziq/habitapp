@@ -1,14 +1,13 @@
 "use client";
 
-import { Inbox, Trash2 } from "lucide-react";
+import { arrayMove } from "@dnd-kit/sortable";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
-import { Button } from "@/components/Button";
+import { buttonClass } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { fieldClass } from "@/components/Field";
 import { IconButton } from "@/components/IconButton";
-import { ListGroup, ListRow } from "@/components/ListGroup";
-import { SortableGroup } from "@/components/SortableGroup";
 import { useToast } from "@/components/Toast";
 import { createList, deleteList, renameList, reorderLists } from "@/server/actions/lists";
 import type { ListItem } from "@/server/services/lists";
@@ -20,7 +19,6 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
   const [ordered, setOrder] = useOptimistic(userLists, (state, ids: number[]) =>
     ids.map((id) => state.find((l) => l.id === id)!).filter(Boolean),
   );
-  const [reordering, setReordering] = useState(false);
   const [newName, setNewName] = useState("");
   const [deleting, setDeleting] = useState<ListItem | null>(null);
 
@@ -57,84 +55,37 @@ export function ListsManager({ lists, currentView }: { lists: ListItem[]; curren
     if (currentView === String(list.id)) router.push("/tasks/inbox");
   }
 
+  const ids = ordered.map((list) => list.id);
+  const swap = (from: number, to: number) => reorder(arrayMove(ids, from, to));
+
   return (
-    <div className="space-y-3.5">
-      <div className="overflow-hidden rounded-card border border-line [&_ul]:rounded-none [&_ul]:border-0 [&_ul+ul]:border-t">
-        <ListGroup label="Inbox">
-          <ListRow
-            leading={<Inbox aria-hidden strokeWidth={1.75} className="size-5 text-ink-3" />}
-            title="Inbox"
-            trailing={<span className="text-small text-ink-3">Always first</span>}
-          />
-        </ListGroup>
-
-        {ordered.length > 0 && (
-          <SortableGroup
-            items={ordered}
-            label="Lists"
-            reordering={reordering}
-            onReorder={reorder}
-            nameOf={(list) => list.name}
-            renderRow={(list, reorderControls, handle) => (
-              <ListRow
-                as="div"
-                leading={handle}
-                title={
-                  <input
-                    aria-label={`Rename ${list.name}`}
-                    defaultValue={list.name}
-                    maxLength={40}
-                    onBlur={(e) => rename(list, e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                    className="text-body min-h-11 w-full min-w-0 rounded-control bg-transparent"
-                  />
-                }
-                trailing={
-                  reorderControls ?? (
-                    <>
-                      <span className="mono text-small text-ink-3">
-                        {list.openCount}
-                        <span className="sr-only"> open</span>
-                      </span>
-                      <IconButton
-                        variant="plain"
-                        label={`Delete ${list.name}`}
-                        onClick={() => setDeleting(list)}
-                        icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5" />}
-                        className="-mr-2 text-danger!"
-                      />
-                    </>
-                  )
-                }
-              />
-            )}
-          />
-        )}
-      </div>
-
+    <div className="flex flex-col gap-2.5">
+      <ul aria-label="Lists" className="flex flex-col gap-2.5">
+        {ordered.map((list, index) => (
+          <li key={list.id} className="flex gap-2">
+            <input
+              aria-label={`Rename ${list.name}`}
+              defaultValue={list.name}
+              maxLength={40}
+              onBlur={(e) => rename(list, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+              className={`${fieldClass} min-w-0 flex-1`}
+            />
+            <IconButton className="size-12! w-11!" label={`Move ${list.name} up`} disabled={index === 0} onClick={() => swap(index, index - 1)} icon={<ArrowUp aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+            <IconButton className="size-12! w-11!" label={`Move ${list.name} down`} disabled={index === ordered.length - 1} onClick={() => swap(index, index + 1)} icon={<ArrowDown aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+            <IconButton className="size-12! w-11!" label={`Delete ${list.name}`} onClick={() => setDeleting(list)} icon={<Trash2 aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+          </li>
+        ))}
+      </ul>
       <form onSubmit={add} className="flex gap-2">
         <label htmlFor="new-list" className="sr-only">New list</label>
-        <input
-          id="new-list"
-          value={newName}
-          maxLength={40}
-          placeholder="New list name"
-          onChange={(e) => setNewName(e.target.value)}
-          className={`${fieldClass} min-w-0 flex-1`}
-        />
-        <Button type="submit" variant="quiet" aria-label="Add list" disabled={newName.trim() === ""}>
-          Add
-        </Button>
+        <input id="new-list" value={newName} maxLength={40} placeholder="New list…" onChange={(e) => setNewName(e.target.value)} className={`${fieldClass} min-w-0 flex-1`} />
+        <button type="submit" aria-label="Add list" disabled={newName.trim() === ""} className={`${buttonClass("quiet")} w-11 px-0!`}>
+          <Plus aria-hidden strokeWidth={1.8} className="size-5" />
+        </button>
       </form>
-
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-small text-ink-3">Deleting a list moves its tasks to the Inbox.</p>
-        {ordered.length > 1 && (
-          <Button variant="ghost" onClick={() => setReordering(!reordering)}>{reordering ? "Finish" : "Reorder"}</Button>
-        )}
-      </div>
 
       <ConfirmSheet
         open={deleting !== null}
