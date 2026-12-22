@@ -1,29 +1,33 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarDays, HeartPulse, Minus, Pause, Pencil, Play, Plus, SkipForward, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState, type CSSProperties, type ReactNode } from "react";
+import { startTransition, useOptimistic, useState, type ReactNode } from "react";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { Card, SectionLabel, StatCard } from "@/components/Card";
+import { Card } from "@/components/Card";
 import { DayBar } from "@/components/DayBar";
 import { DaySquare } from "@/components/DaySquare";
 import { DeleteHabitSheet } from "@/components/DeleteHabitSheet";
-import { Figure, FigureUnit } from "@/components/Figure";
 import { EditHabitSheet } from "@/components/HabitForm";
 import { IconButton } from "@/components/IconButton";
-import { Menu } from "@/components/Menu";
+import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
+import { pressField } from "@/components/shell/press";
+import { StatTile } from "@/components/StatTile";
+import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { dayMonth, longDate, weekdayName } from "@/lib/dates";
+import { fullDate, longDate, shortDate, weekdayName } from "@/lib/dates";
 import { healthGoal } from "@/lib/health";
-import { countStep, dayState, isDone, scheduleLabel, singular, targetLabel, TYPE_NAMES, type DayState, type HabitDay } from "@/lib/habits";
+import { countStep, dayState, isDone, scheduleLabel, targetLabel, type DayState, type HabitDay } from "@/lib/habits";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
 import type { HabitHistory } from "@/server/services/habit-stats";
 import type { HabitSummary } from "@/server/services/habits";
-import { Legend, dayTooltip } from "../HabitsTable";
+import { dayTooltip } from "../HabitsTable";
 import { HabitChart } from "./HabitChart";
-import { NoteCard, PauseSheet, PausedCard, TimerCard } from "./HabitPanels";
+import { NoteField, PauseSheet, TimerCard } from "./HabitPanels";
 import { PastDaySheet, type DayChange } from "./PastDaySheet";
 import { QuitDetailView } from "./QuitDetailView";
 
@@ -48,6 +52,9 @@ export function HabitDetailView(props: Props) {
   return props.habit.type === "quit" ? <QuitDetailView {...props} /> : <TrackedHabitView {...props} />;
 }
 
+const plural = (n: number, thing: string) => (n === 1 ? thing : `${thing}s`);
+
+/** Today's tick, count or timer is the one big thing; the numbers and the history stand under it, or beside it on desktop. */
 function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays, ...server }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -58,9 +65,12 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
   const [pausing, setPausing] = useState(false);
 
   const isCount = habit.type === "count" || habit.type === "duration";
+  const averages = isCount && habit.schedule !== "weekly";
   const target = targetLabel(habit);
+  const all = weeks.flat();
 
   function log(date: string, value: number) {
+    if (date === today && value > habit.todayValue) pressField();
     startTransition(async () => {
       apply({ date, value, today });
       const result = await setHabitLog(habit.id, date, value);
@@ -76,8 +86,7 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
     });
   }
 
-  const skipToday = (skipped: boolean) =>
-    act(() => skipDay(habit.id, today, skipped), skipped ? `${habit.name} skipped today` : "Skip taken back");
+  const skipToday = (skipped: boolean) => act(() => skipDay(habit.id, today, skipped), skipped ? `${habit.name} skipped today` : "Skip taken back");
   const resume = () => act(() => pauseHabit(habit.id, null), `${habit.name} resumed`);
 
   /** A past day from the sheet: skip or value, then the note if it changed. */
@@ -101,169 +110,122 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
     });
   }
 
-  const kind = isCount ? `${TYPE_NAMES[habit.type]} · ${target} a day` : "Tick once";
-  const reminder = habit.reminderTime && ` · reminder ${habit.reminderTime}`;
-  const archiveLabel = habit.archived ? "Restore" : "Archive";
-  const all = weeks.flat();
-  const total = (state: DayState) => all.filter((day) => day.state === state && (state !== "missed" || day.date < today)).length;
-  const canSkip = !habit.archived && !habit.pausedUntil && !habit.doneToday && (habit.skippedToday || habit.skipsLeft > 0);
-  const skipLabel = habit.skippedToday ? "Undo skip" : "Skip today";
-  const pauseLabel = habit.pausedUntil ? "Resume" : "Pause";
-  const onPause = () => (habit.pausedUntil ? resume() : setPausing(true));
-  const present = (state: DayState) => all.some((day) => day.state === state);
+  const canSkip = !habit.archived && !habit.pausedUntil && !habit.doneToday && !habit.skippedToday && habit.skipsLeft > 0;
+  const skip: MenuItem[] = canSkip ? [{ label: "Skip today", icon: SkipForward, onSelect: () => skipToday(true) }] : [];
+  const rest: MenuItem[] = [
+    ...(habit.archived ? [] : [habit.pausedUntil ? { label: "Resume", icon: Play, onSelect: resume } : { label: "Pause until…", icon: Pause, onSelect: () => setPausing(true) }]),
+    { label: "Change a past day", icon: CalendarDays, onSelect: () => setFixing(today) },
+    habit.archived ? { label: "Restore", icon: ArchiveRestore, onSelect: () => setArchived(false) } : { label: "Archive", icon: Archive, onSelect: () => setArchived(true) },
+    { label: "Delete", icon: Trash2, tone: "danger", onSelect: () => setDeleting(true) },
+  ];
+
+  const hero = habit.pausedUntil ? (
+    <Resting icon={<Pause aria-hidden strokeWidth={1.8} className="size-6" />} title={`Paused until ${shortDate(habit.pausedUntil)}`} line="Not shown on Today, and the streak is kept" action={<Button variant="quiet" size="small" onClick={resume}>Resume</Button>} />
+  ) : habit.skippedToday ? (
+    <Resting icon={<SkipForward aria-hidden strokeWidth={1.8} className="size-6" />} title="Skipped today" line={habit.currentStreak > 0 ? "The streak is safe" : "Neither done nor missed"} action={<Button variant="quiet" size="small" onClick={() => skipToday(false)}>Undo skip</Button>} />
+  ) : habit.type === "duration" ? (
+    <TimerCard habit={habit} onLog={(value) => log(today, value)} />
+  ) : habit.type === "count" ? (
+    <CountCard habit={habit} onLog={(value) => log(today, value)} />
+  ) : (
+    <TickCard habit={habit} onLog={(value) => log(today, value)} />
+  );
 
   return (
-    <div className="space-y-4 desk:space-y-4.5">
+    <div className="flex flex-col gap-6">
       <PageHeader
-        title={habit.name}
-        emoji={habit.emoji}
+        title={habit.emoji ? `${habit.emoji} ${habit.name}` : habit.name}
         back={{ href: "/habits", label: "Habits" }}
-        subtitle={
-          <>
-            {habit.archived && "Archived · "}
-            {kind}
-            <span className={habit.schedule === "daily" ? "max-desk:hidden" : ""}> · {habit.schedule === "daily" ? "every day" : scheduleLabel(habit).toLowerCase()}</span>
-            {reminder}
-            {habit.healthMetric && " · Apple Health"}
-            <span className="max-desk:hidden"> · since {dayMonth(since)}</span>
-          </>
-        }
+        subtitle={[habit.archived && "Archived", scheduleLabel(habit), isCount && target, habit.healthMetric && "Apple Health"].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>
-            <Menu
-              label="More actions"
-              items={[
-                ...(canSkip ? [{ label: skipLabel, onSelect: () => skipToday(!habit.skippedToday) }] : []),
-                ...(habit.archived ? [] : [{ label: pauseLabel, onSelect: onPause }]),
-                { label: archiveLabel, onSelect: () => setArchived(!habit.archived) },
-                { label: "Change a past day", onSelect: () => setFixing(today) },
-                { label: "Delete", tone: "danger", onSelect: () => setDeleting(true) },
-              ]}
-            />
+            <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+            <Menu label="More actions" items={[...skip, ...rest]} />
           </>
         }
         desktopActions={
           <>
-            {canSkip && <Button variant="quiet" onClick={() => skipToday(!habit.skippedToday)}>{skipLabel}</Button>}
-            {!habit.archived && <Button variant="quiet" onClick={onPause}>{pauseLabel}</Button>}
-            <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>
-            <Button variant="quiet" onClick={() => setArchived(!habit.archived)}>{archiveLabel}</Button>
-            <Button variant="danger" onClick={() => setDeleting(true)}>Delete</Button>
+            {canSkip && <Button variant="quiet" size="small" onClick={() => skipToday(true)}>Skip today</Button>}
+            <Button variant="quiet" size="small" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden strokeWidth={1.8} className="size-4" />
+              Edit
+            </Button>
+            <Menu label="More actions" items={rest} />
           </>
         }
       />
 
-      <PausedCard habit={habit} onResume={resume} />
-
-      <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1fr)_300px] desk:grid-rows-[auto_auto_1fr] desk:gap-4 desk:space-y-0">
-        <Card className="grid grid-cols-3 divide-x divide-line desk:hidden">
-          <SmallStat label={habit.streakUnit === "week" ? "Weeks" : "Streak"}><Figure value={habit.currentStreak} /></SmallStat>
-          <SmallStat label="Best"><Figure value={habit.bestStreak} /></SmallStat>
-          <SmallStat label="30 days"><Percent value={last30.percent} /></SmallStat>
-        </Card>
-        <div className="grid grid-cols-4 gap-3 max-desk:hidden">
-          <StatCard size="md" label={habit.streakUnit === "week" ? "Streak in weeks" : "Streak"}><Figure value={habit.currentStreak} /></StatCard>
-          <StatCard size="md" index={1} label="Best streak"><Figure value={habit.bestStreak} /></StatCard>
-          <StatCard size="md" index={2} label="Last 30 days"><Percent value={last30.percent} /></StatCard>
-          <StatCard size="md" index={3} label={isCount && habit.schedule !== "weekly" ? (habit.type === "duration" ? "Minutes a day" : "Daily average") : "Times done"}>
-            {isCount && habit.schedule !== "weekly" ? (average === null ? "—" : average.toLocaleString("en-GB", { maximumFractionDigits: average < 100 ? 1 : 0 })) : <Figure value={timesDone} />}
-          </StatCard>
+      <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] desk:items-start">
+        <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
+          {hero}
+          {habit.fromHealthToday && (
+            <div className="row flex min-h-16 items-center gap-3 rounded-row px-4 py-2.5">
+              <HeartPulse aria-hidden strokeWidth={1.8} className="size-5 shrink-0" />
+              <p className="flex-1 font-medium">Ticked by Apple Health</p>
+              <Badge tone="good">Auto</Badge>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            <StatTile label="Streak" note={plural(habit.currentStreak, habit.streakUnit)}>{habit.currentStreak}</StatTile>
+            <StatTile label="Best" note={plural(habit.bestStreak, habit.streakUnit)}>{habit.bestStreak}</StatTile>
+            {averages ? (
+              <StatTile label="Average" note={habit.type === "duration" ? "min a day" : "a day"}>{average === null ? "–" : average.toLocaleString("en-GB", { maximumFractionDigits: average < 100 ? 1 : 0 })}</StatTile>
+            ) : (
+              <StatTile label="30 days" note={`${last30.done} of ${last30.due}`}>{last30.percent === null ? "–" : `${last30.percent}%`}</StatTile>
+            )}
+          </div>
+          <NoteField key={habit.noteToday} habit={habit} today={today} />
+          <div className="max-desk:order-1">
+            <Section label="Details">
+              <dl className="glass flex flex-col divide-y divide-line rounded-panel px-5 py-2">
+                {isCount && <Detail term="Target">{target}</Detail>}
+                <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
+                {habit.weekProgress && <Detail term="This week">{habit.weekProgress.done} of {habit.weekProgress.target}</Detail>}
+                <Detail term="Reminder">{habit.reminderTime ? <span className="mono">{habit.reminderTime}</span> : "None"}</Detail>
+                {habit.healthMetric && habit.healthThreshold && <Detail term="Apple Health">{healthGoal(habit.healthMetric, habit.healthThreshold)}</Detail>}
+                <Detail term="Skips left this week">{habit.skipsLeft}</Detail>
+                <Detail term="Started">{fullDate(since)}</Detail>
+                {averages && last30.percent !== null && <Detail term="Last 30 days">{last30.percent}%</Detail>}
+                <Detail term={isCount ? "Days logged" : "Times done"}>{(isCount ? loggedDays : timesDone).toLocaleString("en-GB")}</Detail>
+              </dl>
+            </Section>
+          </div>
         </div>
 
-        <aside className="space-y-4 desk:col-start-2 desk:row-span-3 desk:row-start-1">
-          {habit.skippedToday ? (
-            <Card index={1} as="section" aria-label="Today" className="flex items-center gap-3 px-4 py-3.5 desk:block desk:p-4">
-              <div className="flex-1">
-                <h2 className="text-label text-ink-3">Today</h2>
-                <p className="text-title mt-1 desk:mt-2">Skipped</p>
-                <p className="text-small mt-0.5 text-ink-2">{habit.currentStreak > 0 ? `It won’t break your ${habit.currentStreak}-${habit.streakUnit} streak.` : "Neither done nor missed."}</p>
+        <div className="flex min-w-0 flex-col gap-6">
+          {isCount && <HabitChart habit={habit} days={days} weeks={weeks} today={today} />}
+
+          <Section label={`Last ${PHONE_WEEKS} weeks`} title="Six weeks" className="desk:hidden">
+            <Card className="p-3.5">
+              <div aria-hidden className="text-tick mb-1.5 grid grid-cols-7 text-center text-ink-2">
+                {weeks[0].map(({ date }) => <span key={date}>{weekdayName(date)[0]}</span>)}
               </div>
-              <Button variant="quiet" onClick={() => skipToday(false)} className="desk:mt-3.5 desk:w-full">Undo skip</Button>
+              <div className="grid grid-cols-7">
+                {weeks.slice(-PHONE_WEEKS).flat().map((day) => <CalendarCell key={day.date} habit={habit} day={day} today={today} onOpen={() => setFixing(day.date)} />)}
+              </div>
+              <Key states={all.map((day) => day.state)} />
             </Card>
-          ) : habit.type === "duration" ? (
-            <TimerCard habit={habit} onLog={(value) => log(today, value)} />
-          ) : (
-            <TodayCard habit={habit} onLog={(value) => log(today, value)} />
-          )}
-          <NoteCard key={habit.noteToday} habit={habit} today={today} index={2} />
-          <Card index={3} as="section" aria-labelledby="details-heading" className="max-desk:hidden">
-            <h2 id="details-heading" className="text-head px-4 py-3">Details</h2>
-            <dl>
-              <Detail term="Type">{TYPE_NAMES[habit.type]}</Detail>
-              {isCount && <Detail term="Target" figure>{target}</Detail>}
-              <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
-              {habit.weekProgress && <Detail term="This week" figure>{`${habit.weekProgress.done} / ${habit.weekProgress.target}`}</Detail>}
-              <Detail term="Reminder" figure={habit.reminderTime !== null}>{habit.reminderTime ?? "None"}</Detail>
-              <Detail term="Apple Health">{habit.healthMetric && habit.healthThreshold ? healthGoal(habit.healthMetric, habit.healthThreshold) : "Off"}</Detail>
-              {habit.fromHealthToday && <Detail term="Today">Ticked by Apple Health</Detail>}
-              <Detail term="Skips left this week" figure>{habit.skipsLeft}</Detail>
-              <Detail term="Days logged" figure>{loggedDays.toLocaleString("en-GB")}</Detail>
-            </dl>
-          </Card>
-        </aside>
+          </Section>
 
-        {isCount && <HabitChart habit={habit} days={days} weeks={weeks} today={today} />}
-
-        <section aria-labelledby="calendar-heading" className="space-y-2 desk:hidden">
-          <SectionLabel
-            id="calendar-heading"
-            trailing={canSkip ? <Button variant="ghost" onClick={() => skipToday(!habit.skippedToday)} className="-my-3 -mr-2 ml-auto">{skipLabel}</Button> : undefined}
-          >
-            Last {PHONE_WEEKS} weeks
-          </SectionLabel>
-          <Card index={2} className="p-2">
-            <div aria-hidden className="text-tick mb-0.5 grid grid-cols-7 text-center text-ink-3">
-              {weeks[0].map(({ date }) => <span key={date}>{weekdayName(date)[0]}</span>)}
-            </div>
-            <div className="grid grid-cols-7">
-              {weeks.slice(-PHONE_WEEKS).map((week, row) =>
-                week.map((day) => <CalendarCell key={day.date} habit={habit} day={day} today={today} row={row} onOpen={() => setFixing(day.date)} />),
+          <Card as="section" aria-label="Last 12 weeks" className="p-6 max-desk:hidden">
+            <h2 className="eyebrow">Twelve weeks</h2>
+            <div className="mt-4 grid grid-flow-col grid-rows-7 gap-[5px]">
+              {weeks.map((week) =>
+                week.map((day) =>
+                  day.date > today ? (
+                    <span key={day.date} className="h-5.5" />
+                  ) : (
+                    // The mouse's shortcut; "Change a past day" is the keyboard's way in.
+                    <button key={day.date} type="button" tabIndex={-1} aria-hidden onClick={() => setFixing(day.date)}>
+                      <DaySquare state={day.state} title={dayTooltip(habit, day)} today={day.date === today} className="h-5.5 w-full rounded-tag" />
+                    </button>
+                  ),
+                ),
               )}
             </div>
+            <p className="text-small mt-4 text-ink-2">Full: done{isCount && " · half: part"} · dashed: skipped or paused · faint: missed</p>
           </Card>
-        </section>
-
-        <Card index={5} as="section" aria-labelledby="weeks-heading" className="self-start p-4 max-desk:hidden desk:col-start-1">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="weeks-heading" className="text-head">Last 12 weeks</h2>
-            <div className="text-small flex items-center gap-3.5 text-ink-2">
-              <Legend state="done">Done</Legend>
-              {isCount && <Legend state="part">Part</Legend>}
-              {present("skipped") && <Legend state="skipped">Skipped</Legend>}
-              {present("paused") && <Legend state="paused">Paused</Legend>}
-              <Legend state="missed">Missed</Legend>
-            </div>
-          </div>
-          <div className="mt-3.5 flex flex-wrap gap-x-2.5 gap-y-4">
-            <div aria-hidden className="text-tick grid grid-rows-[repeat(7,18px)] items-center gap-1 text-ink-3">
-              {weeks[0].map(({ date }, row) => <span key={date}>{row % 2 === 0 && weekdayName(date).slice(0, 3)}</span>)}
-            </div>
-            <div className="flex gap-1">
-              {weeks.map((week, column) => (
-                <div key={week[0].date} className="grid grid-rows-[repeat(7,18px)] gap-1">
-                  {week.map((day, row) =>
-                    day.date > today ? (
-                      <span key={day.date}>{day.state === "paused" && <DaySquare state="paused" title={dayTooltip(habit, day)} className="size-[18px] rounded-badge" />}</span>
-                    ) : (
-                      // The mouse's shortcut; "Change a past day" is the keyboard's way in.
-                      <button key={day.date} type="button" tabIndex={-1} aria-hidden onClick={() => setFixing(day.date)}>
-                        <DaySquare state={day.state} index={(column + row) / 2} title={dayTooltip(habit, day)} today={day.date === today} className="size-[18px] rounded-badge" />
-                      </button>
-                    ),
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="text-small ml-6 flex flex-col items-start gap-2 text-ink-2">
-              <Total value={total("done")}>full days</Total>
-              {isCount && <Total value={total("part")}>part days</Total>}
-              {present("skipped") && <Total value={total("skipped")}>skipped</Total>}
-              <Total value={total("missed")}>missed</Total>
-              <Button variant="ghost" onClick={() => setFixing(today)} className="-ml-2 mt-auto">Change a past day</Button>
-            </div>
-          </div>
-        </Card>
+        </div>
       </div>
 
       <EditHabitSheet open={editing} habit={habit} onClose={() => setEditing(false)} />
@@ -289,114 +251,101 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
   );
 }
 
-function Percent({ value }: { value: number | null }) {
-  if (value === null) return "—";
+function Detail({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <>
-      <Figure value={value} />
-      <FigureUnit className="text-[0.54em]">%</FigureUnit>
-    </>
-  );
-}
-
-function SmallStat({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="px-3.5 py-3">
-      <h2 className="text-label text-ink-3">{label}</h2>
-      <p className="mono mt-1.5 text-[1.625rem] font-semibold leading-8">{children}</p>
-    </div>
-  );
-}
-
-function Detail({ term, figure, children }: { term: string; figure?: boolean; children: ReactNode }) {
-  return (
-    <div className="text-small flex min-h-11 items-center justify-between gap-4 border-t border-line px-4 py-1.5">
+    <div className="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
       <dt className="text-ink-2">{term}</dt>
-      <dd className={figure ? "mono" : ""}>{children}</dd>
+      <dd className="text-right font-medium">{children}</dd>
     </div>
   );
 }
 
-function Total({ value, children }: { value: number; children: ReactNode }) {
+/** Today when there is nothing to tick: skipped or paused. */
+function Resting({ icon, title, line, action }: { icon: ReactNode; title: string; line: string; action: ReactNode }) {
   return (
-    <span>
-      <b className="mono text-ink">{value}</b> {children}
-    </span>
+    <Card as="section" hero aria-label="Today" className="flex items-center gap-4 p-5">
+      {icon}
+      <div className="min-w-0 flex-1">
+        <p className="text-lg font-semibold">{title}</p>
+        <p className="text-small text-ink-2">{line}</p>
+      </div>
+      {action}
+    </Card>
   );
 }
 
-function TodayCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
-  const { todayValue, target, unit, doneToday } = habit;
-  if (habit.type === "check") {
-    return (
-      <Card index={1} as="section" aria-label="Today" className="flex items-center gap-3 px-4 py-3.5 desk:block desk:p-4">
-        <div className="flex-1">
-          <h2 className="text-label text-ink-3">Today</h2>
-          <p className="text-title mt-1 desk:mt-2">{doneToday ? "Done" : habit.weekProgress ? `${habit.weekProgress.done} of ${habit.weekProgress.target} this week` : habit.scheduledToday ? "Not done yet" : "Not due today"}</p>
-        </div>
-        <Button variant={doneToday ? "quiet" : "primary"} onClick={() => onLog(doneToday ? 0 : 1)} className="desk:mt-3.5 desk:w-full">
-          {doneToday ? "Untick" : "Tick"}
-        </Button>
-      </Card>
-    );
-  }
+function TickCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
+  const { doneToday, weekProgress, name } = habit;
+  const line = doneToday ? "Tap to undo" : weekProgress ? `${weekProgress.done} of ${weekProgress.target} this week` : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
+  return (
+    <Card as="section" hero aria-label="Today">
+      <button type="button" aria-pressed={doneToday} aria-label={`Mark ${name} ${doneToday ? "not done" : "done"}`} onClick={() => onLog(doneToday ? 0 : 1)} className="flex w-full items-center gap-5 rounded-hero p-5 text-left transition-[scale] duration-fast active:scale-[0.98] desk:p-7">
+        <TickMark done={doneToday} className="size-17 shrink-0 [&_svg]:size-9" />
+        <span>
+          <span className="text-title block">{doneToday ? "Done today" : "Tick today"}</span>
+          <span className="text-small mt-0.5 block text-ink-2">{line}</span>
+        </span>
+      </button>
+    </Card>
+  );
+}
 
+function CountCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
+  const { todayValue, target, unit } = habit;
   const step = countStep(target);
   const total = target.toLocaleString("en-GB");
-  const add = () => onLog(todayValue + step);
-  const remove = () => onLog(Math.max(0, todayValue - step));
+  const figure = todayValue.toLocaleString("en-GB");
   return (
-    <Card index={1} as="section" aria-label="Today" className="flex items-center gap-3 px-4 py-3.5 desk:block desk:p-4">
-      <div className="min-w-0 flex-1">
-        <h2 className="text-label text-ink-3">Today</h2>
-        <p className="figure-md mt-1 desk:mt-2 desk:text-[2.5rem] desk:leading-11">
-          <Figure value={todayValue} />
-          <FigureUnit className="text-base desk:hidden">{` / ${total}${unit ? ` ${unit}` : ""}`}</FigureUnit>
-          <FigureUnit className="text-lg max-desk:hidden">{` / ${total}`}</FigureUnit>
+    <Card as="section" hero aria-label="Today" className="flex flex-col gap-5 p-5 desk:p-7">
+      <div className="flex items-center justify-between gap-2">
+        <IconButton label={`Decrease by ${step}`} disabled={todayValue <= 0} onClick={() => onLog(Math.max(0, todayValue - step))} icon={<Minus aria-hidden strokeWidth={1.8} className="size-5" />} />
+        <p className="mono min-w-0 text-center font-medium">
+          <span className={figure.length > 4 ? "text-[2.75rem] leading-tight" : "text-[4.25rem] leading-tight"}>{figure}</span>
+          <span className="ml-2 text-xl text-ink-2">of {total}</span>
         </p>
+        <IconButton label={`Increase by ${step}`} onClick={() => onLog(todayValue + step)} icon={<Plus aria-hidden strokeWidth={1.8} className="size-5" />} />
       </div>
-      <div className="flex gap-3 desk:hidden">
-        <IconButton label={`Decrease by ${step}`} disabled={todayValue <= 0} onClick={remove} icon={<Minus aria-hidden strokeWidth={1.75} className="size-5" />} />
-        <IconButton variant="primary" label={`Increase by ${step}`} onClick={add} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />
-      </div>
-      <div className="max-desk:hidden">
-        <div className="mt-3">
-          <DayBar tone="ring" fraction={todayValue / target} label={`${todayValue} of ${total}`} />
-        </div>
-        <div className="mt-3.5 flex gap-2">
-          <Button variant="quiet" disabled={todayValue <= 0} onClick={remove} className="flex-1">− {step}</Button>
-          <Button onClick={add} className="flex-1">+ {step}{unit ? ` ${step === 1 ? singular(unit) : unit}` : ""}</Button>
-        </div>
-      </div>
+      <DayBar fraction={todayValue / target} label={`${figure} of ${total}${unit ? ` ${unit}` : ""}`} />
+      {habit.doneToday && <span className="self-center"><Badge tone="good">Done</Badge></span>}
     </Card>
   );
 }
 
 const CELLS: Record<DayState, string> = {
-  done: "bg-accent text-on-accent",
-  part: "bg-accent-soft text-accent-text inset-ring-[1.5px] inset-ring-accent-ring",
-  skipped: "text-ink-2 inset-ring-[1.5px] inset-ring-line-strong group-hover:bg-raised",
-  paused: "bg-paused text-ink-2 group-hover:bg-raised",
-  missed: "text-ink-2 group-hover:bg-raised",
-  off: "text-ink-3 group-hover:bg-raised",
+  done: "bg-ink text-ground",
+  part: "bg-track inset-ring-2 inset-ring-ink",
+  skipped: "border border-dashed border-ink-3 text-ink-2",
+  paused: "bg-track text-ink-2",
+  missed: "text-ink-2 inset-ring inset-ring-ink-3",
+  off: "text-ink-2",
 };
+const KEY: [state: DayState, name: string][] = [["done", "Done"], ["part", "Part"], ["skipped", "Skipped"], ["paused", "Paused"], ["missed", "Missed"]];
 
-function CalendarCell({ habit, day, today, row, onOpen }: { habit: HabitSummary; day: HabitDay; today: string; row: number; onOpen: () => void }) {
-  const number = Number(day.date.slice(8));
-  // The gap between days belongs to the button, so it stays 44 px wide on the smallest phones.
-  const slot = "flex h-12 w-full p-0.5";
-  const shape = "square mono flex flex-1 items-center justify-center rounded-control text-xs transition-colors duration-fast";
-  const style = { "--i": row } as CSSProperties;
-  if (day.date > today) {
-    return (
-      <span aria-hidden className={slot}>
-        <span style={style} className={`${shape} text-ink-3 ${day.state === "paused" ? "bg-paused" : ""}`}>{number}</span>
-      </span>
-    );
-  }
+/** What the discs mean, for the ones that are on the page. */
+function Key({ states }: { states: DayState[] }) {
   return (
-    <button type="button" aria-label={`${longDate(day.date)}, ${dayTooltip(habit, day).split(" · ").slice(1).join(", ")}`} onClick={onOpen} className={`group ${slot} rounded-control`}>
-      <span style={style} className={`${shape} ${CELLS[day.state]} ${day.date === today ? "inset-ring-2! inset-ring-ink!" : ""}`}>{number}</span>
+    <div className="text-small mt-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-ink-2">
+      {KEY.filter(([state]) => states.includes(state)).map(([state, name]) => (
+        <span key={state} className="flex items-center gap-1.5">
+          <span aria-hidden className={`size-3 rounded-full ${CELLS[state]}`} />
+          {name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function CalendarCell({ habit, day, today, onOpen }: { habit: HabitSummary; day: HabitDay; today: string; onOpen: () => void }) {
+  const number = Number(day.date.slice(8));
+  const inside = day.state === "skipped" ? "–" : day.state === "paused" ? "II" : number;
+  const disc = "mono grid size-[34px] place-items-center rounded-full text-xs";
+  if (day.date > today) {
+    return <span aria-hidden className="grid h-11 place-items-center"><span className={`${disc} text-ink-3 ${day.state === "paused" ? "bg-track" : ""}`}>{day.state === "paused" ? "II" : number}</span></span>;
+  }
+  const current = day.date === today ? "outline-2 outline-offset-2 outline-accent" : "";
+  return (
+    <button type="button" aria-label={`${longDate(day.date)}, ${dayTooltip(habit, day).split(" · ").slice(1).join(", ")}`} onClick={onOpen} className="grid h-11 place-items-center rounded-field">
+      <span className={`${disc} ${CELLS[day.state]} ${current}`}>{inside}</span>
     </button>
   );
 }

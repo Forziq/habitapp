@@ -26,7 +26,7 @@ export type DayChange = { date: string; value: number; skipped: boolean; note: s
 /** Fixes one day: its value, a skip, and its note. */
 export function PastDaySheet({ date, onClose, ...form }: Props) {
   return (
-    <Sheet open={date !== null} onClose={onClose} title="Change a day" primaryAction={{ label: "Save", form: FORM_ID }}>
+    <Sheet open={date !== null} onClose={onClose} title="Change a day" intro={form.habit.name} primaryAction={{ label: "Save", form: FORM_ID }}>
       {date && <PastDayForm key={date} start={date} {...form} />}
     </Sheet>
   );
@@ -47,7 +47,7 @@ function PastDayForm({ habit, start, days, today, onSave }: Omit<Props, "date" |
         e.preventDefault();
         onSave({ date, value: skipped ? 0 : Number(value), skipped, note });
       }}
-      className="grid grid-cols-2 gap-x-2.5 gap-y-3.5"
+      className="grid grid-cols-2 gap-x-3 gap-y-4"
     >
       <Field
         id="past-day"
@@ -90,9 +90,9 @@ function PastDayForm({ habit, start, days, today, onSave }: Omit<Props, "date" |
         />
       )}
       <div className="col-span-2 flex min-h-11 items-center gap-3">
-        <span aria-hidden className="flex-1">
+        <span aria-hidden className="flex-1 font-medium">
           Skipped
-          <span className="text-small block text-ink-2">Neither done nor missed. One a week.</span>
+          <span className="text-small block font-normal text-ink-2">Neither done nor missed. One a week.</span>
         </span>
         <Toggle id="past-day-skipped" label="Skipped, neither done nor missed" checked={skipped} onChange={setSkipped} />
       </div>

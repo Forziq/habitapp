@@ -1,51 +1,65 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { startTransition, useOptimistic, useState, type CSSProperties } from "react";
+import { ArrowDownUp, Archive, Plus, Sprout } from "lucide-react";
+import { startTransition, useOptimistic, useState, type ReactNode } from "react";
+import { Badge } from "@/components/Badge";
+import { Bars } from "@/components/Bars";
 import { Button } from "@/components/Button";
-import { Card, StatCard } from "@/components/Card";
+import { Card } from "@/components/Card";
 import { DeleteHabitSheet } from "@/components/DeleteHabitSheet";
 import { EmptyState } from "@/components/EmptyState";
-import { Figure, FigureUnit } from "@/components/Figure";
 import { NewHabitSheet } from "@/components/HabitForm";
-import { HabitName } from "@/components/HabitName";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
+import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { Ring } from "@/components/Ring";
+import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { pressField } from "@/components/shell/press";
 import { SortableGroup } from "@/components/SortableGroup";
 import { useToast } from "@/components/Toast";
+import { useHabitActions } from "@/components/useHabitActions";
 import { shortDate, weekdayName } from "@/lib/dates";
 import { scheduleLabel, targetLabel } from "@/lib/habits";
 import { reorderHabits, setHabitArchived } from "@/server/actions/habits";
 import type { HabitCard, HabitOverview } from "@/server/services/habit-stats";
+import { Tick } from "../cockpit/parts";
 import { HabitsTable } from "./HabitsTable";
 
 type Props = Pick<HabitOverview, "thisWeek" | "last30"> & { today: string; active: HabitCard[]; archived: HabitCard[] };
 
-/** "Every day · 8 glasses · 10:00", "Paused until Mon 28 Dec" or "Quit · 3 slips" */
+const plural = (n: number, thing: string) => `${n} ${n === 1 ? thing : `${thing}s`}`;
+
+/** "Every day · 8 glasses · 6 days": the schedule and the streak. */
 function summary(habit: HabitCard): string {
   if (habit.pausedUntil) return `Paused until ${shortDate(habit.pausedUntil)}`;
-  if (habit.type === "quit") return `Quit · ${habit.slips} ${habit.slips === 1 ? "slip" : "slips"}`;
-  return [scheduleLabel(habit), targetLabel(habit), habit.reminderTime].filter(Boolean).join(" · ");
+  if (habit.type === "quit") return `Quit · ${plural(habit.slips, "slip")}`;
+  return [scheduleLabel(habit), targetLabel(habit), habit.currentStreak > 0 && plural(habit.currentStreak, habit.streakUnit)].filter(Boolean).join(" · ");
 }
 
-/** What the figure on the right counts. */
-function streakCaption(habit: HabitCard): string {
-  if (habit.type === "quit") return habit.currentStreak === 1 ? "day clean" : "days clean";
-  return `${habit.streakUnit} streak`;
+/** Today in words, or the tick while there is one to give. */
+function TodayState({ habit, onTick }: { habit: HabitCard; onTick: () => void }) {
+  if (habit.pausedUntil) return <Badge tone="dashed">Paused</Badge>;
+  if (habit.type === "quit") return <Badge tone="good">{plural(habit.currentStreak, "day")}</Badge>;
+  if (habit.skippedToday) return <Badge tone="dashed">Skipped today</Badge>;
+  if (habit.doneToday) return <Badge tone="good">Done</Badge>;
+  if (habit.type !== "check") return habit.dueToday || habit.todayValue > 0 ? <Badge>{habit.todayValue.toLocaleString("en-GB")} of {habit.target.toLocaleString("en-GB")}</Badge> : null;
+  if (habit.weekProgress && habit.weekProgress.done >= habit.weekProgress.target) return <Badge>{habit.weekProgress.done} of {habit.weekProgress.target} this week</Badge>;
+  if (!habit.dueToday) return <Badge>Not today</Badge>;
+  return <span className="-mr-2.5"><Tick done={false} label={`Mark ${habit.name} done`} onPress={onTick} /></span>;
 }
 
+/** Habits: this week big, then each with its last 30 days and how today stands. */
 export function HabitsView({ today, active, archived, thisWeek, last30 }: Props) {
   const toast = useToast();
+  const { list, toggle } = useHabitActions(active, today);
   const [show, setShow] = useState<"active" | "archived">("active");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<HabitCard | null>(null);
   const [reordering, setReordering] = useState(false);
-  const [ordered, setOrder] = useOptimistic(active, (state, ids: number[]) =>
-    ids.map((id) => state.find((h) => h.id === id)!).filter(Boolean),
-  );
+  const [order, setOrder] = useOptimistic<number[] | null, number[]>(null, (_, ids) => ids);
+  const ordered = order ? order.map((id) => list.find((h) => h.id === id)!).filter(Boolean) : list;
 
   function reorder(ids: number[]) {
     startTransition(async () => {
@@ -63,136 +77,126 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
     });
   }
 
-  const change = <WeekChange change={thisWeek.change} />;
+  if (reordering) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Reorder" subtitle="This order is used on Today too" back={{ href: "/habits", label: "Habits" }} actions={<Button size="small" onClick={() => setReordering(false)}>Done</Button>} />
+        <div className="desk:max-w-160">
+          <SortableGroup
+            items={ordered}
+            label="Habits"
+            reordering
+            onReorder={reorder}
+            nameOf={(habit) => habit.name}
+            renderRow={(habit, controls) => <ListRow as="div" leading={<Emoji habit={habit} />} title={habit.name} trailing={controls} />}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const add = <Plus aria-hidden strokeWidth={1.8} className="size-5" />;
+  const choices = (id: string, className: string) => (
+    <SegmentedControl name={id} legend="Show" hideLegend options={[{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }]} value={show} onChange={setShow} className={className} />
+  );
+  const any = active.length > 0 || archived.length > 0;
 
   return (
-    <div className="space-y-4.5 desk:space-y-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Habits"
-        eyebrow={`${active.length} active · ${archived.length} archived`}
-        actions={<IconButton label="New habit" onClick={() => setCreating(true)} icon={<Plus aria-hidden strokeWidth={1.75} className="size-5" />} />}
+        back={{ href: "/track", label: "Track" }}
+        actions={
+          any && (
+            <>
+              <IconButton label="New habit" onClick={() => setCreating(true)} icon={add} />
+              {active.length > 1 && <Menu label="More" items={[{ label: "Reorder", icon: ArrowDownUp, onSelect: () => setReordering(true) }]} />}
+            </>
+          )
+        }
         desktopActions={
-          <>
-            <SegmentedControl
-              name="habits-show-desktop"
-              legend="Show"
-              hideLegend
-              options={[{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }]}
-              value={show}
-              onChange={setShow}
-              className="w-60"
-            />
-            <Button onClick={() => setCreating(true)}>
-              <Plus aria-hidden strokeWidth={1.75} className="size-5" />
-              New habit
-            </Button>
-          </>
+          any && (
+            <>
+              {choices("habits-show-desktop", "w-52")}
+              {active.length > 1 && (
+                <Button variant="quiet" size="small" onClick={() => setReordering(true)}>
+                  <ArrowDownUp aria-hidden strokeWidth={1.8} className="size-4.5" />
+                  Reorder
+                </Button>
+              )}
+              <Button size="small" onClick={() => setCreating(true)}>
+                {add}
+                New habit
+              </Button>
+            </>
+          )
         }
       />
 
-      {active.length > 0 && (
-        <>
-          <Card as="section" aria-label="This week" className="px-4 py-3.5 desk:hidden">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <h2 className="text-label text-ink-3">This week</h2>
-                <p className="mono mt-1.5 text-[2rem] font-semibold leading-9"><Percent value={thisWeek.percent} /></p>
-              </div>
-              <p className="text-small text-right text-ink-2">
-                {thisWeek.done} of {thisWeek.due} ticks
-                <br />
-                {change}
-              </p>
-            </div>
-            <WeekBars days={thisWeek.days} today={today} />
-          </Card>
-
-          <div className="grid grid-cols-3 gap-3 max-desk:hidden">
-            <StatCard label="This week" note={change}><Percent value={thisWeek.percent} /></StatCard>
-            <StatCard label="Last 30 days" index={1} note={`${last30.done} of ${last30.due} ticks`}><Percent value={last30.percent} /></StatCard>
-          </div>
-        </>
-      )}
-
-      <SegmentedControl
-        name="habits-show"
-        legend="Show"
-        hideLegend
-        options={[{ value: "active", label: `Active · ${active.length}` }, { value: "archived", label: `Archived · ${archived.length}` }]}
-        value={show}
-        onChange={setShow}
-        className="desk:hidden"
-      />
+      {active.length > 0 && <Week thisWeek={thisWeek} last30={last30} today={today} />}
+      {any && choices("habits-show", "desk:hidden")}
 
       {show === "archived" ? (
         archived.length === 0 ? (
-          <EmptyState title="Nothing archived" message="Archived habits keep their history and wait here." />
+          <EmptyState icon={Archive} title="Nothing archived" message="Archived habits keep their history and wait here." />
         ) : (
           <ListGroup label="Archived habits">
             {archived.map((habit) => (
-              <ListRow
-                key={habit.id}
-                title={<span className="font-medium"><HabitName habit={habit} /></span>}
-                subtitle={summary(habit)}
-                trailing={
-                  <>
-                    <Button variant="ghost" aria-label={`Restore ${habit.name}`} onClick={() => setArchived(habit, false)}>Restore</Button>
-                    <Button variant="ghost" aria-label={`Delete ${habit.name}`} onClick={() => setDeleting(habit)} className="text-danger!">Delete</Button>
-                  </>
-                }
-              />
+              <li key={habit.id} className="flex flex-col gap-3 border-t border-line px-4 py-4 first:border-t-0 desk:flex-row desk:items-center desk:justify-between">
+                <div>
+                  <p className="font-medium">{habit.name}</p>
+                  <p className="text-small mt-0.5 text-ink-2">{summary(habit)} · {plural(habit.loggedDays, "day")} kept</p>
+                </div>
+                <div className="flex gap-2.5">
+                  <Button variant="quiet" size="small" aria-label={`Restore ${habit.name}`} onClick={() => setArchived(habit, false)}>Restore</Button>
+                  <Button variant="danger" size="small" aria-label={`Delete ${habit.name}`} onClick={() => setDeleting(habit)}>Delete</Button>
+                </div>
+              </li>
             ))}
           </ListGroup>
         )
       ) : ordered.length === 0 ? (
-        <EmptyState title="No habits yet" message="Start with one small thing.">
-          <Button variant="quiet" onClick={() => setCreating(true)}>Add a habit</Button>
+        <EmptyState icon={Sprout} ring title="Start with one small thing">
+          <Button onClick={() => setCreating(true)}>{add}Add a habit</Button>
         </EmptyState>
       ) : (
         <>
-          <div className="desk:hidden">
-            <SortableGroup
-              items={ordered}
-              label="Habits"
-              reordering={reordering}
-              onReorder={reorder}
-              nameOf={(habit) => habit.name}
-              renderRow={(habit, reorderControls) => {
-                const index = ordered.indexOf(habit);
-                return (
-                  <ListRow
-                    as="div"
-                    href={`/habits/${habit.id}`}
-                    index={index}
-                    chevron={!reordering}
-                    leading={
-                      <Ring value={habit.last30 ?? 0} target={100} index={index} label={habit.type === "quit" ? "Quit habit, no ticks" : habit.last30 === null ? "Nothing due yet" : `${habit.last30}% over the last 30 days`}>
-                        <span className="mono text-[0.6875rem] font-semibold">{habit.last30 ?? "—"}</span>
-                      </Ring>
-                    }
-                    title={<span className="block truncate font-medium"><HabitName habit={habit} /></span>}
-                    subtitle={<span className="block truncate">{summary(habit)}</span>}
-                    after={
-                      !reordering && (
-                        <span className="text-right">
-                          <span className="mono block text-[0.9375rem] font-semibold">{habit.currentStreak}</span>
-                          <span className="text-small block text-ink-3">{streakCaption(habit)}</span>
-                        </span>
-                      )
-                    }
-                    trailing={reorderControls}
-                  />
-                );
-              }}
-            />
-            <div className="flex items-center justify-between gap-3 px-1">
-              <p className="text-small py-2 text-ink-3">Ring shows the last 30 days. Press and hold a row to reorder.</p>
-              {ordered.length > 1 && (
-                <Button variant="ghost" onClick={() => setReordering(!reordering)}>{reordering ? "Done" : "Reorder"}</Button>
-              )}
-            </div>
-          </div>
-          <HabitsTable habits={ordered} onReorder={reorder} />
+          <Section label="Habits" title="Last 30 days" aside="Ring = share kept" className="desk:hidden">
+            <ListGroup label="Habits">
+              {ordered.map((habit, index) => (
+                <ListRow
+                  key={habit.id}
+                  tall
+                  href={`/habits/${habit.id}`}
+                  chevron={false}
+                  className={habit.pausedUntil ? "[&_a]:text-ink-2" : ""}
+                  leading={
+                    <Ring
+                      part={habit.type === "quit" ? 1 : (habit.last30 ?? 0) / 100}
+                      index={index / 2}
+                      label={habit.type === "quit" ? "Quit habit, no ticks" : habit.last30 === null ? "Nothing due yet" : `${habit.last30}% over the last 30 days`}
+                      className="size-12"
+                      stroke={6}
+                    >
+                      <Emoji habit={habit} />
+                    </Ring>
+                  }
+                  title={habit.name}
+                  subtitle={summary(habit)}
+                  trailing={
+                    <TodayState
+                      habit={habit}
+                      onTick={() => {
+                        pressField();
+                        toggle(habit);
+                      }}
+                    />
+                  }
+                />
+              ))}
+            </ListGroup>
+          </Section>
+          <HabitsTable habits={ordered} />
         </>
       )}
 
@@ -202,49 +206,48 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
   );
 }
 
-function Percent({ value }: { value: number | null }) {
-  if (value === null) return "—";
-  return (
-    <>
-      <Figure value={value} />
-      <FigureUnit>%</FigureUnit>
-    </>
-  );
+/** The habit's emoji, or the first letter of its name. */
+export function Emoji({ habit }: { habit: Pick<HabitCard, "name" | "emoji"> }) {
+  return habit.emoji ? <span aria-hidden className="text-lg leading-none">{habit.emoji}</span> : <span aria-hidden className="text-sm font-medium text-ink-2">{habit.name[0]}</span>;
 }
 
-function WeekChange({ change }: { change: number | null }) {
-  if (change === null) return "First week";
-  if (change === 0) return "Same as last week";
-  return (
-    <>
-      <span className={`font-semibold ${change > 0 ? "text-accent-text" : "text-ink"}`}>
-        <span aria-hidden>{change > 0 ? "↑" : "↓"}</span>
-        <span className="sr-only">{change > 0 ? "Up" : "Down"}</span> {Math.abs(change)} {Math.abs(change) === 1 ? "pt" : "pts"}
-      </span>{" "}
-      on last week
-    </>
+function Week({ thisWeek, last30, today }: Pick<Props, "thisWeek" | "last30" | "today">) {
+  const { percent, done, due, change, days } = thisWeek;
+  const figure = percent === null ? "–" : `${percent}%`;
+  const trend: ReactNode = change === null ? "First week" : change === 0 ? "Same as last week" : <><span className="mono">{change > 0 ? "+" : "−"}{Math.abs(change)}%</span> on last week</>;
+  const bars = (height: number) => (
+    <Bars
+      height={height}
+      className="gap-2 desk:gap-4"
+      label={`Ticks a day this week: ${days.map((day) => `${weekdayName(day.date)} ${day.date > today ? "to come" : `${day.done} of ${day.due}`}`).join(", ")}`}
+      bars={days.map((day) => ({ key: day.date, value: day.done, tick: weekdayName(day.date)[0], current: day.date === today, labelled: true, title: `${weekdayName(day.date)} · ${day.done} of ${day.due}` }))}
+    />
   );
-}
-
-const BAR_HEIGHT = 44;
-
-function WeekBars({ days, today }: { days: HabitOverview["thisWeek"]["days"]; today: string }) {
-  const most = Math.max(1, ...days.map((day) => day.due));
   return (
-    <ol className="mt-3.5 grid grid-cols-7 items-end gap-2">
-      {days.map(({ date, done, due }, index) => (
-        <li key={date} className="flex flex-col items-center gap-1">
-          <span className="sr-only">
-            {weekdayName(date)}: {date > today ? "to come" : `${done} of ${due} done`}
-          </span>
-          <span
-            aria-hidden
-            style={{ height: Math.max(3, (done / most) * BAR_HEIGHT), "--i": index * 2 } as CSSProperties}
-            className={`bar-y w-full max-w-[22px] origin-bottom rounded-t-[3px] transition-[height] duration-step ease-standard ${done > 0 ? "bg-accent-ring" : "bg-track"}`}
-          />
-          <span aria-hidden className="text-tick text-ink-3">{weekdayName(date)[0]}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="flex gap-6">
+      <Card as="section" hero aria-label="This week" className="flex-1 p-5 desk:flex desk:items-center desk:gap-10 desk:p-8">
+        <div className="flex items-end justify-between gap-3 desk:block">
+          <div>
+            <h2 className="eyebrow">This week</h2>
+            <p className="figure-xl">{figure}</p>
+          </div>
+          <p className="pb-1.5 text-right text-sm desk:hidden">
+            <span className="block font-medium">{trend}</span>
+            <span className="text-small text-ink-2">{done} of {due} ticks</span>
+          </p>
+          <p className="text-small whitespace-nowrap text-ink-2 max-desk:hidden">{done} of {due} ticks · {trend}</p>
+        </div>
+        <div className="mt-3 desk:mt-0 desk:flex-1">
+          <span className="block desk:hidden">{bars(72)}</span>
+          <span className="hidden desk:block">{bars(96)}</span>
+        </div>
+      </Card>
+      <Card as="section" aria-label="Last 30 days" className="hidden w-72 shrink-0 flex-col items-center justify-center gap-4 p-6 desk:flex">
+        <h2 className="eyebrow">Last 30 days</h2>
+        <Ring node part={(last30.percent ?? 0) / 100} label={`${last30.done} of ${last30.due} ticks over the last 30 days`} className="size-28">
+          <span className="mono text-xl font-medium">{last30.percent === null ? "–" : `${last30.percent}%`}</span>
+        </Ring>
+      </Card>
+    </div>
   );
 }

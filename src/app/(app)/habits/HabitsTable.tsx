@@ -1,21 +1,16 @@
 "use client";
 
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { DaySquare } from "@/components/DaySquare";
-import { HabitName } from "@/components/HabitName";
 import { dayMonth, shortDate } from "@/lib/dates";
 import { scheduleLabel, targetLabel, type HabitDay } from "@/lib/habits";
 import type { HabitCard } from "@/server/services/habit-stats";
-
-const TYPE_BADGES: Record<HabitCard["type"], string> = { check: "Tick", count: "Count", duration: "Timed", quit: "Quit" };
+import { Emoji } from "./HabitsView";
 
 type SortKey = "name" | "currentStreak" | "bestStreak";
 
@@ -38,135 +33,81 @@ export function dayTooltip(habit: Pick<HabitCard, "type" | "target" | "unit">, d
   return [shortDate(day.date), what, day.note].filter(Boolean).join(" · ");
 }
 
-/** Desktop: every habit in a table that sorts by name, streak or best. The user's own order is the default and drags. */
-export function HabitsTable({ habits, onReorder }: { habits: HabitCard[]; onReorder: (ids: number[]) => void }) {
+/** Desktop: every habit in a table that sorts by name, streak or best. The user's own order is the default. */
+export function HabitsTable({ habits }: { habits: HabitCard[] }) {
+  const router = useRouter();
   const [sort, setSort] = useState<SortKey | null>(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const dndId = useId();
   const rows = sort ? [...habits].sort(COMPARE[sort]) : habits;
-  const ids = rows.map((h) => h.id);
 
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (over && active.id !== over.id) onReorder(arrayMove(ids, ids.indexOf(Number(active.id)), ids.indexOf(Number(over.id))));
-  }
-
+  const head = "h-11 border-b border-line px-3.5 text-left";
+  const cell = "h-15 border-b border-line px-3.5 group-last/row:border-b-0";
   const sortable = (key: SortKey, label: string, className: string) => (
-    <th scope="col" aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : undefined} className={`border-b border-line p-0 ${className}`}>
-      <button
-        type="button"
-        onClick={() => setSort(sort === key ? null : key)}
-        className={`text-label inline-flex min-h-10 w-full items-center gap-1 px-3 -outline-offset-2 hover:text-ink ${key === "name" ? "pl-11" : "justify-end"}`}
-      >
+    <th scope="col" aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : undefined} className={`${head} ${className}`}>
+      <button type="button" onClick={() => setSort(sort === key ? null : key)} className={`eyebrow inline-flex h-11 items-center gap-1 rounded-field hover:text-ink! ${sort === key ? "text-ink!" : "text-ink-2!"}`}>
         {label}
-        {sort === key && (key === "name" ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className="size-3.5" />)}
+        {sort === key && (key === "name" ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
     </th>
   );
-  const plain = (label: string, className: string) => (
-    <th scope="col" className={`text-label border-b border-line px-3 text-left ${className}`}>{label}</th>
-  );
+  const plain = (label: string, className: string) => <th scope="col" className={`eyebrow text-ink-2! ${head} ${className}`}>{label}</th>;
 
   return (
-    <div className="space-y-5 max-desk:hidden">
-      <Card index={3} className="overflow-clip">
-        <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={sort !== null}>
-            <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
-              <thead className="text-ink-3">
-                <tr>
-                  {sortable("name", "Habit", "text-left")}
-                  {plain("Schedule", "w-48")}
-                  {plain("Reminder", "w-25 max-wide:hidden")}
-                  {sortable("currentStreak", "Streak", "w-21")}
-                  {sortable("bestStreak", "Best", "w-18")}
-                  {plain("Last 14 days", "w-[259px]")}
+    <div className="flex flex-col gap-3 max-desk:hidden">
+      <Card className="p-4">
+        <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              {sortable("name", "Habit", "")}
+              {plain("Schedule", "w-[21%]")}
+              {plain("Reminder", "w-26 max-[1399px]:hidden")}
+              {sortable("currentStreak", "Streak", "w-26")}
+              {sortable("bestStreak", "Best", "w-24")}
+              {plain("Last 14 days", "w-68")}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((habit) => {
+              const done = habit.recent.filter((day) => day.state === "done").length;
+              const unit = (n: number) => `${habit.streakUnit}${n === 1 ? "" : "s"}`;
+              return (
+                <tr
+                  key={habit.id}
+                  onClick={(e) => {
+                    if (!(e.target as HTMLElement).closest("a, button")) router.push(`/habits/${habit.id}`);
+                  }}
+                  className="group/row cursor-pointer transition-colors duration-fast hover:bg-row"
+                >
+                  <th scope="row" className={`${cell} text-left text-control font-medium`}>
+                    <span className="flex items-center gap-3">
+                      <span className="grid w-6 shrink-0 place-items-center"><Emoji habit={habit} /></span>
+                      <Link href={`/habits/${habit.id}`} className="min-w-0 wrap-anywhere">{habit.name}</Link>
+                    </span>
+                  </th>
+                  <td className={cell}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {habit.pausedUntil ? <Badge tone="dashed">Paused until {dayMonth(habit.pausedUntil)}</Badge> : habit.type === "quit" ? "Quit" : [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ")}
+                      {habit.healthMetric && <Badge tone="good">Auto</Badge>}
+                    </span>
+                  </td>
+                  <td className={`${cell} max-[1399px]:hidden ${habit.reminderTime ? "mono" : "text-ink-2"}`}>{habit.reminderTime ?? "None"}</td>
+                  <td className={`${cell} mono`}>{habit.currentStreak} {unit(habit.currentStreak)}</td>
+                  <td className={`${cell} mono text-ink-2`}>{habit.bestStreak}</td>
+                  <td className={cell}>
+                    {habit.type === "quit" ? (
+                      <span className="text-ink-2">{habit.lastSlipDate ? `Last slip ${dayMonth(habit.lastSlipDate)}` : "No slips yet"}</span>
+                    ) : (
+                      <span role="img" aria-label={`${done} of the last 14 days done`} className="flex gap-[3px]">
+                        {habit.recent.map((day) => <DaySquare key={day.date} state={day.state} title={dayTooltip(habit, day)} />)}
+                      </span>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.map((habit) => (
-                  <HabitTableRow key={habit.id} habit={habit} draggable={sort === null && rows.length > 1} />
-                ))}
-              </tbody>
-            </table>
-          </SortableContext>
-        </DndContext>
+              );
+            })}
+          </tbody>
+        </table>
       </Card>
-      <div className="text-small flex items-center gap-5 text-ink-2">
-        <Legend state="done">Done</Legend>
-        <Legend state="part">Part done</Legend>
-        <Legend state="missed">Missed or not due</Legend>
-        {habits.some((h) => h.recent.some((day) => day.state === "skipped")) && <Legend state="skipped">Skipped</Legend>}
-        {habits.some((h) => h.recent.some((day) => day.state === "paused")) && <Legend state="paused">Paused</Legend>}
-        <span className="ml-auto">{sort ? "Sorted. Click the heading again for your own order." : "Drag a row's handle to reorder · click a row to open it"}</span>
-      </div>
+      <p className="text-small px-1 text-ink-2">Full: done · half: part · dashed: skipped or paused · faint: missed</p>
     </div>
-  );
-}
-
-export function Legend({ state, children }: { state: HabitDay["state"]; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <DaySquare state={state} />
-      {children}
-    </span>
-  );
-}
-
-function HabitTableRow({ habit, draggable }: { habit: HabitCard; draggable: boolean }) {
-  const router = useRouter();
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: habit.id });
-  const done = habit.recent.filter((day) => day.state === "done").length;
-  const cell = "border-b border-line px-3 py-2 group-last/row:border-b-0";
-  return (
-    <tr
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      onClick={(e) => {
-        if (!(e.target as HTMLElement).closest("a, button")) router.push(`/habits/${habit.id}`);
-      }}
-      className={`group/row cursor-pointer transition-colors duration-fast hover:bg-raised ${isDragging ? "relative z-10 bg-surface shadow-dialog" : ""}`}
-    >
-      <th scope="row" className={`${cell} pl-1.5! text-left font-medium`}>
-        <div className="flex min-w-0 items-center">
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            aria-label={`Reorder ${habit.name}`}
-            disabled={!draggable}
-            className="flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-ink-3 opacity-0 focus-visible:opacity-100 disabled:invisible group-hover/row:opacity-100"
-          >
-            <GripVertical aria-hidden strokeWidth={1.75} className="size-4" />
-          </button>
-          <Badge figure className="mr-2.5">{TYPE_BADGES[habit.type]}</Badge>
-          <Link href={`/habits/${habit.id}`} title={habit.name} className="truncate"><HabitName habit={habit} /></Link>
-          {habit.pausedUntil && <Badge className="ml-2.5 shrink-0">Paused</Badge>}
-        </div>
-      </th>
-      <td className={`${cell} truncate text-ink-2`}>
-        {habit.type === "quit" ? "Days since a slip" : [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ")}
-      </td>
-      <td className={`${cell} mono text-ink-2 max-wide:hidden`}>{habit.reminderTime ?? "—"}</td>
-      <td className={`${cell} mono text-right font-semibold`}>
-        {habit.currentStreak}
-        {habit.streakUnit === "week" && <span className="font-normal text-ink-3"> wk</span>}
-      </td>
-      <td className={`${cell} mono text-right text-ink-2`}>{habit.bestStreak}</td>
-      <td className={cell}>
-        {habit.type === "quit" ? (
-          <span className="text-small text-ink-2">{habit.lastSlipDate ? `Last slip ${dayMonth(habit.lastSlipDate)}` : "No slips yet"}</span>
-        ) : (
-          <div role="img" aria-label={`${done} of the last 14 days done`} className="flex gap-[3px]">
-            {habit.recent.map((day, index) => (
-              <DaySquare key={day.date} state={day.state} index={index / 2} title={dayTooltip(habit, day)} />
-            ))}
-          </div>
-        )}
-      </td>
-    </tr>
   );
 }
