@@ -58,6 +58,8 @@ async function chooseCsv(page: Page) {
   const csv = "symbol,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp\nMESH7,2,6012.25,6015.50,$32.50,12/14/2026 14:31:05,12/14/2026 14:40:10";
   await page.locator('input[type="file"]').setInputFiles({ name: "Performance.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("region", { name: "Preview" }).waitFor();
+  // It shows while the file is still being read; the button then changes colour.
+  await page.getByRole("button", { name: /^Import \d+ trades?$/ }).waitFor();
 }
 
 /** Own lists open from the menu on phones. */
