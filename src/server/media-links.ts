@@ -1,5 +1,5 @@
-// Short-lived links to images, signed by the app with HMAC. Kept apart from media.ts so
-// services can make links without loading the image library.
+// Short-lived links to images and money exports, signed by the app with HMAC. Kept apart from
+// media.ts so services can make links without loading the image library.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 
@@ -40,6 +40,23 @@ export function imageUrl(key: string, variant: Variant, now = new Date()): strin
 export function verifyImageUrl(key: string, variant: Variant, exp: string | null, sig: string | null, now = new Date()): boolean {
   if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return false;
   return sameSignature(signature(`read:${key}:${variant}:${exp}`), sig);
+}
+
+/** What a money export holds, as its address carries it. */
+export type ExportParams = { listId: number; from: string; to: string; format: string };
+
+const exportText = ({ listId, from, to, format }: ExportParams) => `export:${listId}:${from}:${to}:${format}`;
+
+/** A link that downloads one money export without signing in, valid for about 10 minutes. */
+export function exportUrl(params: ExportParams, now = new Date()): string {
+  const exp = expiry(now);
+  const { listId, from, to, format } = params;
+  return `/api/money/export?list=${listId}&from=${from}&to=${to}&format=${format}&exp=${exp}&sig=${signature(`${exportText(params)}:${exp}`)}`;
+}
+
+export function verifyExportUrl(params: ExportParams, exp: string | null, sig: string | null, now = new Date()): boolean {
+  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return false;
+  return sameSignature(signature(`${exportText(params)}:${exp}`), sig);
 }
 
 /**

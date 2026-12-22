@@ -1,6 +1,6 @@
 import { isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { classExceptions, classSeries, habitLogs, habits, journalEntries, lists, subtasks, taskSeries, tasks, templates } from "@/db/schema";
+import { classExceptions, classSeries, habitLogs, habits, journalEntries, lists, moneyEntries, moneyLists, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 import { listCalendars } from "@/server/services/calendars";
 import { linkStatus } from "@/server/services/class-link";
@@ -26,6 +26,9 @@ export async function GET() {
     taskSeries: db.select().from(taskSeries).all(),
     templates: db.select().from(templates).where(isNull(templates.deletedAt)).all(),
     journal: db.select().from(journalEntries).all(),
+    moneyLists: db.select().from(moneyLists).all(),
+    moneyEntries: db.select().from(moneyEntries).where(isNull(moneyEntries.deletedAt)).all(),
+    subscriptions: db.select().from(subscriptions).where(isNull(subscriptions.deletedAt)).all(),
     classSeries: db.select().from(classSeries).where(isNull(classSeries.deletedAt)).all(),
     classExceptions: db.select().from(classExceptions).all(),
     // Without the links, which are secret.
