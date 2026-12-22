@@ -3,12 +3,18 @@
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
+import { keepStatsOpen } from "@/server/stats-fold";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
 import type { NewImage } from "@/server/services/trading-shared";
-import { runService, runServiceFor, type ActionResult } from "./result";
+import { askService, runService, runServiceFor, type ActionResult } from "./result";
+
+/** Leaves the stats open or folded on this device. */
+export async function rememberStats(open: boolean): Promise<void> {
+  await askService(() => keepStatsOpen(open === true));
+}
 
 export async function createTrade(input: trading.TradeInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {
   return runServiceFor(() => ({ id: trading.createTrade(input, images).id }));

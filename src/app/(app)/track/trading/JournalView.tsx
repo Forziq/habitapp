@@ -66,6 +66,7 @@ export function JournalView(props: JournalViewData) {
   const filterBar = <FilterBar path={PATH} groups={filters} keep={place} />;
   const statsSection = (
     <Stats
+      startsOpen={props.statsOpen}
       data={stats}
       range={range}
       ranges={backtests ? [{ value: range, label: "all dates" }] : [{ value: "month", label: monthName(month, today) }, { value: "90", label: "90 days" }, { value: "all", label: "All" }]}

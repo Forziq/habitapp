@@ -11,6 +11,7 @@ import { StatTile } from "@/components/StatTile";
 import { dayMonth, instantParts } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import { formatPnl, formatR, formatSol, MIN_GROUP, minorPerUnit, toMinor, type CurvePoint, type TradingStats } from "@/lib/trading";
+import { rememberStats } from "@/server/actions/trading";
 import type { StatsRange } from "@/server/queries";
 import type { StatsResult } from "@/server/services/trading";
 import { GroupBars, Groups } from "./Groups";
@@ -24,6 +25,8 @@ const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(
 
 type Props = {
   data: StatsResult;
+  /** As it was left on this device. */
+  startsOpen: boolean;
   range: StatsRange;
   /** What can be picked, and what each is called. One: nothing to pick. */
   ranges: { value: StatsRange; label: string }[];
@@ -32,16 +35,21 @@ type Props = {
   word: string;
 };
 
-/** The numbers behind the trades, on the same page as the trades. Open to begin with, and folded away with one press. */
-export function Stats({ data, range, ranges, onRange, word }: Props) {
-  const [open, setOpen] = useState(true);
+/** The numbers behind the trades, on the same page as the trades. Folded away with one press, and it stays that way. */
+export function Stats({ data, startsOpen, range, ranges, onRange, word }: Props) {
+  const [open, setOpen] = useState(startsOpen);
   const { currency, stats, needDetails } = data;
   const { overall } = stats;
+  function toggle() {
+    setOpen(!open);
+    // Nothing to say if it isn't saved: it opens as before next time.
+    rememberStats(!open).catch(() => {});
+  }
   const some = currency !== null && overall.trades > 0;
   return (
     <section aria-label="Stats" className="flex flex-col gap-4">
       <h2>
-        <button type="button" aria-expanded={open} aria-controls="trading-stats" onClick={() => setOpen(!open)} className="glass flex min-h-14 w-full items-center gap-3 rounded-panel px-5 text-left">
+        <button type="button" aria-expanded={open} aria-controls="trading-stats" onClick={toggle} className="glass flex min-h-14 w-full items-center gap-3 rounded-panel px-5 text-left">
           <span className="text-title">Stats</span>
           <span className="text-small min-w-0 flex-1 text-right font-normal text-ink-2">
             {some ? <><Pnl minor={overall.net} currency={currency} /> · <span className="mono">{overall.trades}</span> {overall.trades === 1 ? "trade" : "trades"}</> : "Nothing to count yet"}

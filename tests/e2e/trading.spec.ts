@@ -226,6 +226,16 @@ test("import a CSV through a preview, save the template, and skip it the second 
   await expect(stats.getByRole("group", { name: "Group by" })).toBeVisible();
   await stats.getByRole("button", { name: /^Stats/ }).click();
   await expect(stats.getByRole("group", { name: "Group by" })).toBeHidden();
+
+  // It stays as it was left, folded or open.
+  const fold = stats.getByRole("button", { name: /^Stats/ });
+  await expect.poll(async () => (await page.context().cookies()).find((one) => one.name === "habit_stats")?.value).toBe("folded");
+  await page.reload();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await fold.click();
+  await expect.poll(async () => (await page.context().cookies()).find((one) => one.name === "habit_stats")?.value).toBe("open");
+  await page.reload();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
 });
 
 test("paper and live are the same page over different trades", async ({ page }) => {
