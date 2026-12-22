@@ -8,6 +8,7 @@ import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
 import { listHabits } from "@/server/services/habits";
 import { tidyConnections } from "@/server/services/oauth";
+import { listSubscriptions, recordRenewals } from "@/server/services/subscriptions";
 import { reportError } from "@/server/report-error";
 
 const TICK_MS = 60_000;
@@ -54,6 +55,7 @@ export async function runTick(now = new Date()): Promise<void> {
     // Paused, skipped, archived and quit habits are never due.
     habits: listHabits(today, row?.weekStart ?? "monday"),
     tasks: openTasks,
+    renewals: listSubscriptions().filter((one) => one.remind),
   });
 
   // New ones only, then the daily soft cap over what's left.
@@ -93,6 +95,7 @@ export function startScheduler(): void {
     running = true;
     try {
       tidyConnections();
+      recordRenewals();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

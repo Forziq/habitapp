@@ -1,10 +1,15 @@
+import { shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant } from "./day";
+import { formatMoney } from "./money";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
 export const CATCH_UP_MS = 15 * 60_000;
 
 /** All-day tasks are reminded at this time on their due date. */
 export const ALL_DAY_REMINDER_TIME = "09:00";
+
+/** A subscription is reminded this many days before it renews, at the same time. */
+export const RENEWAL_REMINDER_DAYS = 2;
 
 /**
  * About this many a day (§1.5). Essential ones (a class soon, a deadline today, the bedtime
@@ -55,6 +60,9 @@ export type ReminderTask = {
   reminderOffsetMin: number | null;
 };
 
+/** Subscriptions Egor wants a reminder for. */
+export type ReminderRenewal = { name: string; amountMinor: number; currency: string; nextRenewal: string };
+
 export type DueNotification = {
   /** Dedupe key for notification_log. */
   key: string;
@@ -71,6 +79,7 @@ type Input = {
   settings: NotificationSettings;
   habits: ReminderHabit[];
   tasks: ReminderTask[];
+  renewals?: ReminderRenewal[];
 };
 
 function isDueNow(at: Date, now: Date): boolean {
@@ -96,7 +105,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [] }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -181,6 +190,20 @@ export function dueNotifications({ now, settings, habits, tasks }: Input): DueNo
       url: "/tasks/today",
       // A deadline today is essential; a reminder days ahead isn't.
       essential: t.dueDate === today,
+    });
+  }
+
+  const renewsOn = addDays(today, RENEWAL_REMINDER_DAYS);
+  const renewing = renewals.filter((one) => one.nextRenewal === renewsOn);
+  if (renewing.length > 0 && isDueNow(at(ALL_DAY_REMINDER_TIME), now)) {
+    const prices = renewing.map((one) => `${one.name} ${formatMoney(one.amountMinor, one.currency)}`);
+    out.push({
+      // One for the day, however many renew on it.
+      key: `renewal:${renewsOn}`,
+      title: renewing.length === 1 ? `${renewing[0].name} renews in ${RENEWAL_REMINDER_DAYS} days` : `${renewing.length} subscriptions renew in ${RENEWAL_REMINDER_DAYS} days`,
+      body: `${listNames(prices)}, on ${shortDate(renewsOn)}. You asked to know before ${renewing.length === 1 ? "it renews" : "they renew"}.`,
+      url: "/track/money/subscriptions",
+      essential: false,
     });
   }
 

@@ -356,6 +356,27 @@ describe("0019_openrouter", () => {
   });
 });
 
+describe("0020_lifeos_money", () => {
+  it("adds Money with one list and leaves the rest alone", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0020").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, claude_modules_off) VALUES (1, '["trading"]');
+      INSERT INTO lists (id, name, is_inbox) VALUES (9, 'College', 0);
+    `);
+    const read = () => ["settings", "lists"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+    const before = read();
+    apply(db, files.find((file) => file.startsWith("0020"))!);
+    expect(read()).toEqual(before);
+    expect(db.prepare("SELECT id, name, colour, sort_order, archived_at FROM money_lists").all()).toEqual([{ id: 1, name: "Personal", colour: "cobalt", sort_order: 1, archived_at: null }]);
+    db.exec("INSERT INTO money_entries (list_id, kind, amount_minor, date, updated_at) VALUES (1, 'expense', 2340, '2026-12-22', 0)");
+    expect(db.prepare("SELECT currency, note, subscription_id FROM money_entries").get()).toEqual({ currency: "EUR", note: "", subscription_id: null });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});
+
 describe("0018_redesign_accent", () => {
   const migrated = (accent: string) => {
     const db = new Database(":memory:");

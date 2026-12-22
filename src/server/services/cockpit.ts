@@ -7,6 +7,7 @@ import type { HabitCard } from "./habit-stats";
 import { healthOn } from "./health";
 import { currentEnergy } from "./energy";
 import { inboxCount } from "./inbox";
+import { spentToday } from "./money";
 import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
 import { topCandidates, topThree } from "./top-tasks";
@@ -73,6 +74,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     alarm,
     health: health && { steps: health.steps, sleepMinutes: health.sleepMinutes, workouts: health.workouts, mindfulMinutes: health.mindfulMinutes },
     trading,
+    money: spentToday(today),
     windDown: { done: settings.windDownDoneOn === today, time: settings.windDownTime },
   };
 }

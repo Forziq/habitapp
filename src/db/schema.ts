@@ -31,6 +31,7 @@ import {
   TRADE_SOURCES,
   type CoachReview,
 } from "@/lib/trading";
+import { CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -909,6 +910,64 @@ export const journalEntries = sqliteTable("journal_entries", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+/** Egor's own lists of money (Personal, Trading, a side project). Every entry is in one. */
+export const moneyLists = sqliteTable("money_lists", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  colour: text("colour", { enum: TONES }).notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  /** Hidden from the pickers; its entries still count. */
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
+
+/** An expense that comes back. On its renewal day it's added to money_entries and moves on to the next one. */
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    listId: integer("list_id")
+      .notNull()
+      .references(() => moneyLists.id),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency", { enum: CURRENCIES }).notNull().default(HOME_CURRENCY),
+    cadence: text("cadence", { enum: CADENCES }).notNull(),
+    nextRenewal: text("next_renewal").notNull(),
+    /** The day of the month it was entered with: the 31st comes back after a short month. */
+    anchorDay: integer("anchor_day").notNull(),
+    /** One notification two days before it renews. */
+    remind: integer("remind", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("subscriptions_renewal_idx").on(t.nextRenewal)],
+);
+
+export const moneyEntries = sqliteTable(
+  "money_entries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    listId: integer("list_id")
+      .notNull()
+      .references(() => moneyLists.id),
+    kind: text("kind", { enum: MONEY_KINDS }).notNull(),
+    /** In cents, always above zero: kind says which way it went. */
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency", { enum: CURRENCIES }).notNull().default(HOME_CURRENCY),
+    /** The app day it belongs to. */
+    date: text("date").notNull(),
+    note: text("note").notNull().default(""),
+    /** The subscription that added it. */
+    subscriptionId: integer("subscription_id").references(() => subscriptions.id),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("money_entries_date_idx").on(t.date), index("money_entries_list_idx").on(t.listId, t.date)],
+);
+
 /** What Apple Health sent for a day. A figure that wasn't sent stays null. */
 export const healthDays = sqliteTable("health_days", {
   date: text("date").primaryKey(),
@@ -930,7 +989,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -954,6 +1013,9 @@ export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;
+export type MoneyList = typeof moneyLists.$inferSelect;
+export type MoneyEntry = typeof moneyEntries.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;

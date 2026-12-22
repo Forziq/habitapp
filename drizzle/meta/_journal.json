@@ -141,6 +141,13 @@
       "when": 1797946924633,
       "tag": "0019_openrouter",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797951515860,
+      "tag": "0020_lifeos_money",
+      "breakpoints": true
     }
   ]
 }
