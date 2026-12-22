@@ -19,6 +19,7 @@ jobs:
   image:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -59,6 +60,7 @@ jobs:
   deploy:
     needs: image
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       packages: read
     env:
@@ -106,6 +108,7 @@ jobs:
   cleanup:
     needs: deploy
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       packages: write
     steps:

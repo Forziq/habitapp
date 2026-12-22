@@ -2,6 +2,7 @@ name: Test
 
 # Runs on every pull request (Dependabot's too, which get no secrets: the tests need none)
 # and before every deploy, which calls it. The jobs run side by side, each on its own machine.
+# They have time limits, because a machine that hangs would hold up every deploy after it.
 on:
   pull_request:
   workflow_call:
@@ -12,6 +13,7 @@ permissions:
 jobs:
   code:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,6 +27,7 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +47,11 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browsers }}
+      # The download hangs now and then: a second try usually gets through.
+      - name: Install browsers
+        run: timeout -k 10 4m $INSTALL || timeout -k 10 4m $INSTALL
+        env:
+          INSTALL: npx playwright install --with-deps ${{ matrix.browsers }}
       - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         # Lighthouse's reports are kept after a pass too, to see how close the scores are to the limits.
