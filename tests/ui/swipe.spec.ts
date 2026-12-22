@@ -42,10 +42,11 @@ test("swiping a task right past 60% completes it", async ({ page }) => {
 });
 
 test("a toast raised while a sheet is open is the topmost element", async ({ page }) => {
-  await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByRole("button", { name: "Lists and templates" }).click();
+  await page.getByRole("menuitem", { name: "New task" }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill("   ");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add task" }).click();
 
   const toast = page.getByRole("status").getByText("Give the task a title.");
   await expect(toast).toBeVisible();
