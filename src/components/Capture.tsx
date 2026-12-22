@@ -8,6 +8,7 @@ import { addCapture, captureUploadUrl } from "@/server/actions/capture";
 import { Button } from "./Button";
 import { FieldError, fieldClass } from "./Field";
 import { Sheet } from "./Sheet";
+import { PasteButton } from "./PasteButton";
 import { pressField } from "./shell/press";
 import { useToast } from "./Toast";
 
@@ -46,6 +47,11 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
 
   // The preview's object URL is freed once another photo, or none, takes its place.
   useEffect(() => () => void (photo && URL.revokeObjectURL(photo.preview)), [photo]);
+
+  function pick(file: File | undefined) {
+    if (file) setPhoto({ file, preview: URL.createObjectURL(file) });
+    setError(null);
+  }
 
   async function send(withPhoto: boolean) {
     if (!photo || !withPhoto) return addCapture(text);
@@ -97,9 +103,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             aria-label="Choose a photo"
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) setPhoto({ file, preview: URL.createObjectURL(file) });
-              setError(null);
+              pick(e.target.files?.[0]);
               e.target.value = "";
             }}
           />
@@ -113,10 +117,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
                 </button>
               </span>
             ) : (
-              <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
-                <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5" />
-                Add a photo
-              </Button>
+              <>
+                <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
+                  <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5" />
+                  Add a photo
+                </Button>
+                <PasteButton size="small" label="Paste a photo" onImages={([file]) => pick(file)} />
+              </>
             )}
             {error && <FieldError>{error}</FieldError>}
           </div>

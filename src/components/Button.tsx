@@ -1,11 +1,12 @@
 import Link from "next/link";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & {
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
   /** Its action is running: it keeps its place, tinted, and its words should say so ("Saving…"). */
   working?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 } & ({ href: string; onClick?: never } | { href?: never; onClick?: ButtonHTMLAttributes<HTMLButtonElement>["onClick"] });
 
 const VARIANTS = {

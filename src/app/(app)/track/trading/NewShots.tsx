@@ -2,6 +2,7 @@
 
 import { ImagePlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { PasteButton } from "@/components/PasteButton";
 import { uploadImage } from "@/lib/upload";
 import { newScreenshotUploadUrl } from "@/server/actions/trading";
 import type { NewImage } from "@/server/services/trading-shared";
@@ -56,14 +57,17 @@ export function PickedShots({ files, onChange }: { files: File[]; onChange: (fil
           e.target.value = "";
         }}
       />
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        className={`flex min-h-20 items-center justify-center gap-2 rounded-field border border-dashed border-ink-3 px-3 text-sm font-medium transition-colors duration-fast hover:border-accent ${files.length === 0 ? "col-span-3" : files.length % 3 === 1 ? "col-span-2" : ""}`}
-      >
-        <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />
-        Add screenshots
-      </button>
+      <div className={`col-span-3 flex gap-2 ${files.length === 0 ? "min-h-20" : ""}`}>
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-field border border-dashed border-ink-3 px-3 text-sm font-medium transition-colors duration-fast hover:border-accent"
+        >
+          <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />
+          Add screenshots
+        </button>
+        <PasteButton size="small" label="Paste screenshots" onImages={(pasted) => onChange([...files, ...pasted])} />
+      </div>
     </div>
   );
 }

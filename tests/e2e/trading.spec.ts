@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import sharp from "sharp";
+import { copy, png, pressPaste } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -10,8 +10,6 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();
 });
-
-const png = () => sharp({ create: { width: 1800, height: 900, channels: 3, background: "#224466" } }).png().toBuffer();
 
 test("plan the session, log a trade, add a screenshot and a comment", async ({ page }) => {
   await page.goto("/track/trading");
@@ -220,6 +218,40 @@ test("import a CSV through a preview, save the template, and skip it the second 
   await page.goto("/track/trading/stats?days=all");
   await expect(page.getByRole("heading", { name: "Trading stats" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Group by" })).toBeVisible();
+});
+
+test("copied pictures can be pasted wherever one can be picked", async ({ page }) => {
+  await page.goto("/track/trading?kind=backtest");
+  await copy(page);
+
+  // The open sheet takes it, not the page behind it.
+  await page.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await form.getByLabel("Comment").focus();
+  await pressPaste(page);
+  await expect(form.getByRole("img", { name: "Screenshot 1 to add" })).toBeVisible();
+  await form.getByRole("button", { name: "Paste screenshots" }).click();
+  await expect(form.getByRole("img", { name: "Screenshot 2 to add" })).toBeVisible();
+  await form.getByRole("button", { name: "Save" }).click();
+
+  // On a saved trade it's uploaded at once.
+  await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+  await expect(page.getByRole("button", { name: "Screenshot 2" })).toBeVisible();
+  await pressPaste(page);
+  await expect(page.getByRole("button", { name: "Screenshot 3" })).toBeVisible();
+
+  // Capture, opened over that page, keeps it for itself. Words still go in the field.
+  await page.getByRole("button", { name: "Capture" }).click();
+  const capture = page.getByRole("dialog", { name: "Capture" });
+  await pressPaste(page);
+  await expect(capture.getByRole("img", { name: "Photo to save" })).toBeVisible();
+  await copy(page, "Pasted words");
+  await capture.getByLabel("What’s on your mind?").focus();
+  await pressPaste(page);
+  await expect(capture.getByLabel("What’s on your mind?")).toHaveValue("Pasted words");
+  await capture.getByRole("button", { name: "Save" }).click();
+  await expect(capture).toBeHidden();
+  await expect(page.getByRole("button", { name: "Screenshot 4" })).toHaveCount(0);
 });
 
 test("a photo can be captured and shows in To sort", async ({ page }) => {

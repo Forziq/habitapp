@@ -6,6 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/Button";
 import { Field } from "@/components/Field";
 import { IconButton } from "@/components/IconButton";
+import { PasteButton } from "@/components/PasteButton";
 import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
@@ -73,22 +74,22 @@ export function ScreenshotsCard({ shots, link, afterLink, className }: { shots: 
       <div className="flex flex-col gap-3">
         {shots.length > 0 && <div className="desk:glass desk:rounded-panel desk:p-4"><ShotGrid shots={shots} lead={!afterLink} /></div>}
         <div className="flex flex-wrap gap-3">
-          <AddShots label="Add screenshots" inputLabel="Choose screenshots" link={link} />
-          {afterLink && <AddShots label="Add an “after” screenshot" inputLabel="Choose “after” screenshots" link={afterLink} />}
+          <AddShots label="Add screenshots" inputLabel="Choose screenshots" pasteLabel="Paste a screenshot" link={link} />
+          {afterLink && <AddShots label="Add an “after” screenshot" inputLabel="Choose “after” screenshots" pasteLabel="Paste an “after” screenshot" link={afterLink} />}
         </div>
       </div>
     </Section>
   );
 }
 
-function AddShots({ label, inputLabel, link }: { label: string; inputLabel: string; link: UploadLink }) {
+function AddShots({ label, inputLabel, pasteLabel, link }: { label: string; inputLabel: string; pasteLabel: string; link: UploadLink }) {
   const router = useRouter();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
-  async function add(files: FileList | null) {
-    if (!files?.length) return;
+  async function add(files: File[]) {
+    if (files.length === 0) return;
     setUploading(true);
     for (const file of files) {
       const to = await link();
@@ -104,13 +105,14 @@ function AddShots({ label, inputLabel, link }: { label: string; inputLabel: stri
   }
 
   return (
-    <>
-      <input ref={input} type="file" accept="image/*" multiple aria-label={inputLabel} onChange={(e) => add(e.target.files)} className="hidden" />
+    <div className="flex flex-1 gap-2">
+      <input ref={input} type="file" accept="image/*" multiple aria-label={inputLabel} onChange={(e) => add([...(e.target.files ?? [])])} className="hidden" />
       <Button variant="quiet" working={uploading} onClick={() => input.current?.click()} className="flex-1 px-3!">
         <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5" />
         {uploading ? "Uploading…" : label}
       </Button>
-    </>
+      <PasteButton iconOnly label={pasteLabel} disabled={uploading} onImages={add} />
+    </div>
   );
 }
 
