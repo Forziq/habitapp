@@ -1,4 +1,4 @@
-# Habit
+# Life OS
 
 A self-hosted, single-user habit tracker and task planner (PWA).
 
@@ -22,7 +22,7 @@ Screenshots coming soon.
 - Other calendars (Google, iCloud and the like) shown read-only on Today and in Upcoming through their private iCal link
 - Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
 - Search or add from anywhere (⌘K)
-- Phone and desktop layouts, light, dark and true black themes, accent colours and a calm motion setting
+- Phone and desktop layouts, light, dark and true black themes, an accent colour of your own and a calm motion setting
 - Password and passkey login (WebAuthn)
 - Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
 - Subscribable calendar (ICS) feed of tasks and classes
@@ -57,6 +57,10 @@ Screenshots coming soon.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
 - CI runs the tests on every pull request and before each deploy, builds an image to GHCR and deploys over SSH with a health check. Dependabot opens weekly update pull requests; nothing merges by itself.
 - Errors go to Sentry when a DSN is set at build time. The browser sends them through the app's own server (a tunnel), and both sides leave out IP addresses, cookies, headers, bodies, query strings and anything that looks like a token or email address.
+
+## Design
+
+The look, its rules and where they live in the code: [docs/design.md](docs/design.md).
 
 ## API and MCP
 
