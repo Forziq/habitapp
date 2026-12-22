@@ -1,0 +1,100 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+import { addDays, dayFor } from "../../src/lib/day";
+
+const today = dayFor(new Date(), 4);
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await page.getByLabel("Password").fill("e2e-test-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main" }).waitFor();
+});
+
+test("an entry in three taps, the cockpit's ring, a list, a subscription and an export", async ({ page }) => {
+  // Money isn't on the cockpit until it's used.
+  await expect(page.getByText("Spent today")).toBeHidden();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Track" }).click();
+  await page.getByRole("main").getByRole("link", { name: /^Money/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Money" })).toBeVisible();
+
+  // Tap, type, Save: the amount has the focus and the rest is filled in.
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add an entry" });
+  await expect(sheet.getByLabel("Amount in euro")).toBeFocused();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Type an amount");
+  await sheet.getByLabel("Amount in euro").pressSequentially("23,40");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  const day = page.getByRole("region", { name: "Today", exact: true });
+  await expect(day.getByRole("button", { name: /^Spent/ })).toContainText("€23.40");
+
+  // The ring on Today opens today's entries.
+  await page.goto("/");
+  const ring = page.getByRole("link", { name: /Spent today/ });
+  await expect(ring).toContainText("€23.40");
+  await ring.click();
+  await expect(page).toHaveURL(new RegExp(`/track/money#day-${today}$`));
+
+  // A list of his own, and money that came in, yesterday, in it.
+  await page.goto("/track/money/lists");
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByRole("dialog", { name: "New list" }).getByLabel("Name").fill("Side project");
+  await page.getByRole("dialog", { name: "New list" }).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("list", { name: "Lists" }).getByRole("listitem")).toHaveCount(2);
+  await page.goto("/track/money");
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  await sheet.getByLabel("Amount in euro").fill("100");
+  await sheet.getByText("Came in").click();
+  await sheet.getByText("Side project").click();
+  await sheet.getByRole("button", { name: "Yesterday" }).click();
+  await sheet.getByLabel("Note (optional)").fill("Flyers for Sam");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  // The month of yesterday, which is another one on the 1st.
+  const yesterday = addDays(today, -1);
+  await page.goto(`/track/money?month=${yesterday.slice(0, 7)}`);
+  await page.getByRole("group", { name: "Lists" }).getByRole("link", { name: "Side project" }).filter({ visible: true }).click();
+  await expect(page.getByRole("button", { name: /^Flyers for Sam/ }).filter({ visible: true })).toContainText("+€100.00");
+  await expect(page.getByRole("button", { name: /^Spent/ })).toBeHidden();
+
+  // Deleting can be undone.
+  await page.getByRole("button", { name: /^Flyers for Sam/ }).filter({ visible: true }).click();
+  await page.getByRole("dialog", { name: "Edit entry" }).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("button", { name: /^Flyers for Sam/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /^Flyers for Sam/ }).filter({ visible: true })).toBeVisible();
+
+  // A subscription that renews today adds itself, and moves on.
+  await page.goto("/track/money/subscriptions");
+  await page.getByRole("button", { name: "Add a subscription" }).click();
+  const subscription = page.getByRole("dialog", { name: "Add a subscription" });
+  await subscription.getByLabel("Amount in euro").fill("12.99");
+  await subscription.getByLabel("Name").fill("Netflix");
+  await subscription.getByLabel("Next renewal").fill(today);
+  await subscription.getByText("Personal").click();
+  await subscription.getByRole("button", { name: "Save" }).click();
+  await expect(subscription).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Netflix/ })).not.toContainText("Today");
+  await page.goto("/track/money");
+  await expect(day.getByRole("button", { name: /^Netflix/ })).toContainText("€12.99");
+
+  // The export has the list's entries, as a CSV and as a PDF.
+  await page.getByRole("button", { name: "Lists, subscriptions and export" }).click();
+  await page.getByRole("menuitem", { name: "Export" }).click();
+  const exporting = page.getByRole("dialog", { name: "Export a list" });
+  await exporting.getByText("Personal").click();
+  await exporting.getByRole("button", { name: "This month" }).click();
+  await expect(exporting.getByText("2 entries")).toBeVisible();
+  const csv = page.waitForEvent("download");
+  await exporting.getByRole("button", { name: "Download CSV" }).click();
+  const file = await csv;
+  expect(file.suggestedFilename()).toMatch(/^personal-\d{4}-\d\d-01-to-.*\.csv$/);
+  expect(await readFile(await file.path(), "utf8")).toContain(`${today},Netflix,Personal,,12.99,EUR`);
+  await expect(exporting).toBeHidden();
+  const pdf = await page.request.get(`/api/money/export?list=1&from=${today}&to=${today}&format=pdf`);
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+});

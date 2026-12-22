@@ -237,9 +237,22 @@ export const screens: ScreenEntry[] = [
   { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
+  { id: "money", path: "/track/money", signedIn: true },
+  { id: "money-lists", path: "/track/money/lists", signedIn: true },
+  { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
+  { id: "money-one-list", path: "/track/money?list=2", signedIn: true },
+  { id: "money-empty-month", path: "/track/money?month=2020-01", signedIn: true },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
   { id: "settings-data", path: "/settings/data", signedIn: true },
 ];
+
+/** From the menu of the Money page. */
+const openExport = (page: Page) =>
+  openDialog(page, "Export a list", async () => {
+    await click(page, "button", "Lists, subscriptions and export")();
+    await click(page, "menuitem", "Export")();
+    // The figures are there once they're counted.
+  }).then(() => page.getByRole("dialog", { name: "Export a list" }).getByText(/^\d+ entr/).waitFor());
 
 /** Dialogs and states opened on top of a screen. */
 export const openStates: ScreenEntry[] = [
@@ -247,6 +260,12 @@ export const openStates: ScreenEntry[] = [
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up/)) },
   { id: "today-top-3", path: "/", signedIn: true, open: (page) => openDialog(page, "Today’s Top 3", () => page.getByRole("region", { name: "Top 3 today" }).getByRole("button", { name: "Edit" }).click()) },
+  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Add an entry")) },
+  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).filter({ visible: true }).click()) },
+  { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
+  { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
+  { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
+  { id: "money-reorder", path: "/track/money/lists", signedIn: true, open: (page) => click(page, "button", "Reorder")() },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
@@ -582,6 +601,14 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-stats", path: "/track/trading/stats", signedIn: true },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
+  { id: "money", path: "/track/money", signedIn: true },
+  { id: "money-lists", path: "/track/money/lists", signedIn: true },
+  { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
+  { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Add an entry")) },
+  { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).filter({ visible: true }).click()) },
+  { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
+  { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
+  { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },

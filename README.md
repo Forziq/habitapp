@@ -29,6 +29,7 @@ Screenshots coming soon.
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
 - Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, and reviews by Claude kept apart from your own notes
+- Money: expenses and income in lists you name yourself, subscriptions that add themselves and remind you two days before, and an export per list as CSV or a PDF summary
 - Optional: a button that does a queued AI job through OpenRouter instead, and pasted text turned into tasks you check first. Off by default, with a monthly spending limit
 - REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
 - Installable PWA

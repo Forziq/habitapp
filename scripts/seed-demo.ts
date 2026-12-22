@@ -212,6 +212,7 @@ async function main() {
   }
 
   await seedTrading(ago, new Date(Date.now() - 3_600_000));
+  await seedMoney(ago, ahead);
 
   db.insert(templates)
     .values([
@@ -353,6 +354,32 @@ async function main() {
   console.log(
     `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, ${classRows.length} classes, 2 calendars, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
   );
+}
+
+/** Two months of spending in three lists, an entry in dollars and four subscriptions, one renewing soon. */
+async function seedMoney(ago: (days: number) => string, ahead: (days: number) => string) {
+  const money = await import("../src/server/services/money");
+  const { createSubscription } = await import("../src/server/services/subscriptions");
+  const [personal] = money.moneyListItems();
+  const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
+  const side = money.createMoneyList({ name: "Print shop side project with a long name", colour: "lagoon" }).id;
+  money.archiveMoneyList(money.createMoneyList({ name: "Summer trip", colour: "berry" }).id, true);
+
+  const usual = [["Groceries", "23.40"], ["Lunch", "8.50"], ["Bus", "2"], ["Coffee", "3.80"], ["Haircut", "18"], ["Groceries", "31.15"], ["Cinema with Sam", "12.50"]] as const;
+  for (let day = 60; day >= 1; day--) {
+    const [note, amount] = usual[day % usual.length];
+    if (day % 3 !== 0) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day), note });
+  }
+  for (const day of [0, 30]) money.createEntry({ kind: "income", amount: "640", currency: "EUR", listId: personal.id, date: ago(day), note: "Wages" });
+  money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account" });
+  money.createEntry({ kind: "expense", amount: "20", currency: "USD", listId: trading, date: ago(0), note: "Charting" });
+  money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: "Business cards, 250 of them, on the thicker paper with rounded corners" });
+  money.createEntry({ kind: "expense", amount: "12.40", currency: "EUR", listId: personal.id, date: ago(0), note: "" });
+
+  createSubscription({ name: "Phone plan", amount: "20", currency: "EUR", cadence: "monthly", nextRenewal: ahead(4), remind: true, listId: personal.id });
+  createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: ahead(15), remind: true, listId: personal.id });
+  createSubscription({ name: "Data feed", amount: "14.95", currency: "USD", cadence: "monthly", nextRenewal: ahead(21), remind: false, listId: trading });
+  createSubscription({ name: "Domain name", amount: "14", currency: "EUR", cadence: "yearly", nextRenewal: ahead(200), remind: true, listId: side });
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */
