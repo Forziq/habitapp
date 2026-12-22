@@ -6,6 +6,7 @@ import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
+import { addMonths } from "@/lib/money";
 import { momentOf } from "@/lib/schedule";
 import type { TradeKind } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
@@ -24,8 +25,10 @@ import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/servi
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
+import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
+import { listSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
@@ -206,6 +209,44 @@ export async function getTradingListsView() {
   return tradingLists(true);
 }
 
+/** Renewals this close are on the Money page itself. */
+const RENEWS_SOON_DAYS = 7;
+
+/** A month of Money, of every list or one. A month that hasn't come yet shows the current one. */
+export async function getMoneyView({ month: asked, list }: { month?: string; list?: number }) {
+  const { settings: s, today } = await getAppContext();
+  const current = today.slice(0, 7);
+  const month = asked && asked < current ? asked : current;
+  const lists = moneyListItems(true);
+  const chosen = lists.find((one) => one.id === list) ?? null;
+  const soon = addDays(today, RENEWS_SOON_DAYS);
+  return {
+    today,
+    month,
+    previous: addMonths(month, -1),
+    next: month < current ? addMonths(month, 1) : null,
+    lists,
+    chosen,
+    usualList: chosen && !chosen.archived ? chosen.id : usualListId(),
+    renewsSoon: month === current ? listSubscriptions().filter((one) => one.nextRenewal <= soon && (!chosen || one.listId === chosen.id)) : [],
+    ...moneyMonth(month, s.weekStart, chosen?.id),
+  };
+}
+
+export type MoneyView = Awaited<ReturnType<typeof getMoneyView>>;
+
+/** Every list with what this month came to. */
+export async function getMoneyListsView() {
+  const { settings: s, today } = await getAppContext();
+  const { entries } = moneyMonth(today.slice(0, 7), s.weekStart);
+  return { today, lists: moneyListItems(true).map((list) => ({ ...list, sums: sumEntries(entries.filter((entry) => entry.listId === list.id)) })) };
+}
+
+export async function getSubscriptionsView() {
+  const { today } = await getAppContext();
+  return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions() };
+}
+
 /** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */
 export async function getClassesView(date?: string) {
   const { settings: s, today } = await getAppContext();
@@ -242,6 +283,7 @@ export async function getTrackView() {
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
     wake: wakeWeek().next,
     trading: tradingToday(),
+    money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7), s.weekStart).total },
   };
 }
 

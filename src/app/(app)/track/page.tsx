@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { SearchButton, SearchOrAddButton } from "@/components/Search";
 import { TRACK_PLACES, type PlaceName } from "@/components/shell/places";
 import { longDate, relativeDay } from "@/lib/dates";
+import { formatMoney, splitCents } from "@/lib/money";
 import { getTrackView } from "@/server/queries";
 
 type Fact = {
@@ -19,11 +20,12 @@ type Fact = {
 
 /** Track: everything that isn't Today, one row per place on the phone and a card each on desktop. */
 export default async function TrackPage() {
-  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, dayEnd } = await getTrackView();
+  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, money, dayEnd } = await getTrackView();
   const time = (value: string) => <span className="mono">{value}</span>;
   const wakeDay = relativeDay(wake.date, today).toLowerCase();
   const overdue = tasks.overdue > 0 ? `, ${tasks.overdue} overdue` : "";
   const logged = trading.session.trades;
+  const spent = formatMoney(money.month.expense, money.month.currency);
 
   const facts: Record<PlaceName | "settings", Fact> = {
     sort: { line: toSort === 0 ? "Nothing waiting" : `${toSort} waiting`, figure: String(toSort), words: "" },
@@ -36,6 +38,7 @@ export default async function TrackPage() {
         : { line: "No classes coming up", figure: "–", words: "none coming up" },
     sleep: wake.wake ? { line: <>Up at {time(wake.wake)} {wakeDay}</>, figure: wake.wake, words: `up ${wakeDay}` } : { line: `No wake-up set for ${wakeDay}`, figure: "–", words: `not set for ${wakeDay}` },
     trading: { line: trading.active ? `${logged} ${logged === 1 ? "trade" : "trades"} logged today` : "Futures and forex journal", figure: trading.active ? String(logged) : "–", words: trading.active ? "logged today" : "futures and forex" },
+    money: money.active ? { line: <>{time(spent)} spent this month</>, figure: splitCents(spent)[0], words: "spent this month" } : { line: "Spending, income and subscriptions", figure: "–", words: "spending and income" },
     settings: { line: <>Day ends at {time(dayEnd)}</>, figure: dayEnd, words: "day ends" },
   };
   const places: { name: PlaceName | "settings"; href: string; label: string; Icon: LucideIcon }[] = [...TRACK_PLACES, { name: "settings", href: "/settings", label: "Settings", Icon: Settings }];
