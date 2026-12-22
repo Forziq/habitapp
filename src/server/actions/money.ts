@@ -1,7 +1,10 @@
 "use server";
 
+import { uploadUrl } from "@/server/media-links";
+import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
 import { moneyExport, type ExportInput } from "@/server/services/money-export";
+import { deleteMoneyShot } from "@/server/services/money-shots";
 import * as subscriptions from "@/server/services/subscriptions";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
@@ -51,6 +54,20 @@ export async function deleteSubscription(subscriptionId: number): Promise<Action
 
 export async function restoreSubscription(subscriptionId: number): Promise<ActionResult> {
   return runService(() => subscriptions.restoreSubscription(subscriptionId));
+}
+
+/** A signed link the browser uploads a screenshot of a banking app to. Its arrival queues it for Claude. */
+export async function moneyShotUploadUrl(): Promise<ActionResult<{ url: string }>> {
+  return askService(() => ({ url: uploadUrl({ kind: "money" }) }));
+}
+
+/** Claude left it: asks again. */
+export async function queueMoneyShot(shotId: number): Promise<ActionResult> {
+  return runService(() => enqueueJob("read_money", shotId));
+}
+
+export async function deleteShot(shotId: number): Promise<ActionResult> {
+  return runService(() => deleteMoneyShot(shotId));
 }
 
 /** What an export would hold, before it's downloaded. */

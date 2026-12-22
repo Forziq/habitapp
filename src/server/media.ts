@@ -1,4 +1,4 @@
-// Images: trade screenshots and capture photos. Stored privately (Azure Blob in production,
+// Images: trade and money screenshots, and capture photos. Stored privately (Azure Blob in production,
 // a folder next to the database elsewhere) and only ever reached through short-lived links
 // that the app signs itself. Every image is resized on upload: a thumbnail and a copy no
 // larger than 1600 px. The original isn't kept, and neither is its metadata (location).

@@ -26,6 +26,7 @@ import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
+import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
@@ -238,6 +239,7 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     chosen,
     usualList: chosen && !chosen.archived ? chosen.id : usualListId(),
     renewsSoon: month === current ? listSubscriptions().filter((one) => one.nextRenewal <= soon && (!chosen || one.listId === chosen.id)) : [],
+    shots: waitingShots(),
     ...moneyMonth(month, s.weekStart, chosen?.id),
   };
 }

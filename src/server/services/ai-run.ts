@@ -7,6 +7,7 @@ import { INBOX_DESTINATIONS } from "@/lib/capture";
 import { weekdayName } from "@/lib/dates";
 import { dublinParts, isValidDate } from "@/lib/day";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
+import { CURRENCIES, MONEY_KINDS } from "@/lib/money";
 import { DIRECTIONS, PRICE_AFTER } from "@/lib/trading";
 import { readImages } from "@/server/media";
 import { modelInfo } from "@/server/openrouter";
@@ -47,6 +48,11 @@ const coachAnswer = z.object({ wentWrong: z.string(), didWell: z.string(), nextT
 const facts = { instrument: words, direction: z.enum(DIRECTIONS).nullable(), entryPrice: words, stopPrice: words, targetPrice: words, size: words, setup: words };
 const tradeAnswer = coachAnswer.extend({ tradeFields: z.object({ ...facts, entryAt: words, exitAt: words, exitPrice: words, pnl: words }).nullable() });
 const planAnswer = coachAnswer.extend({ planFields: z.object({ ...facts, priceAfter: z.enum(PRICE_AFTER).nullable() }).nullable() });
+
+const moneyAnswer = z.object({
+  entries: z.array(z.object({ kind: z.enum(MONEY_KINDS), amount: z.string().describe("Like 23.40."), currency: z.enum(CURRENCIES), date: z.string().describe("YYYY-MM-DD"), note: z.string(), list: words.describe("The name of one of shot.lists, or null.") })),
+  readable: z.boolean().describe("false if the image isn't a list of payments or can't be read."),
+});
 
 const SPLIT_TOKENS = 2_000;
 const SHORT_TOKENS = 1_500;
@@ -140,6 +146,21 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
     const task = destination === "task" && title ? { title, listId: listNamed(lists, answer.list), dueDate, dueTime, priority: priorityValue(answer.priority) } : undefined;
     const say = { task: task ? `Added task “${title}”` : "Made a task", trade_note: "Kept as trade note", brain: "Kept for Brain", deleted: "Deleted" }[destination];
     return { input: { destination, task }, say, textOnly, model };
+  }
+
+  if (type === "read_money") {
+    if (images.length === 0) throw new ServiceError("conflict", "The image couldn’t be sent. Pick a model that reads images, or leave it for Claude.");
+    const shot = job.shot!;
+    const { entries, readable } = await ask(type, { name: "entries", schema: moneyAnswer, system: system(job), user: forModel({ shot }), images, maxTokens: REVIEW_TOKENS });
+    // Finishing the job deletes the screenshot, so it's only finished when it was read.
+    if (!readable) throw new ServiceError("conflict", "It couldn’t read the screenshot. Leave it for Claude.");
+    const listOf = (name: string | null) => shot.lists.find((list) => list.toLowerCase() === name?.trim().toLowerCase());
+    return {
+      input: { entries: entries.map(({ note, list, ...entry }) => ({ ...entry, note: clip(note, 200), list: listOf(list) })) },
+      say: entries.length === 0 ? "Nothing new in it" : entries.length === 1 ? "Added 1 entry" : `Added ${entries.length} entries`,
+      textOnly,
+      model,
+    };
   }
 
   const about = job.trade ?? job.plan ?? job.day;

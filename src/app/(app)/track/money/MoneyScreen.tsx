@@ -23,6 +23,7 @@ import type { MoneyView } from "@/server/queries";
 import type { EntryItem } from "@/server/services/money";
 import { EntrySheet } from "./EntrySheet";
 import { ExportSheet } from "./ExportSheet";
+import { AddScreenshot, WaitingScreenshots } from "./Screenshots";
 import { BigAmount } from "./shared";
 
 const PATH = "/track/money";
@@ -42,7 +43,7 @@ function pathTo(month: string | null, list: number | null): string {
 
 /** One month of money: what went, what came in, and every entry. The chips narrow all of it to one list. */
 export function MoneyScreen(props: MoneyView) {
-  const { today, month, lists, chosen, usualList, renewsSoon, entries, currency, shares } = props;
+  const { today, month, lists, chosen, usualList, renewsSoon, entries, currency, shares, shots } = props;
   const router = useRouter();
   const [sheet, setSheet] = useState<{ entry?: EntryItem } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -88,6 +89,7 @@ export function MoneyScreen(props: MoneyView) {
           </Section>
         )}
       </div>
+      <WaitingScreenshots shots={shots} />
       <div className="max-desk:hidden"><ListChips lists={lists} chosen={chosen?.id ?? null} month={asked} /></div>
 
       {entries.length === 0 ? (
@@ -155,9 +157,6 @@ function Hero({ today, month, previous, next, chosen, currency, total, others, w
               {sum.income > 0 && <><span className="mono">{formatMoney(sum.income, sum.currency)}</span> in</>}
             </p>
           ))}
-          <Button onClick={onAdd} className="desk:mt-auto desk:self-start">
-            <Plus aria-hidden strokeWidth={2.4} className="size-4.5" />Add an entry
-          </Button>
         </div>
         <div className="max-desk:hidden">
           <Bars
@@ -167,6 +166,12 @@ function Hero({ today, month, previous, next, chosen, currency, total, others, w
             bars={weeks.map((week) => ({ key: week.from, value: Math.round(week.minor / 100), tick: range(week), title: formatMoney(week.minor, currency), current: week.from <= today && today <= week.to, labelled: true }))}
           />
         </div>
+          <div className="flex flex-col gap-2.5 desk:col-span-2 desk:flex-row desk:items-center">
+            <Button onClick={onAdd}>
+              <Plus aria-hidden strokeWidth={2.4} className="size-4.5" />Add an entry
+            </Button>
+            <AddScreenshot />
+          </div>
       </div>
     </Card>
   );
@@ -214,7 +219,12 @@ function Days({ entries, today, currency, onOpen }: { entries: EntryItem[]; toda
                   onClick={() => onOpen(entry)}
                   leading={<Tile><Icon aria-hidden strokeWidth={1.8} className="size-5" /></Tile>}
                   title={nameOf(entry)}
-                  subtitle={<span className="inline-flex max-w-full items-center gap-1.5"><ToneSquare tone={entry.listColour} className="size-2" /><span className="truncate">{entry.listName}</span></span>}
+                  subtitle={
+                    <>
+                      <span className="inline-flex max-w-full items-center gap-1.5"><ToneSquare tone={entry.listColour} className="size-2" /><span className="truncate">{entry.listName}</span></span>
+                      {entry.readBy && <span className="block">Added by {entry.readBy}</span>}
+                    </>
+                  }
                   after={<Amount><EntryAmount entry={entry} /></Amount>}
                 />
               );
@@ -240,7 +250,7 @@ function EntryTable({ entries, onOpen }: { entries: EntryItem[]; onOpen: (entry:
       rows={entries.map((entry) => ({
         key: entry.id,
         cells: [
-          <button key="what" type="button" onClick={() => onOpen(entry)} className="-mx-2 min-h-11 max-w-full rounded-lg px-2 text-left font-medium wrap-anywhere hover:underline">{nameOf(entry)}</button>,
+          <button key="what" type="button" onClick={() => onOpen(entry)} className="-mx-2 min-h-11 max-w-full rounded-lg px-2 text-left font-medium wrap-anywhere hover:underline">{nameOf(entry)}{entry.readBy && <span className="text-small block font-normal text-ink-2">Added by {entry.readBy}</span>}</button>,
           <span key="list" className="inline-flex max-w-full items-center gap-2"><ToneSquare tone={entry.listColour} /><span className="truncate">{entry.listName}</span></span>,
           <span key="date" className="mono whitespace-nowrap">{dayMonth(entry.date)}</span>,
           <span key="amount" className="mono whitespace-nowrap font-medium"><EntryAmount entry={entry} /></span>,

@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, gte, isNull, lte, max, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { moneyEntries, moneyLists, subscriptions } from "@/db/schema";
+import { moneyEntries, moneyLists, moneyShots, subscriptions } from "@/db/schema";
 import { TONES, type Tone } from "@/lib/classes";
 import { dayMonth } from "@/lib/dates";
 import { addDays, daysBetween, dublinParts, type WeekStart } from "@/lib/day";
@@ -25,6 +25,8 @@ export type EntryItem = {
   listColour: Tone;
   /** Added by a subscription on its renewal day. */
   fromSubscription: boolean;
+  /** Who read it off a screenshot. null: it wasn't. */
+  readBy: "Claude" | "OpenRouter" | null;
 };
 export type Sum = { currency: string; expense: number; income: number };
 
@@ -156,6 +158,7 @@ const entryColumns = {
   listName: moneyLists.name,
   listColour: moneyLists.colour,
   fromSubscription: sql<boolean>`${moneyEntries.subscriptionId} is not null`.mapWith(Boolean),
+  readBy: sql<EntryItem["readBy"]>`case when ${moneyShots.id} is null then null when ${moneyShots.model} is null then 'Claude' else 'OpenRouter' end`,
 };
 
 type EntryFilter = { from: string; to: string; listId?: number; kind?: MoneyKind; note?: string; limit?: number };
@@ -172,6 +175,7 @@ export function entriesBetween({ from, to, listId, kind, note, limit = -1 }: Ent
     .select(entryColumns)
     .from(moneyEntries)
     .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
+    .leftJoin(moneyShots, eq(moneyShots.id, moneyEntries.shotId))
     .where(and(...where))
     .orderBy(desc(moneyEntries.date), desc(moneyEntries.id))
     .limit(limit)
@@ -183,17 +187,19 @@ export function getEntry(entryId: number): EntryItem {
     .select(entryColumns)
     .from(moneyEntries)
     .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
+    .leftJoin(moneyShots, eq(moneyShots.id, moneyEntries.shotId))
     .where(and(eq(moneyEntries.id, entryId), isLive))
     .get();
   if (!entry) throw notFound("Unknown entry.");
   return entry;
 }
 
-export function createEntry(input: EntryInput): EntryItem {
+/** shotId: the screenshot it was read from. */
+export function createEntry(input: EntryInput, shotId: number | null = null): EntryItem {
   const { amount: amountMinor, ...values } = parseInput(entryInput, input);
   requireMoneyList(values.listId, { active: true });
   requirePast(values.date);
-  const { id: entryId } = getDb().insert(moneyEntries).values({ ...values, amountMinor, updatedAt: new Date() }).returning({ id: moneyEntries.id }).get();
+  const { id: entryId } = getDb().insert(moneyEntries).values({ ...values, amountMinor, shotId, updatedAt: new Date() }).returning({ id: moneyEntries.id }).get();
   return getEntry(entryId);
 }
 
@@ -223,7 +229,7 @@ export function usualListId(): number {
     .select({ listId: moneyEntries.listId })
     .from(moneyEntries)
     .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
-    .where(and(isLive, isNull(moneyEntries.subscriptionId), isNull(moneyLists.archivedAt)))
+    .where(and(isLive, isNull(moneyEntries.subscriptionId), isNull(moneyEntries.shotId), isNull(moneyLists.archivedAt)))
     .orderBy(desc(moneyEntries.id))
     .limit(1)
     .get();
@@ -320,8 +326,8 @@ export const namedEntryInput = z.strictObject({
   currency: z.enum(CURRENCIES).default(HOME_CURRENCY),
 });
 
-export function createNamedEntry({ amount: minor, list, date, ...rest }: z.output<typeof namedEntryInput>): EntryItem {
-  return createEntry({ ...rest, amount: minor / 100, listId: list === undefined ? usualListId() : moneyListNamed(list).id, date: date ?? currentDay() });
+export function createNamedEntry({ amount: minor, list, date, ...rest }: z.output<typeof namedEntryInput>, shotId: number | null = null): EntryItem {
+  return createEntry({ ...rest, amount: minor / 100, listId: list === undefined ? usualListId() : moneyListNamed(list).id, date: date ?? currentDay() }, shotId);
 }
 
 /** "2 Dec: €23.40 Groceries (Personal)" */

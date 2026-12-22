@@ -2,10 +2,11 @@ import { MAX_UPLOAD_BYTES, MediaError, removeImage, storeImage } from "@/server/
 import { imageUrl, verifyUploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import { ServiceError } from "@/server/services/errors";
+import { addMoneyShot } from "@/server/services/money-shots";
 import { addPlanScreenshot, planExists } from "@/server/services/trade-plans";
 import { addScreenshot, tradeExists } from "@/server/services/trading";
 
-/** Takes one image through a signed upload link (from a server action): a journal screenshot or a capture's photo. */
+/** Takes one image through a signed upload link (from a server action): a journal or money screenshot, or a capture's photo. */
 export async function POST(request: Request) {
   const { searchParams } = new URL(request.url);
   const target = verifyUploadUrl(searchParams.get("to"), searchParams.get("exp"), searchParams.get("sig"));
@@ -17,10 +18,11 @@ export async function POST(request: Request) {
   if (target.kind === "plan" && !planExists(target.planId)) return Response.json({ error: "Unknown planned trade." }, { status: 404 });
   try {
     // Every journal image is stored under trade/, whatever it ends up on.
-    const image = await storeImage(target.kind === "capture" ? "capture" : "trade", Buffer.from(await request.arrayBuffer()));
+    const image = await storeImage(target.kind === "capture" || target.kind === "money" ? target.kind : "trade", Buffer.from(await request.arrayBuffer()));
     try {
       if (target.kind === "trade") addScreenshot(target.tradeId, image);
       else if (target.kind === "plan") addPlanScreenshot(target.planId, image, target.after);
+      else if (target.kind === "money") addMoneyShot(image.key);
     } catch (error) {
       await removeImage(image.key);
       throw error;

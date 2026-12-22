@@ -8,8 +8,8 @@ export const LINK_SECONDS = 10 * 60;
 export const VARIANTS = ["thumb", "full"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
-const KEY_RE = /^(trade|capture)\/[0-9a-f-]{36}$/;
-export type MediaKind = "trade" | "capture";
+const KEY_RE = /^(trade|capture|money)\/[0-9a-f-]{36}$/;
+export type MediaKind = "trade" | "capture" | "money";
 
 export function isMediaKey(key: string): boolean {
   return KEY_RE.test(key);
@@ -61,9 +61,10 @@ export function verifyExportUrl(params: ExportParams, exp: string | null, sig: s
 
 /**
  * What one upload is for. A trade or plan takes the image as its screenshot (after: a plan's, taken later).
- * "journal" and "capture" only store it: the form that's being filled in saves its key.
+ * "money" keeps it as a screenshot to read. "journal" and "capture" only store it: the form that's being
+ * filled in saves its key.
  */
-export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "journal" } | { kind: "capture" };
+export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
 
 function targetText(target: UploadTarget): string {
   if (target.kind === "trade") return `trade:${target.tradeId}`;
@@ -81,7 +82,7 @@ export function uploadUrl(target: UploadTarget, now = new Date()): string {
 export function verifyUploadUrl(to: string | null, exp: string | null, sig: string | null, now = new Date()): UploadTarget | null {
   if (!to || !exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return null;
   if (!sameSignature(signature(`upload:${to}:${exp}`), sig)) return null;
-  if (to === "capture" || to === "journal") return { kind: to };
+  if (to === "capture" || to === "journal" || to === "money") return { kind: to };
   const match = to.match(/^(trade|plan|plan-after):(\d+)$/);
   if (!match) return null;
   const owner = Number(match[2]);

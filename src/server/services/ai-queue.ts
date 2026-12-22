@@ -13,6 +13,7 @@ import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
 import { listLists, type ListItem } from "./lists";
+import { getMoneyShot, isWaitingShot, MAX_SHOT_ENTRIES, readMoneyShot, shotDays, shotEntry, type MoneyShotView } from "./money-shots";
 import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView } from "./trade-plans";
 import { fillTrade, getTrade, setCoach, tradeExists, tradeFacts, type TradeView } from "./trading";
 import { getTradingDayById, setDayCoach, type DayView } from "./trading-days";
@@ -53,22 +54,24 @@ export type JobDetail = {
   trade: TradeView | null;
   plan: PlanView | null;
   day: DayView | null;
+  /** For read_money: the screenshot and what is written down already. */
+  shot: MoneyShotView | null;
 };
 
-type JobTarget = Pick<JobDetail, "task" | "item" | "trade" | "plan" | "day">;
+type JobTarget = Pick<JobDetail, "task" | "item" | "trade" | "plan" | "day" | "shot">;
 export type JobOutcome = {
   job: AiJobView;
   /** Reviews: fields Claude sent that were left alone, because Egor had filled them in or cleared them. */
   skipped: string[];
 } & JobTarget;
 
-const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null };
+const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null, shot: null };
 
 const SUMMARY_MAX = 80;
 export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money" };
 
 export const completeInput = z.object({
   id,
@@ -85,6 +88,7 @@ export const completeInput = z.object({
   ...coachInput.partial().shape,
   tradeFields: tradeFacts.optional().describe("review_trade: empty fields of the trade that a screenshot clearly shows. Anything Egor filled in is left alone."),
   planFields: planFacts.optional().describe("review_plan, or the plan in review_trade: empty fields that a screenshot clearly shows."),
+  entries: z.array(shotEntry).max(MAX_SHOT_ENTRIES).optional().describe("read_money: the payments that aren't written down yet. [] when there are none. All of them are saved, or none if one is wrong."),
 });
 export type CompleteInput = z.input<typeof completeInput>;
 
@@ -129,6 +133,7 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   if (TARGET_OF[type] === "trades" && !tradeExists(targetId)) throw notFound("Unknown trade.");
   if (TARGET_OF[type] === "trade_plans" && !planExists(targetId)) throw notFound("Unknown planned trade.");
   if (TARGET_OF[type] === "trading_days") getTradingDayById(targetId);
+  if (TARGET_OF[type] === "money_shots" && !isWaitingShot(targetId)) throw notFound("Unknown screenshot, or it's been read.");
   const existing = openJob(type, targetId);
   if (existing) return toView(existing);
   return toView(getDb().insert(aiJobs).values({ type, targetTable: TARGET_OF[type], targetId }).returning().get());
@@ -225,7 +230,8 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .all()
       .map((row) => [row.id, longDate(row.date)]),
   );
-  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames };
+  const shotNames = new Map([...shotDays(rows.filter((r) => r.targetTable === "money_shots").map((r) => r.targetId))].map(([shotId, day]) => [shotId, `From ${longDate(day)}`]));
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
@@ -278,13 +284,14 @@ export function peekJob(jobId: number): JobDetail {
     trade: row.targetTable === "trades" ? getTrade(row.targetId) : null,
     plan: row.targetTable === "trade_plans" ? getPlan(row.targetId) : null,
     day: row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null,
+    shot: row.targetTable === "money_shots" ? getMoneyShot(row.targetId) : null,
   };
 }
 
 /** The photo or screenshots that go with a job, in the order the instructions give. */
-export function jobImages({ item, trade, plan, day }: JobTarget): string[] {
+export function jobImages({ item, trade, plan, day, shot }: JobTarget): string[] {
   const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.wrapUp?.screenshots];
-  return [...(item?.photo ? [item.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
+  return [...(item?.photo ? [item.photo.key] : []), ...(shot?.photo ? [shot.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
 }
 
 function finish(jobId: number, result: string): AiJobView {
@@ -315,7 +322,7 @@ export function completeJob(input: CompleteInput, origin?: ReviewOrigin): JobOut
  * For callers that have parsed the input already: a review's fields hold dates and minor units by then.
  * origin: OpenRouter did it in place of Claude, which a review says.
  */
-export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
+export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -335,6 +342,12 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
         const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue");
         const where = sorted.task ? `task “${sorted.task.title}”` : DESTINATION_LABELS[destination].toLowerCase();
         return { ...NO_TARGET, job: finish(jobId, summary ?? `Sorted to ${where}.`), skipped: [], task: sorted.task, item: sorted.item };
+      }
+      case "read_money": {
+        if (!entries) throw invalid("A read_money job needs entries: [] when the screenshot shows nothing new.");
+        readMoneyShot(job.targetId, entries, origin?.model ?? null);
+        const count = entries.length === 0 ? "Nothing new." : `Added ${entries.length === 1 ? "1 entry" : `${entries.length} entries`}.`;
+        return { ...NO_TARGET, job: finish(jobId, summary ?? count), skipped: [], shot: getMoneyShot(job.targetId) };
       }
       case "review_trade":
       case "review_plan":

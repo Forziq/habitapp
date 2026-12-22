@@ -377,6 +377,19 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: "Business cards, 250 of them, on the thicker paper with rounded corners" });
   money.createEntry({ kind: "expense", amount: "12.40", currency: "EUR", listId: personal.id, date: ago(0), note: "" });
 
+  // Three screenshots of a banking app: one is read, one couldn't be, one waits for Claude.
+  const { default: sharp } = await import("sharp");
+  const { storeImage } = await import("../src/server/media");
+  const { addMoneyShot } = await import("../src/server/services/money-shots");
+  const { completeJob, dismissJob, requireOpenJob } = await import("../src/server/services/ai-queue");
+  const rows = [90, 170, 250, 330].map((y) => `<circle cx="40" cy="${y}" r="20" fill="#c7d2fe"/><rect x="76" y="${y - 12}" width="110" height="10" fill="#334155"/><rect x="250" y="${y - 6}" width="50" height="12" fill="#334155"/>`);
+  const phone = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="330" height="700"><rect width="330" height="700" fill="#f8fafc"/><rect x="20" y="24" width="90" height="16" fill="#0f172a"/>${rows.join("")}</svg>`)).png().toBuffer();
+  const read = addMoneyShot((await storeImage("money", phone)).key).id;
+  completeJob({ id: requireOpenJob("read_money", read).id, entries: [{ amount: "17.35", date: ago(1), note: "Pharmacy" }] });
+  const unread = addMoneyShot((await storeImage("money", phone)).key).id;
+  dismissJob(requireOpenJob("read_money", unread).id, "The amounts are cut off on the right.");
+  addMoneyShot((await storeImage("money", phone)).key);
+
   createSubscription({ name: "Phone plan", amount: "20", currency: "EUR", cadence: "monthly", nextRenewal: ahead(4), remind: true, listId: personal.id });
   createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: ahead(15), remind: true, listId: personal.id });
   createSubscription({ name: "Data feed", amount: "14.95", currency: "USD", cadence: "monthly", nextRenewal: ahead(21), remind: false, listId: trading });

@@ -33,6 +33,10 @@ export const ANSWERS: Record<string, object> = {
     tradeFields: { ...NO_FIELDS, entryAt: null, exitAt: null, exitPrice: null, pnl: null },
     planFields: { ...NO_FIELDS, priceAfter: null },
   },
+  entries: {
+    entries: [{ kind: "expense", amount: "3.80", currency: "EUR", date: "2026-12-21", note: "Coffee", list: null }],
+    readable: true,
+  },
   tasks: {
     tasks: [
       { title: "Hand in the marketing essay", dueDate: "2027-01-15", dueTime: "17:00", priority: "high", list: "Work", notes: "2,000 words, Harvard referencing. Submit as a PDF.", energy: "high" },

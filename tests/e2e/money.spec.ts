@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { addDays, dayFor } from "../../src/lib/day";
+import { copy, png, pressPaste } from "./helpers";
 
 const today = dayFor(new Date(), 4);
 
@@ -97,4 +98,34 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   await expect(exporting).toBeHidden();
   const pdf = await page.request.get(`/api/money/export?list=1&from=${today}&to=${today}&format=pdf`);
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("a screenshot of the banking app is queued as it arrives, picked or pasted, and can be deleted", async ({ page }) => {
+  await page.goto("/track/money");
+  const waiting = page.getByRole("list", { name: "Screenshots" }).getByRole("listitem");
+  await page.getByLabel("Choose screenshots of your banking app").setInputFiles({ name: "revolut.png", mimeType: "image/png", buffer: await png() });
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText("Queued for Claude");
+  await expect(waiting).toContainText("Today");
+
+  // Pasted with the button, which is how it goes on the iPhone.
+  await copy(page, "Only words");
+  await page.getByRole("button", { name: "Paste a screenshot" }).click();
+  await expect(page.getByText("No image copied yet")).toBeVisible();
+  await copy(page);
+  await page.getByRole("button", { name: "Paste a screenshot" }).click();
+  await expect(waiting).toHaveCount(2);
+  // And from the keyboard.
+  await pressPaste(page);
+  await expect(waiting).toHaveCount(3);
+
+  await page.goto("/settings/ai/queue");
+  await expect(page.getByRole("list", { name: "Read a money screenshot" }).getByRole("listitem")).toHaveCount(3);
+
+  await page.goto("/track/money");
+  for (const left of [2, 1, 0]) {
+    await waiting.first().getByRole("button", { name: /^Delete the screenshot/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete screenshot" }).click();
+    await expect(waiting).toHaveCount(left);
+  }
 });

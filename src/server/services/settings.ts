@@ -90,6 +90,11 @@ export function currentDay(now = new Date()): string {
   return dayFor(now, row?.dayEndHour ?? DEFAULT_DAY_END_HOUR);
 }
 
+/** The hour the app's day ends at. */
+export function currentDayEndHour(): number {
+  return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
+}
+
 /** The app day `now` is in, and when it started and ends. */
 export function currentDayRange(now = new Date()): { day: string; start: Date; end: Date } {
   const row = getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get();

@@ -36,6 +36,7 @@ import { CADENCES, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
+import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { listSubscriptions } from "@/server/services/subscriptions";
 import { moodValue, setMood } from "@/server/services/mood";
@@ -637,13 +638,24 @@ const aiJobOutput = z.object({
   error: z.string().nullable().describe("Why it was dismissed."),
 }) satisfies z.ZodType<aiQueue.AiJobView>;
 
-const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, or the trade, plan or day.") });
+const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, or when the screenshot was added.") });
 
 const queueOutput = z.object({
   total: z.number().int(),
   counts: z.object(Object.fromEntries(AI_JOB_TYPES.map((type) => [type, z.number().int()])) as Record<(typeof AI_JOB_TYPES)[number], z.ZodNumber>),
   groups: z.array(z.object({ type: z.enum(AI_JOB_TYPES), label: z.string(), jobs: z.array(queueRow) })),
 }) satisfies z.ZodType<aiQueue.Queue>;
+
+const moneyShotOutput = z.object({
+  id,
+  addedOn: calendarDate.describe("The calendar day it was added: “Today” in the screenshot."),
+  addedAt: z.string().describe("HH:MM."),
+  dayEndsAt: z.string().describe("HH:MM. Payments before it belong to the day before."),
+  photo: z.object({ key: z.string(), thumb: z.string(), full: z.string() }).nullable().describe("Links on this site, valid for about 10 minutes. null once it has been read: the image is deleted then."),
+  lists: z.array(z.string()),
+  usualList: z.string().describe("Where an entry goes when list is left out."),
+  recorded: z.array(z.string()).describe("What is written down already, from two weeks before: date, amount (+ for money in), note and list."),
+}) satisfies z.ZodType<MoneyShotView>;
 
 const SUMMARY_LENGTH = 120;
 const oneLineOf = (text: string) => {
@@ -1495,7 +1507,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, or the trade, planned trade or trading day to review). Screenshots and photos come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, or the money screenshot to read, with what is written down already). Screenshots and photos come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -1508,6 +1520,7 @@ export const operations: Operation[] = [
       trade: tradeOutput.nullable(),
       plan: planOutput.nullable(),
       day: dayOutput.nullable(),
+      shot: moneyShotOutput.nullable(),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
     images: aiQueue.jobImages,
@@ -1517,11 +1530,11 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell and nextTime, plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell and nextTime, plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
-    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), skipped: z.array(z.string()) }),
+    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), skipped: z.array(z.string()) }),
     run: (input) => aiQueue.completeParsedJob(input),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,

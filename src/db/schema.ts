@@ -1238,6 +1238,18 @@ export const subscriptions = sqliteTable(
   (t) => [index("subscriptions_renewal_idx").on(t.nextRenewal)],
 );
 
+/** A screenshot of a banking app, until its payments are written down (read_money). */
+export const moneyShots = sqliteTable("money_shots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Its key in image storage. null once the image is deleted. */
+  photoKey: text("photo_key"),
+  createdAt: createdAt(),
+  /** Read, or deleted by Egor: the image goes. */
+  closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+  /** The OpenRouter model that read it. null: Claude did. */
+  model: text("model"),
+});
+
 export const moneyEntries = sqliteTable(
   "money_entries",
   {
@@ -1254,6 +1266,8 @@ export const moneyEntries = sqliteTable(
     note: text("note").notNull().default(""),
     /** The subscription that added it. */
     subscriptionId: integer("subscription_id").references(() => subscriptions.id),
+    /** The screenshot it was read from. */
+    shotId: integer("shot_id").references(() => moneyShots.id),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
@@ -1307,6 +1321,7 @@ export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;
 export type MoneyList = typeof moneyLists.$inferSelect;
+export type MoneyShot = typeof moneyShots.$inferSelect;
 export type MoneyEntry = typeof moneyEntries.$inferSelect;
 export type Subscription = typeof subscriptions.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
