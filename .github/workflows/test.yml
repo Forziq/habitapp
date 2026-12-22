@@ -47,9 +47,12 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browsers }}
       - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
-        if: failure()
+        # Lighthouse's reports are kept after a pass too, to see how close the scores are to the limits.
+        if: ${{ failure() || matrix.name == 'lighthouse' }}
         with:
           name: report-${{ matrix.name }}
+          include-hidden-files: true
+          retention-days: 14
           path: |
             playwright-report/
             playwright-report-ui/

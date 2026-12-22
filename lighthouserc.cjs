@@ -14,7 +14,8 @@ module.exports = {
       startServerReadyPattern: "Ready",
       startServerReadyTimeout: 300000,
       url: ["/login", "/", "/habits", "/classes", "/tasks/inbox", "/settings"].map((p) => `http://localhost:${PORT}${p}`),
-      numberOfRuns: 2,
+      // Shared machines hiccup, so each page is scored on the median of five runs.
+      numberOfRuns: 5,
       chromePath: process.env.CHROME_PATH || chromium.executablePath(),
       settings: {
         formFactor: "mobile",
@@ -24,9 +25,9 @@ module.exports = {
     },
     assert: {
       assertions: {
-        "categories:accessibility": ["error", { minScore: 0.95, aggregationMethod: "median-run" }],
-        "categories:best-practices": ["error", { minScore: 0.95, aggregationMethod: "median-run" }],
-        "categories:performance": ["error", { minScore: 0.85, aggregationMethod: "median-run" }],
+        "categories:accessibility": ["error", { minScore: 0.95, aggregationMethod: "median" }],
+        "categories:best-practices": ["error", { minScore: 0.95, aggregationMethod: "median" }],
+        "categories:performance": ["error", { minScore: 0.85, aggregationMethod: "median" }],
       },
     },
     upload: { target: "filesystem", outputDir: ".lighthouseci" },
