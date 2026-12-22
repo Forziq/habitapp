@@ -102,12 +102,12 @@ type FieldsProps = { draft: Draft; onChange: (change: Partial<Draft>) => void; i
 function ClassFields({ draft, onChange, isNew, weeksError, onColour }: FieldsProps) {
   return (
     <>
-      <div className="grid grid-cols-[1fr_7.5rem] gap-2.5">
+      <div className="grid grid-cols-[1fr_7.5rem] gap-3">
         <Field id="class-title" label="Title" strong data-autofocus={isNew || undefined} required maxLength={100} placeholder="Databases" value={draft.title} onChange={(e) => onChange({ title: e.target.value })} />
         <Field id="class-code" label="Module" maxLength={20} placeholder="CMPU2007" autoCapitalize="characters" autoComplete="off" value={draft.moduleCode} onChange={(e) => onChange({ moduleCode: e.target.value })} />
       </div>
       <SegmentedControl name="class-kind" legend="Type" options={CLASS_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={draft.kind} onChange={(kind) => onChange({ kind })} />
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-3">
         <Field as="select" id="class-day" label="Day" value={draft.weekday} onChange={(e) => onChange({ weekday: e.target.value as Weekday })}>
           {WEEKDAYS.map((day) => (
             <option key={day} value={day}>{capitalise(day)}</option>
@@ -120,14 +120,14 @@ function ClassFields({ draft, onChange, isNew, weeksError, onColour }: FieldsPro
       <Field id="class-lecturer" label="Lecturer" maxLength={80} autoComplete="off" autoCapitalize="words" value={draft.lecturer} onChange={(e) => onChange({ lecturer: e.target.value })} />
       <SegmentedControl name="class-weeks" legend="Weeks" options={WEEK_OPTIONS} value={draft.weekRule} onChange={(weekRule) => onChange({ weekRule })} />
       {draft.weekRule !== "all" && (
-        <div className="fade-in grid grid-cols-2 items-start gap-2.5">
+        <div className="grid grid-cols-2 items-start gap-3">
           {draft.weekRule === "custom" && (
             <Field id="class-week-numbers" label="Week numbers" figure required placeholder="1-6, 8-13" autoComplete="off" value={draft.weeks} error={weeksError} onChange={(e) => onChange({ weeks: e.target.value })} />
           )}
           <Field id="class-week-one" label="A day in week 1" type="date" figure required value={draft.weekOne} onChange={(e) => onChange({ weekOne: e.target.value })} />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-3">
         {isNew && <Field id="class-from" label="First day" type="date" figure required value={draft.validFrom} onChange={(e) => onChange({ validFrom: e.target.value })} />}
         <Field id="class-until" label="Last day" type="date" figure value={draft.validUntil} onChange={(e) => onChange({ validUntil: e.target.value })} />
       </div>
@@ -160,7 +160,7 @@ function NewClassForm({ today, like, onDone }: { today: string; like?: ClassItem
   }
 
   return (
-    <form id={FORM_ID} onSubmit={submit} className="space-y-3.5 desk:space-y-4">
+    <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4">
       <ClassFields
         isNew
         draft={draft}
@@ -232,27 +232,23 @@ function EditClassForm({ item, one, onDone }: { item: ClassItem; one: ClassOnDay
   }
 
   return (
-    <form id={FORM_ID} onSubmit={submit} className="space-y-3.5 desk:space-y-4">
-      <p className="text-small text-ink-2">
+    <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4">
+      <p className="-mt-2 text-sm text-ink-2">
         {longDate(one.date)}, week <span className="mono">{one.week}</span>
         {cancelled && " · cancelled"}
         {one.status === "moved" && ` · changed for this week, usually ${capitalise(item.weekday)} ${item.start}${item.room ? ` in ${item.room}` : ""}`}
         {item.linked && ". Follows your timetable link, and keeps what you change here"}
       </p>
       <ClassFields isNew={false} draft={draft} onChange={(change) => setDraft((d) => ({ ...d, ...change }))} weeksError={weeksError} onColour={(colour) => setDraft((d) => ({ ...d, colour }))} />
-      <div className="flex gap-2 pt-1">
-        <Button variant="danger" disabled={saving} onClick={() => setRemoving(true)} className="flex-1">
-          Remove class
-        </Button>
-        <Button variant="quiet" disabled={saving} onClick={() => setCancelled(!cancelled)} className="flex-1">
-          {cancelled ? "Put it back" : "Cancel this week"}
-        </Button>
+      <div className="flex gap-3">
+        <Button variant="quiet" disabled={saving} onClick={() => setCancelled(!cancelled)} className="flex-1 px-3!">{cancelled ? "Put it back" : "Cancel this week"}</Button>
+        <Button variant="danger" disabled={saving} onClick={() => setRemoving(true)} className="flex-1 px-3!">Remove class</Button>
       </div>
       <ConfirmSheet
         open={asking !== null}
         tone="choice"
-        title={`Change ${item.title}`}
-        message={`Only the class of ${longDate(plannedDate)}, or also every one after it? Earlier weeks stay as they were.`}
+        title="Change which ones?"
+        message={`${item.title}, ${longDate(plannedDate)}. Earlier weeks stay as they were.`}
         confirmLabel="This week only"
         onConfirm={() => asking && void save(asking, "this_week")}
         alternative={{ label: "From now on", onClick: () => asking && void save(asking, "from_date") }}
@@ -272,7 +268,7 @@ function EditClassForm({ item, one, onDone }: { item: ClassItem; one: ClassOnDay
 
 export function NewClassSheet({ open, onClose, today, like }: { open: boolean; onClose: () => void; today: string; like?: ClassItem }) {
   return (
-    <Sheet open={open} onClose={onClose} title="New class" detent="large" primaryAction={{ label: "Add", desktopLabel: "Add class", form: FORM_ID }}>
+    <Sheet open={open} onClose={onClose} title="New class" detent="large" primaryAction={{ label: "Add class", form: FORM_ID }}>
       <NewClassForm today={today} like={like} onDone={onClose} />
     </Sheet>
   );

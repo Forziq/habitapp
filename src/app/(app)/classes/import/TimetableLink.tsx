@@ -1,6 +1,8 @@
 "use client";
 
+import { CircleAlert, Link2 } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { useClassChanges } from "@/components/ClassChanges";
@@ -20,7 +22,7 @@ export function LinkForm({ url, error, busy, quiet, onChange, onCheck }: { url: 
         event.preventDefault();
         onCheck();
       }}
-      className="space-y-3.5"
+      className="glass flex flex-col gap-4 rounded-panel p-5 desk:p-6"
     >
       <Field
         id="timetable-link"
@@ -36,9 +38,9 @@ export function LinkForm({ url, error, busy, quiet, onChange, onCheck }: { url: 
         onChange={(e) => onChange(e.target.value)}
       />
       <p className="text-small text-ink-2">
-        Your classes then follow the link, and you can still edit them. Anyone with the link can read your timetable, so it&apos;s stored encrypted and not shown again.
+        Your classes follow the link and changes show up here for you to approve. It&apos;s stored encrypted and not shown again.
       </p>
-      <Button type="submit" variant={quiet ? "quiet" : "primary"} disabled={busy || url.trim() === ""} className="max-desk:w-full">{busy ? "Checking…" : "Check link"}</Button>
+      <Button type="submit" variant={quiet ? "quiet" : "primary"} working={busy} disabled={url.trim() === ""}>{busy ? "Checking…" : "Check link"}</Button>
     </form>
   );
 }
@@ -71,21 +73,31 @@ export function LinkCard({ link, now }: { link: LinkStatus; now: number }) {
 
   return (
     <>
-      <Card as="section" aria-label="Timetable link" className="space-y-3.5 p-4">
-        <div className="space-y-1">
-          <h2 className="text-head break-words">Following {link.host || "your timetable link"}</h2>
-          <p className="text-small text-ink-2">
-            {link.lastFetchedAt ? `${link.classes} ${link.classes === 1 ? "class" : "classes"}, updated ${timeAgo(link.lastFetchedAt, now)}. It's checked every half hour.` : "Not read yet. That takes about a minute."}
-          </p>
-          {link.skipped > 0 && <p className="text-small text-ink-2">{link.skipped === 1 ? "1 event isn't" : `${link.skipped} events aren't`} a class with a start and an end, so {link.skipped === 1 ? "it's" : "they're"} left out.</p>}
-          {link.error && <p role="alert" className="text-small text-danger">{link.error}</p>}
+      <Card as="section" hero aria-label="Timetable link" className="flex flex-col gap-5 p-5 desk:p-7">
+        <div className="flex items-start gap-3">
+          <Link2 aria-hidden strokeWidth={1.8} className="mt-0.5 size-5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-medium wrap-anywhere">{link.host || "Your timetable link"}</h2>
+            <p className="text-small text-ink-2">{link.lastFetchedAt ? `Updated ${timeAgo(link.lastFetchedAt, now)}, checked every half hour` : "Not read yet. That takes about a minute."}</p>
+          </div>
+          {!link.error && <Badge tone="good">Following</Badge>}
         </div>
-        {link.foundEmpty && (
-          <Button variant="quiet" disabled={busy} onClick={() => run(acceptEmptyLink, "Classes removed from today on")} className="w-full">Remove them from today on</Button>
+        {link.error && (
+          <p role="alert" className="flex gap-2 text-sm text-danger">
+            <CircleAlert aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0" />
+            {link.error}
+          </p>
         )}
-        <div className="flex gap-2">
-          <Button variant="danger" disabled={busy} onClick={() => setDisconnecting(true)} className="flex-1">Disconnect</Button>
-          <Button variant="quiet" disabled={busy} onClick={update} className="flex-1">Update now</Button>
+        {link.lastFetchedAt && (
+          <p className="flex items-baseline gap-3">
+            <span className="figure-xl">{link.classes}</span>
+            <span className="text-sm text-ink-2">{link.classes === 1 ? "class" : "classes"} from it{link.skipped > 0 && `, ${link.skipped} left out without a start and an end`}</span>
+          </p>
+        )}
+        {link.foundEmpty && <Button variant="quiet" disabled={busy} onClick={() => run(acceptEmptyLink, "Classes removed from today on")}>Remove them from today on</Button>}
+        <div className="flex gap-3">
+          <Button disabled={busy} onClick={update} className="flex-1 px-3!">Update now</Button>
+          <Button variant="quiet" disabled={busy} onClick={() => setDisconnecting(true)} className="flex-1 px-3!">Disconnect</Button>
         </div>
       </Card>
       <ConfirmSheet
