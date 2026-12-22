@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { Button, buttonClass } from "./Button";
 import { useHeldWhileClosing, useSheetDialog } from "./useSheetDialog";
-
-const choice = "min-h-14 w-full px-4 text-[1.0625rem] transition-colors duration-fast hover:bg-raised -outline-offset-2";
 
 type Props = {
   open: boolean;
@@ -18,16 +17,16 @@ type Props = {
   onCancel: () => void;
 };
 
-/** A named action (usually a destructive one), its alternative if there is one, and Cancel apart from both. */
+/** A question with a named action (usually a destructive one), the safer choice before it if there is one, and Cancel. */
 export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, tone = "danger", alternative, onCancel }: Props) {
   const { dialogProps, panelRef, visible } = useSheetDialog(open, onCancel);
   // The caller clears its selection on cancel; keep the wording while the sheet slides away.
   const shown = useHeldWhileClosing(open, { title, message, confirmLabel, alternative, tone });
-  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (open) cancelRef.current?.focus();
-  }, [open]);
+    // The question takes the focus, so it is read out and no button opens with a ring around it.
+    if (open) panelRef.current?.focus();
+  }, [open, panelRef]);
 
   return (
     <dialog
@@ -40,25 +39,16 @@ export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, to
       {visible && (
         <div
           ref={panelRef}
-          className="sheet-panel absolute inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-2 px-2 pb-[calc(0.5rem+max(env(safe-area-inset-bottom),0.5rem))] desk:bottom-auto desk:top-1/2 desk:-translate-y-1/2"
+          tabIndex={-1}
+          className="sheet-panel outline-hidden! absolute inset-x-0 bottom-0 flex flex-col gap-2.5 rounded-t-sheet bg-surface px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2.5 shadow-sheet desk:bottom-auto desk:top-[min(120px,10dvh)] desk:mx-auto desk:max-w-[440px] desk:rounded-sheet desk:p-7 desk:pb-5 desk:shadow-dialog"
         >
-          <div className="overflow-hidden rounded-card bg-surface text-center shadow-dialog">
-            <div className="p-4">
-              <p className="text-head">{shown.title}</p>
-              <p className="text-small mt-1.5 text-ink-2">{shown.message}</p>
-            </div>
-            <button type="button" onClick={onConfirm} className={`${choice} border-t border-line font-semibold ${shown.tone === "danger" ? "text-danger" : "text-accent-text"}`}>
-              {shown.confirmLabel}
-            </button>
-            {shown.alternative && (
-              <button type="button" onClick={shown.alternative.onClick} className={`${choice} border-t border-line text-accent-text ${shown.tone === "choice" ? "font-semibold" : ""}`}>
-                {shown.alternative.label}
-              </button>
-            )}
-          </div>
-          <button ref={cancelRef} type="button" onClick={onCancel} className={`${choice} rounded-card bg-surface font-semibold shadow-dialog`}>
-            Cancel
-          </button>
+          <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-track desk:hidden" />
+          <h2 className="text-title mt-2 text-balance desk:mt-0">{shown.title}</h2>
+          <p className="mb-1.5 text-sm text-ink-2">{shown.message}</p>
+          {shown.tone === "choice" && <Button variant="quiet" onClick={onConfirm}>{shown.confirmLabel}</Button>}
+          {shown.alternative && <Button variant="quiet" onClick={shown.alternative.onClick}>{shown.alternative.label}</Button>}
+          {shown.tone === "danger" && <Button variant="danger" onClick={onConfirm}>{shown.confirmLabel}</Button>}
+          <button type="button" onClick={onCancel} className={buttonClass("ghost")}>Cancel</button>
         </div>
       )}
     </dialog>

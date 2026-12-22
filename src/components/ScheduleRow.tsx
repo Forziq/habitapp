@@ -1,17 +1,12 @@
-import { Fragment, type ReactNode } from "react";
-import { KIND_LABELS, type Tone } from "@/lib/classes";
+import { Fragment } from "react";
+import { KIND_LABELS } from "@/lib/classes";
 import type { Moment } from "@/lib/schedule";
-import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassOnDay } from "@/server/services/classes";
 import { Badge } from "./Badge";
-import { ListRow, type GroupLook } from "./ListGroup";
+import { ListRow } from "./ListGroup";
+import { ToneSquare } from "./TonePicker";
 
-/** The 4 px line in a module's or calendar's colour. The words next to it say the same. */
-export function ToneBar({ tone, className = "h-9" }: { tone: Tone; className?: string }) {
-  return <span aria-hidden data-tone={tone} className={`block w-1 shrink-0 rounded-[2px] bg-tone ${className}`} />;
-}
-
-/** "CMPU2007 · Lab · B-204 · Aoife Byrne". A part that doesn't fit the line moves to the next one whole. */
+/** "Lab · B-204 · Aoife Byrne". A part that doesn't fit the line moves to the next one whole. */
 export function Details({ parts }: { parts: string[] }) {
   return parts.filter(Boolean).map((part, index) => (
     <Fragment key={index}>
@@ -29,65 +24,35 @@ export function StatusBadge({ status }: { status: ClassOnDay["status"] }) {
 }
 
 /** Start above end, in the figure face. */
-function Times({ start, end }: { start: string | null; end: string | null }) {
-  const first = start ?? (end ? "…" : "All");
-  const second = end ?? (start ? "…" : "day");
-  const spoken = start && end ? `${start} to ${end}` : start ? `from ${start}` : end ? `until ${end}` : "all day";
+export function Times({ start, end }: { start: string; end: string }) {
   return (
-    <span className="text-data flex w-11 flex-col">
-      <span className="sr-only">{spoken}</span>
-      <span aria-hidden className="text-ink">{first}</span>
-      <span aria-hidden className="text-ink-3">{second}</span>
+    <span className="mono flex w-11 shrink-0 flex-col text-sm leading-5">
+      <span className="sr-only">{`${start} to ${end}`}</span>
+      <span aria-hidden className="font-medium">{start}</span>
+      <span aria-hidden className="text-[0.8125rem] text-ink-2">{end}</span>
     </span>
   );
 }
 
-type RowProps = { start: string | null; end: string | null; tone: Tone; title: ReactNode; details: string[]; trailing?: ReactNode; moment?: Moment; index?: number; look?: GroupLook; onClick?: () => void };
-
-function ScheduleRow({ start, end, tone, title, details, trailing, moment = "later", index, look = "inset", onClick }: RowProps) {
+export function ClassRow({ item, onClick, moment = "later" }: { item: ClassOnDay; onClick: () => void; moment?: Moment }) {
+  const cancelled = item.status === "cancelled";
   return (
     <ListRow
-      look={look}
-      index={index}
       onClick={onClick}
-      leading={
-        <span className="flex items-center gap-3">
-          <Times start={start} end={end} />
-          <ToneBar tone={tone} />
+      leading={<Times start={item.start} end={item.end} />}
+      title={
+        <span className={moment === "past" || cancelled ? "text-ink-2" : ""}>
+          <ToneSquare tone={item.colour} className="mr-2 size-2.5" />
+          {cancelled ? <s>{item.title}</s> : item.title}
         </span>
       }
-      title={<span className={moment === "past" ? "text-ink-2" : "font-medium"}>{title}</span>}
-      subtitle={<Details parts={details} />}
+      subtitle={<Details parts={classDetails(item)} />}
       trailing={
         <>
-          {moment === "now" && <Badge tone="accent">Now</Badge>}
-          {trailing}
+          {moment === "now" && !cancelled && <Badge tone="accent">Now</Badge>}
+          <StatusBadge status={item.status} />
         </>
       }
     />
-  );
-}
-
-export function ClassRow({ item, onClick, ...rest }: { item: ClassOnDay; onClick: () => void; moment?: Moment; index?: number; look?: GroupLook }) {
-  const cancelled = item.status === "cancelled";
-  return (
-    <ScheduleRow
-      {...rest}
-      moment={cancelled ? "past" : rest.moment}
-      start={item.start}
-      end={item.end}
-      tone={item.colour}
-      title={cancelled ? <s>{item.title}</s> : item.title}
-      details={classDetails(item)}
-      trailing={item.status !== "on" && <StatusBadge status={item.status} />}
-      onClick={onClick}
-    />
-  );
-}
-
-/** Read-only: it lives in someone else's calendar. */
-export function EventRow({ event, ...rest }: { event: EventOnDay; moment?: Moment; index?: number; look?: GroupLook }) {
-  return (
-    <ScheduleRow {...rest} start={event.start} end={event.end} tone={event.colour} title={event.title} details={[event.calendar, event.location]} />
   );
 }

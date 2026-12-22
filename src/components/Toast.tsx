@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert, X } from "lucide-react";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { duration } from "@/lib/motion";
@@ -12,7 +13,7 @@ type ToastOptions = {
 type ToastState = { message: string; options: ToastOptions; key: number; host: HTMLElement | null; leaving?: boolean };
 type ToastFn = (message: string, options?: ToastOptions) => void;
 
-const STAY_MS = 5000;
+const STAY_MS = 3600;
 
 const ToastContext = createContext<ToastFn>(() => {});
 
@@ -52,12 +53,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const error = current?.options.tone === "error";
-  const action = current?.options.action ?? (error ? { label: "Dismiss", onClick: () => {} } : undefined);
+  const action = current?.options.action;
   const layer = (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+var(--dock,0px)+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 desk:bottom-6 desk:left-(--sidebar) desk:justify-start desk:px-6"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 desk:bottom-8 desk:justify-end desk:px-8"
     >
       {current && (
         <div
@@ -65,21 +66,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           inert={current.leaving}
           data-leaving={current.leaving ? "" : undefined}
           data-tone={current.options.tone}
-          className={`toast-panel text-control pointer-events-auto flex min-h-14 w-full max-w-md items-center gap-3 rounded-card py-1.5 pl-4 pr-2 desk:w-[360px] ${
-            error ? "bg-danger-soft text-danger" : "bg-ink text-ground shadow-toast"
-          }`}
+          className={`toast-panel solid pointer-events-auto flex min-h-13 w-full max-w-[420px] items-center gap-2.5 rounded-row bg-surface py-1 pl-4 pr-1.5 text-sm text-ink shadow-toast ${error ? "border border-danger" : ""}`}
         >
-          <span className="flex-1 py-1.5">{current.message}</span>
+          {error ? <CircleAlert aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-danger" /> : <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
+          <span className="min-w-0 flex-1 py-2">{current.message}</span>
           {action && (
             <button
               type="button"
-              className={`min-h-11 min-w-11 shrink-0 rounded-control px-3 font-semibold outline-current! ${error ? "" : "text-(--toast-action)"}`}
+              className="min-h-11 min-w-11 shrink-0 rounded-field px-3 font-semibold text-accent"
               onClick={() => {
                 action.onClick();
                 dismiss();
               }}
             >
               {action.label}
+            </button>
+          )}
+          {error && (
+            <button type="button" aria-label="Dismiss" onClick={dismiss} className="grid size-11 shrink-0 place-items-center rounded-field">
+              <X aria-hidden strokeWidth={2} className="size-4" />
             </button>
           )}
         </div>

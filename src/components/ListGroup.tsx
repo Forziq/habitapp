@@ -1,24 +1,37 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { EASE, duration, motionLevel } from "@/lib/motion";
 
-const GROUPS = {
-  card: "",
-  // Inside a card that already has the outline.
-  inset: "desk:rounded-none desk:border-x-0 desk:border-b-0",
-  dense: "desk:rounded-none desk:border-x-0 desk:border-b-0",
-  // Rows straight on the page, between lines.
-  flat: "desk:rounded-none desk:border-x-0 desk:bg-transparent",
-};
+/** Rows that changed place glide to the new one, e.g. to close up after one was ticked off. A row that was dragged is there already. */
+function useClosingUp(list: RefObject<HTMLUListElement | null>) {
+  const places = useRef(new Map<Element, number>());
+  useLayoutEffect(() => {
+    const group = list.current;
+    if (!group) return;
+    const still = motionLevel() === "reduced" || "dropped" in group.dataset;
+    group.removeAttribute("data-dropped");
+    const next = new Map<Element, number>();
+    for (const row of group.children as HTMLCollectionOf<HTMLElement>) {
+      const top = row.offsetTop;
+      const from = places.current.get(row);
+      next.set(row, top);
+      if (still || from === undefined || from === top) continue;
+      row.animate([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], { duration: duration("glide"), easing: EASE.calm });
+    }
+    places.current = next;
+  });
+}
 
-export type GroupLook = keyof typeof GROUPS;
-
-/** A list on a flat surface, rows divided by 1 px lines. `look` changes its desktop outline. */
-export function ListGroup({ children, label, look = "card" }: { children: ReactNode; label?: string; look?: GroupLook }) {
+/** A list on one glass panel, rows divided by lines. Inside a sheet or another panel it lies flat. */
+export function ListGroup({ children, label, className = "", ref }: { children: ReactNode; label?: string; className?: string; ref?: RefObject<HTMLUListElement | null> }) {
+  const own = useRef<HTMLUListElement>(null);
+  const list = ref ?? own;
+  useClosingUp(list);
   return (
-    <ul aria-label={label} className={`overflow-hidden rounded-card border border-line bg-surface ${GROUPS[look]}`}>
+    <ul ref={list} aria-label={label} className={`glass relative overflow-hidden rounded-panel py-1 ${className}`}>
       {children}
     </ul>
   );
@@ -26,7 +39,8 @@ export function ListGroup({ children, label, look = "card" }: { children: ReactN
 
 export type SwipeAction = {
   label: string;
-  tone: "accent" | "danger" | "neutral";
+  icon: LucideIcon;
+  tone: "done" | "danger" | "accent";
   onAction: () => void;
 };
 
@@ -55,32 +69,23 @@ type RowProps = {
   disclosure?: boolean;
   /** Hide the chevron on a row that has a href but also trailing controls. */
   chevron?: boolean;
-  /** Position in the list, so rows rise one after another on a first load. */
-  index?: number;
   /** Tints the row, e.g. the task open in the side panel. */
   selected?: boolean;
-  /** On desktop the row sits on the page, or keeps to the tighter height of a dense list. */
-  look?: GroupLook;
+  /** The page's main list: a little taller. */
+  tall?: boolean;
   className?: string;
 };
 
 const TONES = {
-  accent: "bg-accent text-on-accent",
-  danger: "bg-danger text-on-danger",
-  neutral: "bg-raised text-ink",
+  done: "bg-ok text-on-ok",
+  accent: "bg-accent-soft text-ink",
+  danger: "bg-danger-soft text-danger",
 };
-const ACTION_WIDTH = 88;
-const ROW_LOOKS = {
-  card: "px-3.5",
-  inset: "px-3.5 desk:px-4",
-  dense: "px-3.5 desk:px-4",
-  flat: "px-3.5 desk:px-2",
-};
+const ACTION_WIDTH = 78;
 const FULL_SWIPE = 0.6;
-const ROW_HEIGHTS = { card: "", inset: "", dense: "desk:min-h-12 desk:py-1", flat: "desk:min-h-[46px] desk:py-0.5" };
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, before, after, href, prefetch, onClick, swipeActions, as = "li", disclosure = false, chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, before, after, href, prefetch, onClick, swipeActions, as = "li", disclosure = false, chevron = true, selected, tall, className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -90,16 +95,16 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
   const maxLeft = leadingActions.length * ACTION_WIDTH;
   const maxRight = trailingActions.length * ACTION_WIDTH;
 
-  const mainClass = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left -outline-offset-2 ${ROW_HEIGHTS[look]}`;
+  const mainClass = `flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left -outline-offset-2 ${tall ? "min-h-18" : "min-h-16"}`;
   const main = (
     <>
       {before}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-3 break-words leading-[1.3125rem] desk:text-control">{title}</span>
+        <span className="block font-medium wrap-anywhere">{title}</span>
         {subtitle && <span className="text-small mt-0.5 block text-ink-2">{subtitle}</span>}
       </span>
       {after}
-      {(disclosure || (href && chevron)) && <ChevronRight aria-hidden strokeWidth={1.75} className="size-[18px] shrink-0 text-ink-3" />}
+      {(disclosure || (href && chevron)) && <ChevronRight aria-hidden strokeWidth={1.8} className="size-[18px] shrink-0 text-ink-3" />}
     </>
   );
 
@@ -129,9 +134,8 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
   ) : (
     <div className={mainClass}>{main}</div>
   );
-  const fill = look === "flat" ? "bg-surface desk:bg-ground" : "bg-surface";
   const inner = (
-    <div className={`flex items-center gap-3 transition-colors duration-fast ${ROW_LOOKS[look]} ${selected ? "bg-accent-soft" : href || onClick ? `${fill} hover:bg-raised desk:hover:bg-raised` : fill}`}>
+    <div className={`flex items-center gap-3 px-(--row-x) transition-colors duration-fast ${selected ? "bg-accent-soft" : href || onClick ? "hover:bg-row" : ""}`}>
       {leading && <span className="shrink-0">{leading}</span>}
       {body}
       {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
@@ -147,8 +151,9 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
         setOffset(0);
       }}
       style={{ width: ACTION_WIDTH }}
-      className={`text-small flex items-center justify-center font-semibold -outline-offset-2 ${TONES[action.tone]}`}
+      className={`flex flex-col items-center justify-center gap-1 text-xs font-medium -outline-offset-2 ${TONES[action.tone]}`}
     >
+      <action.icon aria-hidden strokeWidth={1.8} className="size-5" />
       {action.label}
     </button>
   );
@@ -156,8 +161,7 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
   const Root = as;
   return (
     <Root
-      style={{ "--i": index } as CSSProperties}
-      className={`rise relative overflow-hidden ${as === "li" ? "border-t border-line first:border-t-0" : ""} ${className}`}
+      className={`relative overflow-hidden ${as === "li" ? "border-t border-line first:border-t-0" : ""} ${className}`}
     >
       {swipeable && (
         <>

@@ -11,9 +11,12 @@ export type ClassKind = (typeof CLASS_KINDS)[number];
 export const WEEK_RULES = ["all", "odd", "even", "custom"] as const;
 export type WeekRule = (typeof WEEK_RULES)[number];
 
-/** Colours that tell modules and calendars apart. None of them looks like a status. */
+/** Colours that tell modules and calendars apart. The names are what is saved; TONE_NAMES says what they look like. */
 export const TONES = ["lagoon", "cobalt", "violet", "berry", "slate"] as const;
 export type Tone = (typeof TONES)[number];
+export const TONE_NAMES: Record<Tone, string> = { cobalt: "Indigo", violet: "Ochre", berry: "Magenta", lagoon: "Teal", slate: "Grey" };
+/** The ones offered for something new, in the order colour-blind eyes tell them apart. */
+export const TONE_CHOICES = ["cobalt", "violet", "berry", "lagoon"] as const satisfies readonly Tone[];
 
 /** The highest week number a term can have. */
 export const MAX_WEEK = 53;

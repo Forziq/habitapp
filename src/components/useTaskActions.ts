@@ -5,6 +5,7 @@ import { shortDate } from "@/lib/dates";
 import { completeTask, deleteTask, reopenTask, restoreTask, snoozeTask, updateTask } from "@/server/actions/tasks";
 import type { ActionResult } from "@/server/actions/result";
 import type { TaskItem } from "@/server/services/tasks";
+import { pressField } from "./shell/press";
 import { useToast } from "./Toast";
 
 /** A completed row stays this long, struck through, before it leaves. */
@@ -53,6 +54,7 @@ export function useTaskActions() {
   return {
     /** `index` is the row's place in its list, where it stays until it leaves. */
     complete(task: TaskItem, index: number) {
+      pressField();
       setLeaving((list) => [...list.filter((entry) => entry.task.id !== task.id), { task: { ...task, completed: true }, index }]);
       timers.current.set(task.id, setTimeout(() => stopShowing(task.id), DONE_STAYS_MS));
       run(

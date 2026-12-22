@@ -1,16 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { isCockpit } from "./cockpit/AppShell";
-import { EASE, duration, isDesktop, motionLevel } from "@/lib/motion";
+import { useEffect, useState, type ReactNode } from "react";
+import { isToday } from "./shell/AppShell";
 
-/** Pages that have already played their entrance. Lives as long as the app stays open. */
+/** Pages whose charts have already drawn themselves. Lives as long as the app stays open. */
 const seen = new Set<string>();
 
-/** Entrances have all finished by then. */
-const ENTRANCE_MS = 1600;
-const SLIDE = 24;
+/** Rings and bars have all finished by then. */
+const DRAWING_MS = 1600;
 
 /** Views of the same screen (task lists, one habit or another) share a key. */
 function pageKey(pathname: string): string {
@@ -18,52 +16,24 @@ function pageKey(pathname: string): string {
   return pathname.replace(/\/\d+$/, "/id");
 }
 
-/** Desktop settings panes fade by themselves (settings/template.tsx), so their nav stays still. */
-function isPaneChange(from: string, to: string): boolean {
-  return isDesktop() && from.startsWith("/settings") && to.startsWith("/settings");
-}
-
-/** Views of one screen crossfade; other pages slide, and slide back when going up. */
-function slideFor(from: string, to: string): number {
-  if (pageKey(from) === pageKey(to)) return 0;
-  return from.startsWith(`${to}/`) ? -SLIDE : SLIDE;
-}
-
 /**
- * The page's content area. Slides and fades a new page in while the shell stays still, and
- * marks the first visit to a page with data-first, which is what lets entrances play (globals.css).
- * It fills the width from the top of the document, so fixed children keep their place while it moves.
+ * The page's content area. Pages open at once, without an entrance: glass can't blur the field while it fades.
+ * The first visit to a page is marked with data-first, which lets its charts draw themselves (globals.css).
  */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname()!;
+  // The wind-down has no tab bar and no spine.
+  const windDown = pathname === "/wind-down";
   const key = pageKey(pathname);
   const [page, setPage] = useState({ key, first: true });
   if (page.key !== key) setPage({ key, first: !seen.has(key) });
-
-  const ref = useRef<HTMLDivElement>(null);
-  const previous = useRef(pathname);
-
-  useLayoutEffect(() => {
-    const from = previous.current;
-    if (from === pathname) return;
-    previous.current = pathname;
-    if (isPaneChange(from, pathname)) return;
-    const level = motionLevel();
-    // Restored scroll positions only fade: moving the page would carry the fixed bar with it.
-    const slide = level === "full" && window.scrollY === 0 ? slideFor(from, pathname) : 0;
-    const ms = level === "reduced" ? duration("fast") : slide ? duration("page") : duration("base");
-    ref.current?.animate(slide ? [{ opacity: 0, transform: `translateX(${slide}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], {
-      duration: ms,
-      easing: slide ? EASE.expressive : EASE.enter,
-    });
-  }, [pathname]);
 
   useEffect(() => {
     if (!page.first) return;
     const timer = setTimeout(() => {
       seen.add(page.key);
       setPage((current) => (current.key === page.key ? { ...current, first: false } : current));
-    }, ENTRANCE_MS);
+    }, DRAWING_MS);
     return () => {
       clearTimeout(timer);
       seen.add(page.key);
@@ -73,15 +43,14 @@ export function PageTransition({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-clip">
       <div
-        ref={ref}
         data-first={page.first ? "" : undefined}
-        className={
-          isCockpit(pathname)
-            ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8"
-            : "px-4 pb-[calc(5.75rem+var(--dock,0px)+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] desk:px-9 desk:py-7"
-        }
+        className={`relative pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8 ${
+          windDown ? "pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))]"
+        }`}
       >
-        {children}
+        {/* The spine: Today draws its own, which its ticks travel along. */}
+        {!isToday(pathname) && !windDown && <span aria-hidden className="absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
+        <div className="desk:max-w-280">{children}</div>
       </div>
     </div>
   );

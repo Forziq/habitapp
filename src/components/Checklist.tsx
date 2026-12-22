@@ -1,10 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { startTransition, useOptimistic, useRef, useState } from "react";
 import { updateTask } from "@/server/actions/tasks";
 import type { Subtask, TaskItem, TaskPatch } from "@/server/services/tasks";
-import { Button } from "./Button";
 import { fieldClass } from "./Field";
 import { IconButton } from "./IconButton";
 import { ListRow } from "./ListGroup";
@@ -35,8 +34,8 @@ export function Checklist({ steps, onChange }: { steps: Subtask[]; onChange: (st
 
   return (
     <fieldset className="min-w-0">
-      <legend className="text-label mb-1.5 text-ink-3">
-        Checklist
+      <legend className="text-field-label mb-1.5">
+        Steps
         {steps.length > 0 && <span className="mono ml-2 normal-case">{`${done}/${steps.length}`}</span>}
       </legend>
       {steps.length > 0 && (
@@ -50,10 +49,8 @@ export function Checklist({ steps, onChange }: { steps: Subtask[]; onChange: (st
             renderRow={(step, _controls, handle) => (
               <ListRow
                 as="div"
-                className="[&>div>div]:gap-1.5!"
-                leading={
-                  <span className="flex">
-                    {handle}
+                                leading={
+                  <span className="-mx-2.5 block">
                     <TaskCheckbox task={{ title: step.title, completed: step.done }} onToggle={() => change(step.id, { done: !step.done })} />
                   </span>
                 }
@@ -74,17 +71,20 @@ export function Checklist({ steps, onChange }: { steps: Subtask[]; onChange: (st
                       e.preventDefault();
                       e.currentTarget.blur();
                     }}
-                    className={`text-body min-h-11 w-full min-w-0 rounded-control bg-transparent ${step.done ? "text-ink-3 line-through" : ""}`}
+                    className={`text-body min-h-11 w-full min-w-0 rounded-field bg-transparent ${step.done ? "text-ink-3 line-through" : ""}`}
                   />
                 }
                 trailing={
-                  <IconButton
+                  <>
+                    {handle}
+                    <IconButton
                     variant="plain"
                     label={`Remove ${step.title}`}
                     onClick={() => onChange(steps.filter(({ id }) => id !== step.id))}
-                    icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
+                    icon={<X aria-hidden strokeWidth={1.8} className="size-5" />}
                     className="-mr-2 text-ink-3!"
-                  />
+                    />
+                  </>
                 }
               />
             )}
@@ -108,19 +108,16 @@ export function Checklist({ steps, onChange }: { steps: Subtask[]; onChange: (st
           }}
           className={`${fieldClass} min-w-0 flex-1`}
         />
-        <Button
-          variant="quiet"
-          aria-label="Add step"
+        <IconButton
+          label="Add step"
           disabled={adding.trim() === ""}
-          // Keeps the field focused, so several steps can be typed in a row.
-          onPointerDown={(e) => e.preventDefault()}
           onClick={() => {
             add();
             input.current?.focus();
           }}
-        >
-          Add
-        </Button>
+          icon={<Plus aria-hidden strokeWidth={1.8} className="size-5" />}
+          className="size-12!"
+        />
       </div>
     </fieldset>
   );

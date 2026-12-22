@@ -1,51 +1,51 @@
-import { Check } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
-const SIZE = 44;
-const RADIUS = 18;
+const RADIUS = 30;
 const LENGTH = 2 * Math.PI * RADIUS;
 
 type Props = {
-  value: number;
-  target: number;
+  /** 0 to 1. */
+  part: number;
+  /** "Reading, 9 of 12" */
   label: string;
-  /** Position in a list, so rings draw one after another on a first load. */
+  /** Its size, as classes. */
+  className?: string;
+  /** Its place on the page, so rings draw one after the other. */
   index?: number;
-  /** The habit's emoji, shown inside until the tick is stamped over it. */
-  emoji?: string;
-  /** Shown inside instead of the tick, e.g. a percentage. */
+  /** Ends in a node, for the big ones. */
+  node?: boolean;
+  stroke?: number;
+  /** What stands inside: a figure or an icon. */
   children?: ReactNode;
 };
 
-/** Progress ring. Done is a full ring around a filled disc with a tick, never colour alone. */
-export function Ring({ value, target, label, index = 0, emoji, children }: Props) {
-  const fraction = target > 0 ? Math.min(value / target, 1) : 0;
-  const done = !children && target > 0 && value >= target;
-  const style = { "--ring-length": LENGTH, "--i": index } as CSSProperties;
-
+/** Progress to a whole: an ink ring on a pale track. */
+export function Ring({ part, label, className = "size-11", index = 0, node, stroke = 5, children }: Props) {
+  const drawn = Math.min(1, Math.max(0, part));
   return (
-    <span role="img" aria-label={label} className="relative inline-flex size-11 shrink-0 items-center justify-center">
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} fill="none" strokeWidth={3.5} className="absolute inset-0 size-full -rotate-90" aria-hidden>
-        <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} className="stroke-track" />
+    <span role="img" aria-label={label} className={`relative inline-block shrink-0 ${className}`}>
+      <svg viewBox="0 0 76 76" aria-hidden style={{ "--i": index, "--arc": LENGTH } as CSSProperties} className="size-full -rotate-90 overflow-visible">
+        <circle cx={38} cy={38} r={RADIUS} fill="none" strokeWidth={stroke} className="stroke-track" />
         <circle
-          cx={SIZE / 2}
-          cy={SIZE / 2}
+          cx={38}
+          cy={38}
           r={RADIUS}
-          style={style}
-          // A rounded cap on an empty arc would still draw a dot.
-          className={`ring-value stroke-accent-ring ${fraction === 0 ? "opacity-0" : ""}`}
+          fill="none"
+          strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={LENGTH}
-          strokeDashoffset={LENGTH * (1 - fraction)}
+          strokeDashoffset={LENGTH * (1 - drawn)}
+          // A rounded cap on an empty arc would still draw a dot.
+          className={`arc stroke-ink ${drawn === 0 ? "opacity-0" : ""}`}
         />
+        {node && (
+          <g style={{ transform: `rotate(${drawn * 360}deg)`, transformOrigin: "38px 38px" }} className="knob fill-ink">
+            <circle cx={68} cy={38} r={8} opacity={0.14} />
+            <circle cx={68} cy={38} r={4} />
+          </g>
+        )}
       </svg>
-      {done && (
-        <span aria-hidden className="ring-tick absolute inset-1.5 flex items-center justify-center rounded-full bg-accent text-on-accent">
-          <Check strokeWidth={2.5} className="size-[18px]" />
-        </span>
-      )}
-      {!done && !children && emoji && <span aria-hidden className="relative text-lg leading-none">{emoji}</span>}
-      {children && <span aria-hidden className="relative">{children}</span>}
+      <span aria-hidden className="absolute inset-0 grid place-items-center">{children}</span>
     </span>
   );
 }

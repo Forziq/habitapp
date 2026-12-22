@@ -13,14 +13,13 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
-import { useId, type CSSProperties, type KeyboardEventHandler, type ReactNode } from "react";
+import { useId, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
-import { ListGroup, type GroupLook } from "./ListGroup";
+import { ListGroup } from "./ListGroup";
 
 type Props<T extends { id: number }> = {
   items: T[];
   label?: string;
-  look?: GroupLook;
   /** Called with the new order of ids, after a drag or a Move up/down tap. */
   onReorder: (ids: number[]) => void;
   /** Shows Move up/down buttons on every row, no gesture needed. */
@@ -34,17 +33,19 @@ type Props<T extends { id: number }> = {
  * A ListGroup whose rows reorder by long-press drag (touch) or drag (mouse), by their handle
  * and the arrow keys, and by Move up/down buttons (the screen reader route) while `reordering` is on.
  */
-export function SortableGroup<T extends { id: number }>({ items, label, look, onReorder, reordering, nameOf, renderRow }: Props<T>) {
+export function SortableGroup<T extends { id: number }>({ items, label, onReorder, reordering, nameOf, renderRow }: Props<T>) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 400, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const dndId = useId();
+  const list = useRef<HTMLUListElement>(null);
   const ids = items.map((item) => item.id);
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
+    if (list.current) list.current.dataset.dropped = "";
     onReorder(arrayMove(ids, ids.indexOf(Number(active.id)), ids.indexOf(Number(over.id))));
   }
 
@@ -52,18 +53,16 @@ export function SortableGroup<T extends { id: number }>({ items, label, look, on
     reordering ? (
       <>
         <IconButton
-          variant="plain"
           label={`Move ${nameOf(item)} up`}
           disabled={index === 0}
           onClick={() => onReorder(arrayMove(ids, index, index - 1))}
-          icon={<ArrowUp aria-hidden strokeWidth={1.75} className="size-5" />}
+          icon={<ArrowUp aria-hidden strokeWidth={1.8} className="size-5" />}
         />
         <IconButton
-          variant="plain"
           label={`Move ${nameOf(item)} down`}
           disabled={index === ids.length - 1}
           onClick={() => onReorder(arrayMove(ids, index, index + 1))}
-          icon={<ArrowDown aria-hidden strokeWidth={1.75} className="size-5" />}
+          icon={<ArrowDown aria-hidden strokeWidth={1.8} className="size-5" />}
         />
       </>
     ) : null;
@@ -71,7 +70,7 @@ export function SortableGroup<T extends { id: number }>({ items, label, look, on
   return (
     <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ListGroup label={label} look={look}>
+        <ListGroup label={label} ref={list}>
           {items.map((item, index) => (
             <SortableItem key={item.id} id={item.id} name={nameOf(item)}>
               {(handle) => renderRow(item, controls(item, index), handle)}
@@ -97,9 +96,9 @@ function SortableItem({ id, name, children }: { id: number; name: string; childr
       {...attributes}
       onKeyDown={onKeyDown as KeyboardEventHandler}
       aria-label={`Reorder ${name}`}
-      className="-mx-2 flex size-11 cursor-grab items-center justify-center rounded-control text-ink-3"
+      className="-mx-2 flex size-11 cursor-grab items-center justify-center rounded-field text-ink-3"
     >
-      <GripVertical aria-hidden strokeWidth={1.75} className="size-5" />
+      <GripVertical aria-hidden strokeWidth={1.8} className="size-5" />
     </button>
   );
   return (
@@ -107,7 +106,7 @@ function SortableItem({ id, name, children }: { id: number; name: string; childr
       ref={setNodeRef}
       style={style}
       {...pointerListeners}
-      className={`select-none border-t border-line bg-surface first:border-t-0 [-webkit-touch-callout:none] ${isDragging ? "relative z-10 rounded-control shadow-dialog" : ""}`}
+      className={`select-none border-t border-line first:border-t-0 [-webkit-touch-callout:none] ${isDragging ? "relative z-10 rounded-field bg-surface shadow-menu" : ""}`}
     >
       {children(handle)}
     </li>

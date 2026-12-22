@@ -1,15 +1,16 @@
 "use client";
 
-import { List, ListChecks, Plus, Search as SearchIcon, type LucideIcon } from "lucide-react";
+import { CircleCheck, Inbox, List, Plus, Repeat, Search as SearchIcon, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortDate } from "@/lib/dates";
 import { searchAll } from "@/server/actions/search";
 import type { ListItem } from "@/server/services/lists";
 import type { SearchResults } from "@/server/services/search";
+import { Badge } from "./Badge";
+import { Button } from "./Button";
 import { fieldClass } from "./Field";
 import { IconButton } from "./IconButton";
-import { HabitsIcon } from "./icons";
 import { UnderstoodChips, useQuickAdd, useUnderstood } from "./QuickAdd";
 import { Sheet } from "./Sheet";
 
@@ -25,7 +26,17 @@ const MAX_TITLE = 200;
 
 /** Opens search from a page's header. */
 export function SearchButton() {
-  return <IconButton label="Search" onClick={useSearch()} icon={<SearchIcon aria-hidden strokeWidth={1.75} className="size-5" />} />;
+  return <IconButton label="Search" onClick={useSearch()} icon={<SearchIcon aria-hidden strokeWidth={1.8} className="size-5" />} />;
+}
+
+/** The same with words, where there's room. */
+export function SearchOrAddButton() {
+  return (
+    <Button variant="quiet" size="small" onClick={useSearch()}>
+      <SearchIcon aria-hidden strokeWidth={1.8} className="size-4.5" />
+      Search or add
+    </Button>
+  );
 }
 
 /** Search or add, from Track's header, the sidebar and ⌘K anywhere. */
@@ -47,14 +58,14 @@ export function SearchProvider({ today, lists, children }: { today: string; list
   return (
     <SearchContext.Provider value={show}>
       {children}
-      <Sheet open={open} onClose={() => setOpen(false)} title="Search or add" detent="large" cancelLabel="Close">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Search or add" detent="large">
         <SearchPanel today={today} lists={lists} onClose={() => setOpen(false)} />
       </Sheet>
     </SearchContext.Provider>
   );
 }
 
-type Option = { key: string; label: string; detail?: ReactNode; Icon: LucideIcon; run: () => void };
+type Option = { key: string; group: string; label: string; detail?: ReactNode; Icon: LucideIcon; run: () => void };
 
 function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem[]; onClose: () => void }) {
   const router = useRouter();
@@ -94,23 +105,39 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
 
   const results = text === "" ? null : found?.results;
   const ready = found?.query === text;
-  const hasDetails = understood !== null && (understood.dueDate ?? understood.listId ?? (understood.priority || null)) !== null;
-  const addsTo = hasDetails ? (
-    <span className="flex flex-wrap justify-end gap-1.5"><UnderstoodChips understood={understood} today={today} lists={lists} /></span>
-  ) : (
-    "New task in the Inbox"
-  );
   const options: Option[] = [
-    ...(results?.habits ?? []).map((habit) => ({ key: `habit-${habit.id}`, label: habit.name, detail: "Habit", Icon: HabitsIcon, run: () => open(`/habits/${habit.id}`) })),
+    ...(results?.habits ?? []).map((habit) => ({ key: `habit-${habit.id}`, group: "Habits", label: habit.name, Icon: Repeat, run: () => open(`/habits/${habit.id}`) })),
     ...(results?.tasks ?? []).map((task) => ({
       key: `task-${task.id}`,
+      group: "Tasks",
       label: task.title,
       detail: [task.listName, task.dueDate && shortDate(task.dueDate)].filter(Boolean).join(" · "),
-      Icon: ListChecks,
+      Icon: CircleCheck,
       run: () => open(`/tasks/${task.listId}?task=${task.id}`),
     })),
-    ...(results?.lists ?? []).map((item) => ({ key: `list-${item.id}`, label: item.name, detail: "List", Icon: List, run: () => open(`/tasks/${item.isInbox ? "inbox" : item.id}`) })),
-    ...(text !== "" ? [{ key: "add", label: `Add “${understood?.title || text}”`, detail: addsTo, Icon: Plus, run: add }] : []),
+    ...(results?.lists ?? []).map((item) => ({ key: `list-${item.id}`, group: "Lists", label: item.name, Icon: List, run: () => open(`/tasks/${item.isInbox ? "inbox" : item.id}`) })),
+    ...(text !== ""
+      ? [
+          {
+            key: "add",
+            group: "Add as a task",
+            label: understood?.title || text,
+            detail: (
+              <span className="mt-1.5 flex flex-wrap gap-1.5">
+                {understood && <UnderstoodChips understood={understood} today={today} lists={lists} />}
+                {understood?.listId == null && (
+                  <Badge>
+                    <Inbox aria-hidden strokeWidth={1.8} className="size-3.5" />
+                    Inbox
+                  </Badge>
+                )}
+              </span>
+            ),
+            Icon: Plus,
+            run: add,
+          },
+        ]
+      : []),
   ];
   const current = Math.min(active, options.length - 1);
 
@@ -119,7 +146,7 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
       e.preventDefault();
       const next = Math.min(options.length - 1, Math.max(0, current + (e.key === "ArrowDown" ? 1 : -1)));
       setActive(next);
-      list.current?.children[next]?.scrollIntoView({ block: "nearest" });
+      list.current?.querySelectorAll("[role=option]")[next]?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
       // While results are on their way, Enter must not add what may well exist.
@@ -128,9 +155,9 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-4">
       <div className="relative">
-        <SearchIcon aria-hidden strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
+        <SearchIcon aria-hidden strokeWidth={1.8} className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
         <input
           data-autofocus
           type="search"
@@ -142,33 +169,47 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
           autoComplete="off"
           enterKeyHint="go"
           maxLength={MAX_TITLE}
-          placeholder="Habits, tasks and lists"
+          placeholder="Find or add something"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          className={`${fieldClass} appearance-none pl-10 [&::-webkit-search-cancel-button]:hidden`}
+          className={`${fieldClass} appearance-none pl-11 [&::-webkit-search-cancel-button]:hidden`}
         />
       </div>
       {options.length > 0 ? (
-        <ul ref={list} id={id} role="listbox" aria-label="Results" className="overflow-hidden rounded-card border border-line">
-          {options.map(({ key, label, detail, Icon, run }, index) => (
-            <li
-              key={key}
-              id={`${id}-${index}`}
-              role="option"
-              aria-selected={index === current}
-              onClick={run}
-              onPointerMove={() => setActive(index)}
-              className={`flex min-h-12 cursor-pointer items-center gap-3 border-t border-line px-3.5 py-2 first:border-t-0 ${index === current ? "bg-raised" : "bg-surface"}`}
-            >
-              <Icon aria-hidden strokeWidth={1.75} className="size-5 shrink-0 text-ink-3" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              <span className="text-small max-w-[45%] shrink-0 truncate text-ink-3">{detail}</span>
-            </li>
-          ))}
+        <ul ref={list} id={id} role="listbox" aria-label="Results" className="flex flex-col">
+          {options.map(({ key, group, label, detail, Icon, run }, index) => {
+            const adds = key === "add";
+            const selected = index === current;
+            return (
+              <Fragment key={key}>
+                {group !== options[index - 1]?.group && <li role="presentation" className={`eyebrow pb-2 text-ink-2! ${index > 0 ? "pt-4" : ""}`}>{group}</li>}
+                <li
+                  id={`${id}-${index}`}
+                  role="option"
+                  aria-selected={selected}
+                  onClick={run}
+                  onPointerMove={() => setActive(index)}
+                  className={`flex min-h-14 cursor-pointer gap-3 ${adds ? "items-start rounded-row border p-3.5" : "-mx-2 items-center rounded-field px-2 py-2"} ${
+                    selected ? `bg-accent-soft ${adds ? "border-accent" : ""}` : adds ? "border-line bg-fill" : ""
+                  }`}
+                >
+                  {adds ? (
+                    <Icon aria-hidden strokeWidth={2} className="mt-0.5 size-5 shrink-0" />
+                  ) : (
+                    <span className="row grid size-10 shrink-0 place-items-center rounded-field text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium wrap-anywhere">{label}</span>
+                    {detail && <span className="text-small block text-ink-2">{detail}</span>}
+                  </span>
+                </li>
+              </Fragment>
+            );
+          })}
         </ul>
       ) : (
-        <p className="text-small px-1 text-ink-2">Type to find something. If there&apos;s no match, Enter adds it as a task.</p>
+        <p className="text-sm text-ink-2">No match? Enter adds it as a task.</p>
       )}
     </div>
   );

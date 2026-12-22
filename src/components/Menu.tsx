@@ -1,12 +1,12 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
 
-type MenuItem = { label: string; tone?: "danger"; onSelect: () => void };
+export type MenuItem = { label: string; icon?: LucideIcon; tone?: "danger"; onSelect: () => void };
 
-/** The ••• button and its short list of actions. Arrow keys move, Esc or a tap outside closes. */
+/** The … button and its short list of actions, the red one last and apart. Arrow keys move, Esc or a tap outside closes. */
 export function Menu({ label, items, icon }: { label: string; items: MenuItem[]; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -50,26 +50,26 @@ export function Menu({ label, items, icon }: { label: string; items: MenuItem[];
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        icon={icon ?? <Ellipsis aria-hidden strokeWidth={1.75} className="size-5" />}
+        icon={icon ?? <Ellipsis aria-hidden strokeWidth={1.8} className="size-5" />}
       />
       {open && (
-        <div id={id} role="menu" aria-label={label} className="fade-in absolute right-0 top-full z-10 mt-1 min-w-44 overflow-hidden rounded-card bg-surface shadow-dialog">
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-              className={`flex min-h-12 w-full items-center border-t border-line px-4 text-left -outline-offset-2 transition-colors duration-fast first:border-t-0 hover:bg-raised ${
-                item.tone === "danger" ? "text-danger" : ""
-              }`}
-            >
-              {item.label}
-            </button>
+        <div id={id} role="menu" aria-label={label} className="menu-panel solid absolute right-0 top-full z-10 mt-2 w-61 origin-top-right rounded-[18px] bg-surface p-1.5 shadow-menu">
+          {items.map(({ label: name, icon: Icon, tone, onSelect }, index) => (
+            <div key={name} role="none" className={tone === "danger" && index > 0 ? "mt-1.5 border-t border-line pt-1.5" : ""}>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  setOpen(false);
+                  onSelect();
+                }}
+                className={`text-control flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left -outline-offset-2 transition-colors duration-fast hover:bg-fill ${tone === "danger" ? "text-danger" : ""}`}
+              >
+                {Icon && <Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />}
+                {name}
+              </button>
+            </div>
           ))}
         </div>
       )}

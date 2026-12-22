@@ -62,7 +62,7 @@ const BLOBS = [
 ];
 
 /** The neural field behind the glass. It stays put while the page scrolls, and rests while the tab is hidden. */
-export function Field() {
+export function NeuralField() {
   useEffect(() => {
     // On the page's root, so the dial's breathing rests too.
     const root = document.documentElement;

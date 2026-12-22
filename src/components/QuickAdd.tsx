@@ -1,7 +1,7 @@
 "use client";
 
-import { Bell, List, Plus, Repeat } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { ArrowUp, Bell, Calendar, Clock, Flag, List, Repeat, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { relativeDay } from "@/lib/dates";
 import type { QuickAdd as Understood } from "@/lib/quick-add";
 import { recurrenceLabel } from "@/lib/recurrence";
@@ -11,7 +11,7 @@ import type { TaskItem } from "@/server/services/tasks";
 import { Badge } from "./Badge";
 import { buttonClass } from "./Button";
 import { fieldClass } from "./Field";
-import { PriorityBadge } from "./TaskRow";
+import { PriorityMark } from "./TaskRow";
 import { useToast } from "./Toast";
 
 const MAX_LENGTH = 300;
@@ -50,32 +50,20 @@ const REMINDERS: Record<number, string> = { 0: "At the time", 15: "15 min before
 
 /** Everything that was understood, as chips. */
 export function UnderstoodChips({ understood, today, lists }: { understood: Understood; today: string; lists: ListItem[] }) {
-  const { dueDate, recurrence, listId, priority, reminderOffsetMin } = understood;
-  const icon = "size-3.5";
-  return (
-    <>
-      {dueDate && <Badge figure tone={understood.understood ? "accent" : "neutral"}>{whenLabel(understood, today)}</Badge>}
-      {recurrence && (
-        <Badge tone="accent">
-          <Repeat aria-hidden strokeWidth={2} className={icon} />
-          {recurrenceLabel(recurrence)}
-        </Badge>
-      )}
-      {listId !== null && (
-        <Badge>
-          <List aria-hidden strokeWidth={2} className={icon} />
-          {lists.find((list) => list.id === listId)?.name}
-        </Badge>
-      )}
-      {priority > 0 && <PriorityBadge priority={priority} />}
-      {reminderOffsetMin !== null && (
-        <Badge>
-          <Bell aria-hidden strokeWidth={2} className={icon} />
-          {REMINDERS[reminderOffsetMin]}
-        </Badge>
-      )}
-    </>
-  );
+  const { dueDate, dueTime, recurrence, listId, priority, reminderOffsetMin } = understood;
+  const chips: { Icon: LucideIcon; words: ReactNode }[] = [];
+  if (dueDate) chips.push({ Icon: Calendar, words: relativeDay(dueDate, today) });
+  if (dueDate && dueTime) chips.push({ Icon: Clock, words: <span className="mono">{dueTime}</span> });
+  if (recurrence) chips.push({ Icon: Repeat, words: recurrenceLabel(recurrence) });
+  if (listId !== null) chips.push({ Icon: List, words: lists.find((list) => list.id === listId)?.name });
+  if (priority > 0) chips.push({ Icon: Flag, words: <PriorityMark priority={priority} /> });
+  if (reminderOffsetMin !== null) chips.push({ Icon: Bell, words: REMINDERS[reminderOffsetMin] });
+  return chips.map(({ Icon, words }, index) => (
+    <Badge key={index}>
+      <Icon aria-hidden strokeWidth={1.8} className="size-3.5" />
+      {words}
+    </Badge>
+  ));
 }
 
 /** Adds the task and says where it went, with Undo. Returns false if it couldn't. */
@@ -149,59 +137,42 @@ export function QuickAdd({ today, lists, defaults, placeholder, look, className 
     if (!(await add(text, defaults))) setText((typed) => typed || text);
   }
 
-  const preview = (
-    <div aria-live="polite" className={understood ? `fade-in flex flex-wrap items-center gap-1.5 ${look === "dock" ? "pb-2" : "pt-2"}` : "hidden"}>
-      {understood && (
-        <>
-          <UnderstoodChips understood={understood} today={today} lists={lists} />
-          <span className="text-small min-w-0 max-w-full truncate text-ink-2">{understood.title || "Add a title too"}</span>
-        </>
-      )}
-    </div>
-  );
-  const field = (
-    <input
-      ref={input}
-      aria-label="Add a task"
-      value={text}
-      maxLength={MAX_LENGTH}
-      autoComplete="off"
-      enterKeyHint="done"
-      placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      className={`${fieldClass} min-w-0 flex-1 text-ellipsis ${look === "field" ? "pr-18" : ""}`}
-    />
-  );
-
-  if (look === "dock") {
-    return (
-      <form
-        data-dock
-        onSubmit={submit}
-        style={keyboard > 0 ? ({ "--dock-bottom": `${keyboard}px` } as CSSProperties) : undefined}
-        className={`m-0! fixed inset-x-0 bottom-[var(--dock-bottom,calc(59px+max(8px,calc(env(safe-area-inset-bottom)-8px))))] z-30 border-t border-line bg-surface px-4 py-2.5 desk:hidden ${className}`}
-      >
-        {preview}
-        <div className="flex gap-2">
-          {field}
-          <button type="submit" aria-label="Add" className={`${buttonClass()} size-11 px-0!`}>
-            <Plus aria-hidden strokeWidth={1.75} className="size-5" />
-          </button>
-        </div>
-      </form>
-    );
-  }
+  const dock = look === "dock";
   return (
-    <form onSubmit={submit} className={`max-desk:hidden ${className}`}>
-      <div className="relative flex">
-        {field}
-        <button type="submit" className="text-data absolute inset-y-0 right-0 rounded-control px-3 text-ink-3 hover:text-ink">
-          Enter<span className="sr-only"> to add</span>
+    <form
+      data-dock={dock ? "" : undefined}
+      onSubmit={submit}
+      style={keyboard > 0 ? ({ "--dock-bottom": `${keyboard + 8}px` } as CSSProperties) : undefined}
+      className={`glass flex flex-col gap-2 rounded-[18px] p-2 ${
+        dock ? "glass-dock m-0! fixed inset-x-3 bottom-[var(--dock-bottom,calc(100px+max(0px,env(safe-area-inset-bottom)-20px)))] z-30 desk:hidden" : "glass-strong max-desk:hidden"
+      } ${className}`}
+    >
+      <div aria-live="polite" className={understood ? "fade-in flex flex-wrap items-center gap-1.5 px-1 pt-1" : "hidden"}>
+        {understood && (
+          <>
+            <UnderstoodChips understood={understood} today={today} lists={lists} />
+            <span className="text-small min-w-0 max-w-full truncate text-ink-2">{understood.title || "Add a title too"}</span>
+          </>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <input
+          ref={input}
+          aria-label="Add a task"
+          value={text}
+          maxLength={MAX_LENGTH}
+          autoComplete="off"
+          enterKeyHint="done"
+          placeholder={placeholder}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className={`${fieldClass} min-w-0 flex-1 text-ellipsis`}
+        />
+        <button type="submit" aria-label="Add" className={`${buttonClass()} ${dock ? "size-12 px-0!" : ""}`}>
+          {dock ? <ArrowUp aria-hidden strokeWidth={2} className="size-5" /> : "Add"}
         </button>
       </div>
-      {preview}
     </form>
   );
 }

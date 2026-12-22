@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { EASE, duration, isDesktop, motionLevel } from "@/lib/motion";
 
-/** Where the panel ends up when it leaves: off the bottom edge on phones, sinking and fading on desktop. */
+/** Where the panel ends up when it leaves: off the bottom edge on phones, shrinking and fading on desktop. */
 function exitKeyframes(panel: HTMLElement): Keyframe[] {
   if (motionLevel() === "reduced") return [{ opacity: 0 }];
-  if (isDesktop()) return [{ transform: "translateY(10px)", opacity: 0 }];
+  if (isDesktop()) return [{ scale: 0.98, opacity: 0 }];
   const covered = parseFloat(panel.style.getPropertyValue("--sheet-bottom")) || 0;
   return [{ transform: `translateY(${panel.offsetHeight + covered}px)` }];
 }
@@ -55,6 +55,15 @@ export function useSheetDialog(open: boolean, onDismiss: () => void) {
     return () => animation.cancel();
   }, [open]);
 
+  // Taken away while open, e.g. by the change it just made: closing it lets a toast shown inside move back out.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    return () => {
+      openRef.current = false;
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
   const dialogProps = {
     ref: dialogRef,
     // Esc: keep the dialog open and let the exit animation close it. React passes a nested
@@ -74,6 +83,16 @@ export function useSheetDialog(open: boolean, onDismiss: () => void) {
   };
 
   return { dialogProps, panelRef, visible };
+}
+
+/**
+ * A key for a sheet's content that changes each time it opens: it starts fresh, and is still there
+ * to slide away when it closes.
+ */
+export function useOpenKey(open: boolean): number {
+  const [last, setLast] = useState({ open, key: 0 });
+  if (open !== last.open) setLast({ open, key: last.key + (open ? 1 : 0) });
+  return last.key;
 }
 
 /**

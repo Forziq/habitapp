@@ -6,14 +6,14 @@ type TableRow = { key: number; cells: ReactNode[]; muted?: boolean };
 
 /** Desktop: a plain table on a card. The first cell names the row. */
 export function DataTable({ label, columns, rows, className = "" }: { label: string; columns: Column[]; rows: TableRow[]; className?: string }) {
-  const cell = "border-b border-line px-3.5 py-3 group-last/row:border-b-0";
+  const cell = "border-b border-line h-15 px-3.5 py-3 group-last/row:border-b-0";
   return (
-    <Card className={`overflow-clip ${className}`}>
+    <Card className={`p-4 ${className}`}>
       <table aria-label={label} className="w-full table-fixed border-separate border-spacing-0 text-sm">
-        <thead className="text-ink-3">
+        <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.label} scope="col" className={`text-label border-b border-line px-3.5 py-2.5 ${column.end ? "text-right" : "text-left"} ${column.className}`}>
+              <th key={column.label} scope="col" className={`eyebrow h-11 border-b border-line px-3.5 text-ink-2! ${column.end ? "text-right" : "text-left"} ${column.className}`}>
                 {column.label}
               </th>
             ))}
@@ -21,7 +21,7 @@ export function DataTable({ label, columns, rows, className = "" }: { label: str
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} className={`group/row transition-colors duration-fast hover:bg-raised ${row.muted ? "text-ink-3" : ""}`}>
+            <tr key={row.key} className={`group/row transition-colors duration-fast hover:bg-row ${row.muted ? "text-ink-3" : ""}`}>
               {row.cells.map((content, index) =>
                 index === 0 ? (
                   <th key={columns[index].label} scope="row" className={`${cell} text-left font-medium`}>{content}</th>

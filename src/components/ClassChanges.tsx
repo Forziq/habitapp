@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarSync, Check } from "lucide-react";
+import { CalendarSync, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ChangeLine } from "@/lib/class-changes";
@@ -9,10 +9,10 @@ import { answerClassChanges } from "@/server/actions/class-link";
 import type { ClassChange } from "@/server/services/class-changes";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
-import { ListGroup, ListRow } from "./ListGroup";
-import { Details, ToneBar } from "./ScheduleRow";
+import { Details } from "./ScheduleRow";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
+import { ToneSquare } from "./TonePicker";
 
 /** Coming back after this long counts as opening the app again. */
 const AWAY_MS = 30 * 60_000;
@@ -86,44 +86,34 @@ export function ClassChangesProvider({ changes, children }: { changes: ClassChan
   );
 }
 
-/** Opens the changes that were put off. */
+/** On the timetable, while there is something to review. */
 export function ClassChangesRow() {
   const { count, review } = useClassChanges();
   if (count === 0) return null;
   return (
-    <ListGroup label="Timetable changes">
-      <ListRow
-        onClick={review}
-        disclosure
-        leading={<CalendarSync aria-hidden strokeWidth={1.75} className="size-5 text-accent-text" />}
-        title={<span className="font-medium">{changeCount(count)} to review</span>}
-        subtitle="From your timetable link"
-      />
-    </ListGroup>
+    <button type="button" onClick={review} className="pressable flex min-h-14 items-center gap-3 rounded-row border border-hairline bg-warn-soft px-4 text-left ring-1 ring-(--outline)">
+      <CalendarSync aria-hidden strokeWidth={1.8} className="size-5 shrink-0 text-warn" />
+      <span className="flex-1 font-medium">{changeCount(count)} to review</span>
+      <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 text-ink-2" />
+    </button>
   );
 }
 
-function Side({ name, value, label, lines, badge, chosen, onChoose }: { name: string; value: Choice; label: string; lines: ChangeLine[]; badge?: string; chosen: boolean; onChoose: () => void }) {
+function Side({ name, value, label, lines, chosen, onChoose }: { name: string; value: Choice; label: string; lines: ChangeLine[]; chosen: boolean; onChoose: () => void }) {
   return (
     <label
-      className={`relative flex min-h-11 min-w-0 cursor-pointer flex-col gap-2 rounded-control border p-3 transition-colors duration-fast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
-        chosen ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-line-strong bg-surface hover:bg-raised"
+      className={`flex min-h-11 min-w-0 cursor-pointer flex-col gap-1 rounded-[11px] border px-2 py-2 text-center transition-colors duration-fast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+        chosen ? "border-accent bg-accent-soft" : "border-transparent"
       }`}
     >
-      <span className="flex min-h-5 items-center justify-between gap-2">
-        <span className="text-control font-semibold">{label}</span>
-        <input type="radio" name={name} value={value} checked={chosen} onChange={onChoose} className="sr-only" />
-        <span aria-hidden className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${chosen ? "border-accent bg-accent text-on-accent" : "border-line-strong"}`}>
-          {chosen && <Check strokeWidth={3} className="size-3" />}
-        </span>
-      </span>
+      <input type="radio" name={name} value={value} checked={chosen} onChange={onChoose} className="sr-only" />
+      <span className="text-small text-ink-2">{label}</span>
       {lines.map((line) => (
         <span key={`${line.label} ${line.text}`} className="block min-w-0">
-          {line.label && <span className={`text-small block ${chosen ? "text-ink-2" : "text-ink-3"}`}>{line.label}</span>}
-          <span className="text-small block break-words font-medium tabular-nums text-ink">{unbroken(line.text)}</span>
+          {line.label && <span className="block text-xs text-ink-2">{line.label}</span>}
+          <span className="block break-words text-sm font-medium tabular-nums">{unbroken(line.text)}</span>
         </span>
       ))}
-      {badge && <span><Badge tone="warn">{badge}</Badge></span>}
     </label>
   );
 }
@@ -131,16 +121,16 @@ function Side({ name, value, label, lines, badge, chosen, onChoose }: { name: st
 function ChangeCard({ change, choice, onChoose }: { change: ClassChange; choice: Choice | undefined; onChoose: (choice: Choice) => void }) {
   const { id, title, moduleCode, kind, colour, status, scope, current, next } = change;
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-2 flex w-full items-center gap-3">
-        <ToneBar tone={colour} />
+    <fieldset className="min-w-0 border-b border-line pb-5 last:border-b-0 last:pb-0">
+      <legend className="mb-2.5 flex w-full items-center justify-between gap-3">
         <span className="min-w-0">
-          <span className="text-control block break-words font-semibold">{title}</span>
+          <span className="block break-words font-medium"><ToneSquare tone={colour} className="mr-2 size-2.5" />{title}</span>
           <span className="text-small block text-ink-2"><Details parts={[moduleCode, kind === "other" ? "" : KIND_LABELS[kind], scope]} /></span>
         </span>
+        {status === "waiting" && <Badge>You edited this</Badge>}
       </legend>
-      <div className="grid grid-cols-2 gap-2.5">
-        <Side name={id} value="current" label="Current" lines={current} badge={status === "waiting" ? "You edited this" : undefined} chosen={choice === "current"} onChoose={() => onChoose("current")} />
+      <div className="row grid grid-cols-2 rounded-button p-[3px]">
+        <Side name={id} value="current" label="Current" lines={current} chosen={choice === "current"} onChoose={() => onChoose("current")} />
         <Side name={id} value="new" label="New" lines={next} chosen={choice === "new"} onChoose={() => onChoose("new")} />
       </div>
     </fieldset>
@@ -167,16 +157,20 @@ function ReviewSheet({ open, changes, onClose }: { open: boolean; changes: Class
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Timetable changes" cancelLabel="Later" detent="large" primaryAction={{ label: "Save", desktopLabel: "Save choices", form: FORM_ID, disabled: saving || left > 0 }}>
-      <form id={FORM_ID} onSubmit={save} className="space-y-5">
-        <div className="space-y-1">
-          <p className="text-small text-ink-2">
-            Your timetable link made {changeCount(changes.length)}. Choose what to keep. New versions show in your timetable already, except where you had edited the class.
-          </p>
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <p aria-live="polite" className="text-small font-medium text-ink">{left > 0 ? `${left} still to choose` : "All chosen"}</p>
-            <Button variant="ghost" onClick={() => setPicked(Object.fromEntries(changes.map((change) => [change.id, "new"])))} className="-mr-2">Use all new</Button>
-          </div>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Timetable changes"
+      heading={`${changeCount(changes.length)} to your timetable`}
+      intro="From your timetable link"
+      detent="large"
+      primaryAction={{ label: saving ? "Saving…" : "Save choices", form: FORM_ID, working: saving, disabled: left > 0 }}
+      secondaryAction={{ label: "Later", onClick: onClose }}
+    >
+      <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-5">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <Button variant="ghost" size="small" onClick={() => setPicked(Object.fromEntries(changes.map((change) => [change.id, "new"])))} className="-ml-3.5">Use all new</Button>
+          <p aria-live="polite" className="text-small text-ink-2">{left > 0 ? `${left} still to choose` : "All chosen"}</p>
         </div>
         {changes.map((change) => (
           <ChangeCard key={change.id} change={change} choice={choiceOf(change)} onChoose={(choice) => setPicked((all) => ({ ...all, [change.id]: choice }))} />
