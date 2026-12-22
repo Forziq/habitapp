@@ -7,7 +7,8 @@ import { momentOf } from "@/lib/schedule";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassOnDay } from "@/server/services/classes";
 import type { AssignmentItem } from "@/server/services/tasks";
-import { ROW, RowText, Section } from "./parts";
+import { Section } from "@/components/Section";
+import { ROW, RowText } from "./parts";
 
 type Props = {
   today: string;

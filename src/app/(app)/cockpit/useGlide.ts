@@ -15,8 +15,8 @@ export function useGlide(list: RefObject<HTMLElement | null>): void {
       const from = places.current.get(id);
       next.set(id, top);
       if (still || from === undefined || from === top) continue;
-      row.animate([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], { duration: duration("glide", row), easing: EASE.calm });
-      row.animate([{ backgroundColor: getComputedStyle(row).getPropertyValue("--accent-soft") }, {}], { duration: duration("tint", row), easing: EASE.soft });
+      row.animate([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], { duration: duration("glide"), easing: EASE.calm });
+      row.animate([{ backgroundColor: getComputedStyle(row).getPropertyValue("--accent-soft") }, {}], { duration: duration("tint"), easing: EASE.soft });
     }
     places.current = next;
   });

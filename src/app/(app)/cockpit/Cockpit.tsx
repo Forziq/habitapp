@@ -4,17 +4,18 @@ import { ChevronRight, Inbox, Moon, Plus } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useEffect, useOptimistic, useRef, useState, type CSSProperties } from "react";
 import { useCapture } from "@/components/Capture";
-import { playPress, pressField } from "@/components/cockpit/press";
+import { playPress, pressField } from "@/components/shell/press";
 import { NewHabitSheet, type HabitDraft } from "@/components/HabitForm";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { useClock } from "@/components/useClock";
 import { useHabitActions } from "@/components/useHabitActions";
+import { useOpenKey } from "@/components/useSheetDialog";
 import { longDate, shortDate, weekdayName } from "@/lib/dates";
 import type { Energy } from "@/lib/energy";
 import { isDone } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
-import { orderTop } from "@/lib/top-three";
+import { TOP_MAX, orderTop } from "@/lib/top-three";
 import { axisMinutes, yourDay } from "@/lib/your-day";
 import { setTopThree } from "@/server/actions/cockpit";
 import { setEnergy } from "@/server/actions/energy";
@@ -59,6 +60,7 @@ export function Cockpit(props: TodayViewData) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [newHabit, setNewHabit] = useState<{ initial?: HabitDraft } | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const chooserKey = useOpenKey(choosing);
 
   const [level, setLevel] = useOptimistic(energy);
   const [tasks, setDone] = useOptimistic(top.tasks, (state, change: { id: number; done: boolean }) =>
@@ -143,7 +145,7 @@ export function Cockpit(props: TodayViewData) {
     ),
     wind: evening && (
       <Link key="wind" href="/wind-down" className="row pressable flex min-h-16 items-center gap-3.5 rounded-[14px] px-4 [grid-area:wind] desk:rounded-2xl desk:px-5">
-        <Moon aria-hidden strokeWidth={1.8} className="size-5 shrink-0 text-accent-text" />
+        <Moon aria-hidden strokeWidth={1.8} className="size-5 shrink-0 text-accent" />
         <span className="flex-1">
           <span className="block font-medium">Wind down</span>
           <span className="block text-small text-ink-2">Habits, three lines and tomorrow’s Top 3</span>
@@ -240,7 +242,7 @@ export function Cockpit(props: TodayViewData) {
           : [parts.day, parts.wind, parts.top, parts.habits, parts.next]}
       </div>
 
-      <TopSheet key={choosing ? "open" : "closed"} open={choosing} onClose={() => setChoosing(false)} today={today} top={top} candidates={candidates} />
+      <TopSheet key={chooserKey} open={choosing} onClose={() => setChoosing(false)} today={today} top={top} candidates={candidates} />
       <EditTaskSheet
         task={editing}
         onClose={() => setEditingId(null)}
@@ -317,7 +319,7 @@ function TopSheet({ open, onClose, today, top, candidates }: TopSheetProps) {
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Today’s Top 3" detent="large" primaryAction={{ label: "Save", disabled: saving, onClick: save }}>
+    <Sheet open={open} onClose={onClose} title="Today’s Top 3" intro={`${value.length} of ${TOP_MAX} picked`} detent="large" primaryAction={{ label: saving ? "Saving…" : "Save", working: saving, onClick: save }}>
       {open && <TopPicker tasks={[...doneAlready, ...candidates]} today={today} value={value} onChange={setValue} />}
     </Sheet>
   );

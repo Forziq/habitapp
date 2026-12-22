@@ -22,7 +22,7 @@ export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
   return (
     <section aria-label="Trading" className="flex flex-col gap-2">
       <div className={`flex items-center gap-3 rounded-[14px] border border-(--hairline) py-2.5 pl-3.5 pr-2.5 ring-1 ring-(--outline) desk:rounded-[18px] desk:py-3.5 desk:pl-4.5 desk:pr-3.5 ${planDone ? "bg-ok-soft" : "bg-warn-soft"}`}>
-        <Icon aria-hidden strokeWidth={2} className={`size-6 shrink-0 ${planDone ? "text-ok-text" : "text-warn-text"}`} />
+        <Icon aria-hidden strokeWidth={2} className={`size-6 shrink-0 ${planDone ? "text-ok-text" : "text-warn"}`} />
         <Link href="/track/trading" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg">
           <span className="text-[0.9375rem] font-medium">
             {planDone ? "Plan done" : "Plan not written"}
@@ -61,12 +61,16 @@ export function useTradingSheets(trading: TradingToday, lists: TradingLists) {
   const sheets = (
     <>
       <SessionSheet open={planning} onClose={() => setPlanning(false)} session={trading.session} />
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? tradeName(open, "Planned trade") : ""} cancelLabel="Close">
+      <Sheet
+        open={open !== null}
+        onClose={() => setOpen(null)}
+        title={open ? tradeName(open, "Planned trade") : ""}
+        intro={open?.overdue ? "What happened?" : open ? PLAN_STATUS_LABELS[open.status] : undefined}
+      >
         {open && (
-          <div className="space-y-3">
-            {open.overdue && <p className="font-semibold">What happened?</p>}
+          <div className="flex flex-col gap-3">
             <PlanStatusButtons plan={open} lists={lists} ask={open.overdue} onDone={() => setOpen(null)} />
-            <Button variant="ghost" href={`/track/trading/plan/${open.id}`}>Open the plan</Button>
+            <Button variant="quiet" href={`/track/trading/plan/${open.id}`}>Open the plan</Button>
           </div>
         )}
       </Sheet>

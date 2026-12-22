@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CYCLE_MINUTES } from "@/lib/sleep";
 import type { ClassOnDay } from "@/server/services/classes";
 import type { AlarmItem } from "@/server/services/sleep";
-import { Section } from "./parts";
+import { Section } from "@/components/Section";
 
 type Props = {
   alarm: AlarmItem | null;

@@ -10,7 +10,8 @@ import { countStep, weekText } from "@/lib/habits";
 import { HEALTH_INFO, type HealthMetric } from "@/lib/health";
 import { streakRiskSentence } from "@/lib/notifications";
 import type { HabitCard } from "@/server/services/habit-stats";
-import { HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tag, Tick } from "./parts";
+import { Badge } from "@/components/Badge";
+import { HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tick } from "./parts";
 import { Ring } from "./Ring";
 
 const STARTERS: HabitDraft[] = [
@@ -74,7 +75,7 @@ function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pic
       <Link href={`/habits/${habit.id}`} className={PANEL_OPEN}>
         <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null)} />
       </Link>
-      {habit.fromHealthToday && habit.doneToday && <Tag tone="done">Auto</Tag>}
+      {habit.fromHealthToday && habit.doneToday && <Badge tone="good">Auto</Badge>}
       {week && week.target > 0 && (
         <span aria-hidden className="flex shrink-0 gap-[3px]">
           {Array.from({ length: Math.max(week.target, week.done) }, (_, i) => <span key={i} className={`h-1.5 w-3.5 rounded-[2px] ${i < week.done ? "bg-ok" : "bg-track"}`} />)}
@@ -106,7 +107,7 @@ export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHou
     >
       {risk && (
         <p role="note" aria-label="Streaks at risk" className={`${PANEL_NOTE} flex items-start gap-2.5 rounded-[14px] bg-warn-soft px-3.5 py-3 text-sm`}>
-          <Flame aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn-text" />
+          <Flame aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn" />
           <span><b className="font-semibold">{risk.lead}</b>{risk.rest}</span>
         </p>
       )}

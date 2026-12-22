@@ -26,7 +26,7 @@ export function useSpine(): { spine: RefObject<HTMLDivElement | null>; glide: (f
         { opacity: 1, offset: 0.88 },
         { opacity: 0, transform: at(end) },
       ],
-      { duration: duration("streak", line), easing: EASE.soft },
+      { duration: duration("streak"), easing: EASE.soft },
     );
   }, []);
   return { spine, glide };

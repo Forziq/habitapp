@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
-import { useOnPress } from "@/components/cockpit/press";
+import { useOnPress } from "@/components/shell/press";
 import type { DayClock } from "@/lib/day";
 import { axisMinutes, type PillState, type YourDay } from "@/lib/your-day";
 
@@ -19,7 +19,7 @@ const PILLS: Record<PillState, string> = {
   done: "border-transparent bg-ok-soft text-ok-text",
   current: "border-accent bg-accent text-on-accent",
   planned: "border-dashed border-ink-3 text-ink-2",
-  trading: "border-transparent bg-warn-soft text-warn-text",
+  trading: "border-transparent bg-warn-soft text-warn",
   neutral: "border-(--outline) bg-(--row) text-ink",
 };
 const STATE_WORDS: Record<PillState, string> = { past: "over", done: "done", current: "now", planned: "not done yet", trading: "trading", neutral: "" };
@@ -50,7 +50,7 @@ export function DayStrip({ day, clock, dayEndHour }: { day: YourDay; clock: DayC
       <div className="flex items-baseline justify-between px-4 desk:px-0">
         <h2 className="eyebrow">Your day</h2>
         <p className="text-xs text-ink-3">
-          Now <span className="small-mono font-medium text-accent-text">{clock.time}</span>
+          Now <span className="small-mono font-medium text-accent">{clock.time}</span>
         </p>
       </div>
       {/* Focusable, so the arrow keys can scroll it. */}

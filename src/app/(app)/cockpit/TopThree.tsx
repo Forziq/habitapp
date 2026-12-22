@@ -6,7 +6,8 @@ import { relativeDay, shortDate } from "@/lib/dates";
 import { ENERGY_LABELS, type Energy } from "@/lib/energy";
 import { TOP_MAX, isBestNow } from "@/lib/top-three";
 import type { TopTask } from "@/server/services/top-tasks";
-import { Done, HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tag, Tick } from "./parts";
+import { Badge } from "@/components/Badge";
+import { HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tick } from "./parts";
 import { Ring } from "./Ring";
 import { useGlide } from "./useGlide";
 
@@ -54,7 +55,7 @@ export function TopThree({ tasks, chosen, level, today, moreDue, halo, onToggle,
               <button type="button" onClick={() => onOpen(task)} className={PANEL_OPEN}>
                 <PanelText title={task.title} detail={detailOf(task, today)} done={task.completed} />
               </button>
-              {task.completed ? <Done /> : isBestNow(task, index, level) && <Tag tone="now">Best now</Tag>}
+              {task.completed ? <Badge tone="good">Done</Badge> : isBestNow(task, index, level) && <Badge tone="accent">Best now</Badge>}
             </li>
           ))}
         </ul>
@@ -63,7 +64,7 @@ export function TopThree({ tasks, chosen, level, today, moreDue, halo, onToggle,
         <p className="flex min-h-11 items-center justify-between gap-3 border-t border-line px-4 pt-1 text-sm text-ink-2 desk:px-6">
           {!chosen && tasks.length > 0 ? "Not chosen yet: the first ones due." : <span />}
           {moreDue > 0 && (
-            <Link href="/tasks/today" className="-mr-1 flex min-h-11 shrink-0 items-center rounded-lg px-1 font-medium text-accent-text hover:underline">
+            <Link href="/tasks/today" className="-mr-1 flex min-h-11 shrink-0 items-center rounded-lg px-1 font-medium text-accent hover:underline">
               {moreDue} more due
             </Link>
           )}

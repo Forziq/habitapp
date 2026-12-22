@@ -3,14 +3,14 @@
 import { AlarmClock } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/Button";
-import { pressField } from "@/components/cockpit/press";
+import { pressField } from "@/components/shell/press";
 import { Field } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { longDate, relativeDay, shortDate } from "@/lib/dates";
 import { answerWeekPrompt, setWakeTime } from "@/server/actions/sleep";
 import type { WakeDay, WeekPrompt } from "@/server/services/sleep";
-import { Section } from "./parts";
+import { Section } from "@/components/Section";
 
 /** Minutes around the time it is now, offered as one tap each. */
 const STEPS = [-30, 0, 30, 60];
@@ -40,7 +40,7 @@ export function WakeCard({ today, className = "", ...props }: WakeProps & { toda
         <span className="mono text-[1.75rem] font-medium leading-8.5 desk:text-[1.875rem] desk:leading-9">{wake.wake ?? "--:--"}</span>
         <span className="text-xs text-ink-3">
           {day}
-          {wake.wake && wake.time === null && " · default"} · <span className="font-medium text-accent-text">{wake.wake ? "change" : "set"}</span>
+          {wake.wake && wake.time === null && " · default"} · <span className="font-medium text-accent">{wake.wake ? "change" : "set"}</span>
         </span>
       </button>
       <WakeSheet {...props} day={day} open={editing} onClose={() => setEditing(false)} />
@@ -56,7 +56,6 @@ export function WakeSheet({ wake, wakeDefault, wakeClass, day, open, onClose }: 
       title={`Wake-up ${day.toLowerCase()}`}
       heading={day === "Tomorrow" ? "Tomorrow’s wake-up" : `Wake-up ${day.toLowerCase()}`}
       intro={[longDate(wake.date), wakeClass && `class at ${wakeClass}`].filter(Boolean).join(" · ")}
-      soft
     >
       {open && <WakeForm wake={wake} wakeDefault={wakeDefault} onDone={onClose} />}
     </Sheet>
