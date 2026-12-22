@@ -1,90 +1,202 @@
 /*
- * Life OS look (Neural + Spatial), only inside .lifeos: AppShell puts that class around the cockpit.
- * It sets the app's own tokens to the Life OS values, so shared parts such as sheets and forms follow,
- * and adds what is new: glass, the field and the slower motion.
+ * The Life OS look (Neural + Spatial): every colour, radius and duration the app uses, the glass, and the
+ * neural field behind the pages. docs/design.md says what it is for. Components use these names only.
+ * light-dark() follows `color-scheme`, which the theme setting puts on <html> (data-theme).
  */
-.lifeos {
+
+/* The only four values the accent setting changes (src/lib/accent.ts writes them in the root layout). */
+:root {
+  --accent-light: #0369a1;
+  --accent-dark: #3cc8ff;
+  --on-accent-light: #ffffff;
+  --on-accent-dark: #04111c;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
+  --accent-soft: light-dark(color-mix(in srgb, var(--accent-light) 11%, transparent), color-mix(in srgb, var(--accent-dark) 14%, transparent));
+  --accent-hover: light-dark(color-mix(in srgb, var(--accent-light) 84%, black), color-mix(in srgb, var(--accent-dark) 68%, white));
+  --accent-press: light-dark(color-mix(in srgb, var(--accent-light) 70%, black), color-mix(in srgb, var(--accent-dark) 88%, black));
+
   --ground: light-dark(#edf0f6, #070a12);
+  /* Solid: sheets, dialogs, menus and toasts. */
   --surface: light-dark(#ffffff, #111827);
-  --raised: light-dark(#e9edf5, #1c2537);
-  --line: light-dark(rgb(20 32 70 / 0.1), rgb(150 172 215 / 0.16));
-  --line-strong: light-dark(#9aa6bf, #46536c);
-  --ink: light-dark(#0b1222, #e8eef8);
-  --ink-2: light-dark(#46526a, #a3aec2);
-  --ink-3: light-dark(#56627a, #8b98af);
-  --track: light-dark(rgb(20 32 70 / 0.1), rgb(150 172 215 / 0.16));
-
-  --accent: light-dark(#0369a1, #3cc8ff);
-  --accent-hover: light-dark(#075985, #7bdaff);
-  --accent-press: light-dark(#0c4a6e, #22b2ea);
-  --accent-ring: var(--accent);
-  --accent-soft: light-dark(rgb(3 105 161 / 0.11), rgb(60 200 255 / 0.14));
-  --on-accent: light-dark(#ffffff, #04111c);
-  --accent-text: var(--accent);
-  --toast-action: var(--accent);
-
-  --warn: light-dark(#b45309, #f5b547);
-  --warn-soft: light-dark(rgb(245 158 11 / 0.18), rgb(245 181 71 / 0.14));
-  /* Small words on their own tint, a shade deeper in light so they pass AA. */
-  --warn-text: light-dark(#8a3f07, #f5b547);
-  --ok: light-dark(#15803d, #43d68a);
-  --ok-soft: light-dark(rgb(21 128 61 / 0.12), rgb(67 214 138 / 0.14));
-  --ok-text: light-dark(#0f6630, #43d68a);
-
+  /* Fields and quiet buttons on a solid surface. */
+  --fill: light-dark(#f1f3f8, #1b2436);
   --glass: light-dark(rgb(255 255 255 / 0.48), rgb(22 30 54 / 0.44));
   --glass-strong: light-dark(rgb(255 255 255 / 0.62), rgb(26 34 60 / 0.58));
   --row: light-dark(rgb(255 255 255 / 0.58), rgb(24 32 56 / 0.52));
   --hairline: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.07));
   --outline: light-dark(rgb(40 50 110 / 0.045), rgb(0 0 0 / 0.22));
-  --node: light-dark(rgb(50 70 160 / 0.45), rgb(110 215 255 / 0.6));
-  --edge: light-dark(rgb(70 90 190 / 0.16), rgb(60 200 255 / 0.13));
-  --glow: light-dark(rgb(96 112 230 / 0.3), rgb(60 200 255 / 0.32));
-  --blob-indigo: light-dark(rgb(99 102 241 / 0.34), rgb(79 70 229 / 0.36));
+  /* Between rows. */
+  --line: light-dark(rgb(20 32 70 / 0.08), rgb(150 172 215 / 0.12));
+  /* The empty part of rings and bars, and neutral tags. */
+  --track: light-dark(rgb(20 32 70 / 0.1), rgb(150 172 215 / 0.16));
+  --ink: light-dark(#0b1222, #e8eef8);
+  /* Supporting text, and any label straight on the field. */
+  --ink-2: light-dark(#46526a, #a3aec2);
+  --ink-3: light-dark(#56627a, #8b98af);
+  --scrim: light-dark(rgb(20 28 50 / 0.28), rgb(2 4 10 / 0.6));
+
+  /* Done, waiting and wrong. Never without a word or an icon. The -text shades are for words on their own tint. */
+  --ok: light-dark(#15803d, #43d68a);
+  --ok-text: light-dark(#0f6a31, #43d68a);
+  --ok-soft: light-dark(rgb(21 128 61 / 0.12), rgb(67 214 138 / 0.14));
+  --on-ok: light-dark(#ffffff, #04111c);
+  --warn: light-dark(#9a4a07, #f5b547);
+  --warn-soft: light-dark(rgb(245 158 11 / 0.18), rgb(245 181 71 / 0.14));
+  --danger: light-dark(#b42318, #ff8a7a);
+  --danger-soft: light-dark(rgb(180 35 24 / 0.1), rgb(255 138 122 / 0.14));
+
+  /* The field. At rest navy in light and the accent in dark; a press warms it to the accent. */
+  --node: light-dark(rgb(50 70 160 / 0.45), color-mix(in srgb, color-mix(in srgb, var(--accent-dark) 75%, white) 60%, transparent));
+  --edge: light-dark(rgb(70 90 190 / 0.16), color-mix(in srgb, var(--accent-dark) 13%, transparent));
+  --glow: light-dark(rgb(96 112 230 / 0.3), color-mix(in srgb, var(--accent-dark) 32%, transparent));
+  --blob-indigo: light-dark(rgb(99 102 241 / 0.22), rgb(79 70 229 / 0.36));
   --blob-teal: light-dark(rgb(20 184 166 / 0.26), rgb(13 148 136 / 0.26));
   --blob-peach: light-dark(rgb(251 146 60 / 0.28), rgb(234 88 12 / 0.16));
   --blob-lilac: light-dark(rgb(167 139 250 / 0.24), rgb(139 92 246 / 0.22));
 
-  --scrim: light-dark(rgb(20 28 50 / 0.28), rgb(2 4 10 / 0.6));
-  --shadow-toast: 0 12px 32px -12px light-dark(rgb(20 28 60 / 0.35), rgb(0 0 0 / 0.6));
+  /* Only for things that float. */
+  --shadow-toast: 0 0 0 1px var(--outline), 0 12px 32px -12px light-dark(rgb(20 28 60 / 0.35), rgb(0 0 0 / 0.6));
+  --shadow-menu: 0 0 0 1px var(--outline), 0 20px 48px -16px rgb(10 15 40 / 0.4);
   --shadow-sheet: 0 -12px 40px rgb(10 15 40 / 0.25);
   --shadow-dialog: 0 32px 72px -24px rgb(10 15 40 / 0.4);
 
+  --r-panel: 20px;
+  --r-hero: 20px;
+
+  --fast: 120ms;
+  --base: 200ms;
+  --exit: 200ms;
+  --dialog: 240ms;
+  --sheet: 320ms;
+  --page: 350ms;
+  --count: 600ms;
+  --stagger: 40ms;
   /* A re-sort, the field settling, the streak up the spine, a ring's halo, a moved row's tint. */
   --glide: 620ms;
   --settle: 1800ms;
   --streak: 950ms;
   --halo: 1200ms;
   --tint: 1400ms;
+  /* Rings, bars and lines, the first time they are seen. */
   --rings: 1100ms;
   --second: 1000ms;
-  --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
-  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --sidebar: 248px;
-  --font-sans: var(--font-lexend), system-ui, sans-serif;
-  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
-
-  position: relative;
-  isolation: isolate;
-  min-height: 100dvh;
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--font-sans);
+  /* The space beside a list's rows. */
+  --row-x: 16px;
+  --sidebar: 76px;
 }
-:root[data-dark="black"] .lifeos { --ground: light-dark(#edf0f6, #000000); }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-dark="black"] {
+  --ground: light-dark(#edf0f6, #000000);
+  --surface: light-dark(#ffffff, #0d121d);
+}
+@media (min-width: 1024px) {
+  :root { --r-panel: 24px; --r-hero: 28px; }
+}
+@media (min-width: 1280px) {
+  :root { --sidebar: 248px; }
+}
+
+.lifeos { position: relative; isolation: isolate; min-height: 100dvh; }
+.lifeos[data-today] { --blob-indigo: light-dark(rgb(99 102 241 / 0.34), rgb(79 70 229 / 0.36)); }
+
+/* Inside a solid sheet or menu the glass turns into fills and lines, and its lists lie flat. */
+dialog, .solid {
+  --row-x: 0px;
+  --row: var(--fill);
+  --hairline: var(--line);
+  --outline: transparent;
+  --glass: transparent;
+  --glass-strong: transparent;
+}
+
+/* Glass never lies on glass, and what is in a panel or a sheet has no node on the spine. */
+:is(dialog, .solid, .glass) .glass {
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:is(dialog, .solid, .glass) .spine-node { display: none; }
+
+/* A small piece of the app in one appearance, whichever is showing around it. */
+.look-light, .look-dark, .look-black { background: var(--ground); color: var(--ink); }
+.look-light { --ground: #edf0f6; --surface: #ffffff; --ink: #0b1222; --line: rgb(20 32 70 / 0.08); }
+.look-dark { --ground: #070a12; --surface: #1b2436; --ink: #e8eef8; --line: rgb(150 172 215 / 0.12); }
+.look-black { --ground: #000000; --surface: #0d121d; --ink: #e8eef8; --line: rgb(150 172 215 / 0.12); }
+
+/* The accent picker's wheel: every hue, white in the middle. */
+.colour-wheel { background: radial-gradient(closest-side, #ffffff, transparent), conic-gradient(from 90deg, #ff0000, #ff00ff, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000); }
+
+/*
+ * Tell modules and calendars apart, always as a square next to their name. Indigo, ochre, magenta and teal,
+ * in the order colour-blind eyes tell them apart. The names are the ones saved with a class; slate is only
+ * kept for what already has it.
+ */
+[data-tone="cobalt"] { --tone: light-dark(#4f46e5, #7c75f0); }
+[data-tone="violet"] { --tone: light-dark(#c2790e, #d0892a); }
+[data-tone="berry"] { --tone: light-dark(#a21caf, #b84fc0); }
+[data-tone="lagoon"] { --tone: light-dark(#0d9488, #23a594); }
+[data-tone="slate"] { --tone: var(--ink-3); }
 
 @theme inline {
-  --color-warn-text: var(--warn-text);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-row: var(--row);
+  --color-hairline: var(--hairline);
+  --color-line: var(--line);
+  --color-track: var(--track);
+  --color-scrim: var(--scrim);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-press: var(--accent-press);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-ok-text: var(--ok-text);
+  --color-on-ok: var(--on-ok);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-tone: var(--tone);
   --color-node: var(--node);
   --color-edge: var(--edge);
+  --shadow-toast: var(--shadow-toast);
+  --shadow-menu: var(--shadow-menu);
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-dialog: var(--shadow-dialog);
+  --font-sans: var(--font-lexend), system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+  --breakpoint-desk: 1024px;
+  --breakpoint-wide: 1280px;
+  --radius-tag: 6px;
+  --radius-field: 12px;
+  --radius-button: 14px;
+  --radius-row: 16px;
+  --radius-panel: var(--r-panel);
+  --radius-hero: var(--r-hero);
+  --radius-sheet: 24px;
 }
 
 /* The glass: blur only on large panels, never on list rows. */
 @utility glass {
   background: var(--glass);
+  /* Spelled out: older Safari ignores a variable in the prefixed one. */
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
   border: 1px solid var(--hairline);
@@ -93,13 +205,15 @@
 @utility glass-strong { background: var(--glass-strong); }
 /* The phone's bar: lists scroll under it, so it lets less through. */
 @utility glass-bar { background: color-mix(in srgb, var(--ground) 80%, transparent); }
+/* The bar above it, where tasks are typed. */
+@utility glass-dock { background: color-mix(in srgb, var(--ground) 84%, transparent); }
 @utility row {
   background: var(--row);
   border: 1px solid var(--hairline);
   box-shadow: 0 0 0 1px var(--outline);
 }
 @utility pressable {
-  transition: border-color var(--fast) var(--ease-standard), scale var(--fast) var(--ease-standard);
+  transition: border-color var(--fast) var(--ease-standard), background-color var(--fast) var(--ease-standard), scale var(--fast) var(--ease-standard);
   &:active { scale: 0.97; }
   @media (hover: hover) { &:hover { border-color: var(--accent); } }
 }
@@ -148,16 +262,13 @@
   [data-asleep] :is(.field-blob, .field-net, .field-glow) { animation-play-state: paused; }
 }
 
-/* A toast is a solid card here, not an ink panel. Outside the layers, so it beats the toast's own utilities. */
-.lifeos .toast-panel:not([data-tone="error"]) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; }
-
 /* Which appearance is showing, for words and icons that name the other one. */
 [data-theme="dark"] .when-light, [data-theme="light"] .when-dark { display: none; }
 @media (prefers-color-scheme: dark) { [data-theme="system"] .when-light { display: none; } }
 @media (prefers-color-scheme: light) { [data-theme="system"] .when-dark { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .lifeos :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob) { animation: none !important; }
+  :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob) { animation: none !important; }
 }
 
 /* The cockpit's desktop grid. Cockpit.tsx sets the areas, so a part that isn't there leaves no gap. */

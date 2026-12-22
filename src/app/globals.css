@@ -1,123 +1,9 @@
 @import "tailwindcss";
 @import "./lifeos.css";
 
-/*
- * Design tokens. Components use these names only: no raw colours or durations.
- * light-dark() follows `color-scheme`, which the theme setting puts on <html> (data-theme).
- * The --accent-* defaults are accentStyle(DEFAULT_ACCENT); the app layout overrides them with the saved colour.
- */
-:root {
-  color-scheme: light dark;
-
-  --ground: light-dark(#edf0f2, #0b0f11);
-  --surface: light-dark(#ffffff, #131a1d);
-  --raised: light-dark(#e3e8eb, #1b2428);
-  --line: light-dark(#d3dade, #25313a);
-  --line-strong: light-dark(#a9b3ba, #3b4a54);
-  --ink: light-dark(#0e1418, #eef3f4);
-  --ink-2: light-dark(#47525a, #aab7bd);
-  --ink-3: light-dark(#5e6971, #8a989f);
-  --track: light-dark(#dce2e5, #2b3943);
-
-  --accent: light-dark(#08716b, #3ccfc2);
-  --accent-hover: light-dark(#065f5a, #8be6dd);
-  --accent-press: light-dark(#054f4b, #2fb5a9);
-  --accent-ring: light-dark(#0a8a82, #3ccfc2);
-  --accent-soft: light-dark(#d3ece9, #123634);
-  --on-accent: light-dark(#ffffff, #04201e);
-  --accent-text: light-dark(#065f5a, #5edbd0);
-
-  --danger: light-dark(#b42318, #ff7b6b);
-  --danger-soft: light-dark(#fbe3df, #3a1915);
-  --on-danger: light-dark(#ffffff, #2a0c08);
-  --warn: light-dark(#8a5300, #f2b354);
-  --warn-soft: light-dark(#f7ead2, #33260f);
-
-  /* A toast is an ink panel, so its action needs the other theme's accent. */
-  --toast-action: light-dark(#5edbd0, #065f5a);
-
-  --scrim: light-dark(rgb(14 20 24 / 0.42), rgb(0 0 0 / 0.6));
-  /* Only for things that float. In dark a 1 px light line replaces the shadow. */
-  --shadow-toast: 0 8px 24px light-dark(rgb(0 0 0 / 0.18), transparent);
-  --shadow-sheet: 0 -8px 32px light-dark(rgb(0 0 0 / 0.16), transparent), 0 0 0 1px light-dark(transparent, #3b4a54);
-  --shadow-dialog: 0 24px 64px light-dark(rgb(0 0 0 / 0.22), transparent), 0 0 0 1px light-dark(transparent, #3b4a54);
-
-  --fast: 120ms;
-  --exit: 150ms;
-  --base: 200ms;
-  --toast: 250ms;
-  --step: 300ms;
-  --sheet: 320ms;
-  --page: 350ms;
-  --slow: 400ms;
-  --count: 600ms;
-  --draw: 700ms;
-  --refill: 800ms;
-  --stagger: 40ms;
-
-  --sidebar: 72px;
-}
-
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
-:root[data-dark="black"] {
-  --ground: light-dark(#edf0f2, #000000);
-  --surface: light-dark(#ffffff, #0c1113);
-  --raised: light-dark(#e3e8eb, #161e21);
-}
-@media (min-width: 1280px) {
-  :root { --sidebar: 248px; }
-}
-
-/* Tells modules and calendars apart, always next to their name. Same hues as the accent palette. */
-[data-tone="lagoon"] { --tone: light-dark(#0a8a82, #3ccfc2); }
-[data-tone="cobalt"] { --tone: light-dark(#1f5fd1, #7ea6ff); }
-[data-tone="violet"] { --tone: light-dark(#6a3fc9, #b39bff); }
-[data-tone="berry"] { --tone: light-dark(#b3367a, #f28cc4); }
-[data-tone="slate"] { --tone: light-dark(#5b6972, #a3b1b9); }
-[data-tone] { --tone-soft: color-mix(in srgb, var(--tone) 13%, var(--surface)); }
-
-/* The quick-add bar sits on the phone's tab bar; content and toasts keep clear of it. */
+/* The quick-add bar floats above the phone's tab bar; content and toasts keep clear of it. */
 @media (max-width: 1023.98px) {
-  :root:has([data-dock]) { --dock: 65px; }
-}
-
-@theme inline {
-  --color-ground: var(--ground);
-  --color-surface: var(--surface);
-  --color-raised: var(--raised);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
-  --color-track: var(--track);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-press: var(--accent-press);
-  --color-accent-ring: var(--accent-ring);
-  --color-accent-soft: var(--accent-soft);
-  --color-on-accent: var(--on-accent);
-  --color-accent-text: var(--accent-text);
-  --color-danger: var(--danger);
-  --color-danger-soft: var(--danger-soft);
-  --color-on-danger: var(--on-danger);
-  --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
-  --color-tone: var(--tone);
-  --color-tone-soft: var(--tone-soft);
-  --color-scrim: var(--scrim);
-  --shadow-toast: var(--shadow-toast);
-  --shadow-sheet: var(--shadow-sheet);
-  --shadow-dialog: var(--shadow-dialog);
-  --font-sans: var(--font-instrument), system-ui, sans-serif;
-  --font-mono: var(--font-martian), ui-monospace, monospace;
-  --breakpoint-desk: 1024px;
-  --breakpoint-wide: 1280px;
-  --radius-badge: 4px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
+  :root:has([data-dock]) { --dock: 84px; }
 }
 
 @theme {
@@ -125,8 +11,8 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
-  /* The app's one overshoot: the habit tick. */
-  --ease-stamp: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Screens driven by a mouse or trackpad, where controls can wait for a hover. */
@@ -134,25 +20,23 @@
 
 @utility duration-fast { --tw-duration: var(--fast); transition-duration: var(--fast); }
 @utility duration-base { --tw-duration: var(--base); transition-duration: var(--base); }
-@utility duration-step { --tw-duration: var(--step); transition-duration: var(--step); }
 
 /* Type scale, sizes in rem. */
-/* A paused day: diagonal track stripes, so it reads apart from missed without colour. */
-@utility bg-paused { background-image: repeating-linear-gradient(135deg, var(--track) 0 2px, transparent 2px 5px); }
-
-@utility text-display { font-size: 2rem; line-height: 2.25rem; font-weight: 600; letter-spacing: -0.025em; }
-@utility text-title { font-size: 1.25rem; line-height: 1.625rem; font-weight: 600; letter-spacing: -0.015em; }
+@utility text-display { font-size: 1.625rem; line-height: 2rem; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; @variant desk { font-size: 2rem; line-height: 2.375rem; } }
+@utility text-title { font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
 @utility text-head { font-size: 1rem; line-height: 1.375rem; font-weight: 600; }
 @utility text-body { font-size: 1rem; line-height: 1.375rem; }
 @utility text-control { font-size: 0.9375rem; line-height: 1.25rem; }
 @utility text-small { font-size: 0.8125rem; line-height: 1.125rem; }
-@utility text-label { font-size: 0.75rem; line-height: 1rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+/* The words above a field. */
+@utility text-field-label { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: var(--ink-2); }
 
-/* Figures, times and dates: always Martian Mono, always tabular. */
-@utility mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-@utility figure-xl { @apply mono; font-size: 3rem; line-height: 3.25rem; font-weight: 600; }
-@utility figure-lg { @apply mono; font-size: 2.25rem; line-height: 2.5rem; font-weight: 600; }
-@utility figure-md { @apply mono; font-size: 1.75rem; line-height: 2.125rem; font-weight: 600; }
+/* Figures, times and dates: always DM Mono, always tabular. */
+@utility mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+@utility figure-xl { @apply mono; font-size: 3.25rem; line-height: 1.1; font-weight: 500; @variant desk { font-size: 3.75rem; } }
+@utility figure-lg { @apply mono; font-size: 2.75rem; line-height: 1.1; font-weight: 500; }
+@utility figure-md { @apply mono; font-size: 1.75rem; line-height: 1.2; font-weight: 500; }
+@utility figure-sm { @apply mono; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 500; }
 @utility text-data { @apply mono; font-size: 0.75rem; line-height: 1.125rem; }
 @utility text-tick { @apply mono; font-size: 0.6875rem; line-height: 0.875rem; }
 
@@ -175,6 +59,10 @@ body {
 
 button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
 
+/* A time in a small box sits in its middle, in Safari and in Chrome. */
+input.text-center::-webkit-date-and-time-value { text-align: center; }
+input.text-center::-webkit-datetime-edit { display: flex; justify-content: center; }
+
 /* Amounts are typed; the spinner arrows only take up room. */
 input[type="number"] { appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button { display: none; }
@@ -189,58 +77,26 @@ input[type="number"]::-webkit-inner-spin-button { display: none; }
 
 dialog::backdrop { background: var(--scrim); }
 
-/* Motion */
-/* Starts faint, not invisible: the content is there from the first frame, and browsers count it as painted. */
-@keyframes rise { from { opacity: 0.2; transform: translateY(10px); } }
+/* Motion. Pages open at once: only what is drawn (rings, bars, lines) and what floats has an entrance. */
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-up { from { transform: translateY(105%); } }
+@keyframes pop { from { opacity: 0; scale: 0.98; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
-@keyframes stamp { from { opacity: 0; transform: scale(0.6); } }
-@keyframes ring-draw { from { stroke-dashoffset: var(--ring-length); } }
+@keyframes step-next { from { opacity: 0; transform: translateX(24px); } }
+@keyframes step-back { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
-@keyframes roll-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
-@keyframes roll-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
-
-@property --figure {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 0;
-}
-@keyframes count-up { from { --figure: 0; } }
+@keyframes line-in { from { stroke-dashoffset: 1; } }
 
 @layer components {
-  /*
-   * Entrances play only inside [data-first]: the first time a page opens in a session
-   * (PageTransition.tsx). --i staggers them.
-   */
-  [data-first] .rise { animation: rise var(--slow) var(--ease-expressive) calc(var(--i, 0) * var(--stagger)) backwards; }
-  [data-first] .ring-value { animation: ring-draw var(--draw) var(--ease-expressive) calc(var(--i, 0) * var(--stagger)) backwards; }
-  [data-first] .bar-x { animation: grow-x var(--refill) var(--ease-expressive) backwards; }
-  [data-first] .bar-y { animation: grow-y var(--count) var(--ease-expressive) calc(var(--i, 0) * var(--stagger) / 2) backwards; }
-  [data-first] .square { animation: fade var(--base) var(--ease-enter) calc(var(--i, 0) * var(--stagger)) backwards; }
+  /* Charts draw once: the first time a page opens in a session, [data-first] is on it (PageTransition.tsx). --i staggers them. */
+  [data-first] .bar-x { animation: grow-x var(--rings) var(--ease-expressive) backwards; }
+  [data-first] .bar-y { animation: grow-y var(--rings) var(--ease-expressive) backwards; }
+  [data-first] .line-draw { stroke-dasharray: 1; animation: line-in var(--rings) var(--ease-expressive) backwards; }
+  .bar-x { transition: width var(--count) var(--ease-standard); }
 
-  /* A figure counts up with CSS alone, so it runs from the first paint and needs no script. */
-  .figure-count { display: none; }
-  [data-first] .figure[data-countable] .figure-digits { display: none; }
-  [data-first] .figure[data-countable] .figure-count {
-    display: inline-block;
-    text-align: right;
-    counter-reset: figure var(--figure);
-    animation: count-up var(--count) var(--ease-expressive) backwards;
-  }
-  .figure-count::after { content: counter(figure); }
-
-  .figure-digit { display: inline-block; height: 1lh; overflow: clip; vertical-align: bottom; }
-  .figure-digit > span { display: block; }
-  .figure-digit[data-roll="up"] > span { animation: roll-up var(--step) var(--ease-standard) forwards; }
-  .figure-digit[data-roll="down"] > span { animation: roll-down var(--step) var(--ease-standard) forwards; }
-
-  .ring-value { transition: stroke-dashoffset var(--count) var(--ease-expressive); }
-  .ring-tick { animation: stamp var(--sheet) var(--ease-stamp); }
-  .refill { animation: grow-x var(--refill) var(--ease-expressive); }
   .strike { position: relative; }
   .strike::after {
     content: "";
@@ -253,22 +109,21 @@ dialog::backdrop { background: var(--scrim); }
   }
 
   .sheet-panel { animation: sheet-up var(--sheet) var(--ease-expressive); }
-  .toast-panel { animation: toast-in var(--toast) var(--ease-enter); }
+  .menu-panel { animation: pop var(--base) var(--ease-expressive); }
+  .toast-panel { animation: toast-in var(--base) var(--ease-expressive); }
   .toast-panel[data-leaving] { animation: fade-out var(--exit) var(--ease-exit) forwards; }
   .side-panel { animation: panel-in var(--base) var(--ease-enter); }
   .fade-in { animation: fade var(--base) var(--ease-enter); }
-  dialog[open]::backdrop { animation: fade var(--base) var(--ease-enter); }
+  .step-in { animation: step-next var(--page) var(--ease-calm); }
+  .step-in[data-back] { animation-name: step-back; }
+  dialog[open]::backdrop { animation: fade var(--base) var(--ease-standard); }
   /* useSheetDialog marks a sheet that is animating out; the panel itself is animated from script. */
   dialog[data-closing] { pointer-events: none; }
   dialog[data-closing]::backdrop { animation: fade-out var(--exit) var(--ease-exit) forwards; }
 
   @media (min-width: 1024px) {
-    .sheet-panel { animation: rise var(--base) var(--ease-enter); }
-    .settings-pane { animation: fade var(--base) var(--ease-enter); }
+    .sheet-panel { animation: pop var(--dialog) var(--ease-expressive); }
   }
-
-  /* Calm keeps counting, rings and charts, and drops the rest. */
-  [data-motion="calm"] .rise, [data-motion="calm"] .refill, [data-motion="calm"] .daybar .bar-x { animation: none; }
 }
 
 /* The device's setting beats the app's: fades only, values jump. */
@@ -279,7 +134,6 @@ dialog::backdrop { background: var(--scrim); }
     animation-iteration-count: 1 !important;
     transition-duration: 0s !important;
   }
-  .sheet-panel, .toast-panel:not([data-leaving]), .side-panel, .ring-tick { animation-name: fade !important; }
-  .rise, .ring-value, .bar-x, .bar-y, .square, .refill, .strike::after, .figure-count, .figure-digit > span { animation: none !important; }
-  .figure-digit[data-roll="up"] > span { transform: translateY(-50%); }
+  .sheet-panel, .menu-panel, .toast-panel:not([data-leaving]), .side-panel, .step-in { animation-name: fade !important; }
+  .bar-x, .bar-y, .line-draw, .strike::after { animation: none !important; }
 }

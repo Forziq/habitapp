@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
+import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_REASONS } from "@/lib/stuck";
@@ -80,7 +81,10 @@ export const settings = sqliteTable("settings", {
   morningOn: integer("morning_on", { mode: "boolean" }).notNull().default(true),
   eveningTime: text("evening_time").notNull().default("21:00"),
   eveningOn: integer("evening_on", { mode: "boolean" }).notNull().default(true),
+  /** New rows are given DEFAULT_ACCENT: SQLite can only change the column's own default by rebuilding the table. */
   accent: text("accent").notNull().default("#08716b"),
+  /** Egor's own accents, four at most. */
+  accentSlots: text("accent_slots", { mode: "json" }).$type<AccentSlot[]>().notNull().default([]),
   theme: text("theme", { enum: ["system", "light", "dark"] }).notNull().default("system"),
   // Only seen in dark: graphite, or a pure black page for OLED screens.
   darkStyle: text("dark_style", { enum: ["graphite", "black"] }).notNull().default("graphite"),

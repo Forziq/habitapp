@@ -1,62 +1,46 @@
-// Contrast-safe shades of the user's accent colour.
-// Palette accents have a drawn light and dark shade; for a custom colour both are derived.
+// The accent colour: what Egor picked, turned into one shade for light mode and one for dark that always read.
+// Only the accent follows it: buttons, the current item, focus and the field's glow. Rings and status colours never do.
 
 type Rgb = [number, number, number];
 
-type PaletteAccent = {
-  name: string;
-  light: string;
-  dark: string;
-  /** Shades drawn in the design that replace the derived ones. */
-  drawn?: { light: Partial<AccentShades>; dark: Partial<AccentShades> };
-};
+/** The accents offered in Settings. The saved value is the light shade. None of them is green, amber or red: those mean done, waiting and wrong. */
+export const ACCENT_PALETTE = [
+  { name: "Synapse", light: "#0369a1", dark: "#3cc8ff" },
+  { name: "Iris", light: "#4f46e5", dark: "#a5a1ff" },
+  { name: "Violet", light: "#7c3aed", dark: "#c4a5ff" },
+  { name: "Orchid", light: "#a8219a", dark: "#f59be6" },
+  { name: "Graphite", light: "#334155", dark: "#cbd5e1" },
+] as const;
 
-/** The accents offered in Settings. The saved value is the light shade. */
-export const ACCENT_PALETTE: PaletteAccent[] = [
-  {
-    name: "Lagoon",
-    light: "#08716b",
-    dark: "#3ccfc2",
-    drawn: {
-      light: { hover: "#065f5a", press: "#054f4b", ring: "#0a8a82", soft: "#d3ece9", text: "#065f5a" },
-      dark: { hover: "#8be6dd", press: "#2fb5a9", soft: "#123634", on: "#04201e", text: "#5edbd0" },
-    },
-  },
-  { name: "Cobalt", light: "#1f5fd1", dark: "#7ea6ff" },
-  { name: "Violet", light: "#6a3fc9", dark: "#b39bff" },
-  { name: "Berry", light: "#b3367a", dark: "#f28cc4" },
-  { name: "Slate", light: "#44515a", dark: "#a3b1b9" },
-];
+export const DEFAULT_ACCENT: string = ACCENT_PALETTE[0].light;
 
-export const DEFAULT_ACCENT = ACCENT_PALETTE[0].light;
+/** How many colours of his own Egor can keep. */
+export const ACCENT_SLOTS = 4;
+
+/** One of them: the colour as picked, which its two shades are worked out from. */
+export type AccentSlot = { colour: string; name: string };
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
+const INK: Rgb = [4, 17, 28];
 
-// What accent-coloured text and rings sit on: ground, surface and raised (globals.css).
-const LIGHT_BACKGROUNDS = ["#edf0f2", "#ffffff", "#e3e8eb"].map(parseHex);
-const DARK_BACKGROUNDS = ["#0b0f11", "#131a1d", "#1b2428"].map(parseHex);
-const DARK_SURFACE = DARK_BACKGROUNDS[1];
+// What the accent stands on (lifeos.css): the ground, sheets, and the fields inside them.
+const LIGHT_GROUNDS = ["#edf0f6", "#ffffff", "#f1f3f8"].map(parseHex);
+const DARK_GROUNDS = ["#070a12", "#000000"].map(parseHex);
+const DARK_SURFACES = ["#111827", "#1b2436"].map(parseHex);
 
 const TEXT_CONTRAST = 4.5; // WCAG AA for normal text
-const UI_CONTRAST = 3; // WCAG 1.4.11 for rings, toggles and icons
+const DARK_CONTRAST = 7; // A light accent on a dark page can afford more
 
-export type AccentShades = {
-  /** Button fills, done squares, the tab marker. */
+export type AccentShade = {
   accent: string;
-  hover: string;
-  press: string;
-  /** Rings and chart bars. */
-  ring: string;
-  /** Tinted background. */
-  soft: string;
-  /** Text and icons on the accent fill. */
+  /** Text and icons on the accent: white or ink, whichever reads better. */
   on: string;
-  /** Accent-coloured text on ground, surface, raised and soft. */
-  text: string;
+  /** The accent against its page. */
+  contrast: number;
 };
 
-export type AccentTokens = { light: AccentShades; dark: AccentShades };
+export type AccentShades = { light: AccentShade; dark: AccentShade };
 
 function parseHex(hex: string): Rgb {
   const n = parseInt(hex.slice(1), 16);
@@ -85,76 +69,77 @@ export function contrast(a: string, b: string): number {
   return ratio(parseHex(a), parseHex(b));
 }
 
-function mix(from: Rgb, to: Rgb, amount: number): Rgb {
-  return from.map((c, i) => Math.round(c + (to[i] - c) * amount)) as Rgb;
-}
-
-/** Mixes `base` towards `towards` in 1% steps until it reaches `target` against every background. */
-function adjust(base: Rgb, towards: Rgb, backgrounds: Rgb[], target: number): Rgb {
+/** Mixes `base` towards `towards` in 1% steps until it is far enough from everything it stands on. */
+function mixUntil(base: Rgb, towards: Rgb, reads: (candidate: Rgb) => boolean): Rgb {
   for (let step = 0; step < 100; step++) {
-    const candidate = mix(base, towards, step / 100);
-    if (backgrounds.every((background) => ratio(candidate, background) >= target)) return candidate;
+    const candidate = base.map((c, i) => Math.round(c + (towards[i] - c) * (step / 100))) as Rgb;
+    if (reads(candidate)) return candidate;
   }
   return towards;
 }
 
-function lightShades(base: Rgb): AccentShades {
-  const accent = adjust(base, BLACK, LIGHT_BACKGROUNDS.slice(0, 2), TEXT_CONTRAST);
-  const soft = mix(accent, WHITE, 0.82);
-  return hexes({
-    accent,
-    hover: mix(accent, BLACK, 0.16),
-    press: mix(accent, BLACK, 0.3),
-    ring: adjust(mix(accent, WHITE, 0.12), BLACK, LIGHT_BACKGROUNDS, UI_CONTRAST),
-    soft,
-    on: WHITE,
-    text: adjust(mix(accent, BLACK, 0.16), BLACK, [...LIGHT_BACKGROUNDS, soft], TEXT_CONTRAST),
-  });
+const against = (candidate: Rgb, grounds: Rgb[], target: number) => grounds.every((ground) => ratio(candidate, ground) >= target);
+
+function shade(accent: Rgb, ground: Rgb): AccentShade {
+  return { accent: toHex(accent), on: toHex(ratio(WHITE, accent) >= ratio(INK, accent) ? WHITE : INK), contrast: ratio(accent, ground) };
 }
 
-function darkShades(base: Rgb): AccentShades {
-  const accent = adjust(base, WHITE, DARK_BACKGROUNDS, TEXT_CONTRAST);
-  const soft = mix(accent, DARK_SURFACE, 0.84);
-  return hexes({
-    accent,
-    hover: mix(accent, WHITE, 0.4),
-    press: adjust(mix(accent, BLACK, 0.12), WHITE, DARK_BACKGROUNDS, TEXT_CONTRAST),
-    ring: accent,
-    soft,
-    on: mix(accent, BLACK, 0.85),
-    text: adjust(mix(accent, WHITE, 0.17), WHITE, [...DARK_BACKGROUNDS, soft], TEXT_CONTRAST),
-  });
+export function isColour(value: string): boolean {
+  return /^#[0-9a-f]{6}$/i.test(value);
 }
 
-function hexes(shades: Record<keyof AccentShades, Rgb>): AccentShades {
-  return Object.fromEntries(Object.entries(shades).map(([key, rgb]) => [key, toHex(rgb)])) as AccentShades;
+/** A preset's own two shades, or a picked colour made darker for light mode and lighter for dark until text always reads. */
+export function accentShades(saved: string): AccentShades {
+  const hex = isColour(saved) ? saved.toLowerCase() : DEFAULT_ACCENT;
+  const preset = ACCENT_PALETTE.find((accent) => accent.light === hex);
+  const base = parseHex(hex);
+  const light = preset ? base : mixUntil(base, BLACK, (candidate) => against(candidate, LIGHT_GROUNDS, TEXT_CONTRAST));
+  const dark = preset
+    ? parseHex(preset.dark)
+    : mixUntil(base, WHITE, (candidate) => against(candidate, DARK_GROUNDS, DARK_CONTRAST) && against(candidate, DARK_SURFACES, TEXT_CONTRAST));
+  return { light: shade(light, LIGHT_GROUNDS[0]), dark: shade(dark, DARK_GROUNDS[0]) };
 }
 
-export function accentTokens(saved: string): AccentTokens {
-  const hex = /^#[0-9a-f]{6}$/i.test(saved) ? saved.toLowerCase() : DEFAULT_ACCENT;
-  const palette = ACCENT_PALETTE.find((accent) => accent.light === hex);
-  return {
-    light: { ...lightShades(parseHex(hex)), ...palette?.drawn?.light },
-    dark: { ...darkShades(parseHex(palette?.dark ?? hex)), ...palette?.drawn?.dark },
-  };
-}
-
-const VARIABLES: Record<keyof AccentShades, string> = {
-  accent: "--accent",
-  hover: "--accent-hover",
-  press: "--accent-press",
-  ring: "--accent-ring",
-  soft: "--accent-soft",
-  on: "--on-accent",
-  text: "--accent-text",
-};
-
-/** CSS for a <style> element: the accent variables, switching with the page's color-scheme. */
+/** CSS for a <style> element: the four variables everything accent-coloured is worked out from (lifeos.css). */
 export function accentStyle(saved: string): string {
-  const { light, dark } = accentTokens(saved);
-  const declarations = (Object.keys(VARIABLES) as (keyof AccentShades)[])
-    .map((key) => `${VARIABLES[key]}:light-dark(${light[key]},${dark[key]})`)
-    .join(";");
-  // A toast is an ink panel, the opposite of the page, so its action takes the other appearance's shade.
-  return `:root{${declarations};--toast-action:light-dark(${dark.text},${light.text})}`;
+  const { light, dark } = accentShades(saved);
+  return `:root{--accent-light:${light.accent};--accent-dark:${dark.accent};--on-accent-light:${light.on};--on-accent-dark:${dark.on}}`;
+}
+
+/** Hue in degrees and saturation from 0 to 1, as they lie on a colour wheel. */
+export function hueOf(hex: string): { hue: number; saturation: number } {
+  const [r, g, b] = parseHex(hex).map((c) => c / 255);
+  const high = Math.max(r, g, b);
+  const spread = high - Math.min(r, g, b);
+  if (spread === 0) return { hue: 0, saturation: 0 };
+  const sector = high === r ? ((g - b) / spread + 6) % 6 : high === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
+  return { hue: sector * 60, saturation: spread / high };
+}
+
+/** The colour at a place on the wheel, at full brightness. */
+export function wheelColour(hue: number, saturation: number): string {
+  const channel = (n: number) => {
+    const k = (n + hue / 60) % 6;
+    return 255 * (1 - saturation * Math.max(0, Math.min(k, 4 - k, 1)));
+  };
+  return toHex([channel(5), channel(3), channel(1)]);
+}
+
+/** Hues that already mean something, with how far a colour has to stay away not to be taken for them. */
+const STATUS_HUES = [
+  { hue: hueOf("#15803d").hue, name: "the Done green" },
+  { hue: hueOf("#9a4a07").hue, name: "the Waiting amber" },
+  { hue: hueOf("#b42318").hue, name: "the Wrong red" },
+];
+const TOO_CLOSE = 20;
+/** Greys have a hue too, but nobody sees it. */
+const GREY = 0.2;
+
+/** "Close to the Done green": a colour near a status is allowed, with a word about it. */
+export function statusClash(hex: string): string | null {
+  const { hue, saturation } = hueOf(hex);
+  if (saturation < GREY) return null;
+  const apart = (other: number) => Math.min(Math.abs(hue - other), 360 - Math.abs(hue - other));
+  const nearest = STATUS_HUES.reduce((best, status) => (apart(status.hue) < apart(best.hue) ? status : best));
+  return apart(nearest.hue) <= TOO_CLOSE ? `Close to ${nearest.name}` : null;
 }

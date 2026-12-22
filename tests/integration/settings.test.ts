@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, settings, users } from "@/db/schema";
+import { settingsFor } from "@/server/services/settings";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 beforeEach(() => {
   freshDb();
   const owner = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get();
-  getDb().insert(settings).values({ userId: owner.id, calendarToken: "secret-feed-token" }).run();
+  settingsFor(owner.id);
+  getDb().update(settings).set({ calendarToken: "secret-feed-token" }).run();
 });
 afterEach(() => freshDb());
 
@@ -20,7 +22,8 @@ describe("settings through the API", () => {
       morningOn: true,
       eveningTime: "21:00",
       eveningOn: true,
-      accent: "#08716b",
+      accent: "#0369a1",
+      accentSlots: [],
       theme: "system",
       darkStyle: "graphite",
       motion: "full",

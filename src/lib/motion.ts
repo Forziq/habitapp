@@ -1,4 +1,4 @@
-// Motion set in script follows the same rules as globals.css: the device's Reduce Motion
+// Motion set in script follows the same rules as lifeos.css: the device's Reduce Motion
 // beats the Motion setting, which the root layout puts on <html>.
 export type MotionLevel = "full" | "calm" | "reduced";
 
@@ -7,9 +7,9 @@ export function motionLevel(): MotionLevel {
   return document.documentElement.dataset.motion === "calm" ? "calm" : "full";
 }
 
-/** A duration token from globals.css in milliseconds, or one of lifeos.css read off an element inside the cockpit. */
-export function duration(name: "fast" | "exit" | "base" | "step" | "sheet" | "page" | "glide" | "tint" | "streak", from: Element = document.documentElement): number {
-  const value = getComputedStyle(from).getPropertyValue(`--${name}`).trim();
+/** A duration token from lifeos.css in milliseconds. */
+export function duration(name: "fast" | "exit" | "base" | "page" | "glide" | "tint" | "streak"): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
   return parseFloat(value) * (value.endsWith("ms") ? 1 : 1000); // the CSS build may shorten 150ms to .15s
 }
 

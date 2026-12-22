@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
+import { ACCENT_SLOTS, DEFAULT_ACCENT } from "@/lib/accent";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
 import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
@@ -10,13 +11,19 @@ import { timeOfDay } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
 
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, `Use a colour like ${DEFAULT_ACCENT}.`);
+
 export const settingsFields = z.object({
   dayEndHour: z.number().int().min(0).max(6).describe("Hour the day ends at, 0 to 6. Ticks before it count for the day before."),
   morningTime: timeOfDay,
   morningOn: z.boolean(),
   eveningTime: timeOfDay,
   eveningOn: z.boolean(),
-  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #08716b.").describe("Accent colour as #rrggbb."),
+  accent: colour.describe("Accent colour as #rrggbb. The app works out a shade of it for light and for dark mode that always reads."),
+  accentSlots: z
+    .array(z.object({ colour, name: z.string().trim().min(1, "Give the colour a name.").max(20) }))
+    .max(ACCENT_SLOTS, `Keep ${ACCENT_SLOTS} colours at most.`)
+    .describe("The user's own accent colours, kept in Settings to choose from. Sending the list replaces it."),
   theme: z.enum(["system", "light", "dark"]).describe("system follows the device."),
   darkStyle: z.enum(["graphite", "black"]).describe("How dark mode looks. black is a pure black page."),
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
@@ -54,7 +61,7 @@ export function settingsFor(userId: number): Settings {
   const db = getDb();
   const row = db.select().from(settings).where(eq(settings.userId, userId)).get();
   if (row) return row;
-  return db.insert(settings).values({ userId }).returning().get();
+  return db.insert(settings).values({ userId, accent: DEFAULT_ACCENT }).returning().get();
 }
 
 export function updateSettings(userId: number, input: SettingsInput): void {

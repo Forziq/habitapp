@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
+import { DEFAULT_ACCENT } from "../src/lib/accent";
 import { WEEKDAYS } from "../src/lib/classes";
 import { addDays, dayFor, dublinInstant, startOfWeek, weekdayIndex } from "../src/lib/day";
 import type { Recurrence } from "../src/lib/recurrence";
@@ -54,7 +55,7 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, calendarToken: randomBytes(32).toString("base64url"), moodOn: true })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true })
     .run();
 
   const token = process.env.DEMO_SESSION_TOKEN;

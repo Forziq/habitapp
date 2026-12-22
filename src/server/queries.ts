@@ -3,7 +3,10 @@ import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
-import { addDays, dayFor, isValidDate, startOfWeek } from "@/lib/day";
+import { DEFAULT_ACCENT } from "@/lib/accent";
+import { timeAgo } from "@/lib/dates";
+import { addDays, dayClock, dayFor, isValidDate, startOfWeek } from "@/lib/day";
+import { momentOf } from "@/lib/schedule";
 import type { TradeKind } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
@@ -15,12 +18,12 @@ import { classModules, classesBetween, listSeries, nextClass } from "@/server/se
 import { getCockpit } from "@/server/services/cockpit";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
-import { inboxCount, listInbox, listKept } from "@/server/services/inbox";
+import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { publicSettings, settingsFor } from "@/server/services/settings";
-import { getBedtime, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
+import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
@@ -41,31 +44,33 @@ export async function getAppContext(): Promise<{ settings: Settings; today: stri
   return { settings: s, today: dayFor(new Date(), s.dayEndHour) };
 }
 
-export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion">;
+export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion" | "accent">;
 
-/** Theme and motion for <html>, so the first paint is right. Signed out, the app follows the device. */
+/** Theme, motion and accent for <html>, so the first paint is right. Signed out, the app follows the device. */
 export const getAppearance = cache(async (): Promise<Appearance> => {
   const user = await getCurrentUser();
-  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full" };
-  const { theme, darkStyle, motion } = settingsFor(user.id);
-  return { theme, darkStyle, motion };
+  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full", accent: DEFAULT_ACCENT };
+  const { theme, darkStyle, motion, accent } = settingsFor(user.id);
+  return { theme, darkStyle, motion, accent };
 });
 
-/** The accent and the counts in the desktop sidebar. */
+/** What the bars need: the lists and counts in the desktop sidebar, and timetable changes to answer. */
 export async function getShell() {
-  const { settings: s, today } = await getAppContext();
+  const { today } = await getAppContext();
   const day = getToday(today);
+  const lists = listLists();
+  const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
   return {
-    accent: s.accent,
     today,
-    dayEndHour: s.dayEndHour,
     counts: {
       today: day.overdue.length + day.dueToday.length,
-      habits: listHabits(today).filter((h) => !h.archived).length,
+      tasks: lists.reduce((sum, list) => sum + list.openCount, 0),
+      habitsDue: counted.length,
+      habitsDone: counted.filter((h) => h.doneToday).length,
       upcoming: countUpcoming(today),
       toSort: inboxCount(),
     },
-    lists: listLists(),
+    lists,
     classChanges: listClassChanges(),
   };
 }
@@ -129,15 +134,17 @@ export async function getWindDownView() {
     candidates: topCandidates(),
     wake: next,
     wakeDefault: sleepSettings().wakeDefault,
+    fallAsleepMin: sleepSettings().fallAsleepMin,
     wakeClass: classesBetween(next.date, next.date).find((one) => one.status !== "cancelled")?.start ?? null,
-    bedtime: next.wake ? getBedtime().sentence : null,
   };
 }
 
 /** The Sleep tab: this week's wake-up times, the settings and the last alarms. */
 export async function getSleepView() {
   const { today } = await getAppContext();
-  return { today, week: wakeWeek(), settings: sleepSettings(), alarms: recentAlarms(7) };
+  const week = wakeWeek();
+  const wakeClass = classesBetween(week.next.date, week.next.date).find((one) => one.status !== "cancelled")?.start ?? null;
+  return { today, week, wakeClass, settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
 /** The journal: today, plans waiting for an answer, and the days in the chosen range. */
@@ -214,12 +221,22 @@ export async function getClassesView(date?: string) {
 
 /** Track's rows and their counts. */
 export async function getTrackView() {
-  const { today } = await getAppContext();
+  const { settings: s, today } = await getAppContext();
+  const now = Date.now();
+  const clock = dayClock(new Date(now), s.dayEndHour);
+  const { overdue, dueToday } = getToday(today);
+  const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
+  const classes = classesBetween(today, today).filter((one) => one.status !== "cancelled");
+  const oldest = oldestInboxItem();
   return {
     today,
+    dayEnd: `${String(s.dayEndHour).padStart(2, "0")}:00`,
     toSort: inboxCount(),
-    habits: listHabits(today).filter((h) => !h.archived).length,
-    openTasks: listLists().reduce((sum, list) => sum + list.openCount, 0),
+    oldestNote: oldest && timeAgo(oldest, now),
+    habits: { done: counted.filter((h) => h.doneToday).length, due: counted.length },
+    tasks: { due: dueToday.length, overdue: overdue.length },
+    classNow: classes.find((one) => momentOf(one, today, clock) === "now") ?? null,
+    nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
     wake: wakeWeek().next,
     trading: tradingToday(),
   };
@@ -240,11 +257,15 @@ export async function getTasksView(view: TaskView) {
     today,
     ...content,
     lists: listLists(),
-    templates: listTemplates(),
     events: view.kind === "upcoming" ? eventsBetween(addDays(today, 1), addDays(today, UPCOMING_DAYS)) : [],
     counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
     modules: classModules(),
   };
+}
+
+export async function getTemplatesView() {
+  const { today } = await getAppContext();
+  return { today, lists: listLists(), templates: listTemplates() };
 }
 
 export type SettingsView = Awaited<ReturnType<typeof getSettingsView>>;

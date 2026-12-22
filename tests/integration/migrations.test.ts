@@ -342,3 +342,24 @@ describe("0017_lifeos_cockpit", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0018_redesign_accent", () => {
+  const migrated = (accent: string) => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0018").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');");
+    db.prepare("INSERT INTO settings (user_id, accent, day_end_hour) VALUES (1, ?, 3)").run(accent);
+    apply(db, files.find((file) => file.startsWith("0018"))!);
+    return db.prepare("SELECT accent, accent_slots, day_end_hour FROM settings").get();
+  };
+
+  it("swaps an old preset for the new one nearest to it", () => {
+    expect(migrated("#08716b")).toEqual({ accent: "#0369a1", accent_slots: "[]", day_end_hour: 3 });
+    expect(migrated("#6A3FC9")).toEqual({ accent: "#7c3aed", accent_slots: "[]", day_end_hour: 3 });
+  });
+
+  it("keeps a colour of his own, in the first slot", () => {
+    expect(migrated("#FF9500")).toEqual({ accent: "#ff9500", accent_slots: '[{"colour":"#ff9500","name":"My colour"}]', day_end_hour: 3 });
+  });
+});

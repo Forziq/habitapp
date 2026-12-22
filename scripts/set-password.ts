@@ -5,6 +5,7 @@ import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db/client";
 import { settings, users } from "../src/db/schema";
+import { DEFAULT_ACCENT } from "../src/lib/accent";
 import { MIN_PASSWORD_LENGTH, hashPassword } from "../src/server/auth/password";
 
 const USERNAME = "owner";
@@ -51,7 +52,7 @@ async function main() {
     console.log("Password updated.");
   } else {
     const user = db.insert(users).values({ username: USERNAME, passwordHash }).returning().get();
-    db.insert(settings).values({ userId: user.id }).onConflictDoNothing().run();
+    db.insert(settings).values({ userId: user.id, accent: DEFAULT_ACCENT }).onConflictDoNothing().run();
     console.log("User created.");
   }
 }

@@ -1,19 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { accentStyle } from "@/lib/accent";
 import { getAppearance } from "@/server/queries";
 import "./globals.css";
 
-const instrumentSans = localFont({
-  src: "../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2",
-  weight: "400 700",
-  variable: "--font-instrument",
+const lexend = localFont({
+  src: "../../node_modules/@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2",
+  weight: "100 900",
+  variable: "--font-lexend",
   display: "swap",
 });
-const martianMono = localFont({
-  src: "../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-wght-normal.woff2",
-  weight: "100 800",
-  variable: "--font-martian",
+const dmMono = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2", weight: "400" },
+    { path: "../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2", weight: "500" },
+  ],
+  variable: "--font-dm-mono",
   display: "swap",
   adjustFontFallback: false,
 });
@@ -36,14 +39,14 @@ const startupImage = SPLASH_DEVICES.flatMap(({ name, width, height, ratio }) =>
 );
 
 export const metadata: Metadata = {
-  title: "Habit",
-  description: "Habit tracker and task planner",
+  title: "Life OS",
+  description: "Habits, tasks, classes and trades in one place",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "Habit", statusBarStyle: "black-translucent", startupImage },
+  appleWebApp: { capable: true, title: "Life OS", statusBarStyle: "black-translucent", startupImage },
 };
 
-const GROUND = { light: "#edf0f2", graphite: "#0b0f11", black: "#000000" };
+const GROUND = { light: "#edf0f6", graphite: "#070a12", black: "#000000" };
 
 /** Colours the status bar like the page, following the theme setting or the device. */
 export async function generateViewport(): Promise<Viewport> {
@@ -64,16 +67,18 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { theme, darkStyle, motion } = await getAppearance();
+  const { theme, darkStyle, motion, accent } = await getAppearance();
   return (
     <html
       lang="en-GB"
-      className={`h-full ${instrumentSans.variable} ${martianMono.variable}`}
+      className={`h-full ${lexend.variable} ${dmMono.variable}`}
       data-theme={theme}
       data-dark={darkStyle}
       data-motion={motion}
     >
       <body className="min-h-full">
+        {/* Before the content, so the saved accent is there from the first paint. */}
+        <style id="accent-style">{accentStyle(accent)}</style>
         <ServiceWorkerRegister />
         {children}
       </body>
