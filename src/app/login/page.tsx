@@ -1,13 +1,16 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/server/auth/session";
+import { SignedOut } from "@/components/shell/SignedOut";
+import { dublinParts } from "@/lib/day";
 import { LoginForm } from "./LoginForm";
+import { Now } from "./Now";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   if (await getCurrentUser()) redirect("/");
   const { next } = await searchParams;
   return (
-    <main className="flex min-h-dvh flex-col items-center px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] desk:justify-center">
+    <SignedOut aside={<Now date={dublinParts(new Date())} />}>
       <LoginForm next={typeof next === "string" ? next : "/"} />
-    </main>
+    </SignedOut>
   );
 }

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { answerConsent } from "@/server/actions/oauth";
 import type { TokenScope } from "@/server/services/tokens";
 import { ConsentPanel } from "./ConsentPanel";
 
 const ALLOWS: Record<TokenScope, string> = {
-  read: "It can see your habits, tasks and settings, but not change them.",
-  write: "It can see and change your habits, tasks and settings. Tasks it deletes can be restored for 30 days.",
+  read: "It can look at your habits, tasks, sleep and trades, but not change them.",
+  write: "It can look at and change your habits, tasks, sleep and trades. Tasks it deletes can be restored for 30 days.",
 };
 
 type Props = {
@@ -41,30 +42,21 @@ export function ConsentForm({ params, clientName, redirectHost, scope: asked }: 
   }
 
   return (
-    <ConsentPanel title={`Connect ${clientName}?`} intro={`${clientName} wants to use your Habit account.`}>
-      <div>
-        {asked === "write" && (
-          <SegmentedControl
-            name="scope"
-            legend="Access"
-            options={[{ value: "read", label: "Read only" }, { value: "write", label: "Read and write" }]}
-            value={scope}
-            onChange={setScope}
-            className="mb-2.5"
-          />
-        )}
-        <p aria-live="polite" className="text-small text-ink-2">{ALLOWS[scope]}</p>
-      </div>
-      <dl className="text-small flex items-center justify-between gap-3 border-y border-line py-3">
-        <dt className="text-ink-2">Takes you back to</dt>
-        <dd className="min-w-0 break-all text-right font-semibold">{redirectHost}</dd>
+    <ConsentPanel title={`Connect ${clientName}?`}>
+      {asked === "write" && (
+        <SegmentedControl name="scope" legend="Access" hideLegend options={[{ value: "read", label: "Read only" }, { value: "write", label: "Read and write" }]} value={scope} onChange={setScope} />
+      )}
+      <p aria-live="polite" className="text-ink-2">{ALLOWS[scope]}</p>
+      <dl className="flex items-center justify-between gap-3 border-t border-line pt-4 text-sm">
+        <dt className="text-ink-2">Goes back to</dt>
+        <dd className="mono min-w-0 break-all text-right">{redirectHost}</dd>
       </dl>
-      <div className="flex flex-col gap-2.5">
-        <Button size="large" disabled={busy} onClick={() => answer(scope)} className="w-full">Allow access</Button>
-        <Button size="large" variant="quiet" disabled={busy} onClick={() => answer("refuse")} className="w-full">Don&apos;t allow</Button>
-        {error && <p role="alert" className="text-small text-danger">{error}</p>}
+      <div className="flex gap-3">
+        <Button variant="quiet" disabled={busy} onClick={() => answer("refuse")} className="flex-1 px-3!">Don&apos;t allow</Button>
+        <Button disabled={busy} onClick={() => answer(scope)} className="flex-1 px-3!">Allow</Button>
       </div>
-      <p className="text-small text-ink-3">You can end this at any time in Settings → Integrations.</p>
+      {error && <FieldError>{error}</FieldError>}
+      <p className="text-small text-center text-ink-2">Change this any time in Settings, Integrations</p>
     </ConsentPanel>
   );
 }

@@ -22,7 +22,7 @@ export default async function AuthorizePage({ searchParams }: Props) {
   if ("refused" in result) {
     return (
       <ConsentPanel title="This app can't connect" intro={result.refused}>
-        <Button href="/" variant="quiet" size="large" className="w-full">Open Habit</Button>
+        <Button href="/">Open Life OS</Button>
       </ConsentPanel>
     );
   }

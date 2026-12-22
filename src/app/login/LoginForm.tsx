@@ -4,8 +4,9 @@ import { browserSupportsWebAuthnAutofill, startAuthentication, type Authenticati
 import { Check, KeyRound } from "lucide-react";
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
-import { Field } from "@/components/Field";
-import { Logo } from "@/components/Logo";
+import { Field, FieldError } from "@/components/Field";
+import { LayersMark } from "@/components/shell/icons";
+import { pressField } from "@/components/shell/press";
 import { duration } from "@/lib/motion";
 import { login, passkeyLogin, passkeyLoginOptions } from "@/server/actions/auth";
 
@@ -23,6 +24,7 @@ export function LoginForm({ next }: { next: string }) {
         return;
       }
       setPasskey({ done: true });
+      pressField();
       // A full load, so the app starts with the signed-in theme and accent.
       setTimeout(() => window.location.replace(result.data), duration("base"));
     },
@@ -59,45 +61,25 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <div className="flex w-full max-w-md flex-1 flex-col gap-5 desk:max-w-[400px] desk:flex-none">
-      <p className="flex items-center gap-2.5 text-[1.375rem] font-bold leading-7 tracking-[-0.02em] max-desk:mt-16">
-        <Logo size={30} />
-        Habit
-      </p>
-      <div className="flex flex-col gap-5 desk:gap-4.5 desk:rounded-card desk:border desk:border-line desk:bg-surface desk:p-7">
+    <>
+      <LayersMark size={56} />
+      <h1 className="text-display">Life OS</h1>
+      <div className="glass glass-strong flex w-full flex-col gap-4 rounded-hero p-6">
         <div>
-          <h1 className="text-display desk:text-2xl">Welcome back</h1>
-          <p className="mt-1.5 text-ink-2 desk:text-small desk:mt-1">Sign in to see today.</p>
-        </div>
-        <div>
-          <Button size="large" onClick={signInWithPasskey} disabled={passkey.busy || passkey.done} className="w-full disabled:bg-accent! disabled:text-on-accent!">
-            {passkey.done ? <Check aria-hidden strokeWidth={2.5} className="fade-in size-5" /> : <KeyRound aria-hidden strokeWidth={1.75} className="size-5" />}
-            {passkey.done ? "Signed in" : "Sign in with a passkey"}
+          <Button onClick={signInWithPasskey} working={passkey.busy} disabled={passkey.done} className="w-full disabled:opacity-100!">
+            {passkey.done ? <Check aria-hidden strokeWidth={2.5} className="size-5" /> : <KeyRound aria-hidden strokeWidth={1.8} className="size-5" />}
+            {passkey.done ? "Signed in" : passkey.busy ? "Waiting for your passkey…" : "Sign in with a passkey"}
           </Button>
-          <div role="status">{passkey.cancelled && <p className="text-small mt-2">Passkey sign-in was cancelled.</p>}</div>
-          {passkey.error && <p role="alert" className="text-small mt-2 text-danger">{passkey.error}</p>}
+          <div role="status">{passkey.cancelled && <p className="text-small mt-2 text-center text-ink-2">Passkey sign-in was cancelled.</p>}</div>
+          {passkey.error && <FieldError>{passkey.error}</FieldError>}
         </div>
-        <p className="text-small flex items-center gap-3 text-ink-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-          <span>or<span className="desk:hidden"> use your password</span></span>
-        </p>
-        <form action={formAction} className="space-y-5 desk:space-y-4.5">
+        <p className="text-small flex items-center gap-3 text-ink-2 before:h-px before:flex-1 before:bg-track after:h-px after:flex-1 after:bg-track">or</p>
+        <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="next" value={next} />
-          <Field
-            id="password"
-            name="password"
-            label="Password"
-            type="password"
-            autoComplete="current-password webauthn"
-            placeholder="Your password"
-            error={state.error}
-            required
-          />
-          <Button type="submit" variant="quiet" size="large" disabled={pending} className="w-full">
-            Sign in
-          </Button>
+          <Field id="password" name="password" label="Password" type="password" autoComplete="current-password webauthn" error={state.error} required />
+          <Button type="submit" variant="quiet" working={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
         </form>
       </div>
-      <p className="text-small text-ink-3 max-desk:mt-auto max-desk:text-center">Private app. There&apos;s no sign-up.</p>
-    </div>
+    </>
   );
 }

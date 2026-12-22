@@ -1,23 +1,20 @@
+import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
-import { Logo } from "@/components/Logo";
+import { LayersMark } from "@/components/shell/icons";
+import { SignedOut } from "@/components/shell/SignedOut";
 
-/** The login page's layout, for the step after it. */
-export function ConsentPanel({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+/** The login page's layout, for the step after it: this app on one side of a thread, the one asking on the other. */
+export function ConsentPanel({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] desk:justify-center">
-      <div className="flex w-full max-w-md flex-1 flex-col gap-5 desk:max-w-[400px] desk:flex-none">
-        <p className="flex items-center gap-2.5 text-[1.375rem] font-bold leading-7 tracking-[-0.02em] max-desk:mt-16">
-          <Logo size={30} />
-          Habit
-        </p>
-        <div className="flex flex-col gap-5 desk:rounded-card desk:border desk:border-line desk:bg-surface desk:p-7">
-          <div>
-            <h1 className="text-display break-words desk:text-2xl">{title}</h1>
-            <p className="mt-1.5 text-ink-2 desk:text-small desk:mt-1">{intro}</p>
-          </div>
-          {children}
-        </div>
+    <SignedOut>
+      <div aria-hidden className="flex items-center gap-4">
+        <LayersMark size={46} />
+        <span className="relative h-px w-16 bg-node"><span className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-accent ring-4 ring-accent-soft" /></span>
+        <span className="row grid size-13 place-items-center rounded-row"><Sparkles strokeWidth={1.8} className="size-6" /></span>
       </div>
-    </main>
+      <h1 className="text-display text-center wrap-anywhere">{title}</h1>
+      {intro && <p className="text-center text-sm text-ink-2">{intro}</p>}
+      <div className="glass glass-strong flex w-full flex-col gap-4 rounded-hero p-6">{children}</div>
+    </SignedOut>
   );
 }
