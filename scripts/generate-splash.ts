@@ -1,10 +1,10 @@
 // Renders the iOS launch images (apple-touch-startup-image) into public/splash with Playwright's Chromium.
-// Run `npx tsx scripts/generate-splash.ts` after changing public/icons/icon.svg.
+// Run `npx tsx scripts/generate-splash.ts` after changing the mark or the ground.
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const ICON_POINTS = 128;
+const MARK_POINTS = 88;
 const OUT = path.resolve("public/splash");
 
 /** Portrait sizes in points and device pixel ratio. */
@@ -18,12 +18,11 @@ const DEVICES = [
 ] as const;
 
 const SCHEMES = [
-  { name: "light", background: "#edf0f2" },
-  { name: "dark", background: "#0b0f11" },
+  { name: "light", background: "#edf0f6", ink: "#0b1222" },
+  { name: "dark", background: "#070a12", ink: "#e8eef8" },
 ] as const;
 
 async function main() {
-  const icon = fs.readFileSync(path.resolve("public/icons/icon.svg")).toString("base64");
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
   for (const device of DEVICES) {
@@ -34,10 +33,12 @@ async function main() {
     for (const scheme of SCHEMES) {
       await page.setContent(
         `<body style="margin:0;height:100vh;display:grid;place-items:center;background:${scheme.background}">
-           <img alt="" width="${ICON_POINTS}" height="${ICON_POINTS}" style="border-radius:${ICON_POINTS * 0.2237}px" src="data:image/svg+xml;base64,${icon}">
+           <svg width="${MARK_POINTS}" height="${MARK_POINTS}" viewBox="0 0 26 26" fill="${scheme.ink}">
+             <rect x="7" y="2" width="16" height="12" rx="4" opacity=".2"/><rect x="5" y="6" width="16" height="12" rx="4" opacity=".45"/><rect x="3" y="10" width="16" height="12" rx="4"/>
+             <circle cx="15" cy="16" r="2" fill="${scheme.background}"/>
+           </svg>
          </body>`,
       );
-      await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
       await page.screenshot({ path: path.join(OUT, `${device.name}-${scheme.name}.png`) });
     }
     await page.close();

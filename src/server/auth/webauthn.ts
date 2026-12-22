@@ -42,7 +42,7 @@ export async function takeChallenge(purpose: Purpose): Promise<string | null> {
 }
 
 export const webauthnConfig = {
-  rpName: "Habit",
+  rpName: "Life OS",
   get rpID() {
     return env.rpId;
   },

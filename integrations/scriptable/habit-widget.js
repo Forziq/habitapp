@@ -9,11 +9,11 @@ const REFRESH_MINUTES = 15;
 
 const DARK = Device.isUsingDarkAppearance();
 const COLOURS = {
-  ground: Color.dynamic(new Color("#edf0f2"), new Color("#0b0f11")),
-  ink: Color.dynamic(new Color("#0e1418"), new Color("#eef3f4")),
-  ink2: Color.dynamic(new Color("#47525a"), new Color("#aab7bd")),
-  accentText: Color.dynamic(new Color("#065f5a"), new Color("#5edbd0")),
-  danger: Color.dynamic(new Color("#b42318"), new Color("#ff7b6b")),
+  ground: Color.dynamic(new Color("#edf0f6"), new Color("#070a12")),
+  ink: Color.dynamic(new Color("#0b1222"), new Color("#e8eef8")),
+  ink2: Color.dynamic(new Color("#46526a"), new Color("#a3aec2")),
+  accentText: Color.dynamic(new Color("#0369a1"), new Color("#3cc8ff")),
+  danger: Color.dynamic(new Color("#b42318"), new Color("#ff8a7a")),
   // Drawn rings are pictures, which can't follow light and dark by themselves.
   ring: new Color(DARK ? "#3ccfc2" : "#0a8a82"),
   track: new Color(DARK ? "#2b3943" : "#dce2e5"),

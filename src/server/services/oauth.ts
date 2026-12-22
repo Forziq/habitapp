@@ -219,7 +219,7 @@ export async function readAuthorizeRequest(
   params: AuthorizeParams,
 ): Promise<{ request: ConsentRequest } | { refused: string } | { redirect: string }> {
   const client = params.client_id && (await resolveClient(params.client_id));
-  if (!client) return { refused: "Habit couldn't check which app this is. Go back to the app, remove Habit there and connect it again." };
+  if (!client) return { refused: "Couldn't check which app this is. Go back to it, remove this connection there and connect again." };
   const redirectUri = params.redirect_uri ?? (client.redirectUris.length === 1 ? client.redirectUris[0] : undefined);
   // The allowlist is checked again, because it can have changed since the app registered.
   if (!redirectUri || !client.redirectUris.includes(redirectUri) || !isAllowedAddress(redirectUri)) {

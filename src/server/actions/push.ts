@@ -53,7 +53,7 @@ export async function sendTestNotification(): Promise<ActionResult<{ sent: numbe
   if (!pushEnabled()) return fail("Notifications aren't set up on the server.");
   const result = await sendToAllDevices({
     title: "Test notification",
-    body: "Notifications from Habit are working.",
+    body: "Notifications from Life OS are working.",
     url: "/settings",
     tag: "test",
   });
