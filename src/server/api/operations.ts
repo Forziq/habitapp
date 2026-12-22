@@ -30,6 +30,12 @@ import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
+import { CADENCES, formatMoney, MONEY_KINDS } from "@/lib/money";
+import { env } from "@/server/env";
+import { exportUrl } from "@/server/media-links";
+import * as money from "@/server/services/money";
+import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
+import { listSubscriptions } from "@/server/services/subscriptions";
 import { moodValue, setMood } from "@/server/services/mood";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
@@ -548,6 +554,10 @@ const importRow = z.object({
     })
     .nullable(),
 }) satisfies z.ZodType<tradeImport.PreviewRow>;
+/** Renewals money_summary mentions. */
+const RENEWALS_AHEAD_DAYS = 30;
+const moneyTotals = z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string(), net: z.string() })).describe("One per currency; they are never added together.");
+
 const IMPORT_ROWS_SHOWN = 50;
 
 function tradeLog(action: string, verb: string) {
@@ -1904,6 +1914,102 @@ export const operations: Operation[] = [
       };
     },
     module: "trading",
+  }),
+  operation({
+    name: "add_money_entry",
+    title: "Add a money entry",
+    description: "Write down an expense or money that came in, in one of Egor's lists. Subscriptions add their own entry on renewal day, so don't add those.",
+    method: "POST",
+    path: "/money/entries",
+    input: money.namedEntryInput,
+    output: z.object({
+      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string() }),
+    }),
+    run: (input) => {
+      const { id: entryId, kind, amountMinor, currency, date, note, listName } = money.createNamedEntry(input);
+      return { entry: { id: entryId, kind, amount: formatMoney(amountMinor, currency), date, note, list: listName } };
+    },
+    log: ({ entry }) => ({ action: "create", entity: "money", entityId: entry.id, summary: `Added ${entry.amount} ${entry.kind === "income" ? "that came in" : "spent"} to ${entry.list}` }),
+    say: ({ entry }) => `Added ${entry.amount} to ${entry.list}.`,
+    module: "money",
+  }),
+  operation({
+    name: "list_money",
+    title: "List money entries",
+    description: "Expenses and income as compact rows, newest first. Default: this month. For totals use money_summary.",
+    method: "GET",
+    path: "/money/entries",
+    input: money.entryFilter,
+    output: z.object({
+      from: calendarDate,
+      to: calendarDate,
+      entries: z.array(z.object({ id, line: z.string().describe("Date, amount (+ for money in), note and list.") })),
+      more: z.boolean().describe("There are more: narrow the dates or raise the limit."),
+    }),
+    run: (input) => money.listEntryLines(input),
+    module: "money",
+  }),
+  operation({
+    name: "money_summary",
+    title: "Sum up money",
+    description: "What was spent, what came in and the difference, in all and per list, plus what renews in the next 30 days. Default: this month so far. Also gives the lists' names.",
+    method: "GET",
+    path: "/money/summary",
+    input: money.summaryFilter,
+    output: z.object({
+      from: calendarDate,
+      to: calendarDate,
+      totals: moneyTotals,
+      lists: z.array(z.object({ name: z.string(), totals: moneyTotals })),
+      renewals: z.array(z.object({ name: z.string(), amount: z.string(), date: calendarDate, cadence: z.enum(CADENCES), list: z.string() })),
+    }),
+    run: (input) => {
+      const until = addDays(currentDay(), RENEWALS_AHEAD_DAYS);
+      const only = input.list?.trim().toLowerCase();
+      return {
+        ...money.summariseMoney(input),
+        renewals: listSubscriptions()
+          .filter((one) => one.nextRenewal <= until && (only === undefined || one.listName.toLowerCase() === only))
+          .map((one) => ({ name: one.name, amount: formatMoney(one.amountMinor, one.currency), date: one.nextRenewal, cadence: one.cadence, list: one.listName })),
+      };
+    },
+    module: "money",
+  }),
+  operation({
+    name: "export_money_list",
+    title: "Export a money list",
+    description: "One list over a range of dates, for an accountant. csv: every entry, as text and as a download. pdf: a one-page summary by month, as a download. The link works for about 10 minutes without signing in: give it to Egor only.",
+    method: "GET",
+    path: "/money/export",
+    input: z.strictObject({
+      list: z.string().max(60).describe("The list's name, see money_summary."),
+      from: calendarDate,
+      to: calendarDate,
+      format: z.enum(EXPORT_FORMATS).default("csv"),
+    }),
+    output: z.object({
+      list: z.string(),
+      from: calendarDate,
+      to: calendarDate,
+      entries: z.number().int(),
+      totals: moneyTotals,
+      csv: z.string().nullable().describe("null for a PDF."),
+      url: z.string(),
+    }),
+    run: ({ list, from, to, format }) => {
+      const { id: listId, name } = money.moneyListNamed(list, true);
+      const data = moneyExport({ listId, from, to });
+      return {
+        list: name,
+        from,
+        to,
+        entries: data.entries.length,
+        totals: money.summariseMoney({ list: name, from, to }).totals,
+        csv: format === "csv" ? moneyCsv(data) : null,
+        url: new URL(exportUrl({ listId, from, to, format }), env.appUrl).href,
+      };
+    },
+    module: "money",
   }),
   operation({
     name: "get_settings",

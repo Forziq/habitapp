@@ -1,0 +1,308 @@
+import { PDFDocument } from "pdf-lib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as exportFile } from "@/app/api/money/export/route";
+import { getDb } from "@/db/client";
+import { activityLog, moneyEntries, settings, users } from "@/db/schema";
+import { exportUrl } from "@/server/media-links";
+import { moneyPdf, printable } from "@/server/money-pdf";
+import * as money from "@/server/services/money";
+import { exportFileName, moneyCsv, moneyExport } from "@/server/services/money-export";
+import { setClaudeAccess } from "@/server/services/settings";
+import * as subscriptions from "@/server/services/subscriptions";
+import { freshDb, mcpClient, newToken, rest } from "./helpers";
+
+vi.mock("@/server/auth/session", () => ({ getCurrentUser: async () => null }));
+const sent = vi.hoisted(() => [] as { title: string; tag: string }[]);
+vi.mock("@/server/push", () => ({
+  pushEnabled: () => true,
+  sendToAllDevices: async (message: { title: string; tag: string }) => {
+    sent.push(message);
+    return { sent: 1, failed: 0, removed: 0 };
+  },
+}));
+const { runTick } = await import("@/server/scheduler");
+
+// Wed 16 Dec 2026, noon in Dublin (GMT).
+const TODAY = "2026-12-16";
+const PERSONAL = 1;
+const at = (iso: string) => vi.setSystemTime(new Date(iso));
+let ownerId: number;
+
+beforeEach(() => {
+  process.env.SESSION_SECRET = "test-secret-test-secret-test-secret";
+  freshDb();
+  sent.length = 0;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  at("2026-12-16T12:00:00Z");
+  ownerId = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get().id;
+  getDb().insert(settings).values({ userId: ownerId, morningOn: false, eveningOn: false }).run();
+});
+afterEach(() => vi.useRealTimers());
+
+const add = (amount: string | number, input: Partial<money.EntryInput> = {}) =>
+  money.createEntry({ kind: "expense", amount, currency: "EUR", listId: PERSONAL, date: TODAY, note: "", ...input });
+const subscribe = (input: Partial<subscriptions.SubscriptionInput> = {}) =>
+  subscriptions.createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: "2026-12-31", remind: true, listId: PERSONAL, ...input });
+const text = (result: unknown) => (result as { content: { text: string }[] }).content[0].text;
+
+describe("lists", () => {
+  it("start with Personal, and take new ones, in order", () => {
+    const trading = money.createMoneyList({ name: " Trading ", colour: "violet" }).id;
+    expect(money.moneyListItems()).toEqual([
+      { id: PERSONAL, name: "Personal", colour: "cobalt", archived: false },
+      { id: trading, name: "Trading", colour: "violet", archived: false },
+    ]);
+    money.reorderMoneyLists([trading, PERSONAL]);
+    money.updateMoneyList(trading, { name: "Practice", colour: "berry" });
+    expect(money.moneyListItems().map((list) => list.name)).toEqual(["Practice", "Personal"]);
+    expect(() => money.createMoneyList({ name: "personal", colour: "berry" })).toThrow("Personal exists already.");
+    expect(() => money.createMoneyList({ name: " ", colour: "berry" })).toThrow("Give the list a name.");
+  });
+
+  it("can be archived, except the last one and one with a subscription", () => {
+    expect(() => money.archiveMoneyList(PERSONAL, true)).toThrow("Keep at least one list.");
+    const side = money.createMoneyList({ name: "Side project", colour: "violet" }).id;
+    const domain = subscribe({ name: "Domain", listId: side }).id;
+    expect(() => money.archiveMoneyList(side, true)).toThrow("Domain still renews in this list.");
+    subscriptions.deleteSubscription(domain);
+    const entry = add(10, { listId: side });
+    money.archiveMoneyList(side, true);
+    expect(money.moneyListItems().map((list) => list.id)).toEqual([PERSONAL]);
+    // It keeps its entries: they can be changed, but no new ones go in.
+    money.updateEntry(entry.id, { kind: "expense", amount: 11, currency: "EUR", listId: side, date: TODAY, note: "Hosting" });
+    expect(() => add(1, { listId: side })).toThrow("Side project is archived.");
+    expect(money.moneyMonth("2026-12", "monday").total.expense).toBe(1100);
+    expect(money.usualListId()).toBe(PERSONAL);
+  });
+});
+
+describe("entries", () => {
+  it("read an amount however it's typed, and refuse what isn't one", () => {
+    expect(["23.40", "€23,40", "1,234.5", 7, 0.1 + 0.2].map((value) => add(value).amountMinor)).toEqual([2340, 2340, 123450, 700, 30]);
+    expect(() => add("")).toThrow("Type an amount");
+    expect(() => add("lots")).toThrow("Type an amount");
+    expect(() => add(0)).toThrow("above zero");
+    expect(() => add("-5")).toThrow("above zero");
+    expect(() => add("0.001")).toThrow("above zero");
+    expect(() => add("100000000")).toThrow("too large");
+    expect(() => add("99999999999999999999")).toThrow("Type an amount");
+    expect(() => add(1, { date: "2026-12-17" })).toThrow("hasn't come yet");
+    expect(() => add(1, { listId: 99 })).toThrow("Unknown list.");
+  });
+
+  it("can be changed, deleted and brought back", () => {
+    const { id } = add("5");
+    money.updateEntry(id, { kind: "income", amount: "6.50", currency: "USD", listId: PERSONAL, date: "2026-12-01", note: "Refund" });
+    expect(money.getEntry(id)).toMatchObject({ kind: "income", amountMinor: 650, currency: "USD", date: "2026-12-01", note: "Refund", listName: "Personal", fromSubscription: false });
+    money.deleteEntry(id);
+    expect(money.entriesBetween({ from: "2026-01-01", to: "2026-12-31" })).toEqual([]);
+    expect(() => money.deleteEntry(id)).toThrow("Unknown entry.");
+    money.restoreEntry(id);
+    expect(money.getEntry(id).note).toBe("Refund");
+  });
+
+  it("belong to the app's day after midnight, and may take the calendar's", () => {
+    at("2026-12-17T01:30:00Z");
+    add(4);
+    expect(money.spentToday().minor).toBe(400);
+    expect(add(5, { date: "2026-12-17" }).date).toBe("2026-12-17");
+  });
+});
+
+describe("a month", () => {
+  it("adds up one currency and keeps the others apart", () => {
+    const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
+    add("640", { kind: "income", date: "2026-12-01", note: "Wages" });
+    add("23.40", { note: "Groceries" });
+    add("6.60", { note: "groceries", date: "2026-12-02" });
+    add("45", { listId: trading, note: "Data feed", date: "2026-12-08" });
+    add("20", { listId: trading, currency: "USD", date: "2026-12-08" });
+    add("99", { date: "2026-11-30" });
+    const month = money.moneyMonth("2026-12", "monday");
+    expect(month.total).toEqual({ currency: "EUR", expense: 7500, income: 64000 });
+    expect(month.others).toEqual([{ currency: "USD", expense: 2000, income: 0 }]);
+    expect(month.weeks.map((week) => week.minor)).toEqual([660, 4500, 2340, 0, 0]);
+    expect(month.shares.map((share) => [share.name, share.minor])).toEqual([["Trading", 4500], ["Personal", 3000]]);
+    expect(month.entries.map((entry) => entry.date)).toEqual(["2026-12-16", "2026-12-08", "2026-12-08", "2026-12-02", "2026-12-01"]);
+    // Inside one list it goes by note, whatever its case.
+    expect(money.moneyMonth("2026-12", "monday", PERSONAL).shares.map((share) => share.minor)).toEqual([3000]);
+  });
+});
+
+describe("spent today", () => {
+  it("is measured against an average day once there's a week to go on", () => {
+    expect(money.spentToday()).toMatchObject({ active: false, minor: 0, usualMinor: null });
+    add("30", { date: "2026-12-10" });
+    add("12");
+    add("500", { kind: "income" });
+    expect(money.spentToday()).toMatchObject({ active: true, minor: 1200, entries: 1, usualMinor: null });
+    add("40", { date: "2026-12-06" });
+    expect(money.spentToday().usualMinor).toBe(700);
+    // Only the last 30 days count.
+    add("9000", { date: "2026-11-01" });
+    expect(money.spentToday().usualMinor).toBe(Math.round(7000 / 30));
+  });
+});
+
+describe("subscriptions", () => {
+  it("add an expense on renewal day and move on, also for days the server was off", () => {
+    const { id } = subscribe();
+    expect(subscriptions.recordRenewals()).toBe(0);
+    at("2027-03-31T12:00:00Z");
+    expect(subscriptions.recordRenewals()).toBe(4);
+    expect(subscriptions.recordRenewals()).toBe(0);
+    expect(money.entriesBetween({ from: "2026-12-01", to: "2027-12-31" }).map((entry) => [entry.date, entry.amountMinor, entry.note, entry.fromSubscription])).toEqual([
+      ["2027-03-31", 1299, "Netflix", true],
+      ["2027-02-28", 1299, "Netflix", true],
+      ["2027-01-31", 1299, "Netflix", true],
+      ["2026-12-31", 1299, "Netflix", true],
+    ]);
+    expect(subscriptions.listSubscriptions()).toMatchObject([{ id, nextRenewal: "2027-04-30" }]);
+  });
+
+  it("add today's at once, and stop when deleted", () => {
+    const { id } = subscribe({ cadence: "weekly", nextRenewal: TODAY });
+    expect(money.spentToday().minor).toBe(1299);
+    subscriptions.deleteSubscription(id);
+    at("2027-01-20T12:00:00Z");
+    expect(subscriptions.recordRenewals()).toBe(0);
+    expect(getDb().select().from(moneyEntries).all()).toHaveLength(1);
+  });
+
+  it("keep their day when only the price changes", () => {
+    const { id } = subscribe();
+    at("2027-02-28T12:00:00Z");
+    subscriptions.recordRenewals();
+    const [{ nextRenewal }] = subscriptions.listSubscriptions();
+    expect(nextRenewal).toBe("2027-03-31");
+    subscriptions.updateSubscription(id, { name: "Netflix", amount: 15, currency: "EUR", cadence: "monthly", nextRenewal, remind: false, listId: PERSONAL });
+    expect(() => subscriptions.updateSubscription(id, { name: "Netflix", amount: 15, currency: "EUR", cadence: "monthly", nextRenewal: "2027-01-01", remind: false, listId: PERSONAL })).toThrow("can't be in the past");
+    at("2027-04-30T12:00:00Z");
+    subscriptions.recordRenewals();
+    expect(subscriptions.listSubscriptions()[0].nextRenewal).toBe("2027-05-31");
+  });
+
+  it("remind once, two days before, unless it's switched off", async () => {
+    subscribe();
+    subscribe({ name: "Quiet", remind: false });
+    at("2026-12-29T09:00:00Z");
+    await runTick();
+    await runTick();
+    expect(sent).toMatchObject([{ tag: "renewal:2026-12-31", title: "Netflix renews in 2 days" }]);
+  });
+});
+
+describe("export", () => {
+  function twoMonths() {
+    const list = money.createMoneyList({ name: "Side project / Țest", colour: "violet" }).id;
+    add("1000", { listId: list, kind: "income", date: "2026-11-03", note: "Invoice 12, paid" });
+    add("20.5", { listId: list, date: "2026-11-20", note: 'The "big" server' });
+    add("4", { listId: list, date: "2026-12-01", note: "=1+1" });
+    add("9", { listId: list, date: "2026-12-02", currency: "USD" });
+    add("77", { date: "2026-12-02" });
+    return moneyExport({ listId: list, from: "2026-11-01", to: "2026-12-31" });
+  }
+
+  it("has every entry of the list as CSV, oldest first", () => {
+    const data = twoMonths();
+    expect(moneyCsv(data)).toBe(
+      [
+        "Date,Description,List,Income,Expense,Currency",
+        '2026-11-03,"Invoice 12, paid",Side project / Țest,1000.00,,EUR',
+        '2026-11-20,"The ""big"" server",Side project / Țest,,20.50,EUR',
+        "2026-12-01,'=1+1,Side project / Țest,,4.00,EUR",
+        "2026-12-02,,Side project / Țest,,9.00,USD",
+        "",
+      ].join("\r\n"),
+    );
+    expect(exportFileName(data, "csv")).toBe("side-project-test-2026-11-01-to-2026-12-31.csv");
+  });
+
+  it("adds up by currency and by month", () => {
+    expect(twoMonths().totals).toEqual([
+      { currency: "EUR", income: 100000, expense: 2450, months: [{ month: "2026-11", income: 100000, expense: 2050 }, { month: "2026-12", income: 0, expense: 400 }] },
+      { currency: "USD", income: 0, expense: 900, months: [{ month: "2026-12", income: 0, expense: 900 }] },
+    ]);
+    expect(() => moneyExport({ listId: PERSONAL, from: "2026-12-02", to: "2026-12-01" })).toThrow("ends before it starts");
+    expect(() => moneyExport({ listId: PERSONAL, from: "2000-01-01", to: "2026-12-01" })).toThrow("ten years");
+  });
+
+  it("makes a PDF, also of nothing, of letters its font lacks and of more months than a page holds", async () => {
+    const pdf = await PDFDocument.load(await moneyPdf(twoMonths()));
+    expect(pdf.getPageCount()).toBe(1);
+    // Letters without their accent where the font has none.
+    expect(pdf.getTitle()).toBe("Side project / Test, 1 Nov 2026 to 31 Dec 2026");
+    const known = { getCharacterSet: () => [..."abcETt?-€ é"].map((letter) => letter.codePointAt(0)!) };
+    expect(printable("Țe−🎬€é", known)).toBe("T?-?€é");
+
+    expect((await PDFDocument.load(await moneyPdf(moneyExport({ listId: PERSONAL, from: "2020-01-01", to: "2020-12-31" })))).getPageCount()).toBe(1);
+    for (let year = 2020; year < 2025; year++) for (let month = 1; month <= 12; month++) add(1, { date: `${year}-${String(month).padStart(2, "0")}-05` });
+    expect((await PDFDocument.load(await moneyPdf(moneyExport({ listId: PERSONAL, from: "2020-01-01", to: "2025-01-01" })))).getPageCount()).toBe(3);
+  });
+
+  it("downloads through a signed link for ten minutes, and otherwise needs signing in", async () => {
+    add("23.40", { note: "Groceries" });
+    const params = { listId: PERSONAL, from: "2026-12-01", to: TODAY, format: "csv" };
+    const get = (path: string) => exportFile(new Request(new URL(path, "http://localhost:3000")));
+    const url = exportUrl(params);
+    const csv = await get(url);
+    expect(csv.headers.get("content-disposition")).toBe('attachment; filename="personal-2026-12-01-to-2026-12-16.csv"');
+    expect(Buffer.from(await csv.arrayBuffer()).toString("utf8")).toBe("\uFEFFDate,Description,List,Income,Expense,Currency\r\n2026-12-16,Groceries,Personal,,23.40,EUR\r\n");
+    const pdf = await get(exportUrl({ ...params, format: "pdf" }));
+    expect(pdf.headers.get("content-type")).toBe("application/pdf");
+    expect((await get(url.replace("list=1", "list=2"))).status).toBe(401);
+    expect((await get(url.replace("format=csv", "format=pdf"))).status).toBe(401);
+    expect((await get(url.replace(/&sig=.*/, ""))).status).toBe(401);
+    expect((await get(exportUrl({ ...params, format: "xls" }))).status).toBe(400);
+    expect((await get(exportUrl({ ...params, listId: 9 }))).status).toBe(404);
+    at("2026-12-16T12:12:00Z");
+    expect((await get(url)).status).toBe(401);
+  });
+});
+
+describe("the API and Claude", () => {
+  it("adds to the list used last, logs it, and answers Siri", async () => {
+    const token = newToken("write");
+    const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
+    add(1, { listId: trading });
+    const created = await rest("POST", "/money/entries", { token, body: { amount: "23,40", note: "Data feed" } });
+    expect(created).toMatchObject({ status: 200, body: { entry: { kind: "expense", amount: "€23.40", date: TODAY, note: "Data feed", list: "Trading" } } });
+    expect(getDb().select().from(activityLog).all()).toMatchObject([{ action: "create", entity: "money", entityId: created.body.entry.id, summary: "Added €23.40 spent to Trading" }]);
+    const said = await rest("POST", "/money/entries", { token, body: { amount: 5, kind: "income", list: "personal" }, headers: { accept: "text/plain" } });
+    expect(said.body).toBe("Added €5.00 to Personal.");
+    expect(await rest("POST", "/money/entries", { token, body: { amount: 5, list: "Holiday" } })).toMatchObject({ status: 400, body: { error: { message: "Unknown list “Holiday”. Lists: Personal, Trading." } } });
+    expect((await rest("POST", "/money/entries", { token: newToken("read"), body: { amount: 5 } })).status).toBe(403);
+  });
+
+  it("lists compact rows and says when there are more", async () => {
+    const token = newToken("read");
+    add("23.40", { note: "Groceries" });
+    const last = add("320", { kind: "income", note: "Wages" });
+    add("5", { date: "2026-11-02" });
+    expect((await rest("GET", "/money/entries?limit=1", { token })).body).toEqual({ from: "2026-12-01", to: TODAY, entries: [{ id: last.id, line: "16 Dec: +€320.00 Wages (Personal)" }], more: true });
+    expect((await rest("GET", "/money/entries?search=GROC", { token })).body).toMatchObject({ entries: [{ line: "16 Dec: €23.40 Groceries (Personal)" }], more: false });
+    expect((await rest("GET", "/money/entries?from=2026-11-01&to=2026-11-30", { token })).body.entries).toHaveLength(1);
+  });
+
+  it("sums up and exports through MCP, until Money is switched off", async () => {
+    add("23.40", { note: "Groceries" });
+    add("100", { kind: "income" });
+    subscribe();
+    subscribe({ name: "Domain", cadence: "yearly", nextRenewal: "2027-06-01" });
+    const client = await mcpClient(newToken("read"));
+    const call = async (name: string, args = {}) => text(await client.callTool({ name, arguments: args }));
+    expect(JSON.parse(await call("money_summary"))).toEqual({
+      from: "2026-12-01",
+      to: TODAY,
+      totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }],
+      lists: [{ name: "Personal", totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }] }],
+      renewals: [{ name: "Netflix", amount: "€12.99", date: "2026-12-31", cadence: "monthly", list: "Personal" }],
+    });
+    const exported = JSON.parse(await call("export_money_list", { list: "Personal", from: "2026-12-01", to: TODAY, format: "pdf" }));
+    expect(exported).toMatchObject({ entries: 2, csv: null, totals: [{ net: "€76.60" }] });
+    const file = await exportFile(new Request(exported.url));
+    expect(file.headers.get("content-type")).toBe("application/pdf");
+    setClaudeAccess(ownerId, "money", false);
+    expect(await call("money_summary")).toContain("Claude's access to Money is switched off");
+  });
+});
