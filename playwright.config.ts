@@ -1,14 +1,21 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/** UI_SKIP_BUILD=1 uses the build that is there, so these and the UI checks can run side by side. */
+const build = process.env.UI_SKIP_BUILD === "1" ? "" : "npx next build && ";
+
 export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,
   use: { baseURL: "http://localhost:3100" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
+  webServer: [{
+    command: "npx tsx tests/fake-openrouter.ts 3101",
+    url: "http://localhost:3101",
+    reuseExistingServer: false,
+  }, {
     // Reset and seed the database, then run a production build. A production
     // server doesn't take the dev-server lock, so it works while `npm run dev` runs.
-    command: "npx tsx tests/e2e/prepare-db.ts && npx next build && npx next start --port 3100",
+    command: `npx tsx tests/e2e/prepare-db.ts && ${build}npx next start --port 3100`,
     url: "http://localhost:3100/login",
     reuseExistingServer: false,
     timeout: 300_000,
@@ -18,6 +25,9 @@ export default defineConfig({
       APP_URL: "http://localhost:3100",
       RP_ID: "localhost",
       TZ: "Europe/Dublin",
+      OPENROUTER_URL: "http://localhost:3101",
+      OPENROUTER_API_KEY: "fake-key",
+      OPENROUTER_MODEL: "fake/vision-1",
     },
-  },
+  }],
 });

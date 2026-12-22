@@ -34,7 +34,7 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -55,8 +55,10 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true })
     .run();
+  // The buttons only show where the server has a key, which the screenshots' server has (a made-up one).
+  db.insert(aiUsage).values([1_200_000, 635_000, 5_000].map((costMicros) => ({ at: new Date(), kind: "review_trade" as const, model: "fake/vision-1", costMicros }))).run();
 
   const token = process.env.DEMO_SESSION_TOKEN;
   if (token) {

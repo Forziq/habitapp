@@ -30,7 +30,11 @@ export default defineConfig({
     })),
     { name: "pwa", testMatch: "pwa.spec.ts", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
+  webServer: [{
+    command: "npx tsx tests/fake-openrouter.ts 3202",
+    url: "http://localhost:3202",
+    reuseExistingServer: false,
+  }, {
     command: `npx tsx scripts/seed-demo.ts && ${build}npx next start --port ${PORT}`,
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
@@ -43,6 +47,9 @@ export default defineConfig({
       APP_URL: `http://localhost:${PORT}`,
       RP_ID: "localhost",
       TZ: "Europe/Dublin",
+      OPENROUTER_URL: "http://localhost:3202",
+      OPENROUTER_API_KEY: "fake-key",
+      OPENROUTER_MODEL: "fake/vision-1",
     },
-  },
+  }],
 });

@@ -83,6 +83,24 @@ const openLists = (page: Page) =>
     await click(page, "menuitem", "Edit lists")();
   });
 
+const openPaste = (page: Page) =>
+  openDialog(page, "Paste text", async () => {
+    await click(page, "button", "Lists and templates")();
+    await click(page, "menuitem", "Paste text")();
+  });
+
+/** What was found in a pasted text, the first one open to change. */
+async function pasteText(page: Page) {
+  await openPaste(page);
+  await page.getByRole("textbox", { name: "Text to read" }).fill("Essay due 15 January, 17:00.");
+  await click(page, "button", "Find tasks")();
+  await page.getByRole("heading", { name: "3 tasks found" }).waitFor();
+  await click(page, "button", /^Hand in the marketing essay/)();
+}
+
+/** A split from OpenRouter, before it's saved. */
+const suggestSteps = (page: Page) => openDialog(page, "Suggested steps", click(page, "button", "Run now with OpenRouter: Update the CV"));
+
 const QUICK_ADD = "Hand in the report fri 3pm #work !high remind 1h every 2 weeks";
 
 async function typeQuickAdd(page: Page) {
@@ -215,6 +233,8 @@ export const screens: ScreenEntry[] = [
   { id: "settings-appearance", path: "/settings/appearance", signedIn: true },
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
+  { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
@@ -379,6 +399,9 @@ export const openStates: ScreenEntry[] = [
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
+  { id: "tasks-paste", path: "/tasks/inbox", signedIn: true, open: openPaste },
+  { id: "tasks-paste-found", path: "/tasks/inbox", signedIn: true, open: pasteText },
+  { id: "ai-steps", path: "/settings/ai/queue", signedIn: true, open: suggestSteps },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   { id: "tasks-new-repeating", path: "/tasks/inbox", signedIn: true, open: fillNewTask },
   {
@@ -601,6 +624,8 @@ export const desktopInventory: ScreenEntry[] = [
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
+  { id: "tasks-paste-found", path: "/tasks/inbox", signedIn: true, open: pasteText },
+  { id: "ai-steps", path: "/settings/ai/queue", signedIn: true, open: suggestSteps },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   {
     id: "tasks-repeat-question",
@@ -621,6 +646,8 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-own-accent", path: "/settings/appearance", signedIn: true, open: openAccentWheel },
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
+  { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   {
     id: "integrations-app-password",
