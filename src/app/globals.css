@@ -201,7 +201,6 @@ dialog::backdrop { background: var(--scrim); }
 @keyframes ring-draw { from { stroke-dashoffset: var(--ring-length); } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
-@keyframes breathe { 50% { opacity: 0.5; } }
 @keyframes roll-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
 @keyframes roll-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
 
@@ -252,9 +251,6 @@ dialog::backdrop { background: var(--scrim); }
     transform-origin: left;
     animation: grow-x var(--base) var(--ease-enter);
   }
-  .skeleton { background: var(--raised); border-radius: 6px; animation: breathe 1.6s ease-in-out infinite; }
-  /* Loading screens appear only if the page takes longer than 300 ms. */
-  .late { animation: fade var(--exit) ease-out var(--step) backwards; }
 
   .sheet-panel { animation: sheet-up var(--sheet) var(--ease-expressive); }
   .toast-panel { animation: toast-in var(--toast) var(--ease-enter); }
@@ -284,6 +280,6 @@ dialog::backdrop { background: var(--scrim); }
     transition-duration: 0s !important;
   }
   .sheet-panel, .toast-panel:not([data-leaving]), .side-panel, .ring-tick { animation-name: fade !important; }
-  .rise, .ring-value, .bar-x, .bar-y, .square, .refill, .strike::after, .skeleton, .figure-count, .figure-digit > span { animation: none !important; }
+  .rise, .ring-value, .bar-x, .bar-y, .square, .refill, .strike::after, .figure-count, .figure-digit > span { animation: none !important; }
   .figure-digit[data-roll="up"] > span { transform: translateY(-50%); }
 }

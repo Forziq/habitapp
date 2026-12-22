@@ -40,6 +40,8 @@ type RowProps = {
   after?: ReactNode;
   /** Navigates; shows a chevron. */
   href?: string;
+  /** Loads the page behind href in full ahead of the tap, so it opens at once. */
+  prefetch?: true;
   /** Makes the whole row a button. */
   onClick?: () => void;
   /**
@@ -78,7 +80,7 @@ const FULL_SWIPE = 0.6;
 const ROW_HEIGHTS = { card: "", inset: "", dense: "desk:min-h-12 desk:py-1", flat: "desk:min-h-[46px] desk:py-0.5" };
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, before, after, href, onClick, swipeActions, as = "li", disclosure = false, chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, before, after, href, prefetch, onClick, swipeActions, as = "li", disclosure = false, chevron = true, index = 0, selected, look = "card", className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -121,7 +123,7 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
 
   const swipeable = leadingActions.length + trailingActions.length > 0;
   const body = href ? (
-    <Link href={href} className={mainClass}>{main}</Link>
+    <Link href={href} prefetch={prefetch} className={mainClass}>{main}</Link>
   ) : onClick ? (
     <button type="button" onClick={onClick} className={mainClass}>{main}</button>
   ) : (

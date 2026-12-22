@@ -44,6 +44,10 @@ export function ClassesView({ today, now, dayEndHour, week, classes, series, nex
   const [adding, setAdding] = useState(false);
   const [openedKey, setOpenedKey] = useState<string | null>(null);
 
+  // Another week fades in. The first one is there at once: a fade would hold back the page's main text.
+  const [shown, setShown] = useState({ week, changed: false });
+  if (shown.week !== week) setShown({ week, changed: true });
+
   const keyOf = (one: ClassOnDay) => `${one.classId} ${one.plannedDate}`;
   const opened = classes.find((one) => keyOf(one) === openedKey) ?? null;
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i))
@@ -100,7 +104,7 @@ export function ClassesView({ today, now, dayEndHour, week, classes, series, nex
             {!current && <Button variant="ghost" href="/classes" className="max-desk:hidden">This week</Button>}
           </nav>
 
-          <div key={week} className="fade-in">
+          <div key={week} className={shown.changed ? "fade-in" : undefined}>
             <div className="max-desk:hidden">
               <WeekGrid days={days} today={today} time={clock.pastMidnight ? null : clock.time} onOpen={open} />
             </div>
