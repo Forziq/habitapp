@@ -36,6 +36,7 @@ import { CADENCES, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
+import { importStatement, previewStatement, removeEntryRange } from "@/server/services/statement-import";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { listSubscriptions } from "@/server/services/subscriptions";
@@ -606,6 +607,7 @@ const RENEWALS_AHEAD_DAYS = 30;
 const moneyTotals = z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string(), net: z.string() })).describe("One per currency; they are never added together.");
 
 const IMPORT_ROWS_SHOWN = 50;
+const STATEMENT_ROWS_SHOWN = 200;
 
 function tradeLog(action: string, verb: string) {
   return ({ trade }: z.output<typeof oneTrade>): LogEntry => ({
@@ -2031,7 +2033,7 @@ export const operations: Operation[] = [
   operation({
     name: "add_money_entry",
     title: "Add a money entry",
-    description: "Write down an expense or money that came in, in one of Egor's lists. Subscriptions add their own entry on renewal day, so don't add those.",
+    description: "Write down an expense or money that came in, in one of Egor's lists. Subscriptions add their own entry on renewal day, so don't add those. For a whole statement use import_bank_statement.",
     method: "POST",
     path: "/money/entries",
     input: money.namedEntryInput,
@@ -2122,6 +2124,69 @@ export const operations: Operation[] = [
         url: new URL(exportUrl({ listId, from, to, format }), env.appUrl).href,
       };
     },
+    module: "money",
+  }),
+  operation({
+    name: "import_bank_statement",
+    title: "Import a bank statement",
+    description:
+      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
+    method: "POST",
+    path: "/money/statement",
+    input: z.strictObject({
+      csv: z.string(),
+      list: z.string().max(60).optional().describe("Where rows without a List go: a list's name, see money_summary. Default: the list used last."),
+      rows: z.array(z.number().int()).optional().describe("Row numbers to add. Default: every row that isn't left out."),
+      commit: z.boolean().default(false).describe("false: preview only."),
+    }),
+    output: z.object({
+      added: z.number().int().describe("0 for a preview."),
+      firstId: id.nullable().describe("The new entries are firstId to lastId: remove_money_entries takes them out again."),
+      lastId: id.nullable(),
+      list: z.string(),
+      counts: z.object({ new: z.number().int(), leftOut: z.number().int(), problems: z.number().int() }),
+      rows: z.array(z.object({ row: z.number().int().describe("As in a spreadsheet: the header is row 1."), line: z.string(), leftOut: z.string().nullable() })).describe(`The first ${STATEMENT_ROWS_SHOWN} rows, newest first.`),
+      problems: z.array(z.object({ row: z.number().int(), error: z.string() })).describe("Rows that can't be read."),
+    }),
+    run: ({ csv, list, rows, commit }) => {
+      const { id: listId, name } = list === undefined ? money.requireMoneyList(money.usualListId()) : money.moneyListNamed(list);
+      const { lines, problems } = previewStatement(csv);
+      const ids = commit ? importStatement({ csv, listId, rows }, { byColumn: true }).ids : [];
+      const fresh = lines.filter((line) => line.leftOut === null).length;
+      return {
+        added: ids.length,
+        firstId: ids[0] ?? null,
+        lastId: ids.at(-1) ?? null,
+        list: name,
+        counts: { new: fresh, leftOut: lines.length - fresh, problems: problems.length },
+        rows: lines.slice(0, STATEMENT_ROWS_SHOWN).map(({ row, date, kind, amountMinor, currency, note, list: own, leftOut }) => ({
+          row,
+          line: `${date}: ${currency} ${kind === "income" ? "+" : "-"}${minorToDecimal(amountMinor, currency)} ${note}`.trim() + (own ? ` (${own})` : ""),
+          leftOut,
+        })),
+        problems: problems.slice(0, STATEMENT_ROWS_SHOWN),
+      };
+    },
+    log: ({ added, list, counts }) => ({
+      action: added ? "import" : "preview",
+      entity: "money",
+      entityId: null,
+      summary: added ? `Added ${added} ${added === 1 ? "entry" : "entries"} from a bank statement to ${list}` : `Previewed a bank statement (${counts.new} new)`,
+    }),
+    module: "money",
+  }),
+  operation({
+    name: "remove_money_entries",
+    title: "Remove money entries",
+    description:
+      "Take entries out of Money, from fromId to toId: one entry (the same id twice, see list_money) or everything one import added (its firstId and lastId). Every entry in between goes, so never guess ids. Only when Egor asks for it, or to undo an import of your own that went wrong: tell him.",
+    method: "POST",
+    path: "/money/entries/remove",
+    destructive: true,
+    input: z.strictObject({ fromId: id, toId: id }),
+    output: z.object({ removed: z.number().int() }),
+    run: ({ fromId, toId }) => ({ removed: removeEntryRange(fromId, toId) }),
+    log: ({ removed }) => ({ action: "delete", entity: "money", entityId: null, summary: `Removed ${removed === 1 ? "1 money entry" : `${removed} money entries`}` }),
     module: "money",
   }),
   operation({

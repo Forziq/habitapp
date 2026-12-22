@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileDown, List, Plus, ReceiptText, Repeat } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileDown, FileUp, List, Plus, ReceiptText, Repeat } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Bars } from "@/components/Bars";
@@ -57,10 +57,11 @@ export function MoneyScreen(props: MoneyView) {
         back={{ href: "/track", label: "Track" }}
         actions={
           <Menu
-            label="Lists, subscriptions and export"
+            label="Lists, subscriptions, import and export"
             items={[
               { label: "Lists", icon: List, onSelect: () => router.push(`${PATH}/lists`) },
               { label: "Subscriptions", icon: Repeat, onSelect: () => router.push(`${PATH}/subscriptions`) },
+              { label: "Import a statement", icon: FileUp, onSelect: () => router.push(`${PATH}/import`) },
               { label: "Export", icon: FileDown, onSelect: () => setExporting(true) },
             ]}
           />

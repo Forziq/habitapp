@@ -137,7 +137,7 @@ export const entryInput = z.strictObject({
 export type EntryInput = z.input<typeof entryInput>;
 
 /** The latest day an entry can have: today, by the app's day or the calendar's. */
-function latestDate(): string {
+export function latestDate(): string {
   const today = currentDay();
   const calendar = dublinParts(new Date()).date;
   return calendar > today ? calendar : today;

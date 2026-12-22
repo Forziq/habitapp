@@ -69,6 +69,23 @@ async function chooseCsv(page: Page) {
   await page.getByRole("button", { name: /^Import \d+ trades?$/ }).waitFor();
 }
 
+/** Something new, something left out for each reason, and a row that can't be read. */
+async function chooseStatement(page: Page) {
+  const row = (day: string, type: string, note: string, amount: string, state = "COMPLETED", currency = "EUR") => `${type},Current,2026-11-${day} 12:30:00,,${note},${amount},0.00,${currency},${state},100.00`;
+  const csv = [
+    "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance",
+    row("02", "CARD_PAYMENT", "Tesco", "-23.45"),
+    row("03", "TOPUP", "Payment from Print Shop Ltd", "1640.00"),
+    row("04", "CARD_PAYMENT", "The Very Long Name Of A Restaurant In The City Centre Of Dublin", "-1184.60"),
+    row("05", "TRANSFER", "To EUR Savings", "-200.00"),
+    row("06", "CARD_PAYMENT", "Cinema", "-12.00", "REVERTED"),
+    row("07", "CARD_PAYMENT", "Kaufland", "-54.10", "COMPLETED", "RON"),
+    "CARD_PAYMENT,Current,soon,,Bakery,-3.20,0.00,EUR,COMPLETED,100.00",
+  ].join("\n");
+  await page.getByLabel("Choose a bank statement").setInputFiles({ name: "account-statement.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Add 3 entries" }).waitFor();
+}
+
 /** Own lists open from the menu on phones. */
 async function goToTaskList(page: Page, name: string) {
   await page.getByRole("button", { name: "Lists and templates" }).click();
@@ -255,6 +272,8 @@ export const screens: ScreenEntry[] = [
   { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
   { id: "money-one-list", path: "/track/money?list=2", signedIn: true },
   { id: "money-empty-month", path: "/track/money?month=2020-01", signedIn: true },
+  { id: "money-import", path: "/track/money/import", signedIn: true },
+  { id: "money-import-check", path: "/track/money/import", signedIn: true, open: chooseStatement },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
   { id: "settings-data", path: "/settings/data", signedIn: true },
 ];
@@ -262,7 +281,7 @@ export const screens: ScreenEntry[] = [
 /** From the menu of the Money page. */
 const openExport = (page: Page) =>
   openDialog(page, "Export a list", async () => {
-    await click(page, "button", "Lists, subscriptions and export")();
+    await click(page, "button", "Lists, subscriptions, import and export")();
     await click(page, "menuitem", "Export")();
     // The figures are there once they're counted.
   }).then(() => page.getByRole("dialog", { name: "Export a list" }).getByText(/^\d+ entr/).waitFor());
@@ -619,6 +638,8 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "money", path: "/track/money", signedIn: true },
   { id: "money-lists", path: "/track/money/lists", signedIn: true },
+  { id: "money-import", path: "/track/money/import", signedIn: true },
+  { id: "money-import-check", path: "/track/money/import", signedIn: true, open: chooseStatement },
   { id: "money-subscriptions", path: "/track/money/subscriptions", signedIn: true },
   { id: "money-add", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Add an entry", click(page, "button", "Add an entry")) },
   { id: "money-edit", path: "/track/money", signedIn: true, open: (page) => openDialog(page, "Edit entry", () => page.getByRole("button", { name: /^Charting/ }).filter({ visible: true }).click()) },

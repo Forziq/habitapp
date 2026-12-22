@@ -5,6 +5,7 @@ import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
 import { moneyExport, type ExportInput } from "@/server/services/money-export";
 import { deleteMoneyShot } from "@/server/services/money-shots";
+import * as statements from "@/server/services/statement-import";
 import * as subscriptions from "@/server/services/subscriptions";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
@@ -68,6 +69,19 @@ export async function queueMoneyShot(shotId: number): Promise<ActionResult> {
 
 export async function deleteShot(shotId: number): Promise<ActionResult> {
   return runService(() => deleteMoneyShot(shotId));
+}
+
+/** Reads a bank statement without saving anything. The file isn't kept. */
+export async function previewStatement(csv: string): Promise<ActionResult<statements.StatementPreview>> {
+  return askService(() => statements.previewStatement(csv));
+}
+
+export async function importStatement(input: statements.StatementInput): Promise<ActionResult<{ ids: number[] }>> {
+  return runServiceFor(() => statements.importStatement(input));
+}
+
+export async function removeImported(ids: number[]): Promise<ActionResult> {
+  return runService(() => statements.removeImported(ids));
 }
 
 /** What an export would hold, before it's downloaded. */

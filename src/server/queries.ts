@@ -253,6 +253,11 @@ export async function getMoneyListsView() {
   return { today, lists: moneyListItems(true).map((list) => ({ ...list, sums: sumEntries(entries.filter((entry) => entry.listId === list.id)) })) };
 }
 
+export async function getStatementView() {
+  await getAppContext();
+  return { lists: moneyListItems(), usualList: usualListId() };
+}
+
 export async function getSubscriptionsView() {
   const { today } = await getAppContext();
   return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions() };

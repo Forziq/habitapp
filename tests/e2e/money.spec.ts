@@ -84,7 +84,7 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   await expect(day.getByRole("button", { name: /^Netflix/ })).toContainText("€12.99");
 
   // The export has the list's entries, as a CSV and as a PDF.
-  await page.getByRole("button", { name: "Lists, subscriptions and export" }).click();
+  await page.getByRole("button", { name: "Lists, subscriptions, import and export" }).click();
   await page.getByRole("menuitem", { name: "Export" }).click();
   const exporting = page.getByRole("dialog", { name: "Export a list" });
   await exporting.getByText("Personal").click();
@@ -128,4 +128,35 @@ test("a screenshot of the banking app is queued as it arrives, picked or pasted,
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete screenshot" }).click();
     await expect(waiting).toHaveCount(left);
   }
+});
+
+test("a bank statement is read, checked and added, and can be taken out again", async ({ page }) => {
+  await page.goto("/track/money");
+  await page.getByRole("button", { name: "Lists, subscriptions, import and export" }).click();
+  await page.getByRole("menuitem", { name: "Import a statement" }).click();
+  const file = page.getByLabel("Choose a bank statement");
+  await file.setInputFiles({ name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await expect(page.getByText("That’s a PDF")).toBeVisible();
+
+  const rows = ["2026-03-02 10:00:00,Bookshop,-14.20,EUR,COMPLETED", "2026-03-03 10:00:00,Bakery,-3.10,EUR,COMPLETED", "2026-03-04 10:00:00,Ticket,-9.00,EUR,REVERTED"];
+  const statement = { name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(["Started Date,Description,Amount,Currency,State", ...rows].join("\n")) };
+  await file.setInputFiles(statement);
+  await expect(page.getByRole("list", { name: "Left out" })).toContainText("Didn’t go through");
+  await page.getByRole("checkbox", { name: /^Bakery/ }).uncheck({ force: true });
+  await page.getByRole("button", { name: "Add 1 entry" }).click();
+  await expect(page.getByRole("heading", { name: /1\s*entry added/ })).toBeVisible();
+  await page.getByRole("link", { name: "See them" }).click();
+  await expect(page).toHaveURL(/month=2026-03/);
+  await expect(page.getByRole("button", { name: /^Bookshop/ }).filter({ visible: true })).toContainText("€14.20");
+
+  // The same file again: only what isn't there yet.
+  await page.goto("/track/money/import");
+  await file.setInputFiles(statement);
+  await expect(page.getByRole("list", { name: "Left out" }).getByRole("listitem").filter({ hasText: "Bookshop" })).toContainText("In Money already");
+  await page.getByRole("button", { name: "Add 1 entry" }).click();
+  await page.getByRole("button", { name: "Take them out" }).click();
+  await expect(page.getByRole("button", { name: "Choose a statement" })).toBeVisible();
+  await page.goto("/track/money?month=2026-03");
+  await expect(page.getByRole("button", { name: /^Bookshop/ }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Bakery/ })).toHaveCount(0);
 });
