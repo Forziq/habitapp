@@ -8,6 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import type { AccentSlot } from "@/lib/accent";
@@ -116,6 +117,10 @@ export const settings = sqliteTable("settings", {
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),
+  /** The OpenRouter buttons. Off until Egor switches them on, which needs a key on the server. */
+  aiOn: integer("ai_on", { mode: "boolean" }).notNull().default(false),
+  /** The most OpenRouter may cost in a calendar month, in US cents. */
+  aiCapCents: integer("ai_cap_cents").notNull().default(500),
 });
 
 export const habits = sqliteTable("habits", {
@@ -545,6 +550,20 @@ export const aiJobs = sqliteTable(
       .where(sql`${t.status} in ('queued', 'claimed')`),
     index("ai_jobs_target_idx").on(t.targetTable, t.targetId),
   ],
+);
+
+/** What each OpenRouter call cost, for the monthly cap. Never what was asked or answered. */
+export const aiUsage = sqliteTable(
+  "ai_usage",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    kind: text("kind", { enum: AI_USES }).notNull(),
+    model: text("model").notNull(),
+    /** Millionths of a US dollar. */
+    costMicros: integer("cost_micros").notNull(),
+  },
+  (t) => [index("ai_usage_at_idx").on(t.at)],
 );
 
 /** Every change of the energy selector on Today, recorded silently for the reviews. */

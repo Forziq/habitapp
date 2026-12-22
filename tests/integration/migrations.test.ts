@@ -343,6 +343,19 @@ describe("0017_lifeos_cockpit", () => {
   });
 });
 
+describe("0019_openrouter", () => {
+  it("adds the switch, off, and the cap to settings that are in use", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0019").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x'); INSERT INTO settings (user_id, day_end_hour) VALUES (1, 3);");
+    const before = db.prepare("SELECT * FROM settings").get() as object;
+    apply(db, files.find((file) => file.startsWith("0019"))!);
+    expect(db.prepare("SELECT * FROM settings").get()).toEqual({ ...before, ai_on: 0, ai_cap_cents: 500 });
+    expect(db.prepare("SELECT * FROM ai_usage").all()).toEqual([]);
+  });
+});
+
 describe("0018_redesign_accent", () => {
   const migrated = (accent: string) => {
     const db = new Database(":memory:");
