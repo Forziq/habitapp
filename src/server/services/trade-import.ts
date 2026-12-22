@@ -156,6 +156,9 @@ function knownKeys(keys: string[]): Set<string> {
   return found;
 }
 
+/** Without an account. An account brings its own. */
+const IMPORT_CURRENCY = "USD";
+
 type Checked = { rows: PreviewRow[]; fresh: ImportedTrade[]; problems: ImportProblem[]; duplicates: number };
 
 function check(table: CsvTable, mapping: CsvMapping): Checked {
@@ -192,8 +195,8 @@ function check(table: CsvTable, mapping: CsvMapping): Checked {
         entryAt: trade.entryAt.toISOString(),
         exitAt: trade.exitAt?.toISOString() ?? null,
         size: trade.size,
-        pnl: trade.pnlMinor === null ? null : minorToDecimal(trade.pnlMinor),
-        fees: minorToDecimal(trade.feesMinor),
+        pnl: trade.pnlMinor === null ? null : minorToDecimal(trade.pnlMinor, IMPORT_CURRENCY),
+        fees: minorToDecimal(trade.feesMinor, IMPORT_CURRENCY),
       },
     });
   });
@@ -223,7 +226,7 @@ export function commitImport(input: ImportInput): ImportReport {
       .returning({ id: tradeImports.id })
       .get();
     for (const trade of fresh) {
-      insertTrade({ ...trade, source, kind: parsed.kind, accountId, targetPrice: null, currency: "USD", importId: report.id });
+      insertTrade({ ...trade, source, kind: parsed.kind, accountId, targetPrice: null, currency: IMPORT_CURRENCY, importId: report.id });
     }
     return {
       headers: table.headers,

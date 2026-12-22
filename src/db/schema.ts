@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   blob,
+  customType,
   index,
   integer,
   primaryKey,
@@ -31,6 +32,9 @@ import {
   TRADE_SOURCES,
   type CoachReview,
 } from "@/lib/trading";
+import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
+import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
+import type { TrimmedTx } from "@/lib/solana/types";
 import { CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
@@ -627,7 +631,7 @@ export const alarmLogs = sqliteTable(
   (t) => [index("alarm_logs_set_idx").on(t.setAt)],
 );
 
-// The trading journal (§6). One trades table for every source; Solana joins in phases 25–26.
+// The trading journal (§6). One trades table for every source; a Solana position is a trade too.
 
 export const tradingAccounts = sqliteTable("trading_accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -756,6 +760,8 @@ export const trades = sqliteTable(
     importId: integer("import_id").references(() => tradeImports.id),
     /** Instrument, times and size: an import skips a trade it already has. */
     dedupeKey: text("dedupe_key").notNull(),
+    /** Solana only: the position this trade is, wallet:mint:first buy. A rebuild finds its trade by it. */
+    positionKey: text("position_key").unique(),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     /** Removed in the app. Kept for the activity history; left out everywhere else. */
@@ -887,6 +893,293 @@ export const tradeComments = sqliteTable(
   (t) => [index("trade_comments_trade_idx").on(t.tradeId), index("trade_comments_plan_idx").on(t.planId)],
 );
 
+// Solana (§10): what the chain says, layer by layer. Transactions are kept as they came, events are
+// parsed from them, and positions are built from the events and the corrections. Positions and their
+// links can be deleted and built again at any time; each one is a trade, found by its key.
+
+/** Lamports. A JavaScript number holds them exactly up to 9 million SOL. */
+const lamports = customType<{ data: bigint; driverData: number | bigint }>({
+  dataType: () => "integer",
+  toDriver: (value) => value,
+  fromDriver: (value) => BigInt(value),
+});
+
+/** Raw token amounts and supplies can be larger than SQLite's integers: decimal digits as text. */
+const rawAmount = customType<{ data: bigint; driverData: string }>({
+  dataType: () => "text",
+  toDriver: (value) => value.toString(),
+  fromDriver: (value) => BigInt(value),
+});
+
+const moment = (name: string) => integer(name, { mode: "timestamp_ms" });
+
+/** A public address, never a key. The one activated last is shown and synced; the others keep their trades. */
+export const solanaWallets = sqliteTable("solana_wallets", {
+  /** A UUID: position keys start with it. */
+  id: text("id").primaryKey(),
+  address: text("address").notNull().unique(),
+  activatedAt: moment("activated_at").notNull(),
+  /** Transactions before this are left out. Null: everything. */
+  historyStart: moment("history_start"),
+  backfillCursor: text("backfill_cursor"),
+  backfillComplete: integer("backfill_complete", { mode: "boolean" }).notNull().default(false),
+  newestBlockTime: moment("newest_block_time"),
+  lastSuccessAt: moment("last_success_at"),
+  lastError: text("last_error"),
+  /** A result within this many percent of the SOL put in is a breakeven. */
+  breakevenPct: text("breakeven_pct").notNull().default("1"),
+  /** A position closes once it holds this little: percent of its largest size, or SOL's worth. */
+  dustPct: text("dust_pct").notNull().default("1"),
+  dustLamports: lamports("dust_lamports").notNull().default(sql`1000000`),
+  createdAt: createdAt(),
+});
+
+const walletId = () =>
+  text("wallet_id")
+    .notNull()
+    .references(() => solanaWallets.id);
+
+export const SYNC_KINDS = ["backfill", "incremental"] as const;
+export const SYNC_STATUSES = ["running", "ok", "failed"] as const;
+
+export const solanaSyncRuns = sqliteTable(
+  "solana_sync_runs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    walletId: walletId(),
+    kind: text("kind", { enum: SYNC_KINDS }).notNull(),
+    status: text("status", { enum: SYNC_STATUSES }).notNull().default("running"),
+    startedAt: moment("started_at").notNull(),
+    finishedAt: moment("finished_at"),
+    pages: integer("pages").notNull().default(0),
+    fetched: integer("fetched").notNull().default(0),
+    inserted: integer("inserted").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("solana_sync_runs_wallet_idx").on(t.walletId, t.startedAt)],
+);
+
+export const PARSE_STATUSES = ["ok", "unsupported", "failed"] as const;
+
+/** Transactions, trimmed to what parsing needs. Only the parse columns ever change. */
+export const solanaTransactions = sqliteTable(
+  "solana_transactions",
+  {
+    walletId: walletId(),
+    signature: text("signature").notNull(),
+    slot: integer("slot").notNull(),
+    blockTime: moment("block_time"),
+    payload: text("payload", { mode: "json" }).$type<TrimmedTx>().notNull(),
+    parseStatus: text("parse_status", { enum: PARSE_STATUSES }).notNull(),
+    parseError: text("parse_error"),
+    parserVersion: integer("parser_version").notNull(),
+    fetchedAt: moment("fetched_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.walletId, t.signature] }), index("solana_transactions_status_idx").on(t.parseStatus)],
+);
+
+export const solanaEvents = sqliteTable(
+  "solana_events",
+  {
+    /** Kept when a transaction is parsed again, because corrections name it. */
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    walletId: walletId(),
+    signature: text("signature").notNull(),
+    eventIndex: integer("event_index").notNull(),
+    slot: integer("slot").notNull(),
+    blockTime: moment("block_time").notNull(),
+    kind: text("kind", { enum: EVENT_KINDS }).notNull(),
+    mint: text("mint"),
+    tokenAccount: text("token_account"),
+    tokenAmountRaw: rawAmount("token_amount_raw").notNull(),
+    tokenDecimals: integer("token_decimals"),
+    /** Negative for a buy, positive for a sell. */
+    swapSol: lamports("swap_sol").notNull(),
+    networkBaseFee: lamports("network_base_fee").notNull(),
+    priorityFee: lamports("priority_fee").notNull(),
+    tip: lamports("tip").notNull(),
+    platformFee: lamports("platform_fee").notNull(),
+    rentPaid: lamports("rent_paid").notNull(),
+    rentRefunded: lamports("rent_refunded").notNull(),
+    venue: text("venue", { enum: VENUES }).notNull(),
+    counterparty: text("counterparty"),
+    flags: text("flags", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    uniqueIndex("solana_events_signature_idx").on(t.walletId, t.signature, t.eventIndex),
+    index("solana_events_mint_idx").on(t.walletId, t.mint, t.slot),
+    index("solana_events_kind_idx").on(t.walletId, t.kind, t.blockTime),
+  ],
+);
+
+export const solanaTokens = sqliteTable("solana_tokens", {
+  mint: text("mint").primaryKey(),
+  symbol: text("symbol"),
+  name: text("name"),
+  decimals: integer("decimals"),
+  supplyRaw: rawAmount("supply_raw"),
+  /** The token's first transaction. */
+  chainCreatedAt: moment("chain_created_at"),
+  /** Null while there's nothing yet: the next sync asks again. */
+  metadataFetchedAt: moment("metadata_fetched_at"),
+});
+
+/** Euro for one SOL, by minute. A null rate: nobody traded around then. */
+export const solanaRates = sqliteTable("solana_rates", {
+  minute: moment("minute").primaryKey(),
+  rate: text("rate"),
+  fetchedAt: moment("fetched_at").notNull(),
+});
+
+export const solanaPositions = sqliteTable(
+  "solana_positions",
+  {
+    positionKey: text("position_key").primaryKey(),
+    tradeId: integer("trade_id")
+      .notNull()
+      .unique()
+      .references(() => trades.id),
+    walletId: walletId(),
+    mint: text("mint").notNull(),
+    status: text("status", { enum: POSITION_STATUSES }).notNull(),
+    reentryOf: text("reentry_of"),
+    openedAt: moment("opened_at").notNull(),
+    closedAt: moment("closed_at"),
+    holdingSeconds: integer("holding_seconds"),
+    buyCount: integer("buy_count").notNull(),
+    sellCount: integer("sell_count").notNull(),
+    failedCount: integer("failed_count").notNull(),
+    qtyBoughtRaw: rawAmount("qty_bought_raw").notNull(),
+    qtySoldRaw: rawAmount("qty_sold_raw").notNull(),
+    qtyHeldRaw: rawAmount("qty_held_raw").notNull(),
+    solIn: lamports("sol_in").notNull(),
+    solOut: lamports("sol_out").notNull(),
+    basisRemaining: lamports("basis_remaining").notNull(),
+    peakCapital: lamports("peak_capital").notNull(),
+    /** SOL for a whole token, and the market cap it means. Decimal strings. */
+    avgEntryPrice: text("avg_entry_price"),
+    avgExitPrice: text("avg_exit_price"),
+    entryMcSol: text("entry_mc_sol"),
+    exitMcSol: text("exit_mc_sol"),
+    feeNetwork: lamports("fee_network").notNull(),
+    feePriority: lamports("fee_priority").notNull(),
+    feeTip: lamports("fee_tip").notNull(),
+    feePlatform: lamports("fee_platform").notNull(),
+    feeFailed: lamports("fee_failed").notNull(),
+    feesTotal: lamports("fees_total").notNull(),
+    grossPnl: lamports("gross_pnl").notNull(),
+    netPnl: lamports("net_pnl").notNull(),
+    roi: text("roi"),
+    /** Null while open, and for tokens that were moved out: they have no result. */
+    outcome: text("outcome", { enum: POSITION_OUTCOMES }),
+    rentPaid: lamports("rent_paid").notNull(),
+    rentRefunded: lamports("rent_refunded").notNull(),
+    entryVenue: text("entry_venue", { enum: VENUES }).notNull(),
+    tokenAgeAtEntrySeconds: integer("token_age_at_entry_seconds"),
+    flags: text("flags", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [index("solana_positions_mint_idx").on(t.walletId, t.mint)],
+);
+
+export const solanaPositionEvents = sqliteTable(
+  "solana_position_events",
+  {
+    positionKey: text("position_key")
+      .notNull()
+      .references(() => solanaPositions.positionKey, { onDelete: "cascade" }),
+    eventId: integer("event_id")
+      .notNull()
+      .references(() => solanaEvents.id),
+    role: text("role", { enum: LINK_ROLES }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.positionKey, t.eventId] }), index("solana_position_events_event_idx").on(t.eventId)],
+);
+
+/** Egor's fixes, replayed on every rebuild. Deleting one undoes it. */
+export const solanaCorrections = sqliteTable("solana_corrections", {
+  id: text("id").primaryKey(),
+  walletId: walletId(),
+  type: text("type", { enum: CORRECTION_TYPES }).notNull(),
+  payload: text("payload", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+  note: text("note"),
+  createdAt: createdAt(),
+});
+
+// Journal data that only Solana trades have. Tags, emotions, rules, setups, comments, lessons,
+// screenshots and reviews are the shared tables'. These name positions by key, so a rebuild never touches them.
+
+/** The old journal's reflection on a trade: the fields the shared tables have no place for. */
+export const solanaReflections = sqliteTable("solana_reflections", {
+  positionKey: text("position_key").primaryKey(),
+  reviewedAt: moment("reviewed_at"),
+  grade: text("grade", { enum: ["A", "B", "C", "D", "F"] }),
+  /** 1–5, as are the qualities. */
+  confidence: integer("confidence"),
+  terminal: text("terminal", { enum: ["axiom", "padre", "other"] }),
+  planned: integer("planned", { mode: "boolean" }),
+  entryReason: text("entry_reason"),
+  confirmation: text("confirmation"),
+  invalidation: text("invalidation"),
+  /** Market caps in SOL, or percent from the entry. */
+  plannedTargetMc: text("planned_target_mc"),
+  plannedTargetPct: text("planned_target_pct"),
+  plannedStopMc: text("planned_stop_mc"),
+  plannedStopPct: text("planned_stop_pct"),
+  wentWell: text("went_well"),
+  wentBadly: text("went_badly"),
+  wouldChange: text("would_change"),
+  entryQuality: integer("entry_quality"),
+  exitQuality: integer("exit_quality"),
+  takeAgain: integer("take_again", { mode: "boolean" }),
+  outcomeDriver: text("outcome_driver", { enum: ["good_execution", "luck", "poor_execution", "mixed"] }),
+  updatedAt: moment("updated_at").notNull(),
+});
+
+/** The old journal's weekly and monthly reviews, with their figures as they were frozen. */
+export const solanaPeriodReviews = sqliteTable(
+  "solana_period_reviews",
+  {
+    kind: text("kind", { enum: ["week", "month"] }).notNull(),
+    /** The Monday or the 1st. */
+    start: text("start").notNull(),
+    stats: text("stats", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    statsAt: moment("stats_at").notNull(),
+    lessons: text("lessons"),
+    patterns: text("patterns"),
+    notes: text("notes"),
+    updatedAt: moment("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.start] })],
+);
+
+/** Who SOL came from or went to, as Egor labelled them. */
+export const solanaCounterparties = sqliteTable(
+  "solana_counterparties",
+  {
+    walletId: walletId(),
+    address: text("address").notNull(),
+    label: text("label"),
+    kind: text("kind", { enum: ["cashback", "deposit", "withdrawal", "ignore"] }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.walletId, t.address] })],
+);
+
+/** Cashback shared out over positions. Never part of a trade's result. */
+export const solanaAllocations = sqliteTable(
+  "solana_allocations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    eventId: integer("event_id")
+      .notNull()
+      .references(() => solanaEvents.id),
+    positionKey: text("position_key").notNull(),
+    amount: lamports("amount").notNull(),
+    method: text("method", { enum: ["fee_prorata", "even", "manual"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("solana_allocations_event_idx").on(t.eventId), index("solana_allocations_position_idx").on(t.positionKey)],
+);
+
 /** The Top 3 of a day, in order. Chosen in the wind-down the evening before, or on the cockpit. */
 export const topTasks = sqliteTable(
   "top_tasks",
@@ -989,7 +1282,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1018,6 +1311,9 @@ export type MoneyEntry = typeof moneyEntries.$inferSelect;
 export type Subscription = typeof subscriptions.$inferSelect;
 export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
+export type SolanaWallet = typeof solanaWallets.$inferSelect;
+export type SolanaEvent = typeof solanaEvents.$inferSelect;
+export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;

@@ -122,7 +122,7 @@ type FormProps = { item?: SubscriptionItem; today: string; lists: MoneyListItem[
 
 function SubscriptionForm({ item, today, lists, usualList, setSaving, onDone }: FormProps) {
   const [name, setName] = useState(item?.name ?? "");
-  const [amount, setAmount] = useState(item ? minorToDecimal(item.amountMinor) : "");
+  const [amount, setAmount] = useState(item ? minorToDecimal(item.amountMinor, item.currency) : "");
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? HOME_CURRENCY);
   const [cadence, setCadence] = useState<Cadence>(item?.cadence ?? "monthly");
   const [nextRenewal, setNextRenewal] = useState(item?.nextRenewal ?? "");

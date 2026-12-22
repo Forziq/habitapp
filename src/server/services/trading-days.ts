@@ -3,7 +3,7 @@ import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
-import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind } from "@/lib/trading";
+import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind, type TradeSource } from "@/lib/trading";
 import { requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
@@ -104,17 +104,17 @@ export function setDayCoach(dayId: number, review: CoachInput, origin?: ReviewOr
   return getTradingDayById(dayId);
 }
 
-export type JournalFilter = { from: string; to: string; source?: "futures" | "forex"; kind?: TradeKind; tag?: string };
+export type JournalFilter = { from: string; to: string; source?: TradeSource; kind?: TradeKind; tag?: string };
 
 /**
  * Days with something in them, newest first. A filter is about trades and plans, so with one on
- * only days with a match are shown. Plans have no tags and are never backtests.
+ * only days with a match are shown. Plans have no tags and are never backtests or for Solana.
  */
 export function journalDays({ from, to, source, kind, tag }: JournalFilter): { days: DayView[]; next: number | null } {
   const { trades, next } = listTrades({ from, to, source, kind, tag, limit: DAY_TRADES });
   // When the list is cut short, so are the days: an older one would look as if it had no trades.
   const first = next === null ? from : trades[trades.length - 1].day;
-  const plans = tag || kind === "backtest" ? [] : listPlans({ from: first, to, source, kind }).plans;
+  const plans = tag || kind === "backtest" || source === "solana" ? [] : listPlans({ from: first, to, source, kind }).plans;
   const dates = new Set([...trades, ...plans].map((item) => item.day));
   const db = getDb();
   const wraps = db.select().from(tradingDays).where(and(gte(tradingDays.date, first), lte(tradingDays.date, to))).orderBy(desc(tradingDays.date)).all();

@@ -22,6 +22,7 @@ import {
   type TradingSession,
 } from "@/db/schema";
 import { forexPnl, tradePips, type Pips } from "@/lib/forex";
+import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
 import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
 import { dedupeKey } from "@/lib/trade-csv";
@@ -30,6 +31,7 @@ import {
   CURRENCY_RE,
   LOGGED_SOURCES,
   RULE_RESULTS,
+  SOL_CURRENCY,
   TAG_POLARITIES,
   TRADE_KINDS,
   TRADE_SOURCES,
@@ -53,6 +55,7 @@ import {
 } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
+import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaTotals } from "./solana-positions";
 import { anyPlans, linkedTradeIds, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, updatePlan, type PlanRow, type PlanView } from "./trade-plans";
 import {
   attachImages,
@@ -86,6 +89,14 @@ export const ruleMark = z.strictObject({ rule: name.describe("The rule's name.")
 
 const tradeKind = z.enum(TRADE_KINDS);
 
+/** SOL amounts have nine decimals and only come from the wallet, so nothing typed can be in SOL. */
+const typedCurrency = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(CURRENCY_RE, "Use a 3-letter currency code.")
+  .refine((code) => code !== SOL_CURRENCY, "Trades in SOL come from your Solana wallet.");
+
 const tradeShape = {
   source: z.enum(LOGGED_SOURCES),
   kind: tradeKind.describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times."),
@@ -102,7 +113,7 @@ const tradeShape = {
   size: FACTS.trade.size.nullable(),
   pnl: FACTS.trade.pnl.nullable().describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\". Null while open. Left out for a closed forex trade, it's worked out from the prices when the pair has the account's currency in it."),
   fees: money("Fees").describe("Commission and other costs, as a positive amount."),
-  currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a 3-letter currency code.").describe("Only without an account. Default USD."),
+  currency: typedCurrency.describe("Only without an account. Default USD."),
   setup: FACTS.trade.setup.nullable().describe("The setup's name; a new name adds it."),
   tags: z.array(name).max(20).describe("Mistake or positive tag names, from list_trading_lists."),
   emotions: z.array(name).max(10).describe("Emotion names, from list_trading_lists."),
@@ -188,6 +199,8 @@ export type TradeView = {
   netMinor: number | null;
   /** Forex pairs only. */
   pips: Pips | null;
+  /** Solana only: the position behind the trade. */
+  solana: SolanaDetail | null;
   r: number | null;
   outcome: Outcome | null;
   setup: Named | null;
@@ -250,16 +263,17 @@ const isOpenTrade = (row: Pick<Trade, "exitAt" | "exitPrice">) => row.exitAt ===
 /** In SQL what missingDetails() checks: a trade without all of these stays out of every figure. */
 const isComplete = and(isNotNull(trades.instrument), isNotNull(trades.direction), eq(trades.entryTimeKnown, true), isNotNull(trades.entryPrice), isNotNull(trades.size));
 
-function numbers(row: Trade) {
+/** known: a Solana position decides its own outcome, with room for a breakeven. */
+function numbers(row: Trade, known?: Outcome | null) {
   const net = netMinor(row.pnlMinor, row.feesMinor);
   return {
-    pnl: row.pnlMinor === null ? null : minorToDecimal(row.pnlMinor),
-    fees: minorToDecimal(row.feesMinor),
-    net: net === null ? null : minorToDecimal(net),
+    pnl: row.pnlMinor === null ? null : minorToDecimal(row.pnlMinor, row.currency),
+    fees: minorToDecimal(row.feesMinor, row.currency),
+    net: net === null ? null : minorToDecimal(net, row.currency),
     netMinor: net,
     r: tradeR(row),
     pips: row.source === "forex" ? tradePips(row) : null,
-    outcome: net === null ? null : outcomeOf(net),
+    outcome: net === null ? null : (known ?? outcomeOf(net)),
     missing: missingDetails(row),
     open: isOpenTrade(row),
   };
@@ -310,7 +324,8 @@ export function getTrade(tradeId: number): TradeView {
     targetPrice: row.targetPrice,
     size: row.size,
     currency: row.currency,
-    ...numbers(row),
+    ...numbers(row, solanaFacts([row.id]).get(row.id)?.outcome),
+    solana: row.source === "solana" ? solanaDetail(row.id) : null,
     pnlAuto: row.pnlAuto,
     setup: setupById(row.setupId),
     tags,
@@ -378,12 +393,13 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
   const ids = page.map((r) => r.trade.id);
   const shots = screenshotCounts("tradeId", ids);
   const queued = openReviews(ids);
+  const facts = solanaFacts(page.filter((r) => r.trade.source === "solana").map((r) => r.trade.id));
   return {
     from,
     to,
     next: rows.length > limit ? page[page.length - 1].trade.id : null,
     trades: page.map(({ trade, setup }) => {
-      const { net, netMinor: minor, r, outcome, pips, missing, open } = numbers(trade);
+      const { net, netMinor: minor, r, outcome, pips, missing, open } = numbers(trade, facts.get(trade.id)?.outcome);
       return {
         id: trade.id,
         source: trade.source,
@@ -412,7 +428,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
 /** Trades a plan could have become, e.g. from an import: around its day or later, and not linked yet. */
 export function linkableTrades(plan: Pick<PlanView, "day">): TradeRow[] {
   const taken = linkedTradeIds();
-  return listTrades({ from: addDays(plan.day, -7), to: tradingDay(new Date()), limit: 200 }).trades.filter((trade) => trade.kind !== "backtest" && !taken.has(trade.id));
+  return listTrades({ from: addDays(plan.day, -7), to: tradingDay(new Date()), limit: 200 }).trades.filter((trade) => trade.kind !== "backtest" && trade.source !== "solana" && !taken.has(trade.id));
 }
 
 // Writing trades -----------------------------------------------------------------------------
@@ -585,13 +601,22 @@ function writeTrade(next: Trade): Trade {
   checkTimes(next);
   return getDb()
     .update(trades)
-    .set({ ...next, ...withForexPnl(next), dedupeKey: dedupeKey(next), updatedAt: new Date() })
+    .set({ ...next, ...withForexPnl(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
     .where(eq(trades.id, next.id))
     .returning()
     .get();
 }
 
-export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings, rules, pnl, fees, comment, entryAt, day, ...rest }: z.output<typeof tradeUpdate>): TradeView {
+/** Egor's side of a Solana trade. The rest comes from the chain, and the next rebuild would undo a change to it. */
+const SOLANA_FIELDS = new Set(["id", "stopPrice", "targetPrice", "setup", "tags", "emotions", "rules", "lesson", "comment"]);
+
+export function updateParsedTrade(input: z.output<typeof tradeUpdate>): TradeView {
+  const fixed = Object.keys(defined(input)).find((field) => !SOLANA_FIELDS.has(field));
+  if (fixed && requireTradeRow(input.id).source === "solana") throw invalid("A Solana trade's market, prices, size, times and fees come from the chain, so they can't be changed.");
+  return applyUpdate(input);
+}
+
+function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, pnl, fees, comment, entryAt, day, ...rest }: z.output<typeof tradeUpdate>): TradeView {
   return getDb().transaction(() => {
     const row = requireTradeRow(tradeId);
     const patch = defined({ ...rest, pnlMinor: pnl, feesMinor: fees });
@@ -613,10 +638,11 @@ export function updateParsedTrade({ id: tradeId, setup, tags, emotions: feelings
   });
 }
 
-/** Removed in the app only (no hard deletes through the API). Its open review is closed. */
+/** Removed in the app only (no hard deletes through the API). Its open review is closed. A Solana trade stays out of later syncs. */
 export function deleteTrade(tradeId: number): void {
   getDb().transaction(() => {
-    requireTradeRow(tradeId);
+    const { positionKey } = requireTradeRow(tradeId);
+    if (positionKey) voidPosition(positionKey);
     getDb().update(trades).set({ deletedAt: new Date() }).where(eq(trades.id, tradeId)).run();
     unlinkTrade(tradeId);
     dismissOpenJobs("trades", tradeId, "The trade was removed.");
@@ -686,6 +712,7 @@ export function fillTrade(tradeId: number, given: z.output<typeof tradeFacts>): 
 
   const current = factsOf(row);
   const taken = Object.keys(columns).filter((field) => {
+    if (row.source === "solana" && !SOLANA_FIELDS.has(field)) return false;
     if (field === "entryAt" && tradingDay(entryAt!) !== tradingDay(row.entryAt)) return false;
     if (field === "setup" && columns.setup.setupId === null) return false;
     return fillable(field, current, row.marks);
@@ -756,7 +783,7 @@ export type TradingToday = {
   session: SessionView;
   planDone: boolean;
   /** Net P&L of today's closed trades, live and paper apart, per currency. */
-  net: { kind: TradeKind; currency: string; net: string }[];
+  net: { kind: TradeKind; currency: string; net: string; netMinor: number }[];
   /** Plans still watched or ordered, whatever their day. They never count as trades. */
   openPlans: PlanRow[];
 };
@@ -784,7 +811,7 @@ export function tradingToday(now = new Date()): TradingToday {
     active,
     session,
     planDone: !!session.plan,
-    net: nets.map((n) => ({ kind: n.kind, currency: n.currency, net: minorToDecimal(n.net) })),
+    net: nets.map((n) => ({ kind: n.kind, currency: n.currency, net: minorToDecimal(n.net, n.currency), netMinor: n.net })),
     openPlans: openPlans(),
   };
 }
@@ -800,7 +827,7 @@ export const statsFilter = z.strictObject({
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE).optional().describe("Default: the currency most trades are in."),
 });
 
-export type StatsResult = { from: string; to: string; kind: TradeKind | null; kinds: TradeKind[]; currency: string | null; currencies: string[]; /** Trades left out because they need details. */ needDetails: number; stats: TradingStats };
+export type StatsResult = { from: string; to: string; kind: TradeKind | null; kinds: TradeKind[]; currency: string | null; currencies: string[]; /** Trades left out because they need details. */ needDetails: number; stats: TradingStats; /** For stats in SOL. */ solana: (SolanaGroups & SolanaTotals) | null };
 
 export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsResult {
   const filter = parseInput(statsFilter, input);
@@ -844,8 +871,8 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       .all()
       .map((s) => [s.date, s.mood]),
   );
-  const stats = tradingStats(
-    rows.map(({ trade, setup }) => ({
+  const facts = currency === SOL_CURRENCY ? solanaFacts(ids) : null;
+  const counted = rows.map(({ trade, setup }) => ({
       net: netMinor(trade.pnlMinor, trade.feesMinor),
       r: tradeR(trade),
       setup,
@@ -853,9 +880,10 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       emotions: feelings.get(trade.id) ?? [],
       mood: trade.kind === "backtest" ? null : (moods.get(tradingDay(trade.entryAt)) ?? null),
       pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
-    })),
-  );
-  return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), needDetails, stats };
+      ...(facts?.get(trade.id) ?? { outcome: null, holdSeconds: null, ageSeconds: null, venue: "unknown" as const }),
+    }));
+  const solana = facts && { ...solanaGroups(counted), ...solanaTotals(ids, { start, end }) };
+  return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), needDetails, stats: tradingStats(counted), solana };
 }
 
 // Lists: accounts, setups, tags, emotions, rules -------------------------------------------------
@@ -888,7 +916,7 @@ export const listItemInput = z.strictObject({
   name,
   polarity: z.enum(TAG_POLARITIES).optional().describe("Tags only."),
   source: z.enum(LOGGED_SOURCES).optional().describe("Accounts only. Default futures."),
-  currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a 3-letter currency code.").optional().describe("Accounts only. Default USD."),
+  currency: typedCurrency.optional().describe("Accounts only. Default USD."),
   description: z.string().trim().max(300).optional().describe("Rules only."),
 });
 

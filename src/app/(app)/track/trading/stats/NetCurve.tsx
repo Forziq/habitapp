@@ -1,5 +1,5 @@
 import { dayMonth, instantParts } from "@/lib/dates";
-import { formatPnl, type CurvePoint } from "@/lib/trading";
+import { formatPnl, minorPerUnit, type CurvePoint } from "@/lib/trading";
 
 const LEFT = 40;
 const TOP = 10;
@@ -16,7 +16,7 @@ export function NetCurve({ curve, currency, width, height, className = "" }: { c
   const totals = [0, ...curve.map((point) => point.total)];
   const low = Math.min(...totals);
   const high = Math.max(...totals);
-  const range = Math.max(high - low, 100);
+  const range = Math.max(high - low, minorPerUnit(currency) / 1000, 1);
   const bottom = height - 24;
   const x = (index: number) => LEFT + (index / (totals.length - 1)) * (width - LEFT - 8);
   const y = (total: number) => TOP + ((high - total) / range) * (bottom - TOP);
@@ -30,7 +30,7 @@ export function NetCurve({ curve, currency, width, height, className = "" }: { c
       {lines.map((value) => (
         <g key={value}>
           <path d={`M${LEFT} ${y(value)}H${width}`} className="stroke-line" />
-          <text x={0} y={y(value) + 4} className="mono fill-ink-2" fontSize={11}>{(value / 100).toLocaleString("en-GB")}</text>
+          <text x={0} y={y(value) + 4} className="mono fill-ink-2" fontSize={11}>{(value / minorPerUnit(currency)).toLocaleString("en-GB")}</text>
         </g>
       ))}
       <text x={LEFT} y={height - 4} className="mono fill-ink-2" fontSize={11}>{day(curve[0])}</text>

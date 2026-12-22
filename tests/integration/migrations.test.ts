@@ -397,3 +397,25 @@ describe("0018_redesign_accent", () => {
     expect(migrated("#FF9500")).toEqual({ accent: "#ff9500", accent_slots: '[{"colour":"#ff9500","name":"My colour"}]', day_end_hour: 3 });
   });
 });
+
+describe("0021_lifeos_solana", () => {
+  it("adds the Solana tables and leaves the trades in the journal alone", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0021").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO trades (id, source, instrument, direction, entry_at, entry_price, size, pnl_minor, dedupe_key, updated_at) VALUES (1, 'futures', 'MES', 'long', 1, '5000', '1', 1250, 'a', 1), (2, 'forex', 'EURUSD', 'short', 2, '1.1', '0.1', -300, 'b', 2);
+      INSERT INTO trade_comments (trade_id, body) VALUES (1, 'Mine');
+    `);
+    const before = db.prepare("SELECT * FROM trades").all() as object[];
+    apply(db, files.find((file) => file.startsWith("0021"))!);
+    expect(db.prepare("SELECT * FROM trades").all()).toEqual(before.map((row) => ({ ...row, position_key: null })));
+    expect(db.prepare("SELECT body FROM trade_comments").all()).toEqual([{ body: "Mine" }]);
+    // Any number of trades without a key, one trade for each key.
+    db.exec("UPDATE trades SET position_key = 'w:m:s' WHERE id = 1");
+    expect(() => db.exec("UPDATE trades SET position_key = 'w:m:s' WHERE id = 2")).toThrow("UNIQUE");
+    db.exec("INSERT INTO solana_wallets (id, address, activated_at) VALUES ('w', 'x', 1)");
+    expect(db.prepare("SELECT breakeven_pct, dust_pct, dust_lamports, backfill_complete FROM solana_wallets").get()).toEqual({ breakeven_pct: "1", dust_pct: "1", dust_lamports: 1000000, backfill_complete: 0 });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

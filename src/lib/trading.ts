@@ -1,12 +1,12 @@
 // The trading journal (§6): one trades model for every source. Money is kept in integer
-// minor units (cents) and prices and sizes as decimal strings, so nothing is ever a float
+// minor units (cents, or lamports for SOL) and prices and sizes as decimal strings, so nothing is ever a float
 // until it is shown or turned into a ratio.
 import { dublinParts, weekdayIndex } from "./day";
 
-/** solana is reserved for the Solana journal merge (phases 25–26). */
+/** Solana trades are built from a wallet's transactions; the others are logged or imported. */
 export const TRADE_SOURCES = ["futures", "forex", "solana"] as const;
 export type TradeSource = (typeof TRADE_SOURCES)[number];
-/** The sources trades can be logged or imported for now. */
+/** The sources trades can be logged or imported for. */
 export const LOGGED_SOURCES = ["futures", "forex"] as const satisfies readonly TradeSource[];
 export const SOURCE_LABELS: Record<TradeSource, string> = { futures: "Futures", forex: "Forex", solana: "Solana" };
 
@@ -171,6 +171,13 @@ export function parseDecimal(raw: string | number | null | undefined): string | 
   return negative && !/^0(\.0+)?$/.test(text) ? `-${text}` : text;
 }
 
+export const SOL_CURRENCY = "SOL";
+
+/** SOL is counted in lamports, every other currency in hundredths. */
+export function minorPerUnit(currency: string): number {
+  return currency === SOL_CURRENCY ? 1_000_000_000 : 100;
+}
+
 /** A decimal string in minor units (2 decimals), rounded half away from zero. */
 export function toMinor(decimal: string): number {
   const negative = decimal.startsWith("-");
@@ -188,16 +195,25 @@ export function parseMoney(raw: string | number | null | undefined): number | nu
   return decimal === null ? null : toMinor(decimal);
 }
 
-/** "12.50" for 1250: for forms. */
-export function minorToDecimal(minor: number): string {
+/** "12.50" for 1250. SOL keeps every lamport, without zeros at the end: "0.0795". */
+export function minorToDecimal(minor: number, currency: string): string {
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(minor);
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+  const perUnit = minorPerUnit(currency);
+  const digits = String(perUnit).length - 1;
+  const text = `${sign}${Math.floor(abs / perUnit)}.${String(abs % perUnit).padStart(digits, "0")}`;
+  return currency === SOL_CURRENCY ? text.replace(/(\.\d\d\d*?)0+$/, "$1") : text;
 }
 
-/** "+$12.50", "−€3.00": always signed, for P&L. */
+/** "0.0795 SOL": four decimals, more for an amount too small to show in them. */
+function solText(sol: number): string {
+  const decimals = sol === 0 || sol >= 0.0001 ? 4 : 9;
+  return `${sol.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: decimals })} SOL`;
+}
+
+/** "+$12.50", "−€3.00", "+0.0795 SOL": always signed, for P&L. */
 export function formatPnl(minor: number, currency: string): string {
-  const amount = new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Math.abs(minor) / 100);
+  const amount = currency === SOL_CURRENCY ? solText(Math.abs(minor) / minorPerUnit(currency)) : new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Math.abs(minor) / 100);
   if (minor === 0) return amount;
   return `${minor > 0 ? "+" : "−"}${amount}`;
 }
@@ -246,6 +262,8 @@ export type StatTrade = {
   mood: number | null;
   /** Forex only: the result in pips. */
   pips?: number | null;
+  /** Solana only: a result close to nothing is a breakeven there. Left out: any gain is a win. */
+  outcome?: Outcome | null;
 };
 
 export type StatLine = {
@@ -294,8 +312,9 @@ function mean(values: number[]): number | null {
 
 function line(trades: StatTrade[]): StatLine {
   const nets = trades.map((t) => t.net as number);
-  const wins = nets.filter((n) => n > 0);
-  const losses = nets.filter((n) => n < 0);
+  const ended = (outcome: Outcome) => trades.filter((t) => (t.outcome ?? outcomeOf(t.net!)) === outcome).map((t) => t.net!);
+  const wins = ended("win");
+  const losses = ended("loss");
   const winSum = wins.reduce((a, b) => a + b, 0);
   const lossSum = losses.reduce((a, b) => a + b, 0);
   const rs = trades.flatMap((t) => (t.r === null ? [] : [t.r]));
@@ -308,7 +327,7 @@ function line(trades: StatTrade[]): StatLine {
     losses: losses.length,
     breakevens: trades.length - wins.length - losses.length,
     winRate: wins.length + losses.length === 0 ? null : wins.length / (wins.length + losses.length),
-    net: winSum + lossSum,
+    net: nets.reduce((a, b) => a + b, 0),
     expectancy: round(mean(nets)),
     avgWin: round(mean(wins)),
     avgLoss: round(mean(losses)),
@@ -319,8 +338,9 @@ function line(trades: StatTrade[]): StatLine {
   };
 }
 
-function group(trades: StatTrade[], keysOf: (t: StatTrade) => { key: string; label: string }[], order?: string[]): StatGroup[] {
-  const buckets = new Map<string, { label: string; trades: StatTrade[] }>();
+/** The trades by group, the largest group first unless there's an order. A trade can be in several. */
+export function group<T extends StatTrade>(trades: T[], keysOf: (t: T) => { key: string; label: string }[], order?: string[]): StatGroup[] {
+  const buckets = new Map<string, { label: string; trades: T[] }>();
   for (const trade of trades) {
     for (const { key, label } of keysOf(trade)) {
       const bucket = buckets.get(key) ?? { label, trades: [] };

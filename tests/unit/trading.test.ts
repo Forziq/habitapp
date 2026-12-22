@@ -33,8 +33,19 @@ describe("parseDecimal and parseMoney", () => {
     expect(parseMoney("12.344")).toBe(1234);
     expect(parseMoney("0.1")).toBe(10);
     expect(parseMoney("1,000,000.01")).toBe(100000001);
-    expect(minorToDecimal(-1205)).toBe("-12.05");
-    expect(minorToDecimal(7)).toBe("0.07");
+    expect(minorToDecimal(-1205, "EUR")).toBe("-12.05");
+    expect(minorToDecimal(7, "EUR")).toBe("0.07");
+  });
+
+  it("counts SOL in lamports and shows as many decimals as it needs", () => {
+    expect(minorToDecimal(79_500_000, "SOL")).toBe("0.0795");
+    expect(minorToDecimal(-1_000_000_001, "SOL")).toBe("-1.000000001");
+    expect(minorToDecimal(2_000_000_000, "SOL")).toBe("2.00");
+    expect(minorToDecimal(0, "SOL")).toBe("0.00");
+    expect(formatPnl(79_500_000, "SOL")).toBe("+0.0795 SOL");
+    expect(formatPnl(-1_234_567_891, "SOL")).toBe("−1.2346 SOL");
+    expect(formatPnl(5_000, "SOL")).toBe("+0.000005 SOL");
+    expect(formatPnl(0, "SOL")).toBe("0.00 SOL");
   });
 
   it("formats signed P&L and R", () => {

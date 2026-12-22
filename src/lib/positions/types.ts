@@ -24,7 +24,8 @@ export interface EngineEvent {
   venue: Venue;
 }
 
-export type CorrectionType = "MERGE" | "SPLIT_AT" | "EXCLUDE_EVENT" | "WRITE_OFF" | "RENT_LINK" | "RENT_UNLINK" | "VOID";
+export const CORRECTION_TYPES = ["MERGE", "SPLIT_AT", "EXCLUDE_EVENT", "WRITE_OFF", "RENT_LINK", "RENT_UNLINK", "VOID"] as const;
+export type CorrectionType = (typeof CORRECTION_TYPES)[number];
 
 /** One `corrections` row. Payload shapes are validated in `corrections.ts`. */
 export interface EngineCorrection {
@@ -50,9 +51,12 @@ export interface EngineSettings {
   tokens?: Readonly<Record<string, TokenInfo>>;
 }
 
-export type PositionStatus = "open" | "closed" | "written_off" | "transferred";
-export type PositionOutcome = "win" | "loss" | "breakeven";
-export type LinkRole = "fill" | "failed" | "rent_paid" | "rent_refund";
+export const POSITION_STATUSES = ["open", "closed", "written_off", "transferred"] as const;
+export type PositionStatus = (typeof POSITION_STATUSES)[number];
+export const POSITION_OUTCOMES = ["win", "loss", "breakeven"] as const;
+export type PositionOutcome = (typeof POSITION_OUTCOMES)[number];
+export const LINK_ROLES = ["fill", "failed", "rent_paid", "rent_refund"] as const;
+export type LinkRole = (typeof LINK_ROLES)[number];
 
 export interface PositionLink {
   parsedEventId: bigint;

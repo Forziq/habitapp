@@ -38,6 +38,17 @@ export const env = {
   get openRouterUrl(): string {
     return process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1";
   },
+  /** Null without a key: the Solana wallet can't be synced then. */
+  get heliusKey(): string | null {
+    return process.env.HELIUS_API_KEY?.trim() || null;
+  },
+  /** Only the tests point these two somewhere else. */
+  get heliusUrl(): string {
+    return process.env.HELIUS_URL || "https://mainnet.helius-rpc.com/";
+  },
+  get solRatesUrl(): string {
+    return process.env.SOL_RATES_URL || "https://api.exchange.coinbase.com/products/SOL-EUR/candles";
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },

@@ -14,6 +14,8 @@ const DAS_BATCH = 1000;
 
 export interface HeliusClientOptions {
   apiKey: string;
+  /** Where the RPC answers. Only the tests change it. */
+  url?: string;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   /** Minimum spacing between requests, per bucket. Defaults keep us at ≤8 RPC/s and ≤2 DAS/s. */
@@ -50,7 +52,7 @@ export class HeliusProvider implements WalletDataProvider {
   private readonly backoffBaseMs: number;
 
   constructor(opts: HeliusClientOptions) {
-    this.url = `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(opts.apiKey)}`;
+    this.url = `${opts.url ?? "https://mainnet.helius-rpc.com/"}?api-key=${encodeURIComponent(opts.apiKey)}`;
     this.doFetch = opts.fetch ?? fetch;
     this.sleep = opts.sleep ?? defaultSleep;
     this.rpc = new Throttle(opts.rpcIntervalMs ?? 125, this.sleep);

@@ -63,7 +63,7 @@ export function EntrySheet({ open, onClose, entry, ...rest }: Props) {
 function EntryForm({ entry, today, lists, usualList, saving, setSaving, onClose }: Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void }) {
   const toast = useToast();
   const yesterday = addDays(today, -1);
-  const [amount, setAmount] = useState(entry ? minorToDecimal(entry.amountMinor) : "");
+  const [amount, setAmount] = useState(entry ? minorToDecimal(entry.amountMinor, entry.currency) : "");
   const [kind, setKind] = useState<MoneyKind>(entry?.kind ?? "expense");
   const [listId, setListId] = useState(entry?.listId ?? usualList);
   const [date, setDate] = useState(entry?.date ?? today);

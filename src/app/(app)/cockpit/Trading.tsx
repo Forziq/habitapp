@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
-import { KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, formatPnl, parseMoney, tradeName } from "@/lib/trading";
+import { KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, formatPnl, tradeName } from "@/lib/trading";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradingLists, TradingToday } from "@/server/services/trading";
 import { PlanStatusButtons } from "../track/trading/PlanStatus";
@@ -17,7 +17,7 @@ type Props = { trading: TradingToday; open: string | null; onPlan: () => void; o
 export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
   const { session, planDone, net, openPlans } = trading;
   const count = session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : session.trades > 0 ? `${session.trades} ${session.trades === 1 ? "trade" : "trades"}` : null;
-  const result = net.map((one) => `${formatPnl(parseMoney(one.net) ?? 0, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
+  const result = net.map((one) => `${formatPnl(one.netMinor, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
   const Icon = planDone ? Check : CircleAlert;
   return (
     <section aria-label="Trading" className="flex flex-col gap-2">

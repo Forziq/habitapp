@@ -1,18 +1,10 @@
-export type EventKind =
-  | "BUY"
-  | "SELL"
-  | "FAILED_SWAP"
-  | "RENT_RECLAIM"
-  | "TOKEN_IN"
-  | "TOKEN_OUT"
-  | "SOL_IN"
-  | "SOL_OUT"
-  | "UNSUPPORTED"
-  | "OTHER";
+export const EVENT_KINDS = ["BUY", "SELL", "FAILED_SWAP", "RENT_RECLAIM", "TOKEN_IN", "TOKEN_OUT", "SOL_IN", "SOL_OUT", "UNSUPPORTED", "OTHER"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
 
-export type Venue = "pump_curve" | "pumpswap" | "unknown";
+export const VENUES = ["pump_curve", "pumpswap", "unknown"] as const;
+export type Venue = (typeof VENUES)[number];
 
-/** One row of `parsed_events`. Amounts are lamports or raw token units. */
+/** What one transaction did, or one part of it. Amounts are lamports or raw token units. */
 export interface ParsedEvent {
   signature: string;
   eventIndex: number;

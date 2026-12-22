@@ -169,7 +169,7 @@ describe("trades with missing details", () => {
     updateTrade({ id, instrument: "MES", direction: "long", entryAt: trade.entryAt, entryPrice: "6000", size: 2 });
     expect(getTrade(id).missing).toEqual([]);
     expect(getTradingStats()).toMatchObject({ needDetails: 0, stats: { overall: { trades: 1, net: 10000 } } });
-    expect(tradingToday().net).toEqual([{ kind: "live", currency: "USD", net: "100.00" }]);
+    expect(tradingToday().net).toEqual([{ kind: "live", currency: "USD", net: "100.00", netMinor: 10_000 }]);
   });
 
   it("move to another day until the entry time says which", () => {

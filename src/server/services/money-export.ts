@@ -59,7 +59,7 @@ function cell(text: string): string {
 
 export function moneyCsv({ list, entries }: MoneyExport): string {
   const rows = entries.map((entry) => {
-    const value = minorToDecimal(entry.amountMinor);
+    const value = minorToDecimal(entry.amountMinor, entry.currency);
     return [entry.date, cell(entry.note), cell(list.name), entry.kind === "income" ? value : "", entry.kind === "expense" ? value : "", entry.currency].join(",");
   });
   return `${["Date,Description,List,Income,Expense,Currency", ...rows].join("\r\n")}\r\n`;

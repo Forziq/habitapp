@@ -1,7 +1,7 @@
 // SOL/EUR minute candles from Coinbase's public market data. No key, and nothing about Egor in the request.
 import { z } from "zod";
+import { env } from "./env";
 
-const URL_BASE = "https://api.exchange.coinbase.com/products/SOL-EUR/candles";
 const TIMEOUT_MS = 15_000;
 /** Coinbase answers at most this many candles at a time. */
 export const MAX_CANDLES = 300;
@@ -24,7 +24,7 @@ export class CoinbaseRates implements RateProvider {
   async candles(from: Date, to: Date): Promise<Candle[]> {
     let response: Response;
     try {
-      response = await this.doFetch(`${URL_BASE}?granularity=60&start=${from.toISOString()}&end=${to.toISOString()}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      response = await this.doFetch(`${env.solRatesUrl}?granularity=60&start=${from.toISOString()}&end=${to.toISOString()}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (error) {
       throw new RateProviderError("Coinbase didn't answer.", { cause: error });
     }
