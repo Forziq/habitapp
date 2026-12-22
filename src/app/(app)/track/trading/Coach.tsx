@@ -1,7 +1,9 @@
 import { CircleArrowRight, CircleCheck, CircleX, ImageOff } from "lucide-react";
+import { RunButton } from "@/components/Ai";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { instantParts, shortDate } from "@/lib/dates";
+import type { JobRef } from "@/lib/ai";
 import type { CoachReview } from "@/lib/trading";
 import type { TradeView } from "@/server/services/trading";
 
@@ -11,15 +13,17 @@ const PARTS = [
   { key: "nextTime", title: "Do this next time", Icon: CircleArrowRight, tone: "text-accent" },
 ] as const;
 
-/** Claude's review of a plan, a trade or a day. earlier: one from before it had these three parts. */
-export function CoachSection({ coach, queued, waiting, earlier = null }: {
+/** The review of a plan, a trade or a day. earlier: one from before it had these three parts. */
+export function CoachSection({ job, coach, queued, waiting, earlier = null }: {
+  /** The review to run, once there is something to review. */
+  job: JobRef | null;
   coach: CoachReview | null;
   queued: boolean;
   /** Said while there is no review and none is queued. */
   waiting: string;
   earlier?: TradeView["claude"];
 }) {
-  const state = queued ? <Badge tone="queued">{coach || earlier ? "Queued again" : "Queued for Claude"}</Badge> : coach || earlier ? <Badge tone="good">Added by Claude</Badge> : <Badge>Not queued yet</Badge>;
+  const state = queued ? <Badge tone="queued">{coach || earlier ? "Queued again" : "Queued for Claude"}</Badge> : coach || earlier ? <Badge tone="good">Added by {coach?.model ? "OpenRouter" : "Claude"}</Badge> : <Badge>Not queued yet</Badge>;
   return (
     <Card as="section" aria-label="Review coach" className="flex flex-col gap-4 p-5 desk:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -45,11 +49,18 @@ export function CoachSection({ coach, queued, waiting, earlier = null }: {
               <span className="wrap-anywhere">Couldn’t read from the screenshots: {coach.couldntRead}</span>
             </p>
           )}
-          <p className="text-small text-ink-2">{shortDate(instantParts(coach.reviewedAt).date)}</p>
+          {coach.textOnly && (
+            <p className="flex gap-3.5 text-sm text-ink-2">
+              <ImageOff aria-hidden strokeWidth={1.8} className="size-5 shrink-0" />
+              From the text only: this model can’t see screenshots.
+            </p>
+          )}
+          <p className="text-small text-ink-2 wrap-anywhere">{[shortDate(instantParts(coach.reviewedAt).date), coach.model].filter(Boolean).join(" · ")}</p>
         </div>
       ) : (
         <p className="text-sm text-ink-2">{queued ? "It appears here once Claude has done the AI tasks." : waiting}</p>
       )}
+      {queued && job && <RunButton job={job} className="self-start" />}
       {earlier && (
         <div className="row flex flex-col gap-2.5 rounded-row p-4 text-sm">
           <h3><Badge>Earlier review</Badge></h3>

@@ -2,6 +2,7 @@
 
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
+import { RunButton } from "@/components/Ai";
 import { Button } from "@/components/Button";
 import { useToast } from "@/components/Toast";
 import { cancelSplit, queueSplit } from "@/server/actions/capture";
@@ -41,10 +42,13 @@ export function AskClaudeSplit({ task }: { task: TaskItem }) {
     );
   }
   return (
-    <div role="status" className="flex min-h-12 items-center gap-2.5 rounded-button border border-accent bg-accent-soft pl-4 pr-1">
-      <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
-      <p className="flex-1 font-medium">Queued for Claude</p>
-      <Button variant="ghost" size="small" onClick={run} disabled={busy}>Cancel</Button>
+    <div className="flex flex-col gap-2">
+      <div role="status" className="flex min-h-12 items-center gap-2.5 rounded-button border border-accent bg-accent-soft pl-4 pr-1">
+        <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
+        <p className="flex-1 font-medium">Queued for Claude</p>
+        <Button variant="ghost" size="small" onClick={run} disabled={busy}>Cancel</Button>
+      </div>
+      <RunButton job={{ type: "split_task", targetId: task.id }} />
     </div>
   );
 }

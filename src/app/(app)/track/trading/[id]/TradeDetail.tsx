@@ -72,7 +72,7 @@ export function TradeDetail({ trade, lists }: Props) {
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] desk:items-start">
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
           <ScreenshotsCard shots={trade.screenshots} link={() => screenshotUploadUrl(trade.id)} className="max-desk:order-3" />
-          <div className="max-desk:order-7"><CoachSection coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} /></div>
+          <div className="max-desk:order-7"><CoachSection job={{ type: "review_trade", targetId: trade.id }} coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} /></div>
           <div className="max-desk:order-8"><CommentsCard comments={trade.comments} onAdd={(body) => addComment(trade.id, body)} /></div>
         </div>
 

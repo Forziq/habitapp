@@ -2,6 +2,7 @@
 
 import { ChartCandlestick, Inbox, ListChecks, Sparkles, SquareCheck, Trash2, Waypoints, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { RunButton } from "@/components/Ai";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { CaptureButton } from "@/components/Capture";
@@ -178,7 +179,7 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
                       key={item.id}
                       leading={<IconTile Icon={Sparkles} accent />}
                       title={<span className="line-clamp-3 whitespace-pre-line">{item.text || "Photo"}</span>}
-                      subtitle={<span className="mt-1 block"><Badge tone="queued">Queued for Claude</Badge></span>}
+                      subtitle={<span className="mt-1 block"><Badge tone="queued">Queued for Claude</Badge><RunButton job={{ type: "sort_inbox", targetId: item.id }} className="mt-2 flex!" /></span>}
                       trailing={<Button variant="ghost" size="small" onClick={() => cancel(item)}>Cancel</Button>}
                     />
                   ))}

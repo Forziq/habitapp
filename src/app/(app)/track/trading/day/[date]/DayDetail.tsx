@@ -63,7 +63,7 @@ export function DayDetail({ today, day, lists }: { today: string; day: DayView; 
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <WrapUpCard day={day} isToday={date === today} />
-          <CoachSection coach={wrapUp?.coach ?? null} queued={wrapUp?.reviewQueued ?? false} waiting="Queued once you save the wrap-up." />
+          <CoachSection job={wrapUp && { type: "review_day", targetId: wrapUp.id }} coach={wrapUp?.coach ?? null} queued={wrapUp?.reviewQueued ?? false} waiting="Queued once you save the wrap-up." />
         </div>
       </div>
 

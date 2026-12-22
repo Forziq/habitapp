@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -9,6 +9,7 @@ const SECTIONS: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/settings/appearance", label: "Appearance", Icon: Palette },
   { href: "/settings/notifications", label: "Notifications", Icon: Bell },
   { href: "/settings/calendar", label: "Calendars", Icon: Calendar },
+  { href: "/settings/ai", label: "AI", Icon: Sparkles },
   { href: "/settings/integrations", label: "Integrations", Icon: Plug },
   { href: "/settings/activity", label: "Activity", Icon: Activity },
   { href: "/settings/sign-in", label: "Sign-in", Icon: KeyRound },
@@ -21,7 +22,7 @@ export function SettingsNav() {
   return (
     <nav aria-label="Settings sections" className="flex w-52 shrink-0 flex-col gap-1 max-desk:hidden">
       {SECTIONS.map(({ href, label, Icon }) => {
-        const active = pathname === href;
+        const active = pathname === href || (href !== "/settings" && pathname?.startsWith(`${href}/`));
         return (
           <Link
             key={href}

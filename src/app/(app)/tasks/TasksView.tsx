@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowDownUp, Calendar, ChevronRight, Hash, LayoutTemplate, List, ListChecks, Plus } from "lucide-react";
+import { ArrowDownUp, Calendar, ChevronRight, ClipboardPaste, Hash, LayoutTemplate, List, ListChecks, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { useAi } from "@/components/Ai";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
@@ -25,6 +26,7 @@ import type { EventOnDay } from "@/server/services/calendars";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
 import { ListsManager } from "./ListsManager";
+import { PasteSheet } from "./PasteSheet";
 import { EditTaskSheet, NewTaskSheet } from "./TaskForm";
 import type { ModuleOption } from "./TaskFields";
 import { TaskPanel } from "./TaskPanel";
@@ -88,7 +90,9 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
   const [managingLists, setManagingLists] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const ai = useAi();
   const router = useRouter();
 
   const isSmart = view === "today" || view === "upcoming";
@@ -182,10 +186,12 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
   const summary = view === "today" ? `${open.length - overdue} due${overdue > 0 ? `, ${overdue} overdue` : ""}` : `${open.length} open`;
 
   const newTask: MenuItem = { label: "New task", icon: Plus, onSelect: () => setAdding(true) };
+  const pasteItem: MenuItem[] = ai.ready ? [{ label: "Paste text", icon: ClipboardPaste, onSelect: () => setPasting(true) }] : [];
   const reorderItem: MenuItem[] = !isSmart && shown.length > 1 ? [{ label: "Reorder", icon: ArrowDownUp, onSelect: () => setReordering(true) }] : [];
   const editLists: MenuItem = { label: "Edit lists", icon: List, onSelect: () => setManagingLists(true) };
   const phoneMenu: MenuItem[] = [
     newTask,
+    ...pasteItem,
     ...ownLists.map((l) => ({ label: l.openCount > 0 ? `${l.name} · ${l.openCount}` : l.name, icon: Hash, onSelect: () => router.push(`/tasks/${l.id}`) })),
     editLists,
     ...reorderItem,
@@ -211,7 +217,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
               <LayoutTemplate aria-hidden strokeWidth={1.8} className="size-4.5" />
               Templates
             </Button>
-            <Menu label="Lists and templates" items={[newTask, editLists, ...reorderItem]} />
+            <Menu label="Lists and templates" items={[newTask, ...pasteItem, editLists, ...reorderItem]} />
           </>
         }
       />
@@ -304,6 +310,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
         defaults={defaults}
         modules={modules}
       />
+      <PasteSheet open={pasting} onClose={() => setPasting(false)} lists={lists} today={today} />
       <Sheet open={managingLists} onClose={() => setManagingLists(false)} title="Your lists" primaryAction={{ label: "Done", onClick: () => setManagingLists(false) }}>
         <ListsManager lists={lists} currentView={view} />
       </Sheet>

@@ -5,12 +5,14 @@ import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
-import { addDays, dayClock, dayFor, isValidDate, startOfWeek } from "@/lib/day";
+import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
 import { momentOf } from "@/lib/schedule";
 import type { TradeKind } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
+import { listQueue } from "@/server/services/ai-queue";
+import { aiStatus } from "@/server/services/ai-spend";
 import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/calendars";
 import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
@@ -72,6 +74,7 @@ export async function getShell() {
     },
     lists,
     classChanges: listClassChanges(),
+    aiReady: aiStatus().ready,
   };
 }
 
@@ -300,9 +303,16 @@ export async function getSettingsView() {
     },
     calendars: listCalendars(),
     calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
+    ai: { on: aiStatus().on, queued: listQueue().total },
     tokenNames: listTokens().map((token) => token.name),
     lastChangeAt: listActivity({}, 1).items[0]?.at ?? null,
   };
+}
+
+export async function getAiView() {
+  await requireUser();
+  const nextMonth = addDays(`${dublinParts(new Date()).date.slice(0, 7)}-28`, 4);
+  return { status: aiStatus(), queue: listQueue(), resets: `${nextMonth.slice(0, 7)}-01` };
 }
 
 export async function getIntegrationsView() {
