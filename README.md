@@ -29,6 +29,7 @@ Screenshots coming soon.
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
 - Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, and reviews by Claude kept apart from your own notes
+- Optional: a button that does a queued AI job through OpenRouter instead, and pasted text turned into tasks you check first. Off by default, with a monthly spending limit
 - REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
 - Installable PWA
 - All dates and times in Europe/Dublin
@@ -197,6 +198,7 @@ Edit `.env.local`:
 
 - `SESSION_SECRET`: `openssl rand -base64 48`
 - VAPID keys (optional, for push): `npx web-push generate-vapid-keys`
+- `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (optional): then switch it on in Settings → AI. What a job needs is sent to OpenRouter when you press its button, never by itself. The tests use a fake server and need no key
 
 Then run:
 
