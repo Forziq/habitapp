@@ -9,6 +9,7 @@ import { DirectionTile, Pnl } from "./shared";
 
 function Name({ item, fallback }: { item: TradeRow | PlanRow; fallback: string }) {
   if (!item.instrument) return tradeName(item, fallback);
+  if (item.source === "solana") return item.instrument;
   return <>{item.instrument} <span className="font-normal text-ink-2">{item.direction}</span></>;
 }
 

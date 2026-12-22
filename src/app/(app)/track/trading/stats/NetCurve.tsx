@@ -30,7 +30,7 @@ export function NetCurve({ curve, currency, width, height, className = "" }: { c
       {lines.map((value) => (
         <g key={value}>
           <path d={`M${LEFT} ${y(value)}H${width}`} className="stroke-line" />
-          <text x={0} y={y(value) + 4} className="mono fill-ink-2" fontSize={11}>{(value / minorPerUnit(currency)).toLocaleString("en-GB")}</text>
+          <text x={0} y={y(value) + 4} className="mono fill-ink-2" fontSize={11}>{(value / minorPerUnit(currency)).toLocaleString("en-GB", { maximumFractionDigits: 6 })}</text>
         </g>
       ))}
       <text x={LEFT} y={height - 4} className="mono fill-ink-2" fontSize={11}>{day(curve[0])}</text>

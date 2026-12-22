@@ -16,7 +16,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { capitalise, fullDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
-import { DETAIL_LABELS, KIND_LABELS, SOURCE_LABELS, tradeName, type RuleResult } from "@/lib/trading";
+import { DETAIL_LABELS, formatPnl, formatSol, KIND_LABELS, SOURCE_LABELS, toMinor, tradeName, type RuleResult } from "@/lib/trading";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
@@ -24,6 +24,7 @@ import { CoachSection } from "../Coach";
 import { CommentsCard } from "../Comments";
 import { PlanBadge } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
+import { Fills, SolanaNumbers } from "../Solana";
 import { DirectionTile, Fact, NetFigure, RValue } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
@@ -74,6 +75,7 @@ export function TradeDetail({ trade, lists }: Props) {
           <ScreenshotsCard shots={trade.screenshots} link={() => screenshotUploadUrl(trade.id)} className="max-desk:order-3" />
           <div className="max-desk:order-7"><CoachSection job={{ type: "review_trade", targetId: trade.id }} coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} /></div>
           <div className="max-desk:order-8"><CommentsCard comments={trade.comments} onAdd={(body) => addComment(trade.id, body)} /></div>
+          {trade.solana && <div className="max-desk:order-5"><Fills fills={trade.solana.fills} /></div>}
         </div>
 
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
@@ -101,15 +103,17 @@ export function TradeDetail({ trade, lists }: Props) {
               <NetFigure minor={trade.netMinor} currency={trade.currency} />
             )}
             {(trade.r !== null || trade.netMinor !== null) && <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-ink-2">
-              <span className="text-lg text-ink"><RValue r={trade.r} /></span>
-              {trade.netMinor !== null && <span>after <span className="mono">{trade.fees} {trade.currency}</span> fees</span>}
+              {trade.solana && trade.solana.roi !== null && <span className="mono text-lg text-ink">{trade.solana.roi < 0 ? "−" : "+"}{Math.abs(trade.solana.roi * 100).toFixed(1)}%</span>}
+              {trade.solana?.eur.net && <span className="mono text-lg text-ink">{formatPnl(toMinor(trade.solana.eur.net), "EUR")}</span>}
+              {(!trade.solana || trade.r !== null) && <span className="text-lg text-ink"><RValue r={trade.r} /></span>}
+              {trade.netMinor !== null && <span>after <span className="mono">{trade.solana ? formatSol(Number(trade.fees)) : `${trade.fees} ${trade.currency}`}</span> fees</span>}
             </p>}
             {read("pnl") && <span className="mt-2 block"><Badge tone="accent">From screenshot</Badge></span>}
             {trade.pnlAuto && <p className="text-small mt-2 text-ink-2">Worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}
             {trade.lesson && <p className="mt-4 border-t border-line pt-4 wrap-anywhere"><span className="eyebrow mb-1 block">Lesson</span>{trade.lesson}</p>}
           </Card>
           {trade.plan && <PlanBehind plan={trade.plan} />}
-          <Section label="Numbers" className="max-desk:order-4">
+          {trade.solana ? <SolanaNumbers trade={trade} solana={trade.solana} /> : <Section label="Numbers" className="max-desk:order-4">
             <Card className="p-5">
               <dl className="grid grid-cols-3 gap-x-3 gap-y-4">
                 <Fact label="Entry" read={read("entryPrice")}><span className="mono">{trade.entryPrice ?? "–"}</span></Fact>
@@ -130,13 +134,13 @@ export function TradeDetail({ trade, lists }: Props) {
                 {read("instrument", "direction") && <Fact label="Instrument" read>{tradeName(trade, "–")}</Fact>}
               </dl>
             </Card>
-          </Section>
+          </Section>}
           <Marks trade={trade} lists={lists} />
         </div>
       </div>
 
       <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} trade={trade} />
-      <ConfirmSheet open={removing} title="Remove this trade?" message="It leaves the journal and the stats." confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
+      <ConfirmSheet open={removing} title="Remove this trade?" message={trade.solana ? "It leaves the journal and the stats. You can put it back in Settings, under Solana wallet." : "It leaves the journal and the stats."} confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
     </div>
   );
 }

@@ -1,0 +1,23 @@
+"use server";
+
+import * as solana from "@/server/services/solana-sync";
+import { runService, runServiceFor, type ActionResult } from "./result";
+
+export async function saveWallet(address: string, from: string | null): Promise<ActionResult> {
+  return runService(() => solana.saveWallet({ address, from }));
+}
+
+/** Starts a sync and answers at once. The page asks how far it is. */
+export async function syncWallet(): Promise<ActionResult> {
+  return runService(() => {
+    void solana.startSync();
+  });
+}
+
+export async function rebuildTrades(): Promise<ActionResult<{ positions: number }>> {
+  return runServiceFor(() => ({ positions: solana.rebuildAll() }));
+}
+
+export async function restoreTrades(): Promise<ActionResult<{ restored: number }>> {
+  return runServiceFor(() => ({ restored: solana.restoreRemoved() }));
+}

@@ -107,7 +107,9 @@ export function missingDetails(trade: { instrument: string | null; direction: Di
 }
 
 /** "MES long", or what is known of it. */
-export function tradeName({ instrument, direction }: { instrument: string | null; direction: Direction | null }, fallback: string): string {
+export function tradeName({ instrument, direction, source }: { instrument: string | null; direction: Direction | null; source?: TradeSource }, fallback: string): string {
+  // A token is only ever bought, so there's no direction to tell.
+  if (source === "solana" && instrument) return instrument;
   if (!instrument && !direction) return fallback;
   return [instrument ?? fallback, direction].filter(Boolean).join(" ");
 }
@@ -206,14 +208,14 @@ export function minorToDecimal(minor: number, currency: string): string {
 }
 
 /** "0.0795 SOL": four decimals, more for an amount too small to show in them. */
-function solText(sol: number): string {
+export function formatSol(sol: number): string {
   const decimals = sol === 0 || sol >= 0.0001 ? 4 : 9;
   return `${sol.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: decimals })} SOL`;
 }
 
 /** "+$12.50", "−€3.00", "+0.0795 SOL": always signed, for P&L. */
 export function formatPnl(minor: number, currency: string): string {
-  const amount = currency === SOL_CURRENCY ? solText(Math.abs(minor) / minorPerUnit(currency)) : new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Math.abs(minor) / 100);
+  const amount = currency === SOL_CURRENCY ? formatSol(Math.abs(minor) / minorPerUnit(currency)) : new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Math.abs(minor) / 100);
   if (minor === 0) return amount;
   return `${minor > 0 ? "+" : "−"}${amount}`;
 }

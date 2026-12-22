@@ -8,7 +8,7 @@ import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
 import { addMonths } from "@/lib/money";
 import { momentOf } from "@/lib/schedule";
-import type { TradeKind } from "@/lib/trading";
+import { LOGGED_SOURCES, TRADE_SOURCES, type TradeKind, type TradeSource } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -27,6 +27,7 @@ import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { publicSettings, settingsFor } from "@/server/services/settings";
+import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
@@ -153,8 +154,13 @@ export async function getSleepView() {
   return { today, week, wakeClass, settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
+/** Solana is a market to choose once there's a wallet. */
+function tradeSources(): TradeSource[] {
+  return activeWallet() ? [...TRADE_SOURCES] : [...LOGGED_SOURCES];
+}
+
 /** The journal: today, plans waiting for an answer, and the days in the chosen range. */
-export async function getJournalView(filter: { days: number | null; source?: "futures" | "forex"; kind?: TradeKind; tag?: string }) {
+export async function getJournalView(filter: { days: number | null; source?: TradeSource; kind?: TradeKind; tag?: string }) {
   const { today } = await getAppContext();
   const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
   return {
@@ -163,6 +169,9 @@ export async function getJournalView(filter: { days: number | null; source?: "fu
     current: getTradingDay(today),
     unanswered: openPlans().filter((plan) => plan.overdue),
     lists: tradingLists(),
+    sources: tradeSources(),
+    solana: solanaStatus(),
+    now: Date.now(),
   };
 }
 
@@ -193,10 +202,10 @@ export async function getTradeView(id: number) {
   }
 }
 
-export async function getTradingStatsView(filter: { days: number | null; source?: "futures" | "forex"; kind: TradeKind; currency?: string }) {
+export async function getTradingStatsView(filter: { days: number | null; source?: TradeSource; kind: TradeKind; currency?: string }) {
   const { today } = await getAppContext();
   const from = filter.days === null ? EVERYTHING_FROM : addDays(today, -(filter.days - 1));
-  return getTradingStats({ from, to: today, source: filter.source, kind: filter.kind, currency: filter.currency });
+  return { ...getTradingStats({ from, to: today, source: filter.source, kind: filter.kind, currency: filter.currency }), sources: tradeSources() };
 }
 
 export async function getTradeImportView() {
@@ -346,6 +355,7 @@ export async function getSettingsView() {
     calendars: listCalendars(),
     calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
     ai: { on: aiStatus().on, queued: listQueue().total },
+    solana: activeWallet() !== null,
     tokenNames: listTokens().map((token) => token.name),
     lastChangeAt: listActivity({}, 1).items[0]?.at ?? null,
   };
@@ -355,6 +365,11 @@ export async function getAiView() {
   await requireUser();
   const nextMonth = addDays(`${dublinParts(new Date()).date.slice(0, 7)}-28`, 4);
   return { status: aiStatus(), queue: listQueue(), resets: `${nextMonth.slice(0, 7)}-01` };
+}
+
+export async function getSolanaView() {
+  const { today } = await getAppContext();
+  return { status: solanaStatus(), now: Date.now(), today };
 }
 
 export async function getIntegrationsView() {

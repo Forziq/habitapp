@@ -1,5 +1,5 @@
 import { getJournalView } from "@/server/queries";
-import { isTradeKind } from "@/lib/trading";
+import { isTradeKind, TRADE_SOURCES } from "@/lib/trading";
 import { JournalView } from "./JournalView";
 import { defaultRange, rangeOf } from "./shared";
 
@@ -9,7 +9,7 @@ export default async function TradingPage({ searchParams }: { searchParams: Sear
   const { days, source, kind: asked, tag } = await searchParams;
   const kind = isTradeKind(asked) ? asked : undefined;
   const range = rangeOf(days, defaultRange(kind, "30"));
-  const market = source === "futures" || source === "forex" ? source : undefined;
+  const market = TRADE_SOURCES.find((value) => value === source);
   const view = await getJournalView({ days: range.days, source: market, kind, tag: tag || undefined });
   return <JournalView {...view} range={range.value} source={market ?? ""} kind={kind ?? ""} tag={tag ?? ""} />;
 }

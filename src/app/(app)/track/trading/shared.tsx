@@ -49,8 +49,10 @@ export function netOf(trades: Netted[]): { sums: { currency: string; minor: numb
 
 /** The one big number of a trading page. */
 export function NetFigure({ minor, currency, className = "" }: { minor: number; currency: string; className?: string }) {
-  const long = formatPnl(minor, currency).length > 9;
-  return <Pnl minor={minor} currency={currency} className={`block ${long ? "text-[2.25rem]" : "text-[3.25rem]"} leading-tight tracking-[-0.03em] desk:text-[3.5rem] ${className}`} />;
+  const { length } = formatPnl(minor, currency);
+  // An amount in SOL is the longest, and has to fit the narrow column beside a trade's screenshots.
+  const size = `${length > 9 ? "text-[2.25rem]" : "text-[3.25rem]"} ${length > 10 ? "desk:text-[2.5rem]" : "desk:text-[3.5rem]"}`;
+  return <Pnl minor={minor} currency={currency} className={`block ${size} leading-tight tracking-[-0.03em] ${className}`} />;
 }
 
 /** A term and its value, for the facts of a trade or plan. read: Claude read it from a screenshot. */

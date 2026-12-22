@@ -8,7 +8,7 @@ import { Ring } from "@/components/Ring";
 import { Section } from "@/components/Section";
 import { StatTile } from "@/components/StatTile";
 import { formatPips } from "@/lib/forex";
-import { formatPnl, formatR, isTradeKind, KIND_LABELS, LOGGED_SOURCES, MIN_GROUP, SOURCE_LABELS, TRADE_KINDS } from "@/lib/trading";
+import { formatPnl, formatR, formatSol, isTradeKind, KIND_LABELS, MIN_GROUP, SOURCE_LABELS, toMinor, TRADE_KINDS, TRADE_SOURCES } from "@/lib/trading";
 import { getTradingStatsView } from "@/server/queries";
 import { FilterBar, type FilterGroup } from "../FilterBar";
 import { defaultRange, NetFigure, RANGES, rangeOf } from "../shared";
@@ -24,14 +24,14 @@ const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(
 export default async function TradingStatsPage({ searchParams }: { searchParams: Promise<{ days?: string; kind?: string; source?: string; currency?: string }> }) {
   const { days, kind: askedKind, source: askedSource, currency: asked } = await searchParams;
   const kind = isTradeKind(askedKind) ? askedKind : "live";
-  const source = LOGGED_SOURCES.find((value) => value === askedSource);
+  const source = TRADE_SOURCES.find((value) => value === askedSource);
   const range = rangeOf(days, defaultRange(kind, "90"));
-  const { currency, currencies, needDetails, stats } = await getTradingStatsView({ days: range.days, kind, source, currency: asked && /^[A-Z]{3}$/.test(asked) ? asked : undefined });
+  const { currency, currencies, needDetails, stats, solana, sources } = await getTradingStatsView({ days: range.days, kind, source, currency: asked && /^[A-Z]{3}$/.test(asked) ? asked : undefined });
   const { overall, curve } = stats;
 
   const filters: FilterGroup[] = [
     { key: "days", legend: "Dates", options: RANGES.map(({ value, label }) => ({ value, label })), value: range.value },
-    { key: "source", legend: "Market", options: LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source ?? "", none: "All markets" },
+    { key: "source", legend: "Market", options: sources.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source ?? "", none: "All markets" },
     { key: "kind", legend: "Type", options: TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })), value: kind },
     ...(currencies.length > 1 && currency ? [{ key: "currency", legend: "Currency", options: currencies.map((value) => ({ value, label: value })), value: currency }] : []),
   ];
@@ -61,6 +61,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
     { name: "Hour", rows: stats.byHour },
     { name: "Felt", rows: stats.byEmotion },
     { name: "Mood", rows: stats.byMood },
+    ...(solana ? [{ name: "Held", rows: solana.byHold }, { name: "Token’s age", rows: solana.byAge }, { name: "Bought on", rows: solana.byVenue }] : []),
   ];
   const thin = overall.trades < ENOUGH;
 
@@ -74,6 +75,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
           <h2 className="eyebrow">Net, {range.days === null ? "all dates" : range.label}</h2>
           <NetFigure minor={overall.net} currency={currency} />
           {overall.pips !== null && <p className="mono text-sm text-ink-2">{formatPips(overall.pips)}{source !== "forex" && " in forex"}</p>}
+          {solana?.eurNet && <p className="mono text-sm text-ink-2">{formatPnl(toMinor(solana.eurNet), "EUR")}</p>}
           {!thin && (
             <dl className="mt-auto divide-y divide-line border-t border-line max-desk:hidden">
               {rates.map(({ label, note, figure }) => (
@@ -115,6 +117,7 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
       </div>
       <p className="text-small text-ink-2">
         After fees. Under {MIN_GROUP} trades in a group is too few to judge.
+        {solana && Number(solana.otherFees) > 0 && ` Another ${formatSol(Number(solana.otherFees))} went on failed attempts and reclaiming deposits.`}
         {stats.open > 0 && ` ${stats.open} without a P&L, not counted.`}
         {needDetails > 0 && ` ${needDetails} ${needDetails === 1 ? "needs" : "need"} details, not counted.`}
       </p>

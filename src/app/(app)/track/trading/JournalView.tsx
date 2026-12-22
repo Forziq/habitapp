@@ -13,8 +13,10 @@ import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
+import { SolanaSync } from "@/components/SolanaSync";
 import { shortDate } from "@/lib/dates";
-import { KIND_LABELS, LOGGED_SOURCES, NO_TRADE_LABELS, PLAN_STATUS_LABELS, SOURCE_LABELS, TRADE_KINDS, tradeName, type TradeKind } from "@/lib/trading";
+import { KIND_LABELS, NO_TRADE_LABELS, PLAN_STATUS_LABELS, SOURCE_LABELS, TRADE_KINDS, tradeName, type TradeKind, type TradeSource } from "@/lib/trading";
+import type { SolanaStatus } from "@/server/services/solana-sync";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradingLists } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
@@ -35,6 +37,10 @@ type Props = {
   days: DayView[];
   next: number | null;
   lists: TradingLists;
+  /** Markets to choose from: Solana only once there's a wallet. */
+  sources: TradeSource[];
+  solana: SolanaStatus;
+  now: number;
   range: string;
   source: string;
   kind: TradeKind | "";
@@ -42,7 +48,7 @@ type Props = {
 };
 
 /** The trading journal: today's session, plans waiting for an answer, then the days, newest first. */
-export function JournalView({ today, current, unanswered, days, next, lists, range, source, kind, tag }: Props) {
+export function JournalView({ today, current, unanswered, days, next, lists, sources, solana, now, range, source, kind, tag }: Props) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -60,7 +66,7 @@ export function JournalView({ today, current, unanswered, days, next, lists, ran
   const plus = <Plus aria-hidden strokeWidth={2} className="size-4.5" />;
   const filters: FilterGroup[] = [
     { key: "days", legend: "Dates", options: RANGES.map(({ value, label }) => ({ value, label })), value: range },
-    { key: "source", legend: "Market", options: LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source, none: "All markets" },
+    { key: "source", legend: "Market", options: sources.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source, none: "All markets" },
     { key: "kind", legend: "Type", options: TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })), value: kind, none: "All types" },
     { key: "tag", legend: "Tag", options: lists.tags.map(({ name }) => ({ value: name, label: name })), value: tag, none: "Any tag" },
   ];
@@ -108,6 +114,7 @@ export function JournalView({ today, current, unanswered, days, next, lists, ran
 
         <section aria-label="Days" className="flex min-w-0 flex-col gap-6">
           <FilterBar path="/track/trading" groups={filters} />
+          {source === "solana" && solana.wallet && <SolanaSync status={solana} now={now} />}
           {listed.length === 0 ? (
             <EmptyState icon={ChartCandlestick} title="Nothing here" message={source || kind || tag ? "Try another filter." : undefined}>
               {!source && !kind && !tag && (

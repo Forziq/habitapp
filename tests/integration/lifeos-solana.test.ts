@@ -6,9 +6,9 @@ import { SolanaProviderError } from "@/lib/solana/types";
 import { activeWallet, rebuildAll, restoreRemoved, saveWallet, solanaStatus, startDailySync, startSync } from "@/server/services/solana-sync";
 import { createTrade, deleteTrade, fillTrade, getTrade, getTradingStats, listTrades, tradingToday, updateTrade } from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
-import { FakeProvider, FakeRates, fakeDeps, fixtureTxs, loadFixture, NOW } from "./solana-provider";
+import { FakeProvider, FakeRates, fakeDeps, fixtureTxs, loadFixture, NOW } from "../fake-solana";
+import { WALLET } from "../fixtures/solana/wallet";
 
-const WALLET = "EjZ6Q8fkrasQ1aAZHiLkPzQqZFD9jNXvHryHRbbEi1YW";
 const JANUARY = { from: "2026-01-01", to: "2026-01-31", source: "solana" as const };
 const http429 = () => new SolanaProviderError("http", "Helius responded 429");
 

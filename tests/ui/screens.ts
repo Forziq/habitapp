@@ -33,6 +33,13 @@ async function goToTrade(page: Page) {
   await page.getByRole("heading", { level: 1, name: /^MES/ }).waitFor();
 }
 
+/** The wallet's trade that closed: amounts in SOL and euro, fees and every buy and sell. */
+async function goToSolana(page: Page) {
+  await tradeRow(page, /^GIGACAT.*\+/).click();
+  await page.waitForURL(/\/track\/trading\/\d+$/);
+  await page.getByRole("region", { name: "Buys and sells" }).waitFor();
+}
+
 /** A trade with a screenshot and little else. */
 async function goToGaps(page: Page) {
   await tradeRow(page, /^MGC/).click();
@@ -217,6 +224,9 @@ export const screens: ScreenEntry[] = [
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
+  { id: "trading-solana", path: "/track/trading?source=solana", signedIn: true },
+  { id: "trading-solana-trade", path: "/track/trading?source=solana", signedIn: true, open: goToSolana },
+  { id: "trading-solana-stats", path: "/track/trading/stats?source=solana", signedIn: true },
   { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
@@ -236,6 +246,7 @@ export const screens: ScreenEntry[] = [
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-solana", path: "/settings/solana", signedIn: true },
   { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
@@ -597,6 +608,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
+  { id: "trading-solana", path: "/track/trading?source=solana", signedIn: true },
+  { id: "trading-solana-trade", path: "/track/trading?source=solana", signedIn: true, open: goToSolana },
+  { id: "trading-solana-stats", path: "/track/trading/stats?source=solana", signedIn: true },
   { id: "trading-gaps", path: "/track/trading", signedIn: true, open: goToGaps },
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
@@ -676,6 +690,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-solana", path: "/settings/solana", signedIn: true },
   { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   {

@@ -9,6 +9,10 @@ export default defineConfig({
   use: { baseURL: "http://localhost:3100" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [{
+    command: "npx tsx tests/fake-solana.ts 3103",
+    url: "http://localhost:3103",
+    reuseExistingServer: false,
+  }, {
     command: "npx tsx tests/fake-openrouter.ts 3101",
     url: "http://localhost:3101",
     reuseExistingServer: false,
@@ -28,6 +32,9 @@ export default defineConfig({
       OPENROUTER_URL: "http://localhost:3101",
       OPENROUTER_API_KEY: "fake-key",
       OPENROUTER_MODEL: "fake/vision-1",
+      HELIUS_URL: "http://localhost:3103",
+      SOL_RATES_URL: "http://localhost:3103",
+      HELIUS_API_KEY: "fake-key",
     },
   }],
 });

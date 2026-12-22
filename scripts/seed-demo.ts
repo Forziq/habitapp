@@ -212,6 +212,7 @@ async function main() {
   }
 
   await seedTrading(ago, new Date(Date.now() - 3_600_000));
+  await seedSolana(ago);
   await seedMoney(ago, ahead);
 
   db.insert(templates)
@@ -380,6 +381,17 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: ahead(15), remind: true, listId: personal.id });
   createSubscription({ name: "Data feed", amount: "14.95", currency: "USD", cadence: "monthly", nextRenewal: ahead(21), remind: false, listId: trading });
   createSubscription({ name: "Domain name", amount: "14", currency: "EUR", cadence: "yearly", nextRenewal: ahead(200), remind: true, listId: side });
+}
+
+/** The made-up wallet of the tests, as if it had traded yesterday afternoon: a trade that closed, one still open and a failed attempt. */
+async function seedSolana(ago: (days: number) => string) {
+  const { FakeProvider, fakeDeps, fixtureTxs } = await import("../tests/fake-solana");
+  const { WALLET } = await import("../tests/fixtures/solana/wallet");
+  const { saveWallet, startSync } = await import("../src/server/services/solana-sync");
+  const txs = fixtureTxs();
+  const shift = Math.floor(dublinInstant(ago(1), "14:00").getTime() / 1000) - txs[0].blockTime!;
+  saveWallet({ address: WALLET, from: ago(30) });
+  await startSync(fakeDeps(new FakeProvider(txs.map((tx) => ({ ...tx, blockTime: tx.blockTime! + shift })), 100, "GIGACAT"), undefined, new Date()));
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */

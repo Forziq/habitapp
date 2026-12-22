@@ -1,4 +1,4 @@
-import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, Sparkles, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
@@ -10,7 +10,7 @@ import { RowIcon } from "./ui";
 const THEMES = { system: "Device", light: "Light", dark: "Dark" };
 
 /** One page of groups, each row saying its current value. On desktop it is the General pane and the nav beside it opens the rest. */
-export function SettingsView({ now, settings, passkeys, notifications, calendars, ai, tokenNames, lastChangeAt }: SettingsData) {
+export function SettingsView({ now, settings, passkeys, notifications, calendars, ai, solana, tokenNames, lastChangeAt }: SettingsData) {
   const kinds = [settings.morningOn, settings.eveningOn, settings.streakAlertOn, settings.windDownOn].filter(Boolean).length;
   const row = (href: string, Icon: LucideIcon, title: string, value: string | number) => (
     <ListRow prefetch href={href} leading={<RowIcon Icon={Icon} />} title={title} after={<span className="shrink-0 text-sm text-ink-2">{value}</span>} />
@@ -29,6 +29,7 @@ export function SettingsView({ now, settings, passkeys, notifications, calendars
           {row("/settings/notifications", Bell, "Notifications", notifications.devices.length === 0 || kinds === 0 ? "Off" : "On")}
           {row("/settings/calendar", Calendar, "Calendars", calendars.length || "None")}
           {row("/settings/ai", Sparkles, "AI", ai.on ? "On" : ai.queued > 0 ? `${ai.queued} queued` : "")}
+          {row("/settings/solana", Wallet, "Solana wallet", solana ? "On" : "None")}
         </ListGroup>
       </Section>
       <Section label="Access" className="desk:hidden">

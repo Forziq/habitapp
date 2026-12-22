@@ -11,6 +11,7 @@ import { useToast } from "@/components/Toast";
 import { forexPnl, formatPips, parsePair, tradePips, typedPrice } from "@/lib/forex";
 import { DIRECTIONS, DIRECTION_LABELS, formatPnl, KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type Direction, type TradeKind } from "@/lib/trading";
 import { createTrade, updateTrade } from "@/server/actions/trading";
+import { SolanaForm } from "./Solana";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
@@ -40,10 +41,11 @@ export function TradeSheet({ open, onClose, trade, ...rest }: Props) {
       onClose={onClose}
       locked={saving}
       title={trade ? "Edit trade" : "Log a trade"}
-      detent="large"
+      detent={trade?.source === "solana" ? undefined : "large"}
       primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}
     >
-      {open && <TradeForm trade={trade} onClose={onClose} saving={saving} setSaving={setSaving} {...rest} />}
+      {open && trade?.source === "solana" && <SolanaForm id={FORM_ID} trade={trade} lists={rest.lists} setSaving={setSaving} onClose={onClose} />}
+      {open && trade?.source !== "solana" && <TradeForm trade={trade} onClose={onClose} saving={saving} setSaving={setSaving} {...rest} />}
     </Sheet>
   );
 }

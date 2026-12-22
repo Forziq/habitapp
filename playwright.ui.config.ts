@@ -31,6 +31,10 @@ export default defineConfig({
     { name: "pwa", testMatch: "pwa.spec.ts", use: { ...devices["Pixel 7"] } },
   ],
   webServer: [{
+    command: "npx tsx tests/fake-solana.ts 3203",
+    url: "http://localhost:3203",
+    reuseExistingServer: false,
+  }, {
     command: "npx tsx tests/fake-openrouter.ts 3202",
     url: "http://localhost:3202",
     reuseExistingServer: false,
@@ -50,6 +54,9 @@ export default defineConfig({
       OPENROUTER_URL: "http://localhost:3202",
       OPENROUTER_API_KEY: "fake-key",
       OPENROUTER_MODEL: "fake/vision-1",
+      HELIUS_URL: "http://localhost:3203",
+      SOL_RATES_URL: "http://localhost:3203",
+      HELIUS_API_KEY: "fake-key",
     },
   }],
 });
