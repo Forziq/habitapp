@@ -202,7 +202,7 @@ export function getEntry(entryId: number): EntryItem {
 }
 
 /** What the same note was filed under last time, so nobody has to say it twice. */
-export function usualCategory(kind: MoneyKind, note: string): Category | null {
+function usualCategory(kind: MoneyKind, note: string): Category | null {
   if (kind === "income" || !note.trim()) return null;
   return (
     getDb()
@@ -213,6 +213,17 @@ export function usualCategory(kind: MoneyKind, note: string): Category | null {
       .limit(1)
       .get()?.category ?? null
   );
+}
+
+/** The same for every note at once, in small letters, for an import of thousands. */
+export function usualCategories(): Map<string, Category> {
+  const rows = getDb()
+    .select({ note: moneyEntries.note, category: moneyEntries.category })
+    .from(moneyEntries)
+    .where(and(isLive, isNotNull(moneyEntries.category)))
+    .orderBy(asc(moneyEntries.updatedAt), asc(moneyEntries.id))
+    .all();
+  return new Map(rows.flatMap(({ note, category }) => (note.trim() && category ? [[note.trim().toLowerCase(), category] as const] : [])));
 }
 
 /** shotId: the screenshot it was read from. */

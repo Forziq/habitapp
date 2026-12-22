@@ -104,10 +104,10 @@ describe("over MCP and REST", () => {
 
   it("takes what a row was for from a Category column, or from the same shop before", () => {
     money.createEntry({ kind: "expense", amount: "3", currency: "EUR", listId: 1, date: "2026-10-01", note: "Bakery", category: "eating_out" });
-    const csv = "Date,Description,Amount,Currency,Category\n2026-11-01,Tesco,-23.40,EUR,groceries\n2026-11-02,Zara,-20,EUR,Shopping\n2026-11-03,Bakery,-4,EUR,\n2026-11-04,Who,-5,EUR,Miscellaneous\n2026-11-05,Wages,500,EUR,other";
+    const csv = "Date,Description,Amount,Currency,Category\n2026-11-01,Tesco,-23.40,EUR,groceries\n2026-11-02,Zara,-20,EUR,Shopping\n2026-11-03,Bakery,-4,EUR,\n2026-11-04,Who,-5,EUR,Miscellaneous\n2026-11-05,Wages,500,EUR,other\n2026-11-06,TESCO,-6,EUR,";
     importStatement({ csv, listId: 1 });
     const found = money.entriesBetween({ from: "2026-11-01", to: "2026-11-30" }).map((entry) => [entry.note, entry.category]);
-    expect(found.reverse()).toEqual([["Tesco", "groceries"], ["Zara", "shopping"], ["Bakery", "eating_out"], ["Who", null], ["Wages", null]]);
+    expect(found.reverse()).toEqual([["Tesco", "groceries"], ["Zara", "shopping"], ["Bakery", "eating_out"], ["Who", null], ["Wages", null], ["TESCO", "groceries"]]);
   });
 
   it("sorts a table Claude made into lists, and takes the import out again", async () => {

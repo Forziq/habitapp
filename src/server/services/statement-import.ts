@@ -8,7 +8,7 @@ import { addDays, daysBetween } from "@/lib/day";
 import { CATEGORIES, CATEGORY_LABELS, CURRENCIES, type Category, type MoneyKind } from "@/lib/money";
 import { readStatement, StatementError, type LeftOut, type Statement, type StatementProblem, type StatementRow } from "@/lib/statement";
 import { invalid, notFound, parseInput } from "./errors";
-import { entriesBetween, latestDate, moneyListNamed, requireMoneyList, usualCategory, type EntryItem } from "./money";
+import { entriesBetween, latestDate, moneyListNamed, requireMoneyList, usualCategories, type EntryItem } from "./money";
 import { currentDayEndHour } from "./settings";
 import { id } from "./validation";
 
@@ -114,11 +114,18 @@ export function importStatement(input: StatementInput, { byColumn = false } = {}
     const picked = lines.filter((line) => (wanted ? wanted.has(line.row) : line.leftOut === null));
     if (wanted && picked.length !== wanted.size) throw invalid("Some of those rows aren’t in the file.");
     if (picked.length === 0) throw invalid("There’s nothing new in this statement.");
+    const known = usualCategories();
+    const categoryFor = (note: string, named: string | null) => {
+      const shop = note.trim().toLowerCase();
+      const category = categoryNamed(named) ?? known.get(shop) ?? null;
+      if (shop && category) known.set(shop, category);
+      return category;
+    };
     // Oldest first, so the newest payment also has the newest entry.
     const ids = picked.toReversed().map(({ row, date, kind, amountMinor, currency, note, list, category }) => {
-      const known = CURRENCIES.find((one) => one === currency);
-      if (!known || amountMinor === 0) throw invalid(`Row ${row} can’t be an entry.`);
-      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: known, date, note, category: kind === "income" ? null : (categoryNamed(category) ?? usualCategory(kind, note)), updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
+      const money = CURRENCIES.find((one) => one === currency);
+      if (!money || amountMinor === 0) throw invalid(`Row ${row} can’t be an entry.`);
+      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: money, date, note, category: kind === "income" ? null : categoryFor(note, category), updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
     });
     return { ids };
   });
