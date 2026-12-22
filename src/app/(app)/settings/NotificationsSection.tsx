@@ -1,8 +1,11 @@
 "use client";
 
+import { Bell, BellOff, Laptop, Smartphone } from "lucide-react";
 import { startTransition, useEffect, useOptimistic, useState } from "react";
 import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { timeClass } from "@/components/Field";
 import { ListRow } from "@/components/ListGroup";
 import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
@@ -10,7 +13,7 @@ import { dayMonth, instantParts } from "@/lib/dates";
 import { removePushSubscription, savePushSubscription, sendTestNotification } from "@/server/actions/push";
 import { updateSettings } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";
-import { ActionRow, Row, Section, addedLabel } from "./ui";
+import { Row, RowIcon, RowLabel, Section, addedLabel } from "./ui";
 
 export type PushDevice = { id: number; endpoint: string; label: string; createdAt: string };
 
@@ -58,7 +61,7 @@ function keyToBytes(key: string): Uint8Array<ArrayBuffer> {
 
 type Props = { settings: AppSettings; publicKey: string | null; devices: PushDevice[] };
 
-/** The two daily summaries, then push on the device you're holding, then the others. */
+/** Push on the device you're holding, what is sent and when, then the other devices. */
 export function NotificationsSection({ settings, publicKey, devices }: Props) {
   const toast = useToast();
   const [support, setSupport] = useState<Support>("checking");
@@ -164,58 +167,36 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
     else toast(`Sent to ${result.data.sent} ${result.data.sent === 1 ? "device" : "devices"}`);
   }
 
+  const StateIcon = here ? Bell : support === "blocked" || support === "unsupported" ? BellOff : Smartphone;
   const message: Partial<Record<Support, string>> = {
-    "no-key": "Notifications aren't set up on the server yet.",
-    "ios-install": "On iPhone, add to Home Screen first (Share → Add to Home Screen), then turn it on here.",
-    unsupported: "This browser can't show notifications.",
-    blocked: "Notifications are blocked for this site. Allow them in your browser or system settings, then try again.",
+    "no-key": "Not set up on the server yet",
+    "ios-install": "Add to Home Screen first: in Safari, Share, then Add to Home Screen",
+    unsupported: "This browser can't show notifications",
+    blocked: "Blocked. Allow them in your browser or system settings",
   };
 
   return (
     <>
-      <Section title="Notifications" note="Streak at risk sends one late reminder when a habit with a streak is still open, and shows the same on Today. Wind-down is skipped once you’ve finished it for the day.">
-        <SummaryRow
-          label="Morning summary"
-          on={summaries.morningOn}
-          time={summaries.morningTime}
-          onToggle={(morningOn) => save({ morningOn })}
-          onTime={(morningTime) => save({ morningTime })}
-        />
-        <SummaryRow
-          label="Evening summary"
-          on={summaries.eveningOn}
-          time={summaries.eveningTime}
-          onToggle={(eveningOn) => save({ eveningOn })}
-          onTime={(eveningTime) => save({ eveningTime })}
-        />
-        <SummaryRow
-          label="Streak at risk"
-          on={summaries.streakAlertOn}
-          time={summaries.streakAlertTime}
-          onToggle={(streakAlertOn) => save({ streakAlertOn })}
-          onTime={(streakAlertTime) => save({ streakAlertTime })}
-        />
-        <SummaryRow
-          label="Wind-down"
-          on={summaries.windDownOn}
-          time={summaries.windDownTime}
-          onToggle={(windDownOn) => save({ windDownOn })}
-          onTime={(windDownTime) => save({ windDownTime })}
-        />
-      </Section>
+      <Card as="section" hero aria-label={`This ${kind}`} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
+        <StateIcon aria-hidden strokeWidth={1.8} className="size-6 shrink-0" />
+        <span className="min-w-36 flex-1">
+          <span className="block font-medium">This {kind}</span>
+          <span className="text-small block text-ink-2">{here ? `On since ${dayMonth(instantParts(here.createdAt).date)}` : (message[support] ?? "Off. Nothing is sent here")}</span>
+        </span>
+        {here && (
+          <>
+            <Button variant="quiet" size="small" disabled={busy} onClick={sendTest}>Send test</Button>
+            <Button variant="ghost" size="small" onClick={() => setRemoving(here)} className="-ml-2 text-danger!">Turn off</Button>
+          </>
+        )}
+        {support === "ready" && !here && <Button size="small" disabled={busy} onClick={enable}>Turn on</Button>}
+      </Card>
 
-      <Section title={`This ${kind}`}>
-        <Row>
-          <span className="flex-1">
-            Push notifications
-            <span className="text-small block text-ink-2">
-              {here ? `On since ${dayMonth(instantParts(here.createdAt).date)}` : (message[support] ?? "Off")}
-            </span>
-          </span>
-          {here && <Button variant="ghost" disabled={busy} onClick={sendTest}>Send test</Button>}
-        </Row>
-        {support === "ready" && !here && <ActionRow label="Turn on notifications" disabled={busy} onClick={enable} />}
-        {here && <ActionRow label="Turn off notifications" tone="danger" onClick={() => setRemoving(here)} />}
+      <Section title="Send me">
+        <SummaryRow label="Morning summary" note="Sleep, classes and today’s tasks" on={summaries.morningOn} time={summaries.morningTime} onToggle={(morningOn) => save({ morningOn })} onTime={(morningTime) => save({ morningTime })} />
+        <SummaryRow label="Evening summary" note="What’s still open" on={summaries.eveningOn} time={summaries.eveningTime} onToggle={(eveningOn) => save({ eveningOn })} onTime={(eveningTime) => save({ eveningTime })} />
+        <SummaryRow label="Streak at risk" note="Only if one would break" on={summaries.streakAlertOn} time={summaries.streakAlertTime} onToggle={(streakAlertOn) => save({ streakAlertOn })} onTime={(streakAlertTime) => save({ streakAlertTime })} />
+        <SummaryRow label="Wind-down" note="Skipped once you’ve finished it" on={summaries.windDownOn} time={summaries.windDownTime} onToggle={(windDownOn) => save({ windDownOn })} onTime={(windDownTime) => save({ windDownTime })} />
       </Section>
 
       {others.length > 0 && (
@@ -223,10 +204,11 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
           {others.map((device) => (
             <ListRow
               key={device.id}
+              leading={<RowIcon Icon={/iPhone|iPad|Android/.test(device.label) ? Smartphone : Laptop} />}
               title={device.label || "Device"}
               subtitle={addedLabel(device.createdAt)}
               trailing={
-                <Button variant="ghost" aria-label={`Remove ${device.label || "device"}`} onClick={() => setRemoving(device)} className="text-danger!">
+                <Button variant="quiet" size="small" aria-label={`Remove ${device.label || "device"}`} onClick={() => setRemoving(device)}>
                   Remove
                 </Button>
               }
@@ -247,8 +229,9 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
   );
 }
 
-function SummaryRow({ label, on, time, onToggle, onTime }: {
+function SummaryRow({ label, note, on, time, onToggle, onTime }: {
   label: string;
+  note: string;
   on: boolean;
   time: string;
   onToggle: (on: boolean) => void;
@@ -256,13 +239,13 @@ function SummaryRow({ label, on, time, onToggle, onTime }: {
 }) {
   return (
     <Row>
-      <span aria-hidden className="flex-1">{label}</span>
+      <RowLabel title={label} note={note} />
       <input
         type="time"
         aria-label={`${label} time`}
         value={time}
         onChange={(e) => e.target.value && onTime(e.target.value)}
-        className="mono h-11 appearance-none rounded-control bg-transparent px-2 text-base text-ink-2 hover:bg-raised desk:text-sm [&::-webkit-calendar-picker-indicator]:hidden"
+        className={timeClass}
       />
       <Toggle id={`${label.toLowerCase().replaceAll(" ", "-")}-toggle`} label={label} checked={on} onChange={onToggle} />
     </Row>

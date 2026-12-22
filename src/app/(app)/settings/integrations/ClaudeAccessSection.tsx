@@ -5,7 +5,7 @@ import { Toggle } from "@/components/Toggle";
 import { useToast } from "@/components/Toast";
 import { CLAUDE_MODULES, MODULE_LABELS, type ClaudeModule } from "@/lib/claude-access";
 import { setClaudeAccess } from "@/server/actions/settings";
-import { Row, Section } from "../ui";
+import { Row, RowLabel, Section } from "../ui";
 
 /** One switch per module. Off, Claude's tools for it refuse; Shortcuts and the app keep working. */
 export function ClaudeAccessSection({ modulesOff }: { modulesOff: ClaudeModule[] }) {
@@ -26,10 +26,10 @@ export function ClaudeAccessSection({ modulesOff }: { modulesOff: ClaudeModule[]
   }
 
   return (
-    <Section title="Claude access" note="Switched off, Claude can't read or change that part through MCP. Capture and the AI queue stay open.">
+    <Section title="Claude can see" note="Switched off, Claude can't read or change it. Capture and the AI queue stay open.">
       {CLAUDE_MODULES.map((module) => (
         <Row key={module}>
-          <p className="min-w-0 flex-1">{MODULE_LABELS[module]}</p>
+          <RowLabel title={MODULE_LABELS[module]} />
           <Toggle id={`claude-${module}`} label={`Claude can use ${MODULE_LABELS[module]}`} checked={!off.has(module)} onChange={(on) => change(module, on)} />
         </Row>
       ))}

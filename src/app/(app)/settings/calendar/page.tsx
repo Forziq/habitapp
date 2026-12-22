@@ -6,8 +6,8 @@ import { PhoneHeader } from "../ui";
 export default async function CalendarPage() {
   const { now, calendarUrl, calendars } = await getSettingsView();
   return (
-    <div className="space-y-5">
-      <PhoneHeader title="Calendar" />
+    <div className="flex flex-col gap-6">
+      <PhoneHeader title="Calendars" />
       <CalendarSection calendarUrl={calendarUrl} />
       <ConnectedCalendars now={now} calendars={calendars} />
     </div>

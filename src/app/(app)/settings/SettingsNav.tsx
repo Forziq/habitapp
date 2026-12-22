@@ -1,35 +1,36 @@
 "use client";
 
+import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const SECTIONS = [
-  { href: "/settings", label: "General" },
-  { href: "/settings/notifications", label: "Notifications" },
-  { href: "/settings/calendar", label: "Calendar" },
-  { href: "/settings/integrations", label: "Integrations" },
-  { href: "/settings/activity", label: "Activity" },
-  { href: "/settings/sign-in", label: "Sign-in" },
-  { href: "/settings/data", label: "Data" },
+const SECTIONS: { href: string; label: string; Icon: LucideIcon }[] = [
+  { href: "/settings", label: "General", Icon: SlidersHorizontal },
+  { href: "/settings/appearance", label: "Appearance", Icon: Palette },
+  { href: "/settings/notifications", label: "Notifications", Icon: Bell },
+  { href: "/settings/calendar", label: "Calendars", Icon: Calendar },
+  { href: "/settings/integrations", label: "Integrations", Icon: Plug },
+  { href: "/settings/activity", label: "Activity", Icon: Activity },
+  { href: "/settings/sign-in", label: "Sign-in", Icon: KeyRound },
+  { href: "/settings/data", label: "Data", Icon: Database },
 ];
 
-/** Desktop: the second-level nav. Phones have one long page instead. */
+/** Desktop: the groups beside the open one, so there is no going back and forth. */
 export function SettingsNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Settings sections" className="flex w-50 shrink-0 flex-col gap-0.5 max-desk:hidden">
-      <h1 className="mb-4 text-[1.75rem] font-semibold leading-9 tracking-[-0.025em]">Settings</h1>
-      {SECTIONS.map(({ href, label }) => {
+    <nav aria-label="Settings sections" className="flex w-52 shrink-0 flex-col gap-1 max-desk:hidden">
+      {SECTIONS.map(({ href, label, Icon }) => {
         const active = pathname === href;
         return (
           <Link
             key={href}
             href={href}
+            prefetch
             aria-current={active ? "page" : undefined}
-            className={`text-control flex min-h-10 items-center rounded-control px-2.5 transition-colors duration-fast ${
-              active ? "bg-accent-soft font-semibold text-accent-text" : "font-medium text-ink-2 hover:bg-raised"
-            }`}
+            className={`flex min-h-11 items-center gap-3 rounded-field px-3 text-sm font-medium transition-colors duration-fast ${active ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-row"}`}
           >
+            <Icon aria-hidden strokeWidth={1.8} className="size-4.5" />
             {label}
           </Link>
         );

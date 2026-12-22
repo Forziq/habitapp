@@ -1,5 +1,6 @@
 "use client";
 
+import { Activity as ActivityIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
@@ -46,7 +47,7 @@ export function ActivityView({ now, page, tokens }: Props) {
   }
 
   const filters = tokens.length > 1 && (
-    <div role="group" aria-label="Filter by token" className="flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-desk:-mx-4 max-desk:px-4">
+    <div role="group" aria-label="Filter by token" className="flex flex-wrap gap-2">
       <Chip selected={filter === undefined} onClick={() => choose(undefined)}>All</Chip>
       {tokens.map((token) => (
         <Chip key={token.id} selected={filter === token.id} onClick={() => choose(token.id)}>{token.name}</Chip>
@@ -55,29 +56,23 @@ export function ActivityView({ now, page, tokens }: Props) {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-6">
       <PhoneHeader title="Activity" />
-      <div className="flex items-end justify-between gap-4">
-        <div className="shrink-0 max-desk:hidden">
-          <h2 className="text-title">Activity</h2>
-          <p className="text-small mt-1 text-ink-2">Changes made through tokens. Times in Irish time.</p>
-        </div>
-        {filters}
-      </div>
+      {filters}
 
       {items.length === 0 ? (
-        <EmptyState title="No changes yet" message="Changes made by Claude or through the API show up here." />
+        <EmptyState icon={ActivityIcon} title="No changes yet" message="What Claude or a Shortcut changes shows up here." />
       ) : (
         <>
-          <div className="space-y-4 desk:hidden">
+          <div className="flex flex-col gap-6 desk:hidden">
             {[...days].map(([date, entries]) => (
-              <Section key={date} title={dayLabel(date, now)}>
+              <Section key={date} title={dayLabel(date, now)} aside={<span className="mono">{entries.length}</span>}>
                 {entries.map((item) => (
                   <Row key={item.id} className="items-start! py-3!">
-                    <span className="text-data w-11 shrink-0 pt-px text-ink-3">{instantParts(item.at).time}</span>
-                    <span className="text-control min-w-0 flex-1 break-words">
+                    <span className="mono w-11 shrink-0 pt-px text-[0.8125rem] text-ink-2">{instantParts(item.at).time}</span>
+                    <span className="min-w-0 flex-1 text-control font-medium wrap-anywhere">
                       {item.summary}
-                      <span className="text-small mt-0.5 block text-ink-2">{item.tokenName}</span>
+                      <span className="text-small mt-0.5 block font-normal text-ink-2">{item.tokenName}</span>
                     </span>
                   </Row>
                 ))}
@@ -102,8 +97,8 @@ export function ActivityView({ now, page, tokens }: Props) {
             })}
           />
           {more && (
-            <Button variant="quiet" disabled={loading} onClick={() => load(filter, items[items.length - 1].id)}>
-              Load older
+            <Button variant="quiet" working={loading} onClick={() => load(filter, items[items.length - 1].id)}>
+              {loading ? "Loading…" : "Load older"}
             </Button>
           )}
         </>

@@ -2,10 +2,13 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { startRegistration } from "@simplewebauthn/browser";
+import { Download, KeyRound, Laptop, Lock, LogOut, Pencil, Plus, Smartphone, Trash2 } from "lucide-react";
 import { startTransition, useState } from "react";
-import { Button } from "@/components/Button";
+import { Button, buttonClass } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { Field } from "@/components/Field";
+import { IconButton } from "@/components/IconButton";
 import { ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
@@ -13,7 +16,7 @@ import { sentryDsn } from "@/lib/sentry";
 import { changePassword, logout } from "@/server/actions/auth";
 import { sendTestError } from "@/server/actions/error-reports";
 import { passkeyRegistrationOptions, registerPasskey, removePasskey, renamePasskey } from "@/server/actions/passkeys";
-import { ActionRow, ROW_BORDER, Row, Section, addedLabel } from "./ui";
+import { Row, RowIcon, RowLabel, Section, addedLabel } from "./ui";
 
 export type PasskeyItem = { id: number; name: string; createdAt: string };
 
@@ -58,54 +61,71 @@ export function PasskeysSection({ passkeys }: { passkeys: PasskeyItem[] }) {
     if (!result.ok) toast(result.error, { tone: "error" });
   }
 
+  function startAdding() {
+    setName("iPhone");
+    setAdding(true);
+  }
+
   return (
     <>
-      <Section title="Passkeys" note="Sign in with Face ID, Touch ID or your password manager instead of a password.">
-        {passkeys.map((key) => (
-          <ListRow
-            key={key.id}
-            title={key.name}
-            subtitle={addedLabel(key.createdAt)}
-            onClick={() => {
-              setName(key.name);
-              setRenaming(key);
-            }}
-            swipeActions={{ trailing: [{ label: "Remove", tone: "danger", onAction: () => setRemoving(key) }] }}
-          />
-        ))}
-        {passkeys.length === 0 && (
-          <Row>
-            <p className="text-ink-2">No passkeys yet.</p>
-          </Row>
-        )}
-        <ActionRow
-          label="Add a passkey"
-          onClick={() => {
-            setName("iPhone");
-            setAdding(true);
-          }}
-        />
-      </Section>
+      {passkeys.length === 0 ? (
+        <Card as="section" hero aria-label="Passkeys" className="flex flex-col gap-4 p-5 desk:max-w-xl desk:p-8">
+          <div>
+            <h2 className="text-title">Sign in without a password</h2>
+            <p className="mt-1 text-sm text-ink-2">A passkey uses Face ID, Touch ID or your password manager.</p>
+          </div>
+          <Button onClick={startAdding}><KeyRound aria-hidden strokeWidth={1.8} className="size-5" />Add a passkey</Button>
+        </Card>
+      ) : (
+        <Section
+          title="Passkeys"
+          aside={
+            <Button variant="quiet" size="small" aria-label="Add a passkey" onClick={startAdding} className="-my-2">
+              <Plus aria-hidden strokeWidth={1.8} className="size-4.5" />
+              Add
+            </Button>
+          }
+        >
+          {passkeys.map((key) => (
+            <ListRow
+              key={key.id}
+              leading={<RowIcon Icon={/mac|laptop|book/i.test(key.name) ? Laptop : Smartphone} />}
+              title={key.name}
+              subtitle={addedLabel(key.createdAt)}
+              trailing={
+                <>
+                  <IconButton
+                    label={`Rename ${key.name}`}
+                    onClick={() => {
+                      setName(key.name);
+                      setRenaming(key);
+                    }}
+                    icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />}
+                  />
+                  <IconButton label={`Remove ${key.name}`} onClick={() => setRemoving(key)} icon={<Trash2 aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+                </>
+              }
+            />
+          ))}
+        </Section>
+      )}
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a passkey" primaryAction={{ label: "Continue", form: "passkey-add-form", disabled: busy }}>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a passkey" primaryAction={{ label: "Continue", form: "passkey-add-form", working: busy }}>
         <form id="passkey-add-form" onSubmit={add}>
           <Field id="passkey-name" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         </form>
       </Sheet>
 
       <Sheet open={renaming !== null} onClose={() => setRenaming(null)} title="Rename passkey" primaryAction={{ label: "Save", form: "passkey-rename-form" }}>
-        <form id="passkey-rename-form" onSubmit={rename} className="space-y-4">
+        <form id="passkey-rename-form" onSubmit={rename}>
           <Field id="passkey-rename" label="Passkey name" data-autofocus required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          <Button variant="danger" onClick={() => setRemoving(renaming)} className="w-full">
-            Remove passkey
-          </Button>
         </form>
       </Sheet>
 
       <ConfirmSheet
         open={removing !== null}
         title={`Remove ${removing?.name}?`}
-        message="You won't be able to sign in with it any more."
+        message={passkeys.length > 1 ? "Your other passkeys and your password still work." : "You'll sign in with your password after this."}
         confirmLabel="Remove passkey"
         onConfirm={remove}
         onCancel={() => setRemoving(null)}
@@ -119,9 +139,9 @@ export function PasswordRow() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <ListRow title="Change password" onClick={() => setOpen(true)} disclosure />
+      <ListRow leading={<RowIcon Icon={Lock} />} title="Change password" onClick={() => setOpen(true)} disclosure />
       <li className="contents">
-        <Sheet open={open} onClose={() => setOpen(false)} title="Change password" primaryAction={{ label: "Change", desktopLabel: "Change password", form: "password-form" }}>
+        <Sheet open={open} onClose={() => setOpen(false)} title="Change password" primaryAction={{ label: "Change password", form: "password-form" }}>
           <PasswordForm onDone={() => setOpen(false)} />
         </Sheet>
       </li>
@@ -149,7 +169,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form id="password-form" onSubmit={submit} className="space-y-3.5">
+    <form id="password-form" onSubmit={submit} className="flex flex-col gap-4">
       <Field id="password-current" label="Current password" type="password" data-autofocus required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
       <Field id="password-new" label="New password" type="password" required autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
       <Field id="password-confirm" label="New password again" type="password" required autoComplete="new-password" error={error} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
@@ -161,7 +181,8 @@ export function SignOutButton() {
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <Button variant="quiet" onClick={() => setAsking(true)} className="text-danger! max-desk:w-full">
+      <Button variant="quiet" onClick={() => setAsking(true)} className="desk:self-start">
+        <LogOut aria-hidden strokeWidth={1.8} className="size-4.5" />
         Sign out
       </Button>
       <ConfirmSheet
@@ -176,15 +197,18 @@ export function SignOutButton() {
   );
 }
 
-export function DataSection({ className }: { className?: string }) {
+export function DataSection() {
   return (
-    <Section title="Data" note="Every habit, tick, task, list and class in one file." className={className}>
-      <li className={ROW_BORDER}>
-        <a href="/api/export" download className="flex min-h-14 items-center px-3.5 text-accent-text -outline-offset-2 transition-colors duration-fast hover:bg-raised">
-          Export everything (JSON)
-        </a>
-      </li>
-    </Section>
+    <Card as="section" hero aria-label="Export" className="flex flex-col gap-4 p-5 desk:max-w-xl desk:p-8">
+      <div>
+        <h2 className="text-title">Take everything with you</h2>
+        <p className="mt-1 text-sm text-ink-2">Habits, tasks, classes, sleep and trades in one JSON file.</p>
+      </div>
+      <a href="/api/export" download className={buttonClass()}>
+        <Download aria-hidden strokeWidth={1.8} className="size-5" />
+        Export everything
+      </a>
+    </Card>
   );
 }
 
@@ -206,8 +230,8 @@ export function ErrorReportsSection() {
   return (
     <Section title="Error reports" note="Errors go to Sentry without cookies, tokens, email addresses or what you typed.">
       <Row>
-        <span className="flex-1">Send to Sentry</span>
-        <Button variant="ghost" disabled={busy} onClick={sendTest}>Send test</Button>
+        <RowLabel title="Send to Sentry" />
+        <Button variant="quiet" size="small" disabled={busy} onClick={sendTest}>Send test</Button>
       </Row>
     </Section>
   );

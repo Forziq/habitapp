@@ -11,7 +11,7 @@ import { timeAgo } from "@/lib/dates";
 import { updateSettings } from "@/server/actions/settings";
 import { createAppPassword, revokeToken } from "@/server/actions/tokens";
 import type { AppPasswordItem } from "@/server/services/tokens";
-import { ActionRow, Row, Section } from "../ui";
+import { ActionRow, Row, RowLabel, Section } from "../ui";
 import { Detail, SecretSheet } from "./SecretSheet";
 
 /** Reminders insists on a user name, but only the password is checked. */
@@ -57,30 +57,17 @@ export function RemindersSection({ now, passwords, habitsList, server }: Reminde
 
   return (
     <>
-      <Section
-        title="Apple Reminders"
-        note="Your lists show up in Reminders, and what you tick, edit, add or delete there changes here too. Make one password for each device."
-      >
-        {passwords.map((password) => (
-          <Row key={password.id}>
-            <div className="min-w-0 flex-1">
-              <p className="truncate">{password.name}</p>
-              <p className="text-small text-ink-2">
-                {password.lastUsedAt ? `Last synced ${timeAgo(password.lastUsedAt, now)}` : "Not connected yet"}
-              </p>
-            </div>
-            <Button variant="ghost" aria-label={`Revoke ${password.name}`} onClick={() => setRevoking(password)} className="-mr-2 text-danger!">
-              Revoke
-            </Button>
-          </Row>
-        ))}
+      <Section title="Apple Reminders" note="Your lists show in Reminders, and what you tick, edit or add there changes here too. One password for each device.">
         <Row>
-          <div className="min-w-0 flex-1">
-            <p>Habits today</p>
-            <p className="text-small text-ink-2">A list of today&apos;s habits to tick. Ones you count stay in the app.</p>
-          </div>
+          <RowLabel title="Show “Habits today” as a list" note="Ones you count stay in the app" />
           <Toggle id="habits-in-reminders" label="Habits today in Reminders" checked={showHabits} onChange={toggleHabits} />
         </Row>
+        {passwords.map((password) => (
+          <Row key={password.id}>
+            <RowLabel title={password.name} note={password.lastUsedAt ? `Last synced ${timeAgo(password.lastUsedAt, now)}` : "Not connected yet"} />
+            <Button variant="quiet" size="small" aria-label={`Revoke ${password.name}`} onClick={() => setRevoking(password)}>Revoke</Button>
+          </Row>
+        ))}
         <ActionRow
           label="Create an app password"
           onClick={() => {
@@ -94,7 +81,7 @@ export function RemindersSection({ now, passwords, habitsList, server }: Reminde
         open={creating}
         onClose={() => setCreating(false)}
         title="Create an app password"
-        primaryAction={{ label: "Create", desktopLabel: "Create password", form: "app-password-form", disabled: busy }}
+        primaryAction={{ label: "Create password", form: "app-password-form", working: busy }}
       >
         <form id="app-password-form" onSubmit={create}>
           <Field id="app-password-name" label="Device" strong data-autofocus required maxLength={60} placeholder="iPhone" value={name} onChange={(e) => setName(e.target.value)} />

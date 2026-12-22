@@ -1,44 +1,43 @@
-import { ListRow } from "@/components/ListGroup";
+import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, type LucideIcon } from "lucide-react";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
 import { timeAgo } from "@/lib/dates";
 import type { SettingsView as SettingsData } from "@/server/queries";
-import { CalendarSection } from "./CalendarSection";
-import { ConnectedCalendars } from "./ConnectedCalendars";
 import { GeneralSection } from "./GeneralSection";
-import { NotificationsSection } from "./NotificationsSection";
-import { DataSection, ErrorReportsSection, PasswordRow, SignOutButton } from "./SignInSection";
-import { Section } from "./ui";
+import { RowIcon } from "./ui";
 
-/** Phones: every setting on one page. On desktop this is the General pane and the nav opens the rest. */
-export function SettingsView({ now, settings, passkeys, notifications, calendarUrl, calendars, tokenNames, lastChangeAt }: SettingsData) {
-  const tokens = tokenNames.length === 0 ? "No tokens yet" : `${tokenNames.length} ${tokenNames.length === 1 ? "token" : "tokens"} · ${tokenNames.join(", ")}`;
+const THEMES = { system: "Device", light: "Light", dark: "Dark" };
+
+/** One page of groups, each row saying its current value. On desktop it is the General pane and the nav beside it opens the rest. */
+export function SettingsView({ now, settings, passkeys, notifications, calendars, tokenNames, lastChangeAt }: SettingsData) {
+  const kinds = [settings.morningOn, settings.eveningOn, settings.streakAlertOn, settings.windDownOn].filter(Boolean).length;
+  const row = (href: string, Icon: LucideIcon, title: string, value: string | number) => (
+    <ListRow prefetch href={href} leading={<RowIcon Icon={Icon} />} title={title} after={<span className="shrink-0 text-sm text-ink-2">{value}</span>} />
+  );
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       <div className="desk:hidden">
-        <PageHeader title="Settings" />
+        <PageHeader title="Settings" back={{ href: "/track", label: "Track" }} />
       </div>
-      <GeneralSection settings={settings} />
-      <div className="space-y-5 desk:hidden">
-        <NotificationsSection settings={settings} {...notifications} />
-        <CalendarSection calendarUrl={calendarUrl} />
-        <ConnectedCalendars now={now} calendars={calendars} />
-        <Section title="Connections">
-          <ListRow href="/settings/integrations" title="Integrations" subtitle={tokens} />
-          <ListRow href="/settings/activity" title="Activity" subtitle={lastChangeAt ? `Last change ${timeAgo(lastChangeAt, now)}` : "No changes yet"} />
-        </Section>
-        <Section title="Sign-in">
-          <ListRow
-            href="/settings/sign-in"
-            title="Passkeys"
-            subtitle={passkeys.length > 0 ? passkeys.map((key) => key.name).join(", ") : "None yet"}
-            after={<span className="mono text-small text-ink-3">{passkeys.length}</span>}
-          />
-          <PasswordRow />
-        </Section>
-        <DataSection />
-        <ErrorReportsSection />
-        <SignOutButton />
-      </div>
+      <Section label="Your day">
+        <GeneralSection settings={settings} />
+      </Section>
+      <Section label="App" className="desk:hidden">
+        <ListGroup label="App">
+          {row("/settings/appearance", Palette, "Appearance", THEMES[settings.theme])}
+          {row("/settings/notifications", Bell, "Notifications", notifications.devices.length === 0 || kinds === 0 ? "Off" : "On")}
+          {row("/settings/calendar", Calendar, "Calendars", calendars.length || "None")}
+        </ListGroup>
+      </Section>
+      <Section label="Access" className="desk:hidden">
+        <ListGroup label="Access">
+          {row("/settings/integrations", Plug, "Integrations", tokenNames.length === 0 ? "No tokens" : `${tokenNames.length} ${tokenNames.length === 1 ? "token" : "tokens"}`)}
+          {row("/settings/activity", Activity, "Activity", lastChangeAt ? timeAgo(lastChangeAt, now) : "None yet")}
+          {row("/settings/sign-in", KeyRound, "Sign-in", passkeys.length === 0 ? "Password" : `${passkeys.length} ${passkeys.length === 1 ? "passkey" : "passkeys"}`)}
+          {row("/settings/data", Database, "Data", "")}
+        </ListGroup>
+      </Section>
     </div>
   );
 }

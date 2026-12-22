@@ -1,11 +1,14 @@
 "use client";
 
+import { Copy } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { IconButton } from "@/components/IconButton";
+import { Section } from "@/components/Section";
 import { useToast } from "@/components/Toast";
 import { regenerateCalendarLink } from "@/server/actions/calendar";
-import { ActionRow, Row, Section } from "./ui";
 
 const VISIBLE_CHARACTERS = 3;
 
@@ -39,27 +42,25 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
 
   return (
     <>
-      <Section title="Calendar" note="Anyone with this link can see your tasks and classes. Making a new one stops the old one.">
-        {calendarUrl === null ? (
-          <>
-            <Row>
-              <p className="text-ink-2">See your classes and the tasks with a due date in Apple Calendar.</p>
-            </Row>
-            <ActionRow label="Create a calendar link" disabled={busy} onClick={generate} />
-          </>
-        ) : (
-          <>
-            <Row className="flex-col items-stretch! gap-2! py-3!">
-              <span className="text-small text-ink-2">Subscription link · classes and tasks with a due date</span>
-              <span className="text-data break-all text-ink-2">{masked(calendarUrl)}</span>
-              <div className="mt-1 flex gap-2">
-                <Button variant="quiet" onClick={copy} className="max-desk:flex-1">Copy link</Button>
-                <Button variant="quiet" href={calendarUrl} className="max-desk:flex-1">Add to Calendar</Button>
+      <Section label="My link">
+        <Card className="flex flex-col gap-4 p-5 desk:p-6">
+          <p className="text-ink-2">Your tasks and classes, in any calendar app.</p>
+          {calendarUrl === null ? (
+            <Button working={busy} onClick={generate} className="self-start max-desk:self-stretch">{busy ? "Creating…" : "Create a calendar link"}</Button>
+          ) : (
+            <>
+              <div className="flex gap-2.5">
+                <span className="mono row flex min-h-12 min-w-0 flex-1 items-center rounded-field px-3.5 text-sm"><span className="truncate">{masked(calendarUrl)}</span></span>
+                <IconButton label="Copy link" onClick={copy} icon={<Copy aria-hidden strokeWidth={1.8} className="size-4.5" />} className="size-12!" />
               </div>
-            </Row>
-            <ActionRow label="Make a new link" tone="danger" disabled={busy} onClick={() => setConfirming(true)} />
-          </>
-        )}
+              <div className="flex gap-3">
+                <Button href={calendarUrl} className="flex-1 px-3!">Add to Calendar</Button>
+                <Button variant="quiet" disabled={busy} onClick={() => setConfirming(true)} className="flex-1 px-3!">Make a new link</Button>
+              </div>
+            </>
+          )}
+          <p className="text-small text-ink-2">Anyone with this link can see them.</p>
+        </Card>
       </Section>
       <ConfirmSheet
         open={confirming}

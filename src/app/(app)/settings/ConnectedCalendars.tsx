@@ -1,29 +1,29 @@
 "use client";
 
+import { CircleAlert, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { Field } from "@/components/Field";
 import { ListRow } from "@/components/ListGroup";
-import { ToneBar } from "@/components/ScheduleRow";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { TonePicker } from "@/components/TonePicker";
-import { TONES, type Tone } from "@/lib/classes";
+import { TonePicker, ToneSquare } from "@/components/TonePicker";
+import { TONE_CHOICES, type Tone } from "@/lib/classes";
 import { timeAgo } from "@/lib/dates";
 import { connectCalendar, refreshCalendar, removeCalendar, updateCalendar } from "@/server/actions/calendars";
 import type { CalendarItem } from "@/server/services/calendars";
-import { ActionRow, Section } from "./ui";
+import { Row, Section } from "./ui";
 
 const ADD_FORM = "add-calendar-form";
 const EDIT_FORM = "edit-calendar-form";
-const formClass = "space-y-3.5 desk:space-y-4";
+const formClass = "flex flex-col gap-4";
 
 function AddForm({ calendars, onBusy, onDone }: { calendars: CalendarItem[]; onBusy: (busy: boolean) => void; onDone: () => void }) {
   const toast = useToast();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [colour, setColour] = useState<Tone>(() => [...TONES].reverse().find((tone) => !calendars.some((item) => item.colour === tone)) ?? TONES[0]);
+  const [colour, setColour] = useState<Tone>(() => [...TONE_CHOICES].reverse().find((tone) => !calendars.some((item) => item.colour === tone)) ?? TONE_CHOICES[0]);
   const [error, setError] = useState<string>();
 
   async function submit(event: React.FormEvent) {
@@ -99,9 +99,9 @@ function EditForm({ calendar, now, onDone }: { calendar: CalendarItem; now: numb
         {calendar.lastFetchedAt ? `Last updated ${timeAgo(calendar.lastFetchedAt, now)}.` : "Not fetched yet."}
         {calendar.error && <span className="mt-1 block text-danger">{calendar.error}</span>}
       </p>
-      <div className="flex gap-2 pt-1">
-        <Button variant="danger" onClick={() => setRemoving(true)} className="flex-1">Remove calendar</Button>
-        <Button variant="quiet" disabled={busy} onClick={refresh} className="flex-1">Update now</Button>
+      <div className="flex gap-3">
+        <Button variant="quiet" disabled={busy} onClick={refresh} className="flex-1 px-3!">Update now</Button>
+        <Button variant="danger" onClick={() => setRemoving(true)} className="flex-1 px-3!">Remove calendar</Button>
       </div>
       <ConfirmSheet
         open={removing}
@@ -124,31 +124,43 @@ export function ConnectedCalendars({ calendars, now }: { calendars: CalendarItem
 
   return (
     <>
-      <Section title="Other calendars" note="Their events show on Today and in Upcoming, read-only, and update every half hour.">
-        {calendars.map((calendar, index) => (
+      <Section
+        title="Shown in Life OS"
+        note="Read-only, on Today and in Upcoming, updated every half hour."
+        aside={
+          <Button variant="quiet" size="small" aria-label="Add a calendar" onClick={() => setAdding(true)} className="-my-2">
+            <Plus aria-hidden strokeWidth={1.8} className="size-4.5" />
+            Add
+          </Button>
+        }
+      >
+        {calendars.length === 0 && <Row><p className="text-ink-2">No other calendars yet.</p></Row>}
+        {calendars.map((calendar) => (
           <ListRow
             key={calendar.id}
-            index={index}
             onClick={() => setEditingId(calendar.id)}
             disclosure
-            leading={<ToneBar tone={calendar.colour} />}
+            leading={<ToneSquare tone={calendar.colour} className="mx-1 size-4 rounded-[5px]!" />}
             title={calendar.name}
             subtitle={
               calendar.error ? (
-                <span className="text-danger">{calendar.error}</span>
+                <span className="flex gap-1.5 text-danger">
+                  <CircleAlert aria-hidden strokeWidth={1.8} className="mt-px size-4 shrink-0" />
+                  {calendar.error}
+                </span>
               ) : (
                 `${calendar.host} · ${calendar.lastFetchedAt ? `updated ${timeAgo(calendar.lastFetchedAt, now)}` : "not fetched yet"}`
               )
             }
           />
         ))}
-        <ActionRow label="Add a calendar" onClick={() => setAdding(true)} />
       </Section>
       <Sheet
         open={adding}
         onClose={() => setAdding(false)}
         title="Add a calendar"
-        primaryAction={{ label: busy ? "Reading…" : "Add", desktopLabel: busy ? "Reading…" : "Add calendar", form: ADD_FORM, disabled: busy }}
+        intro="Read-only. Its events sit between your tasks."
+        primaryAction={{ label: busy ? "Reading…" : "Add calendar", form: ADD_FORM, working: busy }}
       >
         <AddForm calendars={calendars} onBusy={setBusy} onDone={() => setAdding(false)} />
       </Sheet>

@@ -5,15 +5,13 @@ import { PhoneHeader, Section } from "../ui";
 export default async function SignInPage() {
   const { passkeys } = await getSettingsView();
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       <PhoneHeader title="Sign-in" />
       <PasskeysSection passkeys={passkeys} />
       <Section title="Password">
         <PasswordRow />
       </Section>
-      <div className="max-desk:hidden">
-        <SignOutButton />
-      </div>
+      <SignOutButton />
     </div>
   );
 }
