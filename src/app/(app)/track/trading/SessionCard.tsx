@@ -2,37 +2,67 @@
 
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
-import { BIAS_LABELS, MOOD_LABELS } from "@/lib/trading";
+import { Card } from "@/components/Card";
+import { BIAS_LABELS, formatR } from "@/lib/trading";
 import type { SessionView } from "@/server/services/trading";
+import type { DayView } from "@/server/services/trading-days";
 import { SessionSheet } from "./SessionSheet";
+import { Fact, NetFigure, Pnl, netOf } from "./shared";
 
-/** "Bias: long · Mood: 4 (good) · 1 of 3 trades" */
+/** "Long · mood 4 of 5" */
 export function sessionLine(session: SessionView): string {
-  return [
-    session.bias && `Bias: ${BIAS_LABELS[session.bias].toLowerCase()}`,
-    session.mood && `Mood: ${session.mood} (${MOOD_LABELS[session.mood].toLowerCase()})`,
-    session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : `${session.trades} ${session.trades === 1 ? "trade" : "trades"} logged`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return [session.bias && BIAS_LABELS[session.bias], session.mood && `mood ${session.mood} of 5`].filter(Boolean).join(" · ") || "Session";
 }
 
-/** A day's session plan. children: buttons before the one that edits it. */
-export function SessionCard({ session, title, trailing, children }: { session: SessionView; title: string; trailing?: ReactNode; children?: ReactNode }) {
-  const [planning, setPlanning] = useState(false);
+const tradeCount = ({ trades, maxTrades }: SessionView) => (maxTrades ? `${trades} of ${maxTrades} trades` : `${trades} ${trades === 1 ? "trade" : "trades"}`);
+
+/** What the day came to, big, with its R and the trades won. */
+export function DayNet({ trades, children }: { trades: DayView["trades"]; children?: ReactNode }) {
+  const { sums, r, won, paper } = netOf(trades);
+  if (sums.length === 0) return null;
+  const [main, ...others] = sums;
   return (
-    <Card as="section" aria-label={title} className="space-y-3 p-4">
-      <SectionLabel trailing={trailing}>{title}</SectionLabel>
-      {session.plan ? <p className="whitespace-pre-line break-words">{session.plan}</p> : <p className="text-ink-2">No plan written yet.</p>}
-      <p className="text-small text-ink-2">{sessionLine(session)}</p>
-      <div>
-        <div className="flex flex-wrap gap-2">
-          {children}
-          <Button variant="quiet" onClick={() => setPlanning(true)}>{session.plan ? "Edit session" : "Plan the session"}</Button>
-        </div>
-        <SessionSheet open={planning} onClose={() => setPlanning(false)} session={session} />
+    <div>
+      <NetFigure {...main} />
+      <p className="mt-1 text-sm text-ink-2">
+        {others.map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
+        {paper ? "paper" : "net after fees"}
+        {r !== null && <> · <span className="mono">{formatR(r)}</span></>}
+        {children ?? <> · {won} won</>}
+      </p>
+    </div>
+  );
+}
+
+/** Mood, bias and how many trades are left, with the plan's own words. */
+export function SessionFacts({ session }: { session: SessionView }) {
+  return (
+    <>
+      <dl className="grid grid-cols-3 gap-3">
+        <Fact label="Mood">{session.mood ? <span className="mono">{session.mood} of 5</span> : <span className="text-ink-2">–</span>}</Fact>
+        <Fact label="Bias">{session.bias ? BIAS_LABELS[session.bias] : <span className="text-ink-2">–</span>}</Fact>
+        <Fact label="Trades"><span className="mono">{session.maxTrades ? `${session.trades} of ${session.maxTrades}` : session.trades}</span></Fact>
+      </dl>
+      {session.plan && <p className="whitespace-pre-line text-ink-2 wrap-anywhere">{session.plan}</p>}
+    </>
+  );
+}
+
+/** Today's session: the result so far big, then the plan it goes by. children: the buttons that log and plan. */
+export function SessionCard({ day, children }: { day: DayView; children: ReactNode }) {
+  const [planning, setPlanning] = useState(false);
+  const { session } = day;
+  const written = session.plan !== null || session.mood !== null || session.bias !== null;
+  return (
+    <Card as="section" hero aria-label="Today's session" className="flex flex-col gap-4 p-5 desk:p-7">
+      <div className="-my-2.5 flex items-center justify-between gap-3">
+        <h2 className="eyebrow">Today’s session</h2>
+        <Button variant="ghost" size="small" onClick={() => setPlanning(true)} className="-mr-3">{written ? "Edit session" : "Plan the session"}</Button>
       </div>
+      {netOf(day.trades).sums.length > 0 ? <DayNet trades={day.trades}> · {tradeCount(session)}</DayNet> : !written && <p className="text-title">{session.trades > 0 ? tradeCount(session) : "No plan written yet"}</p>}
+      {written && <SessionFacts session={session} />}
+      <div className="flex gap-3">{children}</div>
+      <SessionSheet open={planning} onClose={() => setPlanning(false)} session={session} />
     </Card>
   );
 }

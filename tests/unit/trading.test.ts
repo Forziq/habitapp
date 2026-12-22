@@ -108,6 +108,19 @@ describe("tradingStats", () => {
     expect(tradingStats([trade(100)]).overall.profitFactor).toBe(Infinity);
   });
 
+  it("adds the results up trade by trade, oldest first, leaving open trades out", () => {
+    const at = (time: string) => new Date(`2026-12-21T${time}:00Z`);
+    const { curve } = tradingStats([
+      trade(-300, { entryAt: at("15:00") }),
+      trade(1000, { entryAt: at("09:30") }),
+      trade(null, { entryAt: at("10:00") }),
+      trade(200, { entryAt: at("16:00") }),
+    ]);
+    expect(curve.map((point) => [point.net, point.total])).toEqual([[1000, 1000], [-300, 700], [200, 900]]);
+    expect(curve[0].at).toBe(at("09:30").getTime());
+    expect(tradingStats([]).curve).toEqual([]);
+  });
+
   it("groups by setup, weekday and hour in Dublin time", () => {
     const stats = tradingStats([
       trade(100, { setup: "ORB" }),

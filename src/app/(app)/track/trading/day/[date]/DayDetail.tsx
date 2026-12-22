@@ -1,18 +1,24 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
-import { SectionLabel } from "@/components/Card";
+import { Card } from "@/components/Card";
+import { IconButton } from "@/components/IconButton";
 import { ListGroup } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
-import { fullDate, weekdayName } from "@/lib/dates";
+import { Section } from "@/components/Section";
+import { longDate } from "@/lib/dates";
+import { addDays } from "@/lib/day";
 import type { TradingLists } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
 import { CoachSection } from "../../Coach";
 import { PlanSheet } from "../../PlanForm";
 import { PlanListRow, TradeListRow } from "../../rows";
-import { SessionCard } from "../../SessionCard";
+import { DayNet, SessionFacts } from "../../SessionCard";
+import { SessionSheet } from "../../SessionSheet";
+import { netOf } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
 import { WrapUpCard } from "../../WrapUp";
 
@@ -21,31 +27,47 @@ export function DayDetail({ today, day, lists }: { today: string; day: DayView; 
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [planning, setPlanning] = useState(false);
-  return (
-    <div className="space-y-5 desk:max-w-3xl">
-      <PageHeader title={day.date === today ? "Today" : weekdayName(day.date)} back={{ href: "/track/trading", label: "Trading" }} subtitle={fullDate(day.date)} />
-      <SessionCard session={day.session} title="Session" />
-      <section aria-label="Planned trades" className="space-y-1.5">
-        <SectionLabel>Planned trades</SectionLabel>
-        {day.plans.length === 0 ? (
-          <p className="px-1 text-ink-2">None.</p>
-        ) : (
-          <ListGroup label="Planned trades">{day.plans.map((plan, index) => <PlanListRow key={plan.id} plan={plan} index={index} />)}</ListGroup>
-        )}
-        <Button variant="quiet" onClick={() => setPlanning(true)}>Add plan</Button>
-      </section>
-      <section aria-label="Trades" className="space-y-1.5">
-        <SectionLabel>Trades</SectionLabel>
-        {day.trades.length === 0 ? (
-          <p className="px-1 text-ink-2">None.</p>
-        ) : (
-          <ListGroup label="Trades">{day.trades.map((trade, index) => <TradeListRow key={trade.id} trade={trade} index={Math.min(index, 12)} />)}</ListGroup>
-        )}
-        <Button variant="quiet" onClick={() => setLogging(true)}>Log a trade</Button>
-      </section>
-      <WrapUpCard day={day} isToday={day.date === today} />
-      <CoachSection coach={day.wrapUp?.coach ?? null} queued={day.wrapUp?.reviewQueued ?? false} waiting="Queued once you save the wrap-up." />
+  const [editing, setEditing] = useState(false);
+  const { session, plans, trades, wrapUp, date } = day;
+  const arrow = { "aria-hidden": true, strokeWidth: 1.8, className: "size-5" } as const;
+  const none = (words: string) => <p className="glass rounded-panel p-5 text-sm text-ink-2">{words}</p>;
+  const add = <Plus aria-hidden strokeWidth={2} className="size-4.5" />;
 
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={date === today ? "Today" : longDate(date)}
+        back={{ href: "/track/trading", label: "Trading" }}
+        subtitle={date === today ? longDate(date) : date.slice(0, 4) === today.slice(0, 4) ? undefined : date.slice(0, 4)}
+        actions={
+          <>
+            <IconButton label="Day before" href={`/track/trading/day/${addDays(date, -1)}`} icon={<ChevronLeft {...arrow} />} />
+            {date < today && <IconButton label="Day after" href={`/track/trading/day/${addDays(date, 1)}`} icon={<ChevronRight {...arrow} />} />}
+          </>
+        }
+      />
+      <div className="flex flex-col gap-6 desk:grid desk:grid-cols-3 desk:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          {netOf(trades).sums.length > 0 && <Card as="section" hero aria-label="Result" className="p-5 desk:p-7"><DayNet trades={trades} /></Card>}
+          <Section label="Session" aside={<Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{session.plan || session.mood || session.bias ? "Edit session" : "Plan the session"}</Button>}>
+            <Card className="flex flex-col gap-4 p-5"><SessionFacts session={session} /></Card>
+          </Section>
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section label="Planned trades" title="Planned" aside={<Button variant="ghost" size="small" onClick={() => setPlanning(true)} className="-my-3 -mr-3">{add}Add plan</Button>}>
+            {plans.length === 0 ? none("Nothing was planned.") : <ListGroup label="Planned trades">{plans.map((plan) => <PlanListRow key={plan.id} plan={plan} />)}</ListGroup>}
+          </Section>
+          <Section label="Trades" aside={<Button variant="ghost" size="small" onClick={() => setLogging(true)} className="-my-3 -mr-3">{add}Log a trade</Button>}>
+            {trades.length === 0 ? none("No trades.") : <ListGroup label="Trades">{trades.map((trade) => <TradeListRow key={trade.id} trade={trade} />)}</ListGroup>}
+          </Section>
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <WrapUpCard day={day} isToday={date === today} />
+          <CoachSection coach={wrapUp?.coach ?? null} queued={wrapUp?.reviewQueued ?? false} waiting="Queued once you save the wrap-up." />
+        </div>
+      </div>
+
+      <SessionSheet open={editing} onClose={() => setEditing(false)} session={session} />
       <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} day={day.date} onCreated={(id) => router.push(`/track/trading/${id}`)} />
       <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={day.date} today={today} />
     </div>

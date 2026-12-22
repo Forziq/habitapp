@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Field, FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
+import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import {
   DIRECTIONS,
@@ -49,7 +50,7 @@ export function PlanSheet({ open, onClose, plan, ...rest }: Props) {
       locked={saving}
       title={plan ? "Edit plan" : "Plan a trade"}
       detent="large"
-      primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, disabled: saving }}
+      primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}
     >
       {open && <PlanForm plan={plan} onClose={onClose} saving={saving} setSaving={setSaving} {...rest} />}
     </Sheet>
@@ -125,6 +126,7 @@ function PlanForm({ plan, lists, day, today, onClose, saving, setSaving }: FormP
         if (status === "filled") router.push(`/track/trading/plan/${result.data.id}`);
       }
       toast("Plan saved");
+      pressField();
       onClose();
     } catch {
       setError("Couldn't save the plan. Check your connection.");
@@ -136,15 +138,16 @@ function PlanForm({ plan, lists, day, today, onClose, saving, setSaving }: FormP
   const forex = source === "forex";
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
-    <form id={FORM_ID} onSubmit={save} className="space-y-4">
+    <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
       {error && <FieldError>{error}</FieldError>}
-      {!plan && <p className="text-small text-ink-2">Fill in what you know. A screenshot alone is enough.</p>}
-      <SegmentedControl name="plan-kind" legend="Type" options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-      <SegmentedControl name="plan-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
-      <SegmentedControl name="plan-direction" legend="Direction" options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
+      <Field as="textarea" label="Why I believe in this trade" rows={2} maxLength={4000} {...bind("belief")} />
+      <Field as="textarea" label="What would cancel the idea" rows={2} maxLength={4000} {...bind("cancelIf")} />
+      <SegmentedControl name="plan-kind" legend="Type" hideLegend options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
+      <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+      <SegmentedControl name="plan-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
-        <Field label={forex ? "Size (lots)" : "Size (contracts)"} {...decimal} {...bind("size")} />
+        <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
         <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
         <Field label="Stop" {...decimal} {...bind("stopPrice")} />
         <Field label="Target" {...decimal} {...bind("targetPrice")} />
@@ -155,8 +158,6 @@ function PlanForm({ plan, lists, day, today, onClose, saving, setSaving }: FormP
           <option key={setup.id} value={setup.name} />
         ))}
       </datalist>
-      <Field as="textarea" label="Why I believe in this trade" rows={3} maxLength={4000} {...bind("belief")} />
-      <Field as="textarea" label="What would cancel the idea" rows={2} maxLength={4000} {...bind("cancelIf")} />
       <div className="grid grid-cols-2 gap-3">
         <Field as="select" id="plan-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value as PlanStatus)}>
           {PLAN_STATUSES.map((value) => (
@@ -169,7 +170,10 @@ function PlanForm({ plan, lists, day, today, onClose, saving, setSaving }: FormP
       {!plan && (
         <>
           <Field as="textarea" label="Comment" rows={2} maxLength={4000} {...bind("comment")} />
-          <PickedShots files={shots} onChange={setShots} />
+          <div>
+            <PickedShots files={shots} onChange={setShots} />
+            <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. The rest can wait.</p>
+          </div>
         </>
       )}
     </form>

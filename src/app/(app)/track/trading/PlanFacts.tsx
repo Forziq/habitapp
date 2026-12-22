@@ -2,32 +2,37 @@ import { PRICE_AFTER_LABELS } from "@/lib/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import { Fact } from "./shared";
 
-/** What was planned, for the plan's own page and the page of the trade it became. */
+/** What was planned, as figures. */
 export function PlanFacts({ plan }: { plan: PlanView }) {
   const read = (...fields: string[]) => fields.some((field) => plan.fromScreenshot.includes(field));
   const price = (value: string | null) => <span className="mono">{value ?? "–"}</span>;
   return (
-    <>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 desk:grid-cols-4">
-        <Fact label="Entry" read={read("entryPrice")}>{price(plan.entryPrice)}</Fact>
-        <Fact label="Stop" read={read("stopPrice")}>{price(plan.stopPrice)}</Fact>
-        <Fact label="Target" read={read("targetPrice")}>{price(plan.targetPrice)}</Fact>
-        <Fact label="Size" read={read("size")}>{price(plan.size)}{plan.size && plan.source === "forex" && " lots"}</Fact>
-        <Fact label="Setup" read={read("setup")}>{plan.setup?.name ?? "–"}</Fact>
-        {read("instrument", "direction") && <Fact label="Instrument" read>{[plan.instrument, plan.direction].filter(Boolean).join(" ")}</Fact>}
-        {plan.priceAfter && <Fact label="Price afterwards" read={read("priceAfter")}>{PRICE_AFTER_LABELS[plan.priceAfter]}</Fact>}
-      </dl>
-      {plan.belief && <Words title="Why I believe in this trade" text={plan.belief} />}
-      {plan.cancelIf && <Words title="What would cancel the idea" text={plan.cancelIf} />}
-    </>
+    <dl className="grid grid-cols-3 gap-x-3 gap-y-4">
+      <Fact label="Entry" read={read("entryPrice")}>{price(plan.entryPrice)}</Fact>
+      <Fact label="Stop" read={read("stopPrice")}>{price(plan.stopPrice)}</Fact>
+      <Fact label="Target" read={read("targetPrice")}>{price(plan.targetPrice)}</Fact>
+      <Fact label="Size" read={read("size")}>{price(plan.size)}{plan.size && plan.source === "forex" && " lots"}</Fact>
+      <Fact label="Setup" read={read("setup")}>{plan.setup?.name ?? "–"}</Fact>
+      {read("instrument", "direction") && <Fact label="Instrument" read>{[plan.instrument, plan.direction].filter(Boolean).join(" ")}</Fact>}
+      {plan.priceAfter && <Fact label="Afterwards" read={read("priceAfter")}>{PRICE_AFTER_LABELS[plan.priceAfter]}</Fact>}
+    </dl>
   );
 }
 
-function Words({ title, text }: { title: string; text: string }) {
+/** Why the trade was worth planning: the biggest thing on a plan's page. */
+export function PlanWords({ plan }: { plan: PlanView }) {
   return (
-    <div>
-      <h3 className="font-semibold">{title}</h3>
-      <p className="whitespace-pre-line break-words">{text}</p>
-    </div>
+    <>
+      <div>
+        <h2 className="eyebrow">Why I believe in this trade</h2>
+        <p className={plan.belief ? "mt-1.5 whitespace-pre-line text-xl font-medium leading-7 wrap-anywhere" : "mt-1.5 text-ink-2"}>{plan.belief ?? "Nothing written"}</p>
+      </div>
+      {plan.cancelIf && (
+        <div>
+          <h2 className="eyebrow">What would cancel it</h2>
+          <p className="mt-1.5 whitespace-pre-line wrap-anywhere">{plan.cancelIf}</p>
+        </div>
+      )}
+    </>
   );
 }

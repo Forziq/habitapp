@@ -1,12 +1,23 @@
-import { Chip } from "@/components/Chip";
-import { SectionLabel, StatCard } from "@/components/Card";
+import { ChartNoAxesColumn } from "lucide-react";
+import type { ReactNode } from "react";
+import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
-import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { Ring } from "@/components/Ring";
+import { Section } from "@/components/Section";
+import { StatTile } from "@/components/StatTile";
 import { formatPips } from "@/lib/forex";
-import { isTradeKind, KIND_LABELS, LOGGED_SOURCES, MIN_GROUP, SOURCE_LABELS, TRADE_KINDS, type StatGroup } from "@/lib/trading";
+import { formatPnl, formatR, isTradeKind, KIND_LABELS, LOGGED_SOURCES, MIN_GROUP, SOURCE_LABELS, TRADE_KINDS } from "@/lib/trading";
 import { getTradingStatsView } from "@/server/queries";
-import { defaultRange, Pnl, RANGES, RValue, rangeOf } from "../shared";
+import { FilterBar, type FilterGroup } from "../FilterBar";
+import { defaultRange, NetFigure, RANGES, rangeOf } from "../shared";
+import { GroupBars, Groups } from "./Groups";
+import { NetCurve } from "./NetCurve";
+
+const PATH = "/track/trading/stats";
+/** Under this many trades a rate says more about luck than about trading. */
+const ENOUGH = 10;
 
 const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
 
@@ -16,80 +27,97 @@ export default async function TradingStatsPage({ searchParams }: { searchParams:
   const source = LOGGED_SOURCES.find((value) => value === askedSource);
   const range = rangeOf(days, defaultRange(kind, "90"));
   const { currency, currencies, needDetails, stats } = await getTradingStatsView({ days: range.days, kind, source, currency: asked && /^[A-Z]{3}$/.test(asked) ? asked : undefined });
-  const { overall } = stats;
-  // Another type or market may not have trades in the chosen currency, so changing those drops it.
-  const link = ({ currency: code, ...change }: Record<string, string>) =>
-    `/track/trading/stats?${new URLSearchParams({ days: range.value, kind, ...(source && { source }), ...(code && { currency: code }), ...change })}`;
-  const groups: [string, StatGroup[]][] = [
-    ["By setup", stats.bySetup],
-    ["By weekday", stats.byWeekday],
-    ["By hour of entry", stats.byHour],
-    ["By emotion", stats.byEmotion],
-    ["By mood before trading", stats.byMood],
+  const { overall, curve } = stats;
+
+  const filters: FilterGroup[] = [
+    { key: "days", legend: "Dates", options: RANGES.map(({ value, label }) => ({ value, label })), value: range.value },
+    { key: "source", legend: "Market", options: LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source ?? "", none: "All markets" },
+    { key: "kind", legend: "Type", options: TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })), value: kind },
+    ...(currencies.length > 1 && currency ? [{ key: "currency", legend: "Currency", options: currencies.map((value) => ({ value, label: value })), value: currency }] : []),
   ];
+  const header = <PageHeader title="Trading stats" back={{ href: "/track/trading", label: "Trading" }} />;
+
+  if (currency === null || overall.trades === 0) {
+    const left = [stats.open > 0 && `Without a P&L: ${stats.open}.`, needDetails > 0 && `Needing details: ${needDetails}.`].filter(Boolean).join(" ");
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <FilterBar path={PATH} groups={filters} />
+        <EmptyState icon={ChartNoAxesColumn} title="Nothing to count yet" message={left || `No ${KIND_LABELS[kind].toLowerCase()} trades with a P&L here.`}>
+          <Button variant="quiet" href="/track/trading">Open the journal</Button>
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const rates: { label: string; note: string; figure: ReactNode }[] = [
+    { label: "Win rate", note: `${overall.wins} of ${overall.trades}`, figure: percent(overall.winRate) },
+    { label: "Average", note: "a trade", figure: overall.avgR === null ? "–" : formatR(overall.avgR) },
+    { label: "Expect", note: "a trade", figure: overall.expectancy === null ? "–" : formatPnl(Math.round(overall.expectancy), currency) },
+  ];
+  const groups = [
+    { name: "Setup", rows: stats.bySetup },
+    { name: "Weekday", rows: stats.byWeekday },
+    { name: "Hour", rows: stats.byHour },
+    { name: "Felt", rows: stats.byEmotion },
+    { name: "Mood", rows: stats.byMood },
+  ];
+  const thin = overall.trades < ENOUGH;
+
   return (
-    <div className="space-y-5 desk:max-w-3xl">
-      <PageHeader title="Trading stats" back={{ href: "/track/trading", label: "Trading" }} />
-      <nav aria-label="Type" className="flex flex-wrap gap-x-1.5">
-        {TRADE_KINDS.map((value) => (
-          <Chip key={value} href={link({ kind: value, days: defaultRange(value, "90") })} selected={value === kind}>{KIND_LABELS[value]}</Chip>
-        ))}
-      </nav>
-      <nav aria-label="Market" className="flex flex-wrap gap-x-1.5">
-        <Chip href={link({ source: "" })} selected={!source}>All markets</Chip>
-        {LOGGED_SOURCES.map((value) => (
-          <Chip key={value} href={link({ source: value })} selected={value === source}>{SOURCE_LABELS[value]}</Chip>
-        ))}
-      </nav>
-      <nav aria-label="Dates" className="flex flex-wrap gap-x-1.5">
-        {RANGES.map(({ value, label }) => (
-          <Chip key={value} href={link({ days: value, currency: asked ?? "" })} selected={value === range.value}>{label}</Chip>
-        ))}
-      </nav>
-      {currencies.length > 1 && (
-        <nav aria-label="Currency" className="flex flex-wrap gap-x-1.5">
-          {currencies.map((code) => (
-            <Chip key={code} href={link({ currency: code })} selected={code === currency}>{code}</Chip>
-          ))}
-        </nav>
-      )}
-      {currency === null || overall.trades === 0 ? (
-        <EmptyState title={`No ${KIND_LABELS[kind].toLowerCase()} trades with a P&L here`} message={[stats.open > 0 && `Without a P&L: ${stats.open}.`, needDetails > 0 && `Needing details: ${needDetails}.`].filter(Boolean).join(" ") || undefined} />
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 desk:grid-cols-4">
-            <StatCard label="Net P&L" size="md" note={`${overall.trades} closed ${overall.trades === 1 ? "trade" : "trades"}`}><Pnl minor={overall.net} currency={currency} className="text-xl" /></StatCard>
-            <StatCard label="Win rate" size="md" note={`${overall.wins} won, ${overall.losses} lost`}><span className="text-xl">{percent(overall.winRate)}</span></StatCard>
-            <StatCard label="Average R" size="md" note={`${overall.rTrades} with a stop`}><span className="text-xl"><RValue r={overall.avgR} /></span></StatCard>
-            <StatCard label="Expectancy" size="md" note="Average per trade"><Pnl minor={overall.expectancy} currency={currency} className="text-xl" /></StatCard>
+    <div className="flex flex-col gap-6">
+      {header}
+      <FilterBar path={PATH} groups={filters} />
+
+      <Card as="section" hero aria-label="Net P&L" className="flex flex-col gap-4 p-5 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] desk:gap-10 desk:p-8">
+        <div className="flex flex-col">
+          <h2 className="eyebrow">Net, {range.days === null ? "all dates" : range.label}</h2>
+          <NetFigure minor={overall.net} currency={currency} />
+          {overall.pips !== null && <p className="mono text-sm text-ink-2">{formatPips(overall.pips)}{source !== "forex" && " in forex"}</p>}
+          {!thin && (
+            <dl className="mt-auto divide-y divide-line border-t border-line max-desk:hidden">
+              {rates.map(({ label, note, figure }) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 py-3.5">
+                  <dt className="text-small text-ink-2">{label}, {note}</dt>
+                  <dd className="mono text-lg font-medium">{figure}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        {curve.length > 1 && (
+          <div>
+            <NetCurve curve={curve} currency={currency} width={320} height={170} className="desk:hidden" />
+            <NetCurve curve={curve} currency={currency} width={700} height={300} className="max-desk:hidden" />
           </div>
-          <p className="text-small px-1 text-ink-2">
-            {overall.pips !== null && `${source === "forex" ? "Result" : "Forex result"}: ${formatPips(overall.pips)}. `}
-            P&amp;L is after fees. Groups with fewer than {MIN_GROUP} trades are too small to judge.{stats.open > 0 && ` ${stats.open} without a P&L, not counted.`}
-            {needDetails > 0 && ` ${needDetails} ${needDetails === 1 ? "needs" : "need"} details, not counted.`}
-          </p>
-          {groups.map(([title, rows]) => (
-            <section key={title} aria-label={title} className="space-y-1.5">
-              <SectionLabel>{title}</SectionLabel>
-              <ListGroup label={title}>
-                {rows.map((group) => (
-                  <ListRow
-                    key={group.key}
-                    title={<span className={group.enough ? "font-medium" : "text-ink-2"}>{group.label}</span>}
-                    subtitle={[`${group.trades} ${group.trades === 1 ? "trade" : "trades"}`, `${percent(group.winRate)} won`, !group.enough && "not enough data"].filter(Boolean).join(" · ")}
-                    after={
-                      <span className="text-right">
-                        <Pnl minor={group.net} currency={currency} className={group.enough ? "block" : "block !text-ink-2"} />
-                        {group.avgR !== null && <span className="text-small block text-ink-2"><RValue r={group.avgR} /></span>}
-                      </span>
-                    }
-                  />
-                ))}
-              </ListGroup>
-            </section>
-          ))}
-        </>
+        )}
+      </Card>
+
+      {thin ? (
+        <Card as="section" aria-label="Not enough trades yet" className="flex items-center gap-5 p-5 desk:max-w-xl desk:p-6">
+          <Ring node part={overall.trades / ENOUGH} label={`${overall.trades} of ${ENOUGH} trades`} className="size-24">
+            <span className="mono text-xl font-medium">{overall.trades}/{ENOUGH}</span>
+          </Ring>
+          <div>
+            <h2 className="text-title">Not enough trades yet</h2>
+            <p className="text-sm text-ink-2">Rates start at {ENOUGH}, so one lucky day can’t fool you.</p>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-3 gap-3 desk:hidden">
+          {rates.map(({ label, note, figure }) => <StatTile key={label} label={label} note={note}>{figure}</StatTile>)}
+        </div>
       )}
+
+      <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
+        <Section label="Where it comes from"><Groups groups={groups} currency={currency} /></Section>
+        <Section label="By weekday" className="max-desk:hidden"><div className="glass rounded-panel p-6"><GroupBars rows={stats.byWeekday} currency={currency} /></div></Section>
+      </div>
+      <p className="text-small text-ink-2">
+        After fees. Under {MIN_GROUP} trades in a group is too few to judge.
+        {stats.open > 0 && ` ${stats.open} without a P&L, not counted.`}
+        {needDetails > 0 && ` ${needDetails} ${needDetails === 1 ? "needs" : "need"} details, not counted.`}
+      </p>
     </div>
   );
 }

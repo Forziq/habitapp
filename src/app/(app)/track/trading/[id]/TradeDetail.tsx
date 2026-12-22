@@ -1,15 +1,20 @@
 "use client";
 
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
 import { Badge } from "@/components/Badge";
-import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
+import { Card } from "@/components/Card";
+import { chipClass } from "@/components/Chip";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
+import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
-import { fullDate } from "@/lib/dates";
+import { capitalise, fullDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import { DETAIL_LABELS, KIND_LABELS, SOURCE_LABELS, tradeName, type RuleResult } from "@/lib/trading";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
@@ -17,9 +22,9 @@ import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { CoachSection } from "../Coach";
 import { CommentsCard } from "../Comments";
-import { PlanFacts } from "../PlanFacts";
-import { ScreenshotsCard, ShotGrid } from "../Screenshots";
-import { Fact, Pnl, RValue } from "../shared";
+import { PlanBadge } from "../rows";
+import { ScreenshotsCard } from "../Screenshots";
+import { DirectionTile, Fact, NetFigure, RValue } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
 type Props = { trade: TradeView; lists: TradingLists };
@@ -46,53 +51,89 @@ export function TradeDetail({ trade, lists }: Props) {
   }
 
   return (
-    <div className="space-y-5 desk:max-w-3xl">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title={tradeName(trade, "Trade")}
         back={{ href: journal, label: "Trading" }}
-        subtitle={`${fullDate(trade.day)} · ${SOURCE_LABELS[trade.source]} · ${KIND_LABELS[trade.kind]}${trade.account ? ` · ${trade.account.name}` : ""}`}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{fullDate(trade.day)}{trade.entryTime && <>, <span className="mono">{trade.entryTime}</span></>} · {SOURCE_LABELS[trade.source]}</span>
+            {trade.kind !== "live" && <Badge tone="dashed">{KIND_LABELS[trade.kind]}</Badge>}
+          </span>
+        }
+        actions={
+          <>
+            <IconButton label="Edit trade" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
+            <Menu label="More" items={[{ label: "Remove trade", icon: Trash2, tone: "danger", onSelect: () => setRemoving(true) }]} />
+          </>
+        }
       />
 
-      <Card as="section" aria-label="Numbers" className="space-y-4 p-4">
-        {trade.missing.length > 0 && (
-          <div className="space-y-1">
-            <Badge tone="warn">Needs details</Badge>
-            <p className="text-small text-ink-2">Missing: {trade.missing.map((detail) => DETAIL_LABELS[detail]).join(", ")}. It isn&apos;t in the stats until they&apos;re filled in.</p>
-          </div>
-        )}
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 desk:grid-cols-4">
-          <Fact label="Net P&L" read={read("pnl")}><Pnl minor={trade.netMinor} currency={trade.currency} open={open} className="font-semibold" /></Fact>
-          <Fact label="R"><RValue r={trade.r} /></Fact>
-          <Fact label="Size" read={read("size")}><span className="mono">{trade.size ?? "–"}</span>{trade.size && trade.source === "forex" && " lots"}</Fact>
-          <Fact label="Fees"><span className="mono">{trade.fees} {trade.currency}</span></Fact>
-          <Fact label="Entry" read={read("entryPrice", "entryAt")}><span className="mono">{trade.entryPrice ?? "–"}</span> <span className="text-small text-ink-2">{trade.entryTime}</span></Fact>
-          <Fact label="Exit" read={read("exitPrice", "exitAt")}>
-            {open ? <span className="text-ink-2">Open</span> : <><span className="mono">{trade.exitPrice ?? "–"}</span> <span className="text-small text-ink-2">{trade.exitTime}</span></>}
-          </Fact>
-          <Fact label="Stop" read={read("stopPrice")}><span className="mono">{trade.stopPrice ?? "–"}</span></Fact>
-          <Fact label="Target" read={read("targetPrice")}><span className="mono">{trade.targetPrice ?? "–"}</span></Fact>
-          <Fact label="Setup" read={read("setup")}>{trade.setup?.name ?? "–"}</Fact>
-          {read("instrument", "direction") && <Fact label="Instrument" read>{tradeName(trade, "–")}</Fact>}
-          {trade.pips && (
-            <>
-              <Fact label="Result"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact>
-              <Fact label="Risk"><span className="mono">{trade.pips.risk === null ? "–" : `${trade.pips.risk.toFixed(1)} pips`}</span></Fact>
-            </>
+      <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] desk:items-start">
+        <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
+          <ScreenshotsCard shots={trade.screenshots} link={() => screenshotUploadUrl(trade.id)} className="max-desk:order-3" />
+          <div className="max-desk:order-7"><CoachSection coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} /></div>
+          <div className="max-desk:order-8"><CommentsCard comments={trade.comments} onAdd={(body) => addComment(trade.id, body)} /></div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
+          {trade.missing.length > 0 && (
+            <Card as="section" aria-label="Needs details" className="flex flex-col gap-4 bg-warn-soft! p-5 max-desk:order-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-title">Needs details</h2>
+                <span className="figure-md">{trade.missing.length}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {trade.missing.map((detail) => (
+                  <button key={detail} type="button" onClick={() => setEditing(true)} className={chipClass(false)}>
+                    {capitalise(DETAIL_LABELS[detail])}
+                    <Plus aria-hidden strokeWidth={1.8} className="size-4" />
+                  </button>
+                ))}
+              </div>
+              <p className="text-small text-ink-2">It joins the stats once they&apos;re filled in.</p>
+            </Card>
           )}
-        </dl>
-        {trade.pnlAuto && <p className="text-small text-ink-2">P&amp;L worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}
-        {trade.lesson && <p className="break-words"><span className="font-semibold">Lesson: </span>{trade.lesson}</p>}
-        <Button variant="quiet" onClick={() => setEditing(true)}>Edit trade</Button>
-      </Card>
-
-      {trade.plan && <PlanBehind plan={trade.plan} />}
-      <ScreenshotsCard shots={trade.screenshots} link={() => screenshotUploadUrl(trade.id)} />
-      <Marks trade={trade} lists={lists} />
-      <CommentsCard comments={trade.comments} onAdd={(body) => addComment(trade.id, body)} />
-
-      <CoachSection coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} />
-
-      <Button variant="danger" onClick={() => setRemoving(true)}>Remove trade</Button>
+          <Card as="section" hero aria-label="Result" className="p-5 max-desk:order-1 desk:p-7">
+            {trade.netMinor === null ? (
+              <p className="text-[2.25rem] font-medium leading-tight text-ink-2">{open ? "Open" : "No P&L"}</p>
+            ) : (
+              <NetFigure minor={trade.netMinor} currency={trade.currency} />
+            )}
+            {(trade.r !== null || trade.netMinor !== null) && <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-ink-2">
+              <span className="text-lg text-ink"><RValue r={trade.r} /></span>
+              {trade.netMinor !== null && <span>after <span className="mono">{trade.fees} {trade.currency}</span> fees</span>}
+            </p>}
+            {read("pnl") && <span className="mt-2 block"><Badge tone="accent">From screenshot</Badge></span>}
+            {trade.pnlAuto && <p className="text-small mt-2 text-ink-2">Worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}
+            {trade.lesson && <p className="mt-4 border-t border-line pt-4 wrap-anywhere"><span className="eyebrow mb-1 block">Lesson</span>{trade.lesson}</p>}
+          </Card>
+          {trade.plan && <PlanBehind plan={trade.plan} />}
+          <Section label="Numbers" className="max-desk:order-4">
+            <Card className="p-5">
+              <dl className="grid grid-cols-3 gap-x-3 gap-y-4">
+                <Fact label="Entry" read={read("entryPrice")}><span className="mono">{trade.entryPrice ?? "–"}</span></Fact>
+                <Fact label="Stop" read={read("stopPrice")}><span className="mono">{trade.stopPrice ?? "–"}</span></Fact>
+                <Fact label="Exit" read={read("exitPrice")}>{open ? "Open" : <span className="mono">{trade.exitPrice ?? "–"}</span>}</Fact>
+                <Fact label="Target" read={read("targetPrice")}><span className="mono">{trade.targetPrice ?? "–"}</span></Fact>
+                <Fact label="Size" read={read("size")}><span className="mono">{trade.size ?? "–"}</span>{trade.size && trade.source === "forex" && " lots"}</Fact>
+                {trade.pips ? <Fact label="Result"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact> : <Fact label="Setup" read={read("setup")}>{trade.setup?.name ?? "–"}</Fact>}
+                <Fact label="In" read={read("entryAt")}><span className="mono">{trade.entryTime ?? "–"}</span></Fact>
+                <Fact label="Out" read={read("exitAt")}><span className="mono">{trade.exitTime ?? "–"}</span></Fact>
+                <Fact label="Account">{trade.account?.name ?? "–"}</Fact>
+                {trade.pips && (
+                  <>
+                    <Fact label="Risk"><span className="mono">{trade.pips.risk === null ? "–" : `${trade.pips.risk.toFixed(1)} pips`}</span></Fact>
+                    <Fact label="Setup" read={read("setup")}>{trade.setup?.name ?? "–"}</Fact>
+                  </>
+                )}
+                {read("instrument", "direction") && <Fact label="Instrument" read>{tradeName(trade, "–")}</Fact>}
+              </dl>
+            </Card>
+          </Section>
+          <Marks trade={trade} lists={lists} />
+        </div>
+      </div>
 
       <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} trade={trade} />
       <ConfirmSheet open={removing} title="Remove this trade?" message="It leaves the journal and the stats." confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
@@ -103,14 +144,18 @@ export function TradeDetail({ trade, lists }: Props) {
 /** The planned trade this one came from. */
 function PlanBehind({ plan }: { plan: PlanView }) {
   return (
-    <section aria-label="The plan" className="space-y-1.5">
-      <SectionLabel>The plan</SectionLabel>
-      <Card className="space-y-4 p-4">
-        <PlanFacts plan={plan} />
-        <ShotGrid shots={plan.screenshots} />
-        <Button variant="quiet" href={`/track/trading/plan/${plan.id}`}>Open the plan</Button>
-      </Card>
-    </section>
+    <Section label="The plan" title="The plan behind it" className="max-desk:order-2">
+      <ListGroup label="The plan">
+        <ListRow
+          href={`/track/trading/plan/${plan.id}`}
+          chevron={false}
+          leading={<DirectionTile direction={plan.direction} plan />}
+          title={[tradeName(plan, "Planned trade"), plan.setup?.name].filter(Boolean).join(", ")}
+          subtitle={plan.belief ? <span className="line-clamp-3">“{plan.belief}”</span> : "Open the plan"}
+          after={<PlanBadge status={plan.status} />}
+        />
+      </ListGroup>
+    </Section>
   );
 }
 
@@ -142,28 +187,37 @@ function Marks({ trade, lists }: { trade: TradeView; lists: TradingLists }) {
   const tagNames = (polarity: "mistake" | "positive") => lists.tags.filter((tag) => tag.polarity === polarity).map((tag) => tag.name);
   const usedTags = (polarity: "mistake" | "positive") => trade.tags.filter((tag) => tag.polarity === polarity).map((tag) => tag.name);
   const ruleNames = withUsed(lists.rules.map((rule) => rule.name), trade.rules.map((rule) => rule.name));
+  const broken = marks.rules.filter((mark) => mark.result === "broken").length;
   return (
-    <section aria-label="Tags and rules" className="space-y-1.5">
-      <SectionLabel>Tags and rules</SectionLabel>
-      <Card className="space-y-3 p-4">
-        <ChipGroup legend="Mistakes" options={withUsed(tagNames("mistake"), usedTags("mistake"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />
-        <ChipGroup legend="Done well" options={withUsed(tagNames("positive"), usedTags("positive"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />
-        <ChipGroup legend="Emotions" options={withUsed(lists.emotions.map((e) => e.name), trade.emotions.map((e) => e.name))} selected={marks.emotions} onToggle={(name) => save({ emotions: flip(marks.emotions, name) })} />
-        {ruleNames.length === 0 ? (
-          <p className="text-small text-ink-2">Add your rules under Accounts, tags and rules to mark them here.</p>
-        ) : (
-          ruleNames.map((rule) => (
-            <SegmentedControl<RuleChoice>
-              key={rule}
-              name={`rule-${rule}`}
-              legend={rule}
-              options={[{ value: "none", label: "Not checked" }, { value: "followed", label: "Followed" }, { value: "broken", label: "Broken" }]}
-              value={marks.rules.find((mark) => mark.rule === rule)?.result ?? "none"}
-              onChange={(choice) => markRule(rule, choice)}
-            />
-          ))
-        )}
-      </Card>
-    </section>
+    <>
+      <Section label="Rules" aside={broken > 0 && <Badge tone="danger">{broken} broken</Badge>} className="max-desk:order-5">
+        <Card className="flex flex-col divide-y divide-line px-5 py-1">
+          {ruleNames.length === 0 ? (
+            <p className="py-4 text-sm text-ink-2">Add your rules under Accounts, tags and rules to mark them here.</p>
+          ) : (
+            ruleNames.map((rule) => (
+              <div key={rule} className="py-4">
+                <p aria-hidden className="mb-2 font-medium wrap-anywhere">{rule}</p>
+                <SegmentedControl<RuleChoice>
+                  name={`rule-${rule}`}
+                  legend={rule}
+                  hideLegend
+                  options={[{ value: "none", label: "Not checked" }, { value: "followed", label: "Followed" }, { value: "broken", label: "Broken" }]}
+                  value={marks.rules.find((mark) => mark.rule === rule)?.result ?? "none"}
+                  onChange={(choice) => markRule(rule, choice)}
+                />
+              </div>
+            ))
+          )}
+        </Card>
+      </Section>
+      <Section label="Tags" className="max-desk:order-6">
+        <Card className="flex flex-col gap-4 p-5">
+          <ChipGroup legend="Mistakes" options={withUsed(tagNames("mistake"), usedTags("mistake"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />
+          <ChipGroup legend="Done well" options={withUsed(tagNames("positive"), usedTags("positive"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />
+          <ChipGroup legend="Emotions" options={withUsed(lists.emotions.map((e) => e.name), trade.emotions.map((e) => e.name))} selected={marks.emotions} onToggle={(name) => save({ emotions: flip(marks.emotions, name) })} />
+        </Card>
+      </Section>
+    </>
   );
 }

@@ -2,8 +2,6 @@
 
 import { ImagePlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Button } from "@/components/Button";
-import { IconButton } from "@/components/IconButton";
 import { uploadImage } from "@/lib/upload";
 import { newScreenshotUploadUrl } from "@/server/actions/trading";
 import type { NewImage } from "@/server/services/trading-shared";
@@ -37,23 +35,15 @@ export function useNewShots() {
 export function PickedShots({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div role="group" aria-label="Screenshots" className="space-y-2">
-      <p aria-hidden className="text-label text-ink-3">Screenshots</p>
-      {files.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 desk:grid-cols-3">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${file.lastModified}-${index}`} className="relative">
-              <Preview file={file} alt={`Screenshot ${index + 1} to add`} />
-              <IconButton
-                label={`Remove screenshot ${index + 1}`}
-                onClick={() => onChange(files.filter((_, i) => i !== index))}
-                icon={<X aria-hidden strokeWidth={1.75} className="size-5" />}
-                className="absolute right-1 top-1 bg-surface"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+    <div role="group" aria-label="Screenshots" className="grid grid-cols-3 gap-3">
+      {files.map((file, index) => (
+        <div key={`${file.name}-${file.lastModified}-${index}`} className="relative">
+          <Preview file={file} alt={`Screenshot ${index + 1} to add`} />
+          <button type="button" aria-label={`Remove screenshot ${index + 1}`} onClick={() => onChange(files.filter((_, i) => i !== index))} className="absolute -right-3 -top-3 grid size-11 place-items-center">
+            <span className="grid size-7 place-items-center rounded-full bg-ink text-surface"><X aria-hidden strokeWidth={2.2} className="size-4" /></span>
+          </button>
+        </div>
+      ))}
       <input
         ref={input}
         type="file"
@@ -66,10 +56,14 @@ export function PickedShots({ files, onChange }: { files: File[]; onChange: (fil
           e.target.value = "";
         }}
       />
-      <Button variant="quiet" onClick={() => input.current?.click()}>
-        <ImagePlus aria-hidden strokeWidth={1.75} className="size-4" />
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        className={`flex min-h-20 items-center justify-center gap-2 rounded-field border border-dashed border-ink-3 px-3 text-sm font-medium transition-colors duration-fast hover:border-accent ${files.length === 0 ? "col-span-3" : files.length % 3 === 1 ? "col-span-2" : ""}`}
+      >
+        <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />
         Add screenshots
-      </Button>
+      </button>
     </div>
   );
 }
@@ -82,5 +76,5 @@ function Preview({ file, alt }: { file: File; alt: string }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
   // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={image} alt={alt} className="aspect-video w-full rounded-control border border-line object-cover" />;
+  return <img ref={image} alt={alt} className="h-20 w-full rounded-field border border-line object-cover" />;
 }

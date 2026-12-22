@@ -6,6 +6,7 @@ import { Chip } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
+import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { forexPnl, formatPips, parsePair, tradePips, typedPrice } from "@/lib/forex";
 import { DIRECTIONS, DIRECTION_LABELS, formatPnl, KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type Direction, type TradeKind } from "@/lib/trading";
@@ -40,7 +41,7 @@ export function TradeSheet({ open, onClose, trade, ...rest }: Props) {
       locked={saving}
       title={trade ? "Edit trade" : "Log a trade"}
       detent="large"
-      primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, disabled: saving }}
+      primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}
     >
       {open && <TradeForm trade={trade} onClose={onClose} saving={saving} setSaving={setSaving} {...rest} />}
     </Sheet>
@@ -144,6 +145,7 @@ function TradeForm({ trade, plan, day, lists, kind: startKind = "live", onClose,
         toast("Trade logged, queued for Claude's review");
         onCreated?.(result.data.id);
       }
+      pressField();
       onClose();
     } catch {
       setError("Couldn't save the trade. Check your connection.");
@@ -154,21 +156,26 @@ function TradeForm({ trade, plan, day, lists, kind: startKind = "live", onClose,
 
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
-    <form id={FORM_ID} onSubmit={save} className="space-y-4">
+    <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
       {error && <FieldError>{error}</FieldError>}
-      {!trade && <p className="text-small text-ink-2">Fill in what you know. A screenshot alone is enough.</p>}
+      {!trade && (
+        <div>
+          <PickedShots files={shots} onChange={setShots} />
+          <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. Everything below can wait.</p>
+        </div>
+      )}
       {plan && (
         <p className="text-small text-ink-2">
           Filled in from your plan. Already in the journal?{" "}
-          <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent-text underline">Link it on the plan&apos;s page</Link>.
+          <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent underline">Link it on the plan&apos;s page</Link>.
         </p>
       )}
-      <SegmentedControl name="trade-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-      <SegmentedControl name="trade-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
-      <SegmentedControl name="trade-direction" legend="Direction" options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
+      <SegmentedControl name="trade-kind" legend="Type" hideLegend options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
+      <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+      <SegmentedControl name="trade-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
-        <Field label={forex ? "Size (lots)" : "Size (contracts)"} {...decimal} {...bind("size")} />
+        <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
       </div>
       {accounts.length > 0 && (
         <Field as="select" label="Account" {...bind("accountId")}>
@@ -204,7 +211,6 @@ function TradeForm({ trade, plan, day, lists, kind: startKind = "live", onClose,
           <ChipGroup legend="Tags" options={lists.tags.map((tag) => tag.name)} selected={tags} onToggle={toggle(setTags)} />
           <ChipGroup legend="Emotions" options={lists.emotions.map((emotion) => emotion.name)} selected={emotions} onToggle={toggle(setEmotions)} />
           <Field as="textarea" label="Comment" rows={3} maxLength={4000} {...bind("comment")} />
-          <PickedShots files={shots} onChange={setShots} />
         </>
       )}
     </form>
@@ -229,7 +235,7 @@ function ForexLine({ prices, size, currency, typedPnl }: { prices: Parameters<ty
   ].filter(Boolean);
   const canWorkOut = currency === pair.base || currency === pair.quote;
   return (
-    <div className="text-small space-y-1 text-ink-2" aria-live="polite">
+    <div className="text-small row flex flex-col gap-1 rounded-field px-4 py-3 text-ink-2" aria-live="polite">
       {parts.length > 0 && <p className="mono">{parts.join(" · ")}</p>}
       {!typedPnl && pnl !== null && <p>P&amp;L left empty: worked out as {formatPnl(pnl, currency)}.</p>}
       {!typedPnl && !canWorkOut && <p>{pair.base}{pair.quote} can&apos;t be worked out in {currency}, so type the P&amp;L.</p>}
@@ -241,10 +247,10 @@ export function ChipGroup({ legend, options, selected, onToggle }: { legend: str
   if (options.length === 0) return null;
   return (
     <div role="group" aria-label={legend}>
-      <p aria-hidden className="text-label text-ink-3">{legend}</p>
-      <div className="flex flex-wrap gap-x-1.5">
+      <p aria-hidden className="text-field-label mb-1.5">{legend}</p>
+      <div className="flex flex-wrap gap-2">
         {options.map((name) => (
-          <Chip key={name} kind="choice" selected={selected.includes(name)} onClick={() => onToggle(name)}>
+          <Chip key={name} selected={selected.includes(name)} onClick={() => onToggle(name)}>
             {name}
           </Chip>
         ))}

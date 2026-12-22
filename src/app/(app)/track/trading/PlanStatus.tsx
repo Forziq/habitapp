@@ -7,6 +7,7 @@ import { Chip } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
+import { shortDate } from "@/lib/dates";
 import {
   PLAN_REASONS,
   PLAN_STATUSES,
@@ -16,6 +17,7 @@ import {
   type MissedPlanStatus,
   type PlanStatus,
   type PriceAfter,
+  tradeName,
 } from "@/lib/trading";
 import { keepWaiting, updatePlan } from "@/server/actions/trading";
 import type { PlanRow } from "@/server/services/trade-plans";
@@ -32,19 +34,22 @@ export function OutcomeFields({ status, reason, onReason, priceAfter, onPriceAft
 }) {
   return (
     <>
-      <div role="group" aria-label="Common reasons">
-        <Field id="plan-reason" label="Reason (optional)" maxLength={300} autoComplete="off" value={reason} onChange={(e) => onReason(e.target.value)} />
-        <div className="mt-1 flex flex-wrap gap-x-1.5">
-          {PLAN_REASONS[status].map((text) => (
-            <Chip key={text} kind="choice" selected={reason === text} onClick={() => onReason(reason === text ? "" : text)}>{text}</Chip>
-          ))}
+      <div role="group" aria-label="Common reasons" className="flex flex-col gap-2.5">
+        <div>
+          <p aria-hidden className="text-field-label mb-1.5">Why</p>
+          <div className="flex flex-wrap gap-2">
+            {PLAN_REASONS[status].map((text) => (
+              <Chip key={text} selected={reason === text} onClick={() => onReason(reason === text ? "" : text)}>{text}</Chip>
+            ))}
+          </div>
         </div>
+        <Field id="plan-reason" label="In your words" maxLength={300} autoComplete="off" placeholder="Optional" value={reason} onChange={(e) => onReason(e.target.value)} />
       </div>
       <div role="group" aria-label="What price did afterwards">
-        <p aria-hidden className="text-label text-ink-3">What price did afterwards (optional)</p>
-        <div className="flex flex-wrap gap-x-1.5">
+        <p aria-hidden className="text-field-label mb-1.5">What price did afterwards</p>
+        <div className="flex flex-wrap gap-2">
           {PRICE_AFTER.map((value) => (
-            <Chip key={value} kind="choice" selected={priceAfter === value} onClick={() => onPriceAfter(priceAfter === value ? null : value)}>{PRICE_AFTER_LABELS[value]}</Chip>
+            <Chip key={value} selected={priceAfter === value} onClick={() => onPriceAfter(priceAfter === value ? null : value)}>{PRICE_AFTER_LABELS[value]}</Chip>
           ))}
         </div>
       </div>
@@ -56,7 +61,7 @@ const OUTCOME_FORM = "plan-outcome-form";
 
 function OutcomeSheet({ plan, status, onClose, onDone }: { plan: PlanRow; status: MissedPlanStatus | null; onClose: () => void; onDone?: () => void }) {
   return (
-    <Sheet open={status !== null} onClose={onClose} title={status ? PLAN_STATUS_LABELS[status] : ""} primaryAction={{ label: "Save", form: OUTCOME_FORM }}>
+    <Sheet open={status !== null} onClose={onClose} title={status ? PLAN_STATUS_LABELS[status] : ""} intro={`${tradeName(plan, "Planned trade")}, ${shortDate(plan.day)}`} primaryAction={{ label: "Save", form: OUTCOME_FORM }}>
       {status && <OutcomeForm plan={plan} status={status} onClose={onClose} onDone={onDone} />}
     </Sheet>
   );
@@ -82,7 +87,7 @@ function OutcomeForm({ plan, status, onClose, onDone }: { plan: PlanRow; status:
   }
 
   return (
-    <form id={OUTCOME_FORM} onSubmit={save} className="space-y-4">
+    <form id={OUTCOME_FORM} onSubmit={save} className="flex flex-col gap-4">
       {error && <FieldError>{error}</FieldError>}
       <OutcomeFields status={status} reason={reason} onReason={setReason} priceAfter={priceAfter} onPriceAfter={setPriceAfter} />
     </form>
@@ -121,16 +126,16 @@ export function PlanStatusButtons({ plan, lists, ask = false, onDone }: { plan: 
   return (
     <div>
       {ask ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 gap-2.5">
           {(["filled", "not_filled", "skipped"] as const).map((status) => (
-            <Button key={status} variant="quiet" disabled={pending} onClick={() => choose(status)}>{PLAN_STATUS_LABELS[status]}</Button>
+            <Button key={status} variant="quiet" size="small" disabled={pending} onClick={() => choose(status)}>{PLAN_STATUS_LABELS[status]}</Button>
           ))}
-          <Button variant="quiet" disabled={pending} onClick={() => run(() => keepWaiting(plan.id), "Moved to today")}>Still waiting</Button>
+          <Button variant="ghost" size="small" disabled={pending} onClick={() => run(() => keepWaiting(plan.id), "Moved to today")} className="col-span-3">Still waiting</Button>
         </div>
       ) : (
-        <div role="group" aria-label="Status" className="flex flex-wrap gap-x-1.5">
+        <div role="group" aria-label="Status" className="flex flex-wrap gap-2">
           {PLAN_STATUSES.map((status) => (
-            <Chip key={status} kind="choice" selected={plan.status === status} onClick={() => choose(status)}>{PLAN_STATUS_LABELS[status]}</Chip>
+            <Chip key={status} selected={plan.status === status} onClick={() => choose(status)}>{PLAN_STATUS_LABELS[status]}</Chip>
           ))}
         </div>
       )}

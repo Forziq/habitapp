@@ -1,30 +1,33 @@
 "use client";
 
-import { FileUp, Trash2 } from "lucide-react";
+import { CircleAlert, FileUp, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
+import { Card } from "@/components/Card";
 import { Field } from "@/components/Field";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts, shortDate } from "@/lib/dates";
 import { DATE_ORDERS, DATE_ORDER_LABELS, PRESETS, PRESET_INFO, type CsvMapping } from "@/lib/trade-csv";
-import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type TradeKind } from "@/lib/trading";
+import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, parseMoney, type TradeKind } from "@/lib/trading";
 import { commitImport, deleteTemplate, previewImport, saveTemplate } from "@/server/actions/trading";
 import type { ImportItem, ImportPreview, ImportReport, TemplateView } from "@/server/services/trade-import";
 import type { TradingLists } from "@/server/services/trading";
+import { DirectionTile, Fact, Pnl } from "../shared";
 
 type Props = { templates: TemplateView[]; accounts: TradingLists["accounts"]; imports: ImportItem[] };
 type File_ = { name: string; csv: string };
 
 const EMPTY: CsvMapping = { mode: "sides", instrument: "", size: "", fees: [], feesSigned: false, dateOrder: "ymd", timeZone: "Europe/Dublin" };
 const SHOWN_ROWS = 20;
+const STEPS = ["File", "Columns", "Check", "Done"];
 
 const SIDES: [keyof CsvMapping, string, boolean][] = [
   ["direction", "Direction (long or short)", true],
@@ -116,33 +119,95 @@ export function ImportView({ templates, accounts, imports }: Props) {
     <ColumnSelect key={key} id={`column-${key}`} label={label} required={required} headers={preview?.headers ?? []} value={(mapping[key] as string | undefined) ?? ""} onChange={(value) => change({ [key]: value || undefined })} />
   );
 
+  const currency = accounts.find((account) => account.id === accountId)?.currency ?? "USD";
+  const step = report ? 3 : !preview ? 0 : preview.mapping && !changed ? 2 : 1;
+  const rows = preview?.rows.filter((row) => row.trade) ?? [];
+  const fresh = rows.filter((row) => row.status !== "duplicate");
+
   return (
-    <div className="space-y-5 desk:max-w-3xl">
-      <PageHeader title="Import trades" back={{ href: "/track/trading", label: "Trading" }} />
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Import trades" back={{ href: "/track/trading", label: "Trading" }} subtitle={file ? `${file.name}, ${preview?.counts.rows ?? 0} rows` : undefined} />
       <input ref={input} type="file" accept=".csv,text/csv,text/plain" aria-label="Choose a CSV file" className="hidden" onChange={(e) => choose(e.target.files?.[0])} />
-      <Card className="space-y-3 p-4">
-        <p>{file ? <><span className="font-semibold">{file.name}</span>, {preview?.counts.rows} rows</> : "Choose the CSV your platform exports. You see every row before anything is saved."}</p>
-        <Button variant={file ? "quiet" : "primary"} disabled={pending} onClick={() => input.current?.click()}>
-          <FileUp aria-hidden strokeWidth={1.75} className="size-4" />
-          {file ? "Choose another file" : "Choose a CSV"}
-        </Button>
-      </Card>
+      <ol aria-label="Steps" className="grid grid-cols-4 gap-2">
+        {STEPS.map((name, index) => (
+          <li key={name} aria-current={index === step ? "step" : undefined} className={`border-b-[3px] pb-2.5 text-sm ${index === step ? "border-accent font-semibold" : `text-ink-2 ${index < step ? "border-ink" : "border-track"}`}`}>
+            <span className="mono mr-1.5">{index + 1}</span>
+            {name}
+          </li>
+        ))}
+      </ol>
 
       {report && (
-        <Card as="section" aria-label="Import report" className="space-y-3 p-4">
-          <h2 className="text-head">Imported {report.imported} {report.imported === 1 ? "trade" : "trades"}</h2>
-          <p className="text-ink-2">{report.counts.duplicate} skipped as already in the journal, {report.counts.error} with problems. Each new trade is queued for Claude&apos;s review.</p>
+        <Card as="section" hero aria-label="Import report" className="flex flex-col gap-5 p-5 desk:max-w-xl desk:p-8">
+          <h2 className="flex items-end gap-4">
+            <span className="mono text-[5rem] font-medium leading-none">{report.imported}</span>
+            <span className="pb-1.5 text-lg font-medium leading-6">{report.imported === 1 ? "trade" : "trades"}<br />imported</span>
+          </h2>
+          <dl className="grid grid-cols-2 gap-3">
+            <Fact label="Skipped"><span className="mono text-xl">{report.counts.duplicate}</span><span className="text-small block font-normal text-ink-2">already there</span></Fact>
+            <Fact label="Left out"><span className="mono text-xl">{report.counts.error}</span><span className="text-small block font-normal text-ink-2">with problems</span></Fact>
+          </dl>
           <Problems rows={report.rows} />
-          <Button onClick={() => router.push("/track/trading?days=all")}>See the trades</Button>
+          <p className="text-small text-ink-2">Each new trade is queued for Claude&apos;s review.</p>
+          <div className="flex gap-3">
+            <Button variant="quiet" disabled={pending} onClick={() => input.current?.click()} className="flex-1 px-3!">Another file</Button>
+            <Button onClick={() => router.push("/track/trading?days=all")} className="flex-1 px-3!">See the trades</Button>
+          </div>
         </Card>
       )}
 
       {preview && (
-        <>
-          <section aria-label="Columns" className="space-y-1.5">
-            <SectionLabel trailing={preview.preset && <Badge>{PRESET_INFO[preview.preset].label}</Badge>}>Columns</SectionLabel>
-            <Card className="space-y-4 p-4">
-              {preview.mapping === null && <p className="text-ink-2">These columns are new to the app. Say what each one holds.</p>}
+        <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
+          {preview.mapping && !changed && (
+            <section aria-label="Preview" className="flex min-w-0 flex-col gap-6 desk:order-2">
+              {preview.counts.error > 0 && (
+                <Section label="To fix" node="filled" aside={<span className="mono">{preview.counts.error}</span>}>
+                  <Card className="p-5"><Problems rows={preview.rows} /></Card>
+                </Section>
+              )}
+              <Section label="New" aside={<span className="mono">{preview.counts.new}</span>}>
+                {fresh.length === 0 ? (
+                  <p className="glass rounded-panel p-5 text-sm text-ink-2">Every row is in the journal already.</p>
+                ) : (
+                  <ListGroup label="Rows">
+                    {fresh.slice(0, SHOWN_ROWS).map(({ row, trade }) => {
+                      const at = instantParts(trade!.entryAt);
+                      const pnl = parseMoney(trade!.pnl);
+                      return (
+                        <ListRow
+                          key={row}
+                          leading={<DirectionTile direction={trade!.direction === "short" ? "short" : "long"} />}
+                          title={<>{trade!.instrument} <span className="font-normal text-ink-2">{trade!.direction}</span></>}
+                          subtitle={`${shortDate(at.date)} ${at.time} · size ${trade!.size} · fees ${trade!.fees}`}
+                          after={pnl !== null ? <Pnl minor={pnl} currency={currency} /> : <span className="text-ink-2">{trade!.exitAt ? "–" : "Open"}</span>}
+                        />
+                      );
+                    })}
+                  </ListGroup>
+                )}
+                {fresh.length > SHOWN_ROWS && <p className="text-small text-ink-2">The first {SHOWN_ROWS} rows.</p>}
+              </Section>
+              {preview.counts.duplicate > 0 && (
+                <p className="glass rounded-panel p-5 text-sm text-ink-2">
+                  {preview.counts.duplicate} {preview.counts.duplicate === 1 ? "row matches a trade" : "rows match trades"} already in the journal, left alone.
+                </p>
+              )}
+              <Button disabled={preview.counts.new === 0} working={pending} onClick={commit}>
+                {pending ? "Importing…" : `Import ${preview.counts.new} ${preview.counts.new === 1 ? "trade" : "trades"}`}
+              </Button>
+              <Card as="section" aria-label="Save as a template" className="flex flex-col gap-3 p-5">
+                <div className="flex items-end gap-3">
+                  <Field id="template-name" label="Keep this column set-up as" maxLength={60} autoComplete="off" value={templateName} onChange={(e) => setTemplateName(e.target.value)} className="flex-1" />
+                  <Button variant="quiet" aria-label="Save as a template" disabled={pending || !templateName.trim()} onClick={save}>Save</Button>
+                </div>
+                <p className="text-small text-ink-2">Files with the same columns use it by themselves.</p>
+              </Card>
+            </section>
+          )}
+
+          <Section label="Columns" node={step === 1 ? "filled" : "open"} aside={preview.preset && <Badge>{PRESET_INFO[preview.preset].label}</Badge>}>
+            <Card className="flex flex-col gap-4 p-5 desk:p-6">
+              {preview.mapping === null && <p className="text-sm text-ink-2">These columns are new to the app. Say what each one holds.</p>}
               <SegmentedControl name="import-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => { setSource(value); setChanged(true); }} />
               <SegmentedControl name="import-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
               <Field as="select" id="import-account" label="Account" value={accountId ?? ""} onChange={(e) => { setAccountId(e.target.value ? Number(e.target.value) : null); setChanged(true); }}>
@@ -191,94 +256,65 @@ export function ImportView({ templates, accounts, imports }: Props) {
                 ))}
               </datalist>
               <div className="flex items-center gap-3">
-                <span aria-hidden className="flex-1">Fees are negative in the file</span>
+                <span aria-hidden className="flex-1 font-medium">Fees are negative in the file</span>
                 <Toggle id="fees-signed" label="Fees are negative in the file" checked={mapping.feesSigned} onChange={(feesSigned) => change({ feesSigned })} />
               </div>
-              {changed && <Button disabled={pending} onClick={check}>Check the rows</Button>}
+              {changed && <Button working={pending} onClick={check}>{pending ? "Checking…" : "Check the rows"}</Button>}
+              <Button variant="ghost" size="small" disabled={pending} onClick={() => input.current?.click()} className="self-center">Choose another file</Button>
             </Card>
-          </section>
+          </Section>
+        </div>
+      )}
 
-          {preview.mapping && !changed && (
-            <section aria-label="Preview" className="space-y-1.5">
-              <SectionLabel>Preview</SectionLabel>
-              <Card className="space-y-3 p-4">
-                <p>
-                  <span className="font-semibold">{preview.counts.new} new</span>, {preview.counts.duplicate} already in the journal, {preview.counts.error} with problems.
-                </p>
-                <Problems rows={preview.rows} />
-                <Button disabled={pending || preview.counts.new === 0} onClick={commit}>
-                  Import {preview.counts.new} {preview.counts.new === 1 ? "trade" : "trades"}
-                </Button>
-              </Card>
-              <ListGroup label="Rows">
-                {preview.rows.filter((row) => row.trade).slice(0, SHOWN_ROWS).map(({ row, status, trade }) => (
+      {!preview && !report && (
+        <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
+          <Card className="p-5 desk:p-6">
+            <button type="button" disabled={pending} onClick={() => input.current?.click()} className="flex min-h-36 w-full flex-col items-center justify-center gap-3 rounded-button border border-dashed border-ink-3 font-medium transition-colors duration-fast hover:border-accent">
+              <FileUp aria-hidden strokeWidth={1.8} className="size-6" />
+              {pending ? "Reading…" : "Choose a CSV"}
+            </button>
+            <p className="text-small mt-3 text-ink-2">You see every row before anything is saved.</p>
+          </Card>
+          <Section label="Where to find the CSV">
+            <ListGroup label="Platforms">
+              {PRESETS.map((preset) => (
+                <ListRow key={preset} title={PRESET_INFO[preset].label} subtitle={PRESET_INFO[preset].how} />
+              ))}
+            </ListGroup>
+          </Section>
+          {templates.length > 0 && (
+            <Section label="Saved column set-ups">
+              <ListGroup label="Templates">
+                {templates.map((template) => (
                   <ListRow
-                    key={row}
-                    title={`${trade!.instrument} ${trade!.direction}`}
-                    subtitle={`${shortDate(instantParts(trade!.entryAt).date)} ${instantParts(trade!.entryAt).time} · size ${trade!.size} · fees ${trade!.fees}`}
-                    after={<span className="text-right"><span className="mono block">{trade!.pnl ?? (trade!.exitAt ? "–" : "Open")}</span>{status === "duplicate" && <span className="text-small block text-ink-2">In journal</span>}</span>}
+                    key={template.id}
+                    title={template.name}
+                    subtitle={`${SOURCE_LABELS[template.source]} · ${template.mapping.timeZone}`}
+                    trailing={
+                      <IconButton
+                        label={`Delete template ${template.name}`}
+                        onClick={() => startTransition(async () => {
+                          const result = await deleteTemplate(template.id);
+                          if (!result.ok) toast(result.error, { tone: "error" });
+                        })}
+                        icon={<Trash2 aria-hidden strokeWidth={1.8} className="size-4.5" />}
+                      />
+                    }
                   />
                 ))}
               </ListGroup>
-              {preview.rows.length > SHOWN_ROWS && <p className="text-small px-1 text-ink-2">The first {SHOWN_ROWS} rows.</p>}
-            </section>
+            </Section>
           )}
-
-          {preview.mapping && !changed && (
-            <Card as="section" aria-label="Save as a template" className="space-y-3 p-4">
-              <Field id="template-name" label="Template name" maxLength={60} autoComplete="off" value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
-              <Button variant="quiet" disabled={pending || !templateName.trim()} onClick={save}>Save as a template</Button>
-              <p className="text-small text-ink-2">Files with the same columns use it by themselves.</p>
-            </Card>
+          {imports.length > 0 && (
+            <Section label="Past imports">
+              <ListGroup label="Past imports">
+                {imports.map((one) => (
+                  <ListRow key={one.id} title={one.filename} subtitle={`${dayMonth(instantParts(one.createdAt).date)} · ${one.imported} imported, ${one.duplicates} skipped, ${one.problems.length} with problems`} />
+                ))}
+              </ListGroup>
+            </Section>
           )}
-        </>
-      )}
-
-      {!preview && (
-        <section aria-label="Where to find the CSV" className="space-y-1.5">
-          <SectionLabel>Where to find the CSV</SectionLabel>
-          <ListGroup label="Platforms">
-            {PRESETS.map((preset) => (
-              <ListRow key={preset} title={PRESET_INFO[preset].label} subtitle={PRESET_INFO[preset].how} />
-            ))}
-          </ListGroup>
-        </section>
-      )}
-
-      {templates.length > 0 && (
-        <section aria-label="Templates" className="space-y-1.5">
-          <SectionLabel>Templates</SectionLabel>
-          <ListGroup label="Templates">
-            {templates.map((template) => (
-              <ListRow
-                key={template.id}
-                title={template.name}
-                subtitle={`${SOURCE_LABELS[template.source]} · ${template.mapping.timeZone}`}
-                trailing={
-                  <IconButton
-                    label={`Delete template ${template.name}`}
-                    onClick={() => startTransition(async () => {
-                      const result = await deleteTemplate(template.id);
-                      if (!result.ok) toast(result.error, { tone: "error" });
-                    })}
-                    icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5" />}
-                  />
-                }
-              />
-            ))}
-          </ListGroup>
-        </section>
-      )}
-
-      {imports.length > 0 && (
-        <section aria-label="Past imports" className="space-y-1.5">
-          <SectionLabel>Past imports</SectionLabel>
-          <ListGroup label="Past imports">
-            {imports.map((one) => (
-              <ListRow key={one.id} title={one.filename} subtitle={`${dayMonth(instantParts(one.createdAt).date)} · ${one.imported} imported, ${one.duplicates} skipped, ${one.problems.length} with problems`} />
-            ))}
-          </ListGroup>
-        </section>
+        </div>
       )}
     </div>
   );
@@ -301,9 +337,12 @@ function Problems({ rows }: { rows: ImportPreview["rows"] }) {
   const problems = rows.filter((row) => row.status === "error");
   if (problems.length === 0) return null;
   return (
-    <ul aria-label="Problems" className="text-small space-y-1 text-ink-2">
+    <ul aria-label="Problems" className="flex flex-col gap-2 text-sm">
       {problems.slice(0, 10).map(({ row, error }) => (
-        <li key={row}>Row {row}: {error}</li>
+        <li key={row} className="flex gap-2 text-danger">
+          <CircleAlert aria-hidden strokeWidth={1.8} className="mt-0.5 size-4 shrink-0" />
+          <span>Row {row}: {error}</span>
+        </li>
       ))}
       {problems.length > 10 && <li>And {problems.length - 10} more.</li>}
     </ul>

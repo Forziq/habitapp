@@ -1,57 +1,74 @@
 import { Badge } from "@/components/Badge";
 import { ListRow } from "@/components/ListGroup";
-import { fullDate, shortDate } from "@/lib/dates";
+import { fullDate, shortDate, weekdayName } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
-import { KIND_LABELS, PLAN_STATUS_LABELS, tradeName } from "@/lib/trading";
+import { KIND_LABELS, PLAN_STATUS_LABELS, formatR, tradeName, type PlanStatus } from "@/lib/trading";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeRow } from "@/server/services/trading";
-import { Pnl, RValue } from "./shared";
+import { DirectionTile, Pnl } from "./shared";
 
 function Name({ item, fallback }: { item: TradeRow | PlanRow; fallback: string }) {
-  if (!item.instrument) return <span className="font-medium">{tradeName(item, fallback)}</span>;
-  return <span className="font-medium">{item.instrument} <span className="font-normal text-ink-2">{item.direction}</span></span>;
+  if (!item.instrument) return tradeName(item, fallback);
+  return <>{item.instrument} <span className="font-normal text-ink-2">{item.direction}</span></>;
 }
 
-/** "Mon 21 Dec", with the year for a date in another one, such as a backtest's. */
+/** "Friday 18", or the whole date for another year's, such as a backtest's. */
 export function dayTitle(day: string, today: string): string {
-  if (day === today) return "Today";
+  if (day === today) return `${weekdayName(day)} ${Number(day.slice(8))}, today`;
+  if (day.slice(0, 7) === today.slice(0, 7)) return `${weekdayName(day)} ${Number(day.slice(8))}`;
   return day.slice(0, 4) === today.slice(0, 4) ? shortDate(day) : fullDate(day);
 }
 
+const PLAN_TONES: Record<PlanStatus, "dashed" | "warn" | "good" | "neutral"> = { watching: "dashed", order_placed: "warn", filled: "good", not_filled: "neutral", skipped: "neutral" };
+
+export function PlanBadge({ status }: { status: PlanStatus }) {
+  return <Badge tone={PLAN_TONES[status]}>{PLAN_STATUS_LABELS[status]}</Badge>;
+}
+
 /** showDay: for a list that isn't grouped by day already. */
-export function TradeListRow({ trade, index, showDay, onClick }: { trade: TradeRow; index: number; showDay?: boolean; onClick?: () => void }) {
-  const details = [showDay && shortDate(trade.day), trade.kind !== "live" && KIND_LABELS[trade.kind], trade.entryTime, trade.setup, trade.reviewed && "reviewed"];
+export function TradeListRow({ trade, showDay, onClick }: { trade: TradeRow; showDay?: boolean; onClick?: () => void }) {
+  const result = [trade.pips !== null && formatPips(trade.pips), trade.r !== null && formatR(trade.r)].filter(Boolean).join(" · ");
   return (
     <ListRow
-      index={index}
-      {...(onClick ? { onClick } : { href: `/track/trading/${trade.id}` })}
+      {...(onClick ? { onClick } : { href: `/track/trading/${trade.id}`, chevron: false })}
+      leading={<DirectionTile direction={trade.direction} />}
       title={<Name item={trade} fallback="Trade" />}
       subtitle={
         <>
-          {details.filter(Boolean).join(" · ")}
-          {trade.missing.length > 0 && <Badge tone="warn" className="ml-1.5 first:ml-0">Needs details</Badge>}
+          {[showDay && shortDate(trade.day), trade.entryTime, trade.setup ?? "No setup yet"].filter(Boolean).join(" · ")}
+          {(trade.kind !== "live" || trade.missing.length > 0 || trade.reviewed) && (
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              {trade.kind !== "live" && <Badge tone="dashed">{KIND_LABELS[trade.kind]}</Badge>}
+              {trade.missing.length > 0 && <Badge tone="warn">Needs details</Badge>}
+              {trade.reviewed && <Badge tone="good">Reviewed</Badge>}
+            </span>
+          )}
         </>
       }
       after={
-        <span className="text-right">
+        <span className="shrink-0 text-right">
           <Pnl minor={trade.netMinor} currency={trade.currency} open={trade.open && trade.missing.length === 0} className="block" />
-          {trade.pips !== null && <span className="text-small mono block text-ink-2">{formatPips(trade.pips)}</span>}
-          {trade.r !== null && <span className="text-small block text-ink-2"><RValue r={trade.r} /></span>}
+          {result && <span className="mono block text-xs leading-5 text-ink-2">{result}</span>}
         </span>
       }
     />
   );
 }
 
-export function PlanListRow({ plan, index, onClick }: { plan: PlanRow; index: number; onClick?: () => void }) {
-  const status = plan.reason ? `${PLAN_STATUS_LABELS[plan.status]}: ${plan.reason}` : PLAN_STATUS_LABELS[plan.status];
+export function PlanListRow({ plan }: { plan: PlanRow }) {
   return (
     <ListRow
-      index={index}
-      {...(onClick ? { onClick, disclosure: true } : { href: `/track/trading/plan/${plan.id}` })}
+      href={`/track/trading/plan/${plan.id}`}
+      chevron={false}
+      leading={<DirectionTile direction={plan.direction} plan />}
       title={<Name item={plan} fallback="Planned trade" />}
-      subtitle={[plan.overdue ? "What happened?" : "Plan", plan.kind !== "live" && KIND_LABELS[plan.kind], status, plan.reviewed && "reviewed"].filter(Boolean).join(" · ")}
-      after={plan.entryPrice && <span className="mono text-small text-ink-2">{plan.entryPrice}</span>}
+      subtitle={
+        <>
+          {[plan.kind !== "live" && KIND_LABELS[plan.kind], plan.reason ?? plan.setup?.name ?? "Plan", plan.entryPrice && `entry ${plan.entryPrice}`].filter(Boolean).join(" · ")}
+          {plan.reviewed && <span className="mt-1 block"><Badge tone="good">Reviewed</Badge></span>}
+        </>
+      }
+      after={<PlanBadge status={plan.status} />}
     />
   );
 }

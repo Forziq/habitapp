@@ -264,8 +264,13 @@ export type StatLine = {
 
 export type StatGroup = StatLine & { key: string; label: string; enough: boolean };
 
+/** The running total after a trade, in minor units. */
+export type CurvePoint = { at: number; net: number; total: number };
+
 export type TradingStats = {
   overall: StatLine;
+  /** The running total, trade by trade, oldest first. */
+  curve: CurvePoint[];
   open: number;
   bySetup: StatGroup[];
   byWeekday: StatGroup[];
@@ -321,12 +326,20 @@ function group(trades: StatTrade[], keysOf: (t: StatTrade) => { key: string; lab
   return groups.sort((a, b) => b.trades - a.trades || a.label.localeCompare(b.label));
 }
 
+function runningTotal(closed: StatTrade[]): CurvePoint[] {
+  let total = 0;
+  return [...closed]
+    .sort((a, b) => a.entryAt.getTime() - b.entryAt.getTime())
+    .map((trade) => ({ at: trade.entryAt.getTime(), net: trade.net!, total: (total += trade.net!) }));
+}
+
 /** Win rate, average R, expectancy and P&L by setup, weekday, hour (Dublin, at entry), emotion and mood. */
 export function tradingStats(all: StatTrade[]): TradingStats {
   const closed = all.filter((t) => t.net !== null);
   const hourOrder = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
   return {
     overall: line(closed),
+    curve: runningTotal(closed),
     open: all.length - closed.length,
     bySetup: group(closed, (t) => [t.setup ? { key: t.setup, label: t.setup } : { key: "", label: "No setup" }]),
     byWeekday: group(

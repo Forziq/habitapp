@@ -1,25 +1,29 @@
 "use client";
 
-import { ChartNoAxesColumn, FileUp, History, Tags } from "lucide-react";
+import { CalendarSearch, ChartCandlestick, ChartNoAxesColumn, Coffee, FileUp, History, NotebookPen, Plus, Tags } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
+import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
 import { ListGroup, ListRow } from "@/components/ListGroup";
+import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
+import { Sheet } from "@/components/Sheet";
 import { shortDate } from "@/lib/dates";
 import { KIND_LABELS, LOGGED_SOURCES, NO_TRADE_LABELS, PLAN_STATUS_LABELS, SOURCE_LABELS, TRADE_KINDS, tradeName, type TradeKind } from "@/lib/trading";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradingLists } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
+import { FilterBar, type FilterGroup } from "./FilterBar";
 import { PlanSheet } from "./PlanForm";
 import { PlanStatusButtons } from "./PlanStatus";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
 import { SessionCard, sessionLine } from "./SessionCard";
-import { RANGES } from "./shared";
+import { netOf, Pnl, RANGES } from "./shared";
 import { TradeSheet } from "./TradeForm";
 import { WrapUpCard } from "./WrapUp";
 
@@ -37,133 +41,144 @@ type Props = {
   tag: string;
 };
 
-const linkClass = "text-small -my-3 flex min-h-11 min-w-11 items-center justify-center rounded-control px-1 font-semibold text-accent-text hover:underline";
-
-/** The trading journal: plans waiting for an answer, today, then the days, newest first. */
+/** The trading journal: today's session, plans waiting for an answer, then the days, newest first. */
 export function JournalView({ today, current, unanswered, days, next, lists, range, source, kind, tag }: Props) {
   const router = useRouter();
   const [logging, setLogging] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [other, setOther] = useState("");
-  const icon = { strokeWidth: 1.75, className: "size-5 text-ink-2", "aria-hidden": true } as const;
+  const [finding, setFinding] = useState(false);
   // Today's session and wrap-up have their own cards above, so today is listed for its plans and trades.
   const listed = days.filter((day) => day.date !== today || day.plans.length + day.trades.length > 0);
 
-  function filter(change: Record<string, string>) {
-    const query = new URLSearchParams(Object.entries({ days: range, source, kind, tag, ...change }).filter(([, value]) => value));
-    router.replace(`/track/trading?${query}`, { scroll: false });
-  }
+  const stats: MenuItem = { label: "Stats", icon: ChartNoAxesColumn, onSelect: () => router.push("/track/trading/stats") };
+  const importCsv: MenuItem = { label: "Import a CSV", icon: FileUp, onSelect: () => router.push("/track/trading/import") };
+  const rest: MenuItem[] = [
+    { label: "Backtests", icon: History, onSelect: () => router.push("/track/trading?kind=backtest") },
+    { label: "Accounts, tags and rules", icon: Tags, onSelect: () => router.push("/track/trading/lists") },
+    { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) },
+  ];
+  const plus = <Plus aria-hidden strokeWidth={2} className="size-4.5" />;
+  const filters: FilterGroup[] = [
+    { key: "days", legend: "Dates", options: RANGES.map(({ value, label }) => ({ value, label })), value: range },
+    { key: "source", legend: "Market", options: LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] })), value: source, none: "All markets" },
+    { key: "kind", legend: "Type", options: TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })), value: kind, none: "All types" },
+    { key: "tag", legend: "Tag", options: lists.tags.map(({ name }) => ({ value: name, label: name })), value: tag, none: "Any tag" },
+  ];
 
   return (
-    <div className="space-y-5 desk:max-w-3xl">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Trading"
         back={{ href: "/track", label: "Track" }}
+        actions={<Menu label="More" items={[stats, importCsv, ...rest]} />}
+        desktopActions={
+          <>
+            <Button variant="quiet" size="small" href="/track/trading/stats"><ChartNoAxesColumn aria-hidden strokeWidth={1.8} className="size-4.5" />Stats</Button>
+            <Button variant="quiet" size="small" href="/track/trading/import"><FileUp aria-hidden strokeWidth={1.8} className="size-4.5" />Import</Button>
+            <Menu label="More" items={rest} />
+          </>
+        }
       />
 
-      {unanswered.length > 0 && (
-        <section aria-label="What happened?" className="space-y-1.5">
-          <SectionLabel>What happened?</SectionLabel>
-          {unanswered.map((plan) => (
-            <Card key={plan.id} className="space-y-3 p-4">
-              <div>
-                <Link href={`/track/trading/plan/${plan.id}`} className="flex min-h-11 items-center font-semibold hover:underline">{tradeName(plan, "Planned trade")}</Link>
-                <p className="text-small text-ink-2">{[shortDate(plan.day), PLAN_STATUS_LABELS[plan.status], plan.entryPrice && `entry ${plan.entryPrice}`].filter(Boolean).join(" · ")}</p>
-              </div>
-              <PlanStatusButtons plan={plan} lists={lists} ask />
-            </Card>
-          ))}
-        </section>
-      )}
+      <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] desk:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <SessionCard day={current}>
+            <Button onClick={() => setLogging(true)} className="flex-1 px-3!">{plus}Log a trade</Button>
+            <Button variant="quiet" onClick={() => setPlanning(true)} className="flex-1 px-3!">Add plan</Button>
+          </SessionCard>
 
-      <SessionCard session={current.session} title="Today's session" trailing={<Link href={`/track/trading/day/${today}`} className={`ml-auto ${linkClass}`}>Open day</Link>}>
-        <Button onClick={() => setLogging(true)}>Log a trade</Button>
-        <Button variant="quiet" onClick={() => setPlanning(true)}>Add plan</Button>
-      </SessionCard>
-      <WrapUpCard day={current} isToday />
-
-      <ListGroup label="More">
-        <ListRow href="/track/trading/stats" leading={<ChartNoAxesColumn {...icon} />} title="Stats" />
-        <ListRow href="/track/trading?kind=backtest" leading={<History {...icon} />} title="Backtests" />
-        <ListRow href="/track/trading/import" leading={<FileUp {...icon} />} title="Import a CSV" />
-        <ListRow href="/track/trading/lists" leading={<Tags {...icon} />} title="Accounts, tags and rules" />
-      </ListGroup>
-
-      <section aria-label="Days" className="space-y-3">
-        <div className="grid grid-cols-2 gap-3 desk:grid-cols-4">
-          <Field as="select" id="filter-days" label="Dates" value={range} onChange={(e) => filter({ days: e.target.value })}>
-            {RANGES.map(({ value, label }) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </Field>
-          <Field as="select" id="filter-source" label="Market" value={source} onChange={(e) => filter({ source: e.target.value })}>
-            <option value="">All</option>
-            {LOGGED_SOURCES.map((value) => (
-              <option key={value} value={value}>{SOURCE_LABELS[value]}</option>
-            ))}
-          </Field>
-          <Field
-            as="select"
-            id="filter-kind"
-            label="Type"
-            value={kind}
-            // Backtests are dated by their chart, so picking them shows every date.
-            onChange={(e) => filter({ kind: e.target.value, ...(e.target.value === "backtest" && { days: "all" }) })}
-          >
-            <option value="">All</option>
-            {TRADE_KINDS.map((value) => (
-              <option key={value} value={value}>{KIND_LABELS[value]}</option>
-            ))}
-          </Field>
-          <Field as="select" id="filter-tag" label="Tag" value={tag} onChange={(e) => filter({ tag: e.target.value })}>
-            <option value="">All</option>
-            {lists.tags.map(({ id, name }) => (
-              <option key={id} value={name}>{name}</option>
-            ))}
-          </Field>
+          {unanswered.length > 0 && (
+            <section aria-label="What happened?" className="flex flex-col gap-3">
+              {unanswered.map((plan) => (
+                <Card key={plan.id} className="flex flex-col gap-3 bg-warn-soft! p-5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-title">What happened?</h2>
+                    <span className="text-small text-ink-2">{shortDate(plan.day)}</span>
+                  </div>
+                  <Link href={`/track/trading/plan/${plan.id}`} className="-my-2 flex min-h-11 items-center text-sm text-ink-2 hover:text-ink">
+                    {[tradeName(plan, "Planned trade"), plan.entryPrice && `entry ${plan.entryPrice}`, `was ${PLAN_STATUS_LABELS[plan.status].toLowerCase()}`].filter(Boolean).join(" · ")}
+                  </Link>
+                  <PlanStatusButtons plan={plan} lists={lists} ask />
+                </Card>
+              ))}
+            </section>
+          )}
+          <WrapUpCard day={current} isToday />
         </div>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (other) router.push(`/track/trading/day/${other}`);
-          }}
-          className="flex items-end gap-3"
-        >
-          <Field id="open-day" label="Open another day" type="date" figure required max={today} value={other} onChange={(e) => setOther(e.target.value)} className="flex-1 desk:max-w-xs" />
-          <Button type="submit" variant="quiet">Open</Button>
-        </form>
-        {listed.length === 0 ? (
-          <EmptyState title="Nothing here" message={source || kind || tag ? "Try another filter." : "Plan a trade, log one, or import a CSV from your platform."} />
-        ) : (
-          listed.map((day) => <DayGroup key={day.date} day={day} today={today} />)
-        )}
-        {next !== null && <p className="text-small px-1 text-ink-2">Showing the latest {days.reduce((sum, day) => sum + day.trades.length, 0)} trades. Pick a shorter range to see fewer.</p>}
-      </section>
 
+        <section aria-label="Days" className="flex min-w-0 flex-col gap-6">
+          <FilterBar path="/track/trading" groups={filters} />
+          {listed.length === 0 ? (
+            <EmptyState icon={ChartCandlestick} title="Nothing here" message={source || kind || tag ? "Try another filter." : undefined}>
+              {!source && !kind && !tag && (
+                <>
+                  <Button variant="quiet" onClick={() => setLogging(true)}>Log a trade</Button>
+                  <Button variant="ghost" href="/track/trading/import">Import a CSV</Button>
+                </>
+              )}
+            </EmptyState>
+          ) : (
+            listed.map((day, index) => <DayGroup key={day.date} day={day} today={today} first={index === 0} />)
+          )}
+          {next !== null && <p className="text-small text-ink-2">Showing the latest {days.reduce((sum, day) => sum + day.trades.length, 0)} trades. Pick a shorter range to see fewer.</p>}
+        </section>
+      </div>
+
+      <OpenDaySheet open={finding} today={today} onClose={() => setFinding(false)} />
       <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={kind || "live"} onCreated={(id) => router.push(`/track/trading/${id}`)} />
       <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={today} today={today} />
     </div>
   );
 }
 
-/** One day: its session plan, planned trades, trades and wrap-up, each a row that opens it. */
-function DayGroup({ day, today }: { day: DayView; today: string }) {
+const DAY_FORM = "open-day-form";
+
+function OpenDaySheet({ open, today, onClose }: { open: boolean; today: string; onClose: () => void }) {
+  const router = useRouter();
+  const [date, setDate] = useState(today);
+  return (
+    <Sheet open={open} onClose={onClose} title="Open another day" primaryAction={{ label: "Open", form: DAY_FORM }}>
+      <form
+        id={DAY_FORM}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onClose();
+          router.push(`/track/trading/day/${date}`);
+        }}
+      >
+        <Field id="open-day" label="Day" type="date" figure required max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+      </form>
+    </Sheet>
+  );
+}
+
+/** One day: its session plan, planned trades, trades and wrap-up, each a row that opens it, with what it came to beside its name. */
+function DayGroup({ day, today, first }: { day: DayView; today: string; first: boolean }) {
   const { date, session, plans, trades, wrapUp } = day;
   const href = `/track/trading/day/${date}`;
   const title = dayTitle(date, today);
   const above = date === today;
-  const wrapped = wrapUp && (wrapUp.noTradesReason ? `No trades: ${NO_TRADE_LABELS[wrapUp.noTradesReason].toLowerCase()}` : wrapUp.comment || (wrapUp.screenshots.length > 0 ? "Screenshots" : null));
+  const [net] = netOf(trades).sums;
+  const line = (words: string) => <span className="line-clamp-2">{words}</span>;
+  const wrapped = wrapUp && !wrapUp.noTradesReason && (wrapUp.comment || (wrapUp.screenshots.length > 0 ? "Screenshots" : null));
   return (
-    <section aria-label={title} className="space-y-1.5">
-      <SectionLabel as="h3" trailing={<Link href={href} aria-label={`Open day: ${title}`} className={`ml-auto ${linkClass}`}>Open day</Link>}>
-        {title} · {session.trades} {session.trades === 1 ? "trade" : "trades"}
-      </SectionLabel>
+    <Section
+      label={title}
+      node={first ? "filled" : "open"}
+      title={<Link href={href} aria-label={`Open day: ${title}`} className="-my-3.5 flex min-h-11 items-center hover:text-ink">{title}</Link>}
+      aside={net && <Pnl {...net} className="text-sm" />}
+    >
       <ListGroup label={title}>
-        {!above && (session.plan || session.bias || session.mood) && <ListRow href={href} title={<span className="line-clamp-1">{session.plan ?? "Session"}</span>} subtitle={`Session plan · ${sessionLine(session)}`} />}
-        {plans.map((plan, index) => <PlanListRow key={`plan-${plan.id}`} plan={plan} index={Math.min(index, 12)} />)}
-        {trades.map((trade, index) => <TradeListRow key={trade.id} trade={trade} index={Math.min(index, 12)} />)}
-        {!above && wrapped && <ListRow href={href} title={<span className="line-clamp-1">{wrapped}</span>} subtitle={["Wrap-up", wrapUp?.noTradesReason && wrapUp.comment, wrapUp?.coach && "reviewed"].filter(Boolean).join(" · ")} />}
+        {!above && (session.plan || session.bias || session.mood) && <ListRow href={href} chevron={false} leading={<Mark Icon={NotebookPen} />} title={line(session.plan ?? "Session")} subtitle={sessionLine(session)} />}
+        {plans.map((plan) => <PlanListRow key={`plan-${plan.id}`} plan={plan} />)}
+        {trades.map((trade) => <TradeListRow key={trade.id} trade={trade} />)}
+        {!above && wrapUp?.noTradesReason && <ListRow href={href} chevron={false} leading={<Mark Icon={Coffee} />} title="No trades" subtitle={[NO_TRADE_LABELS[wrapUp.noTradesReason], wrapUp.comment].filter(Boolean).join(" · ")} />}
+        {!above && wrapped && <ListRow href={href} chevron={false} leading={<Mark Icon={NotebookPen} />} title={line(wrapped)} subtitle={wrapUp?.coach ? "Wrap-up · reviewed" : "Wrap-up"} />}
       </ListGroup>
-    </section>
+    </Section>
   );
+}
+
+function Mark({ Icon }: { Icon: typeof Coffee }) {
+  return <span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-4.5" /></span>;
 }

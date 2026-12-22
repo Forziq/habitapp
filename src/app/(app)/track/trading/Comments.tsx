@@ -1,9 +1,11 @@
 "use client";
 
+import { ArrowUp } from "lucide-react";
 import { useState, useTransition } from "react";
-import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
+import { buttonClass } from "@/components/Button";
+import { Card } from "@/components/Card";
 import { Field } from "@/components/Field";
+import { Section } from "@/components/Section";
 import { useToast } from "@/components/Toast";
 import { instantParts, shortDate } from "@/lib/dates";
 import type { ActionResult } from "@/server/actions/result";
@@ -26,20 +28,24 @@ export function CommentsCard({ comments, onAdd }: { comments: Comment[]; onAdd: 
   }
 
   return (
-    <section aria-label="Comments" className="space-y-1.5">
-      <SectionLabel>Comments</SectionLabel>
-      <Card className="space-y-3 p-4">
-        {comments.map((comment) => (
-          <div key={comment.id}>
-            <p className="whitespace-pre-line break-words">{comment.body}</p>
-            <p className="text-small text-ink-2">{shortDate(instantParts(comment.createdAt).date)} {instantParts(comment.createdAt).time}</p>
-          </div>
-        ))}
-        <form onSubmit={add} className="space-y-3">
-          <Field as="textarea" id="new-comment" label="Add a comment" rows={3} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
-          <Button type="submit" variant="quiet" disabled={pending || !body.trim()}>Save comment</Button>
+    <Section label="Comments">
+      <Card className="flex flex-col gap-4 p-5">
+        {comments.map((comment) => {
+          const { date, time } = instantParts(comment.createdAt);
+          return (
+            <div key={comment.id}>
+              <p className="whitespace-pre-line wrap-anywhere">{comment.body}</p>
+              <p className="text-small mt-0.5 text-ink-2">{shortDate(date)}, <span className="mono text-xs">{time}</span></p>
+            </div>
+          );
+        })}
+        <form onSubmit={add} className="flex items-end gap-2">
+          <Field as="textarea" id="new-comment" label="Add a comment" rows={1} maxLength={4000} placeholder="Add a comment…" value={body} onChange={(e) => setBody(e.target.value)} className="flex-1 [&_label]:sr-only [&_textarea]:field-sizing-content" />
+          <button type="submit" aria-label="Save comment" disabled={pending || !body.trim()} className={`${buttonClass("quiet")} size-12 px-0!`}>
+            <ArrowUp aria-hidden strokeWidth={2} className="size-5" />
+          </button>
         </form>
       </Card>
-    </section>
+    </Section>
   );
 }

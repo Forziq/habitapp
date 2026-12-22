@@ -1,12 +1,12 @@
 "use client";
 
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/Button";
-import { Card, SectionLabel } from "@/components/Card";
 import { Field } from "@/components/Field";
 import { IconButton } from "@/components/IconButton";
+import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { uploadImage } from "@/lib/upload";
@@ -16,11 +16,12 @@ import type { Screenshot } from "@/server/services/trading-shared";
 
 type UploadLink = () => Promise<ActionResult<{ url: string }>>;
 
-/** Saved screenshots. Tapping one shows it larger, with its comment and a delete button. */
-export function ShotGrid({ shots }: { shots: Screenshot[] }) {
+/** Saved screenshots. Tapping one shows it larger, with its comment and a delete button. lead: the first one gets the width on desktop. */
+export function ShotGrid({ shots, lead }: { shots: Screenshot[]; lead?: boolean }) {
   const toast = useToast();
   const [openId, setOpenId] = useState<number | null>(null);
-  const shown = shots.find((shot) => shot.id === openId);
+  const at = shots.findIndex((shot) => shot.id === openId);
+  const shown = shots[at];
 
   async function remove(id: number) {
     setOpenId(null);
@@ -33,27 +34,31 @@ export function ShotGrid({ shots }: { shots: Screenshot[] }) {
       {shots.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 desk:grid-cols-3">
           {shots.map((shot, index) => (
-            <li key={shot.id}>
-              <button type="button" onClick={() => setOpenId(shot.id)} className="block w-full overflow-hidden rounded-control border border-line">
+            <li key={shot.id} className={lead && index === 0 ? "col-span-full" : shots.length === 1 ? "col-span-full" : ""}>
+              <button type="button" onClick={() => setOpenId(shot.id)} className="block w-full overflow-hidden rounded-field border border-line bg-surface">
                 {/* Signed links change every few minutes, so next/image can't cache them. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shot.thumb} alt={`Screenshot ${index + 1}${shot.after ? ", after" : ""}`} width={shot.width} height={shot.height} loading="lazy" className="aspect-video w-full object-cover" />
+                <img src={lead && index === 0 ? shot.full : shot.thumb} alt={`Screenshot ${index + 1}${shot.after ? ", after" : ""}`} width={shot.width} height={shot.height} loading="lazy" className={`w-full ${lead && index === 0 ? "h-auto max-h-120 object-contain" : "aspect-3/2 object-cover"}`} />
               </button>
-              {shot.after && <p className="text-small mt-1 font-semibold">After</p>}
-              {shot.note && <p className="text-small mt-1 break-words text-ink-2">{shot.note}</p>}
+              {(shot.after || shot.note) && <p className="text-small mt-1.5 text-ink-2 wrap-anywhere">{[shot.after && "After", shot.note].filter(Boolean).join(" · ")}</p>}
             </li>
           ))}
         </ul>
       )}
-      <Sheet open={shown !== undefined} onClose={() => setOpenId(null)} title="Screenshot" cancelLabel="Close" detent="large">
+      <Sheet open={shown !== undefined} onClose={() => setOpenId(null)} title="Screenshot" heading={shown?.after ? "After" : "Screenshot"} intro={shots.length > 1 ? `${at + 1} of ${shots.length}` : undefined} wide>
         {shown && (
-          <div className="space-y-3">
+          <div className="flex flex-col gap-4">
             <a href={shown.full} target="_blank" rel="noreferrer" aria-label="Open full size" className="block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shown.full} alt="Screenshot, larger" width={shown.width} height={shown.height} className="h-auto w-full rounded-control" />
+              <img src={shown.full} alt="Screenshot, larger" width={shown.width} height={shown.height} className="h-auto max-h-[52dvh] w-full rounded-field border border-line object-contain" />
             </a>
-            <ShotNote key={shown.id} id={shown.id} note={shown.note} />
-            <IconButton label="Delete screenshot" onClick={() => remove(shown.id)} icon={<Trash2 aria-hidden strokeWidth={1.75} className="size-5" />} />
+            {shots.length > 1 && (
+              <div className="flex justify-between">
+                <IconButton label="Previous screenshot" disabled={at === 0} onClick={() => setOpenId(shots[at - 1].id)} icon={<ChevronLeft aria-hidden strokeWidth={1.8} className="size-5" />} />
+                <IconButton label="Next screenshot" disabled={at === shots.length - 1} onClick={() => setOpenId(shots[at + 1].id)} icon={<ChevronRight aria-hidden strokeWidth={1.8} className="size-5" />} />
+              </div>
+            )}
+            <ShotNote key={shown.id} id={shown.id} note={shown.note} onDelete={() => remove(shown.id)} />
           </div>
         )}
       </Sheet>
@@ -62,18 +67,17 @@ export function ShotGrid({ shots }: { shots: Screenshot[] }) {
 }
 
 /** The screenshots of something saved, and a button that adds more. afterLink adds the ones taken later. */
-export function ScreenshotsCard({ shots, link, afterLink }: { shots: Screenshot[]; link: UploadLink; afterLink?: UploadLink }) {
+export function ScreenshotsCard({ shots, link, afterLink, className }: { shots: Screenshot[]; link: UploadLink; afterLink?: UploadLink; className?: string }) {
   return (
-    <section aria-label="Screenshots" className="space-y-1.5">
-      <SectionLabel>Screenshots</SectionLabel>
-      <Card className="space-y-3 p-4">
-        <ShotGrid shots={shots} />
-        <div className="flex flex-wrap gap-2">
+    <Section label="Screenshots" className={className}>
+      <div className="flex flex-col gap-3">
+        {shots.length > 0 && <div className="desk:glass desk:rounded-panel desk:p-4"><ShotGrid shots={shots} lead={!afterLink} /></div>}
+        <div className="flex flex-wrap gap-3">
           <AddShots label="Add screenshots" inputLabel="Choose screenshots" link={link} />
           {afterLink && <AddShots label="Add an “after” screenshot" inputLabel="Choose “after” screenshots" link={afterLink} />}
         </div>
-      </Card>
-    </section>
+      </div>
+    </Section>
   );
 }
 
@@ -102,8 +106,8 @@ function AddShots({ label, inputLabel, link }: { label: string; inputLabel: stri
   return (
     <>
       <input ref={input} type="file" accept="image/*" multiple aria-label={inputLabel} onChange={(e) => add(e.target.files)} className="hidden" />
-      <Button variant="quiet" disabled={uploading} onClick={() => input.current?.click()}>
-        <ImagePlus aria-hidden strokeWidth={1.75} className="size-4" />
+      <Button variant="quiet" working={uploading} onClick={() => input.current?.click()} className="flex-1 px-3!">
+        <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5" />
         {uploading ? "Uploading…" : label}
       </Button>
     </>
@@ -111,7 +115,7 @@ function AddShots({ label, inputLabel, link }: { label: string; inputLabel: stri
 }
 
 /** The comment on one screenshot. */
-function ShotNote({ id, note }: { id: number; note: string | null }) {
+function ShotNote({ id, note, onDelete }: { id: number; note: string | null; onDelete: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [text, setText] = useState(note ?? "");
@@ -129,9 +133,15 @@ function ShotNote({ id, note }: { id: number; note: string | null }) {
   }
 
   return (
-    <form onSubmit={save} className="space-y-3">
-      <Field as="textarea" id="shot-note" label="Comment on this screenshot" rows={2} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
-      <Button type="submit" variant="quiet" disabled={pending || text.trim() === (note ?? "")}>Save comment</Button>
+    <form onSubmit={save} className="flex flex-col gap-4">
+      <Field id="shot-note" label="Comment on this screenshot" maxLength={500} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="flex gap-3">
+        <Button variant="danger" aria-label="Delete screenshot" onClick={onDelete} className="flex-1">
+          <Trash2 aria-hidden strokeWidth={1.8} className="size-4.5" />
+          Delete
+        </Button>
+        <Button type="submit" disabled={pending || text.trim() === (note ?? "")} className="flex-1">Save comment</Button>
+      </div>
     </form>
   );
 }
