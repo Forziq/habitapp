@@ -112,7 +112,7 @@ export function tradeName({ instrument, direction }: { instrument: string | null
   return [instrument ?? fallback, direction].filter(Boolean).join(" ");
 }
 
-/** Claude's review of a plan, a trade or a day: three short parts, about decisions and not results. */
+/** The review of a plan, a trade or a day: three short parts, about decisions and not results. */
 export type CoachReview = {
   wentWrong: string;
   didWell: string;
@@ -120,7 +120,14 @@ export type CoachReview = {
   /** What the screenshots didn't show clearly enough to fill in. */
   couldntRead: string | null;
   reviewedAt: string;
+  /** The OpenRouter model that wrote it. Claude did when there is none. */
+  model?: string;
+  /** There were screenshots, and that model can't see them. */
+  textOnly?: boolean;
 };
+
+/** Set when OpenRouter did a job in place of Claude. */
+export type ReviewOrigin = Required<Pick<CoachReview, "model" | "textOnly">>;
 
 export const CURRENCY_RE = /^[A-Z]{3}$/;
 const UNSIGNED_RE = /^\d+(\.\d+)?$/;

@@ -19,6 +19,7 @@ import * as sleep from "@/server/services/sleep";
 import { logStuck, stuckInput } from "@/server/services/stuck";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
+import { aiStatus } from "@/server/services/ai-spend";
 import * as inbox from "@/server/services/inbox";
 import * as calendars from "@/server/services/calendars";
 import { answerClassChanges, classAnswers, listClassChanges, type ClassChange } from "@/server/services/class-changes";
@@ -342,9 +343,17 @@ const screenshotOutput = z
   )
   .describe("thumb and full are links on this site, valid for about 10 minutes.") satisfies z.ZodType<Screenshot[]>;
 const coachOutput = z
-  .object({ wentWrong: z.string(), didWell: z.string(), nextTime: z.string(), couldntRead: z.string().nullable(), reviewedAt: z.string() })
+  .object({
+    wentWrong: z.string(),
+    didWell: z.string(),
+    nextTime: z.string(),
+    couldntRead: z.string().nullable(),
+    reviewedAt: z.string(),
+    model: z.string().optional().describe("The OpenRouter model that wrote it. Left out when Claude did."),
+    textOnly: z.boolean().optional().describe("That model couldn't see the screenshots."),
+  })
   .nullable()
-  .describe("Claude's review, kept apart from Egor's words.") satisfies z.ZodType<CoachReview | null>;
+  .describe("The review, kept apart from Egor's words. By Claude, unless model says otherwise.") satisfies z.ZodType<CoachReview | null>;
 const fromScreenshot = z.array(z.string()).describe("Fields Claude read from a screenshot and Egor hasn't changed.");
 const keysOf = (...groups: (Screenshot[] | undefined)[]) => groups.flatMap((shots) => shots?.map((shot) => shot.key) ?? []);
 
@@ -473,6 +482,7 @@ const dayOutput = z.object({
   trades: z.array(tradeRow),
   wrapUp: z
     .object({
+      id,
       comment: z.string().nullable().describe("Egor's own words."),
       noTradesReason: z.enum(NO_TRADE_REASONS).nullable(),
       screenshots: screenshotOutput,
@@ -1444,10 +1454,7 @@ export const operations: Operation[] = [
       day: dayOutput.nullable(),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
-    images: ({ item, trade, plan, day }) => [
-      ...(item?.photo ? [item.photo.key] : []),
-      ...keysOf(trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.wrapUp?.screenshots),
-    ],
+    images: aiQueue.jobImages,
     module: jobModule,
   }),
   operation({
@@ -1474,6 +1481,27 @@ export const operations: Operation[] = [
     run: ({ id: jobId, reason }) => ({ job: aiQueue.dismissJob(jobId, reason) }),
     log: ({ job }) => ({ action: "dismiss", entity: "ai_job", entityId: job.id, summary: `Dismissed “${job.type}”: ${job.error ?? ""}`.trim() }),
     module: jobModule,
+  }),
+  operation({
+    name: "get_ai_status",
+    title: "Get the OpenRouter status",
+    description:
+      "Whether Egor's own OpenRouter buttons are on, the model, and what they have cost this calendar month against his cap. Read only: he runs them, switches them and sets the cap in the app.",
+    method: "GET",
+    path: "/ai-status",
+    input: z.strictObject({}),
+    output: z.object({
+      available: z.boolean().describe("The server has an OpenRouter key."),
+      on: z.boolean(),
+      ready: z.boolean().describe("On, with a model, and under this month's cap."),
+      model: z.string().nullable(),
+      spentUsd: z.number().describe("This calendar month, in US dollars."),
+      capUsd: z.number(),
+    }),
+    run: () => {
+      const { available, on, ready, model, spentMicros, capCents } = aiStatus();
+      return { available, on, ready, model, spentUsd: spentMicros / 1_000_000, capUsd: capCents / 100 };
+    },
   }),
   operation({
     name: "get_energy",

@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult, type I
 import type { ApiToken } from "@/db/schema";
 import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { env } from "@/server/env";
-import { readImage } from "@/server/media";
+import { readImages } from "@/server/media";
 import { ServiceError } from "@/server/services/errors";
 import { ALL_SCOPES, resourceMetadataUrl, verifyAccessToken } from "@/server/services/oauth";
 import { verifyToken } from "@/server/services/tokens";
@@ -14,17 +14,9 @@ import { reportError } from "@/server/report-error";
 const INSTRUCTIONS =
   "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days): see list_ai_queue.";
 
-/** Keeps one answer within what Claude takes. */
-const MAX_IMAGES = 8;
-
-/** Screenshots and photos as image content, at most 1600 px. One that can't be loaded is left out. */
+/** Screenshots and photos as image content, at most 1600 px. */
 async function imageContent(keys: string[]): Promise<ImageContent[]> {
-  const loaded = await Promise.allSettled(keys.slice(0, MAX_IMAGES).map((key) => readImage(key, "full")));
-  return loaded.flatMap((result) => {
-    if (result.status === "rejected") reportError("[mcp] image failed", result.reason);
-    const bytes = result.status === "fulfilled" ? result.value : null;
-    return bytes ? [{ type: "image" as const, data: bytes.toString("base64"), mimeType: "image/webp" }] : [];
-  });
+  return (await readImages(keys)).map((bytes) => ({ type: "image", data: bytes.toString("base64"), mimeType: "image/webp" }));
 }
 
 async function callTool(operation: Operation, input: unknown, token: ApiToken): Promise<CallToolResult> {

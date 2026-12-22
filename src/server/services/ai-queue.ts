@@ -7,7 +7,7 @@ import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type
 import { DESTINATION_LABELS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
-import { KIND_LABELS, PLAN_STATUS_LABELS, tradeName } from "@/lib/trading";
+import { KIND_LABELS, PLAN_STATUS_LABELS, tradeName, type ReviewOrigin } from "@/lib/trading";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -65,7 +65,7 @@ export type JobOutcome = {
 const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null };
 
 const SUMMARY_MAX = 80;
-const MAX_SPLIT_STEPS = 20;
+export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
 const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading" };
@@ -244,10 +244,31 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
 
 /** The job and its target in full. Reading a queued job claims it. */
 export function getJob(jobId: number): JobDetail {
-  let row = requireJob(jobId);
-  if (row.status === "queued") {
-    row = getDb().update(aiJobs).set({ status: "claimed", claimedAt: new Date() }).where(eq(aiJobs.id, jobId)).returning().get();
-  }
+  const row = requireJob(jobId);
+  if (row.status === "queued") getDb().update(aiJobs).set({ status: "claimed", claimedAt: new Date() }).where(eq(aiJobs.id, jobId)).run();
+  return peekJob(jobId);
+}
+
+/** The open job on a target, for the app's own buttons, which know the target and not the job. */
+export function requireOpenJob(type: AiJobType, targetId: number): AiJobView {
+  const job = openJob(type, targetId);
+  if (!job) throw new ServiceError("conflict", "That isn’t queued any more.");
+  return toView(job);
+}
+
+/** Puts a job back as it was before it was read, because nothing came of it. */
+export function releaseJob({ id: jobId, status, claimedAt }: Pick<AiJobView, "id" | "status" | "claimedAt">): void {
+  if (status !== "queued") return;
+  getDb()
+    .update(aiJobs)
+    .set({ status, claimedAt: claimedAt === null ? null : new Date(claimedAt) })
+    .where(and(isOpen, eq(aiJobs.id, jobId)))
+    .run();
+}
+
+/** The job without claiming it. */
+export function peekJob(jobId: number): JobDetail {
+  const row = requireJob(jobId);
   return {
     job: toView(row),
     instructions: INSTRUCTIONS[row.type],
@@ -258,6 +279,12 @@ export function getJob(jobId: number): JobDetail {
     plan: row.targetTable === "trade_plans" ? getPlan(row.targetId) : null,
     day: row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null,
   };
+}
+
+/** The photo or screenshots that go with a job, in the order the instructions give. */
+export function jobImages({ item, trade, plan, day }: JobTarget): string[] {
+  const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.wrapUp?.screenshots];
+  return [...(item?.photo ? [item.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
 }
 
 function finish(jobId: number, result: string): AiJobView {
@@ -280,12 +307,15 @@ function fillFields(job: AiJob, { tradeFields, planFields }: Pick<z.output<typeo
 }
 
 /** Writes Claude's result to the target and closes the job, all or nothing. */
-export function completeJob(input: CompleteInput): JobOutcome {
-  return completeParsedJob(parseInput(completeInput, input));
+export function completeJob(input: CompleteInput, origin?: ReviewOrigin): JobOutcome {
+  return completeParsedJob(parseInput(completeInput, input), origin);
 }
 
-/** For callers that have parsed the input already: a review's fields hold dates and minor units by then. */
-export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, ...parts }: z.output<typeof completeInput>): JobOutcome {
+/**
+ * For callers that have parsed the input already: a review's fields hold dates and minor units by then.
+ * origin: OpenRouter did it in place of Claude, which a review says.
+ */
+export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -313,9 +343,9 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
         if (!wentWrong || !didWell || !nextTime) throw invalid("A review needs wentWrong, didWell and nextTime.");
         const skipped = fillFields(job, { tradeFields, planFields });
         const review = { wentWrong, didWell, nextTime, couldntRead };
-        if (job.type === "review_trade") setCoach(job.targetId, review);
-        else if (job.type === "review_plan") setPlanCoach(job.targetId, review);
-        else setDayCoach(job.targetId, review);
+        if (job.type === "review_trade") setCoach(job.targetId, review, origin);
+        else if (job.type === "review_plan") setPlanCoach(job.targetId, review, origin);
+        else setDayCoach(job.targetId, review, origin);
         const reviewJob = finish(jobId, summary ?? "Reviewed.");
         // Egor added something after Claude read it: this review hasn't seen that.
         if (job.status === "queued" && job.claimedAt !== null) queueJobRow(job.type, job.targetTable, job.targetId);

@@ -18,6 +18,7 @@ import {
   type PlanKind,
   type PlanStatus,
   type PriceAfter,
+  type ReviewOrigin,
 } from "@/lib/trading";
 import { dismissOpenJobs, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -367,8 +368,8 @@ export function fillPlan(planId: number, given: z.output<typeof planFacts>): str
   return offered.map(([field]) => field).filter((field) => !taken.includes(field));
 }
 
-export function setPlanCoach(planId: number, review: CoachInput): PlanView {
+export function setPlanCoach(planId: number, review: CoachInput, origin?: ReviewOrigin): PlanView {
   requirePlan(planId);
-  getDb().update(tradePlans).set({ coach: coachReview(review) }).where(eq(tradePlans.id, planId)).run();
+  getDb().update(tradePlans).set({ coach: coachReview(review, origin) }).where(eq(tradePlans.id, planId)).run();
   return getPlan(planId);
 }

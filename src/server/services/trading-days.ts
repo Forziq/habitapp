@@ -3,7 +3,7 @@ import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
-import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type TradeKind } from "@/lib/trading";
+import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind } from "@/lib/trading";
 import { requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
@@ -12,6 +12,7 @@ import { attachImages, coachReview, requirePastDay, screenshotsOf, TEXT_MAX, tra
 import { calendarDate, defined } from "./validation";
 
 export type WrapUp = {
+  id: number;
   comment: string | null;
   /** Only on a day without trades. */
   noTradesReason: NoTradeReason | null;
@@ -48,6 +49,7 @@ function dayRow(date: string): TradingDay | undefined {
 
 function wrapUpOf(row: TradingDay, trades: number): WrapUp {
   return {
+    id: row.id,
     comment: row.comment,
     noTradesReason: trades === 0 ? row.noTradesReason : null,
     screenshots: screenshotsOf({ dayId: row.id }),
@@ -97,8 +99,8 @@ export function saveTradingDay(input: DayInput, images: NewImage[] = []): DayVie
   });
 }
 
-export function setDayCoach(dayId: number, review: CoachInput): DayView {
-  getDb().update(tradingDays).set({ coach: coachReview(review) }).where(eq(tradingDays.id, dayId)).run();
+export function setDayCoach(dayId: number, review: CoachInput, origin?: ReviewOrigin): DayView {
+  getDb().update(tradingDays).set({ coach: coachReview(review, origin) }).where(eq(tradingDays.id, dayId)).run();
   return getTradingDayById(dayId);
 }
 

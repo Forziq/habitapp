@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, tradingDays, tradingRules } from "@/db/schema";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { parseDateTime } from "@/lib/trade-csv";
-import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor } from "@/lib/trading";
+import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, type CoachReview, type ReviewOrigin } from "@/lib/trading";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { requeueJobRow } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
@@ -174,8 +174,8 @@ export const coachInput = z.object({
 });
 export type CoachInput = z.output<typeof coachInput>;
 
-export function coachReview({ couldntRead, ...parts }: CoachInput) {
-  return { ...parts, couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString() };
+export function coachReview({ couldntRead, ...parts }: CoachInput, origin?: ReviewOrigin): CoachReview {
+  return { ...parts, couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString(), ...origin };
 }
 
 /** The day has something new. Its review is queued again if Egor has wrapped the day up already. */

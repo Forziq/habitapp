@@ -48,6 +48,7 @@ import {
   type TagPolarity,
   type TradeKind,
   type TradeSource,
+  type ReviewOrigin,
   type TradingStats,
 } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
@@ -697,9 +698,9 @@ export function fillTrade(tradeId: number, given: z.output<typeof tradeFacts>): 
 }
 
 /** Claude's review, stored apart from Egor's text. */
-export function setCoach(tradeId: number, review: CoachInput): TradeView {
+export function setCoach(tradeId: number, review: CoachInput, origin?: ReviewOrigin): TradeView {
   requireTradeRow(tradeId);
-  getDb().update(trades).set({ coach: coachReview(review) }).where(eq(trades.id, tradeId)).run();
+  getDb().update(trades).set({ coach: coachReview(review, origin) }).where(eq(trades.id, tradeId)).run();
   return getTrade(tradeId);
 }
 

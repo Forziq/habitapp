@@ -7,6 +7,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp, { type OutputInfo } from "sharp";
 import { VARIANTS, isMediaKey, type MediaKind, type Variant } from "./media-links";
+import { reportError } from "./report-error";
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const FULL_MAX_PX = 1600;
@@ -117,6 +118,18 @@ export async function storeImage(kind: MediaKind, bytes: Buffer): Promise<Stored
 export async function readImage(key: string, variant: Variant): Promise<Buffer | null> {
   if (!isMediaKey(key)) return null;
   return store().get(`${key}/${variant}.webp`);
+}
+
+/** Keeps one answer within what a model takes. */
+const MAX_IMAGES = 8;
+
+/** The full copies, eight at most. One that can't be loaded is left out. */
+export async function readImages(keys: string[]): Promise<Buffer[]> {
+  const loaded = await Promise.allSettled(keys.slice(0, MAX_IMAGES).map((key) => readImage(key, "full")));
+  return loaded.flatMap((result) => {
+    if (result.status === "rejected") reportError("[media] image failed", result.reason);
+    return result.status === "fulfilled" && result.value ? [result.value] : [];
+  });
 }
 
 export async function removeImage(key: string): Promise<void> {
