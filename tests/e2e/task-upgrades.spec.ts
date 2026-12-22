@@ -18,7 +18,7 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Edit task
 test("quick add shows what it understood, adds it, and Undo takes it back", async ({ page }) => {
   await page.goto("/tasks/inbox");
   await quickAdd(page).fill("Order flour tomorrow 9am !high");
-  for (const part of ["Tomorrow", "09:00", "Order flour"]) await expect(page.getByRole("main").getByText(part, { exact: true })).toBeVisible();
+  for (const part of ["Tomorrow", "09:00", "Order flour"]) await expect(page.locator("form", { has: quickAdd(page) }).getByText(part, { exact: true })).toBeVisible();
   await quickAdd(page).press("Enter");
   await expect(quickAdd(page)).toHaveValue("");
   await expect(page.getByText("Added to the Inbox · Tomorrow 09:00")).toBeVisible();
