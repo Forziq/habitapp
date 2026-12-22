@@ -1,5 +1,5 @@
 // Captured notes (§2). They wait in the Inbox until sorted by hand or by Claude (sort_inbox).
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { inboxItems, type InboxItem } from "@/db/schema";
@@ -76,6 +76,12 @@ export function listKept(limit = 50): InboxItemView[] {
 
 export function inboxCount(): number {
   return getDb().select({ n: count() }).from(inboxItems).where(isNull(inboxItems.sortedAt)).get()!.n;
+}
+
+/** When the note that has waited longest was captured. */
+export function oldestInboxItem(): string | null {
+  const row = getDb().select({ createdAt: inboxItems.createdAt }).from(inboxItems).where(isNull(inboxItems.sortedAt)).orderBy(asc(inboxItems.id)).limit(1).get();
+  return row ? row.createdAt.toISOString() : null;
 }
 
 export function getInboxItem(itemId: number): InboxItemView {

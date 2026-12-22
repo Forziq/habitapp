@@ -1,66 +1,88 @@
 "use client";
 
-import { Check, Trash2 } from "lucide-react";
-import { startTransition, useOptimistic, useState } from "react";
+import { ChartCandlestick, Inbox, ListChecks, Sparkles, SquareCheck, Trash2, Waypoints, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { SectionLabel } from "@/components/Card";
+import { CaptureButton } from "@/components/Capture";
 import { EmptyState } from "@/components/EmptyState";
-import { ListGroup } from "@/components/ListGroup";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
+import { PickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { DESTINATION_LABELS, type InboxDestination } from "@/lib/capture";
-import { timeAgo } from "@/lib/dates";
-import { cancelInboxSort, queueInboxSort, restoreInboxItem, sortInboxItem } from "@/server/actions/capture";
+import { useIsDesktop } from "@/components/useIsDesktop";
+import type { InboxDestination } from "@/lib/capture";
+import { shortDate, instantParts, timeAgo } from "@/lib/dates";
+import { cancelInboxSort, queueInboxSort } from "@/server/actions/capture";
 import type { InboxItemView } from "@/server/services/inbox";
+import { useSorting } from "./useSorting";
 
+/** Where a note can go, in the order of the keys 1 to 4. */
+export const PLACES: { to: InboxDestination; short: string; label: string; Icon: LucideIcon }[] = [
+  { to: "task", short: "Task", label: "To task", Icon: ListChecks },
+  { to: "trade_note", short: "Trade", label: "Trade note", Icon: ChartCandlestick },
+  { to: "brain", short: "Brain", label: "Brain", Icon: Waypoints },
+  { to: "deleted", short: "Delete", label: "Delete", Icon: Trash2 },
+];
 
-const SORT_BUTTON = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control bg-raised px-3 text-small font-semibold text-ink transition-colors duration-fast hover:bg-line";
 const NONE: ReadonlySet<number> = new Set();
 
-/** Captured notes, one tap each to sort, or a few picked and queued for Claude. */
-export function InboxItems({ now, items }: { now: number; items: InboxItemView[] }) {
+/** The photo of a note, small, opening in full. */
+export function NotePhoto({ item, className = "h-13.5 w-18" }: { item: InboxItemView; className?: string }) {
+  if (!item.photo) return null;
+  return (
+    <a href={item.photo.full} target="_blank" rel="noreferrer" className="block shrink-0">
+      {/* Signed links change every few minutes, so next/image can't cache them. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={item.photo.thumb} alt="Photo, open full size" loading="lazy" className={`rounded-field border border-line object-cover ${className}`} />
+    </a>
+  );
+}
+
+/** To sort: captured notes, each with its four places. A few can be picked and queued for Claude. */
+export function InboxView({ now, items, kept }: { now: number; items: InboxItemView[]; kept: InboxItemView[] }) {
   const toast = useToast();
+  const desktop = useIsDesktop();
+  const { shown, sort } = useSorting(items);
+  const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<number>>(NONE);
-  const [hidden, hide] = useOptimistic(NONE, (ids, id: number) => new Set(ids).add(id));
   const [busy, setBusy] = useState(false);
-  const shown = items.filter((item) => !hidden.has(item.id));
-  const picked = shown.filter((item) => selected.has(item.id) && !item.queued);
+
+  const queued = shown.filter((item) => item.queued);
+  const waiting = shown.filter((item) => !item.queued);
+  // On desktop the note that has waited longest is the one big thing.
+  const oldest = desktop ? waiting.at(-1) : undefined;
+  const list = waiting.filter((item) => item !== oldest);
+  const choosing = picking || desktop;
+  const picked = (picking && !desktop ? waiting : list).filter((item) => selected.has(item.id));
+
+  // Keys 1 to 4 send the big note off.
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    onKey.current = (event) => {
+      const place = PLACES[Number(event.key) - 1];
+      if (!oldest || !place || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement).closest("input, textarea, select") || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      sort(oldest, place.to);
+    };
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   function toggle(id: number) {
-    setSelected((ids) => {
-      const next = new Set(ids);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    setSelected(next);
   }
 
-  function sort(item: InboxItemView, destination: InboxDestination) {
-    startTransition(async () => {
-      hide(item.id);
-      const result = await sortInboxItem(item.id, destination);
-      if (!result.ok) {
-        toast(result.error, { tone: "error" });
-        return;
-      }
-      setSelected((ids) => {
-        const next = new Set(ids);
-        next.delete(item.id);
-        return next;
-      });
-      if (destination === "deleted") {
-        toast("Deleted", {
-          action: {
-            label: "Undo",
-            onClick: async () => {
-              const undone = await restoreInboxItem(item.id);
-              if (!undone.ok) toast(undone.error, { tone: "error" });
-            },
-          },
-        });
-      } else if (destination === "task") toast(`Added task “${result.data.taskTitle}”`);
-      else toast(`Kept as ${DESTINATION_LABELS[destination].toLowerCase()}`);
-    });
+  function stopPicking() {
+    setPicking(false);
+    setSelected(NONE);
   }
 
   async function queue() {
@@ -68,11 +90,8 @@ export function InboxItems({ now, items }: { now: number; items: InboxItemView[]
     setBusy(true);
     const result = await queueInboxSort(picked.map((item) => item.id));
     setBusy(false);
-    if (!result.ok) {
-      toast(result.error, { tone: "error" });
-      return;
-    }
-    setSelected(NONE);
+    if (!result.ok) return toast(result.error, { tone: "error" });
+    stopPicking();
     toast(picked.length === 1 ? "Queued for Claude" : `${picked.length} queued for Claude`);
   }
 
@@ -81,102 +100,153 @@ export function InboxItems({ now, items }: { now: number; items: InboxItemView[]
     if (!result.ok) toast(result.error, { tone: "error" });
   }
 
+  const queueButton = (
+    <Button variant={desktop ? "quiet" : "primary"} size={desktop ? "small" : "large"} onClick={queue} disabled={busy || picked.length === 0} className={desktop ? "" : "w-full"}>
+      <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
+      {picked.length === 0 ? "Queue for Claude" : `Queue ${picked.length} for Claude`}
+    </Button>
+  );
+
+  const notes = (
+    <ListGroup label="To sort">
+      {(oldest ? list : waiting).map((item) => (
+        <li key={item.id} className="border-t border-line first:border-t-0">
+          {choosing ? (
+            <div className="flex items-center gap-3 pr-4">
+              <label className={`flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pl-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent ${selected.has(item.id) ? "bg-accent-soft" : ""}`}>
+                <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} className="sr-only" />
+                <PickMark picked={selected.has(item.id)} />
+                <NoteText item={item} now={now} />
+              </label>
+              <NotePhoto item={item} />
+            </div>
+          ) : (
+            <div className="px-4 py-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <NoteText item={item} now={now} />
+                <NotePhoto item={item} />
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {PLACES.map(({ to, short, label, Icon }) => (
+                  <button key={to} type="button" aria-label={label} onClick={() => sort(item, to)} className="row pressable flex min-h-14 flex-col items-center justify-center gap-1 rounded-field text-xs font-medium">
+                    <Icon aria-hidden strokeWidth={1.8} className="size-4.5" />
+                    {short}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </li>
+      ))}
+    </ListGroup>
+  );
+
   return (
-    <>
-      {picked.length > 0 && (
-        <div className="flex items-center gap-3 rounded-card bg-accent-soft p-2 pl-3.5">
-          <p className="text-small flex-1 text-ink-2">Claude sorts them when you ask it to do the AI tasks.</p>
-          <Button onClick={queue} disabled={busy}>
-            Queue {picked.length} for Claude
-          </Button>
+    <div className="flex flex-col gap-6" style={picking && !desktop ? ({ "--dock": "84px" } as CSSProperties) : undefined}>
+      <PageHeader
+        title={picking && !desktop ? `${picked.length} picked` : "To sort"}
+        back={{ href: "/track", label: "Track" }}
+        subtitle={waiting.length === 0 || (picking && !desktop) ? undefined : `${waiting.length} waiting`}
+        actions={
+          waiting.length > 0 &&
+          (picking ? (
+            <Button variant="quiet" size="small" onClick={stopPicking}>Done</Button>
+          ) : (
+            <Button variant="quiet" size="small" onClick={() => setPicking(true)}>
+              <SquareCheck aria-hidden strokeWidth={1.8} className="size-4.5" />
+              Pick
+            </Button>
+          ))
+        }
+        desktopActions={<CaptureButton />}
+      />
+
+      {shown.length === 0 && kept.length === 0 ? (
+        <EmptyState icon={Inbox} title="Nothing to sort"><CaptureButton label="Capture something" variant="quiet" size="large" /></EmptyState>
+      ) : (
+        <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[1.4fr_1fr] desk:items-start">
+          <div className="min-w-0 empty:hidden max-desk:contents">
+            {oldest ? <OldestNote key={oldest.id} item={oldest} now={now} onSort={(to) => sort(oldest, to)} /> : waiting.length > 0 ? !desktop && notes : <EmptyState icon={Inbox} title="Nothing to sort" />}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {desktop && list.length > 0 && <Section label="Up next" aside={queueButton}>{notes}</Section>}
+            {queued.length > 0 && (
+              <Section label="Queued" aside={<span className="mono">{queued.length}</span>}>
+                <ListGroup label="Queued">
+                  {queued.map((item) => (
+                    <ListRow
+                      key={item.id}
+                      leading={<IconTile Icon={Sparkles} accent />}
+                      title={<span className="line-clamp-3 whitespace-pre-line">{item.text || "Photo"}</span>}
+                      subtitle={<span className="mt-1 block"><Badge tone="queued">Queued for Claude</Badge></span>}
+                      trailing={<Button variant="ghost" size="small" onClick={() => cancel(item)}>Cancel</Button>}
+                    />
+                  ))}
+                </ListGroup>
+              </Section>
+            )}
+            {kept.length > 0 && (
+              <Section label="Kept for later" aside={<span className="mono">{kept.length}</span>}>
+                <ListGroup label="Kept for later">
+                  {kept.map((item) => (
+                    <ListRow
+                      key={item.id}
+                      leading={<IconTile Icon={item.sortedTo === "trade_note" ? ChartCandlestick : Waypoints} />}
+                      title={<span className="line-clamp-3 whitespace-pre-line">{item.text || "Photo"}</span>}
+                      subtitle={`${item.sortedTo === "trade_note" ? "Trade note" : "For Brain"} · ${shortDate(instantParts(item.createdAt).date)}`}
+                      trailing={<NotePhoto item={item} />}
+                    />
+                  ))}
+                </ListGroup>
+              </Section>
+            )}
+          </div>
         </div>
       )}
-      {shown.length === 0 ? (
-        <EmptyState title="Nothing to sort" message="Anything you capture with + waits here until you sort it." />
-      ) : (
-        <ListGroup label="To sort">
-          {shown.map((item) => (
-            <li key={item.id} className={`border-t border-line px-3.5 py-2.5 first:border-t-0 ${item.queued ? "bg-accent-soft" : ""}`}>
-              <div className="flex items-start gap-2">
-                {!item.queued && (
-                  <label className="relative -ml-2 flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                    <span className="sr-only">Pick for Claude</span>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(item.id)}
-                      onChange={() => toggle(item.id)}
-                      className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0"
-                    />
-                    <span
-                      aria-hidden
-                      className="flex size-5 items-center justify-center rounded-[5px] border-[1.5px] border-line-strong text-on-accent peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
-                    >
-                      {selected.has(item.id) && <Check strokeWidth={2.5} className="size-3.5" />}
-                    </span>
-                  </label>
-                )}
-                <div className="min-w-0 flex-1 py-2.5">
-                  <p className="line-clamp-4 whitespace-pre-line break-words">{item.text}</p>
-                  {item.photo && (
-                    <a href={item.photo.full} target="_blank" rel="noreferrer" className="mt-2 block w-fit">
-                      {/* Signed links change every few minutes, so next/image can't cache them. */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={item.photo.thumb} alt="Photo, open full size" loading="lazy" className="h-28 rounded-control border border-line object-cover" />
-                    </a>
-                  )}
-                  <p className="text-small mt-0.5 text-ink-2">
-                    {timeAgo(item.createdAt, now)}
-                    {item.queued && <span className="font-semibold text-accent-text"> · Queued for Claude</span>}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => sort(item, "task")} className={SORT_BUTTON}>
-                  <Check aria-hidden strokeWidth={2} className="size-4" />
-                  To task
-                </button>
-                <button type="button" onClick={() => sort(item, "trade_note")} className={SORT_BUTTON}>
-                  Trade note
-                </button>
-                <button type="button" onClick={() => sort(item, "brain")} className={SORT_BUTTON}>
-                  Brain
-                </button>
-                <button type="button" onClick={() => sort(item, "deleted")} aria-label="Delete" className={`${SORT_BUTTON} min-w-11 text-danger`}>
-                  <Trash2 aria-hidden strokeWidth={1.75} className="size-4" />
-                </button>
-                {item.queued && (
-                  <button type="button" onClick={() => cancel(item)} className={`${SORT_BUTTON} ml-auto bg-transparent text-accent-text hover:bg-raised`}>
-                    Queued · Cancel
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ListGroup>
+
+      {picking && !desktop && (
+        <div data-dock className="glass glass-dock fixed inset-x-3 bottom-[calc(100px+max(0px,env(safe-area-inset-bottom)-20px))] z-30 rounded-[18px] p-2">{queueButton}</div>
       )}
-    </>
+    </div>
   );
 }
 
-export function InboxView({ now, items, kept }: { now: number; items: InboxItemView[]; kept: InboxItemView[] }) {
+function NoteText({ item, now }: { item: InboxItemView; now: number }) {
   return (
-    <div className="space-y-4.5 desk:space-y-5">
-      <PageHeader title="To sort" back={{ href: "/track", label: "Track" }} subtitle={items.length === 0 ? undefined : `${items.length} waiting`} />
-      <InboxItems now={now} items={items} />
-      {kept.length > 0 && (
-        <section aria-labelledby="kept" className="space-y-1.5">
-          <SectionLabel id="kept">Kept for later</SectionLabel>
-          <ListGroup label="Kept for later">
-            {kept.map((item) => (
-              <li key={item.id} className="border-t border-line px-3.5 py-3 first:border-t-0">
-                <p className="line-clamp-2 break-words">{item.text}</p>
-                <p className="text-small mt-0.5 text-ink-2">{item.sortedTo ? DESTINATION_LABELS[item.sortedTo] : ""}</p>
-              </li>
-            ))}
-          </ListGroup>
-          <p className="text-small px-1 text-ink-2">Trade notes join the journal and Brain items join Brain when those arrive.</p>
-        </section>
-      )}
-    </div>
+    <span className="min-w-0 flex-1">
+      <span className="line-clamp-4 whitespace-pre-line font-medium wrap-anywhere">{item.text || "Photo"}</span>
+      <span className="text-small mt-0.5 block text-ink-2">{timeAgo(item.createdAt, now)}</span>
+    </span>
+  );
+}
+
+function IconTile({ Icon, accent }: { Icon: LucideIcon; accent?: boolean }) {
+  return <span className={`grid size-10 place-items-center rounded-field bg-row ${accent ? "text-accent" : "text-ink-2"}`}><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>;
+}
+
+/** Desktop: the note that has waited longest, with its places on the keys 1 to 4. */
+function OldestNote({ item, now, onSort }: { item: InboxItemView; now: number; onSort: (to: InboxDestination) => void }) {
+  return (
+    <section aria-label="Oldest note" className="glass glass-strong flex min-h-105 flex-col justify-between gap-6 rounded-hero p-8">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="eyebrow">Oldest first</h2>
+        <span className="text-small text-ink-2">{timeAgo(item.createdAt, now)}</span>
+      </div>
+      <div className="flex flex-col gap-4">
+        <p className="line-clamp-6 whitespace-pre-line text-[2rem] font-semibold leading-10 tracking-[-0.02em] wrap-anywhere">{item.text || "Photo"}</p>
+        <NotePhoto item={item} className="h-40" />
+      </div>
+      <div className="grid grid-cols-4 gap-3">
+        {PLACES.map(({ to, label, Icon }, index) => (
+          <button key={to} type="button" onClick={() => onSort(to)} className="row pressable flex min-h-20 flex-col justify-between rounded-row p-3.5 text-left text-control font-medium">
+            <span className="flex items-start justify-between">
+              <Icon aria-hidden strokeWidth={1.8} className="size-5" />
+              <kbd aria-hidden className="small-mono text-ink-3">{index + 1}</kbd>
+            </span>
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
