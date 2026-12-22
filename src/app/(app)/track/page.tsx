@@ -1,29 +1,92 @@
-import { ChartCandlestick, GraduationCap, Inbox, ListTodo, Moon, SlidersHorizontal } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { HabitsIcon } from "@/components/icons";
+import { Settings, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { CaptureButton } from "@/components/Capture";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
-import { SearchButton } from "@/components/Search";
-import { relativeDay } from "@/lib/dates";
+import { SearchButton, SearchOrAddButton } from "@/components/Search";
+import { TRACK_PLACES, type PlaceName } from "@/components/shell/places";
+import { longDate, relativeDay } from "@/lib/dates";
 import { getTrackView } from "@/server/queries";
 
-/** Track: everything that isn't Today, one row per place. */
+type Fact = {
+  /** The one thing the place is opened for, in a line. */
+  line: ReactNode;
+  /** The same on desktop, as a figure with a few words. */
+  figure: string;
+  words: string;
+};
+
+/** Track: everything that isn't Today, one row per place on the phone and a card each on desktop. */
 export default async function TrackPage() {
-  const { toSort, habits, openTasks, wake, trading, today } = await getTrackView();
-  const icon = (Icon: LucideIcon) => <Icon aria-hidden strokeWidth={1.75} className="size-5 text-ink-2" />;
-  const count = (n: number) => <span className="mono text-small text-ink-3">{n}</span>;
+  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, dayEnd } = await getTrackView();
+  const time = (value: string) => <span className="mono">{value}</span>;
+  const wakeDay = relativeDay(wake.date, today).toLowerCase();
+  const overdue = tasks.overdue > 0 ? `, ${tasks.overdue} overdue` : "";
+  const logged = trading.session.trades;
+
+  const facts: Record<PlaceName | "settings", Fact> = {
+    sort: { line: toSort === 0 ? "Nothing waiting" : `${toSort} waiting`, figure: String(toSort), words: "" },
+    habits: habits.due === 0 ? { line: "None due today", figure: "–", words: "none due today" } : { line: `${habits.done} of ${habits.due} today`, figure: `${habits.done}/${habits.due}`, words: "today" },
+    tasks: { line: tasks.due + tasks.overdue === 0 ? "Nothing due today" : `${tasks.due} due today${overdue}`, figure: String(tasks.due), words: `due today${overdue}` },
+    classes: classNow
+      ? { line: <>{classNow.title} now, until {time(classNow.end)}</>, figure: classNow.end, words: `${classNow.title} ends` }
+      : nextClass
+        ? { line: <>{nextClass.title}, {relativeDay(nextClass.date, today).toLowerCase()} at {time(nextClass.start)}</>, figure: nextClass.start, words: `${nextClass.title}, ${relativeDay(nextClass.date, today).toLowerCase()}` }
+        : { line: "No classes coming up", figure: "–", words: "none coming up" },
+    sleep: wake.wake ? { line: <>Up at {time(wake.wake)} {wakeDay}</>, figure: wake.wake, words: `up ${wakeDay}` } : { line: `No wake-up set for ${wakeDay}`, figure: "–", words: `not set for ${wakeDay}` },
+    trading: { line: trading.active ? `${logged} ${logged === 1 ? "trade" : "trades"} logged today` : "Futures and forex journal", figure: trading.active ? String(logged) : "–", words: trading.active ? "logged today" : "futures and forex" },
+    settings: { line: <>Day ends at {time(dayEnd)}</>, figure: dayEnd, words: "day ends" },
+  };
+  const places: { name: PlaceName | "settings"; href: string; label: string; Icon: LucideIcon }[] = [...TRACK_PLACES, { name: "settings", href: "/settings", label: "Settings", Icon: Settings }];
+  const [sort, ...rest] = places;
+
   return (
-    <div className="space-y-4.5 desk:space-y-5">
-      <PageHeader title="Track" actions={<SearchButton />} />
-      <ListGroup label="Track">
-        <ListRow prefetch href="/inbox" leading={icon(Inbox)} title="To sort" subtitle={toSort === 0 ? "Nothing waiting" : "Captured, waiting to be sorted"} after={toSort > 0 ? count(toSort) : undefined} />
-        <ListRow prefetch href="/habits" leading={<HabitsIcon aria-hidden strokeWidth={1.75} className="size-5 text-ink-2" />} title="Habits" after={count(habits)} />
-        <ListRow prefetch href="/tasks/inbox" leading={icon(ListTodo)} title="Tasks" after={count(openTasks)} />
-        <ListRow prefetch href="/classes" leading={icon(GraduationCap)} title="Classes" />
-        <ListRow prefetch href="/track/sleep" leading={icon(Moon)} title="Sleep" subtitle={`Wake-up ${relativeDay(wake.date, today).toLowerCase()}: ${wake.wake ?? "not set"}`} />
-        <ListRow prefetch href="/track/trading" leading={icon(ChartCandlestick)} title="Trading" subtitle={trading.active ? `${trading.session.trades} logged today` : "Futures and forex journal"} />
-        <ListRow prefetch href="/settings" leading={icon(SlidersHorizontal)} title="Settings" />
-      </ListGroup>
+    <div className="flex flex-col gap-5 desk:gap-6">
+      <PageHeader title="Track" eyebrow={longDate(today)} actions={<SearchButton />} desktopActions={<><SearchOrAddButton /><CaptureButton /></>} />
+
+      <div className="desk:hidden">
+        <ListGroup label="Track">
+          {places.map(({ name, href, label, Icon }) => (
+            <ListRow
+              key={name}
+              tall
+              prefetch
+              href={href}
+              leading={<Tile Icon={Icon} />}
+              title={label}
+              subtitle={facts[name].line}
+              after={name === "sort" && toSort > 0 && <span aria-hidden className="mono grid h-8 min-w-8 place-items-center rounded-lg bg-accent px-2 text-sm font-medium text-on-accent">{toSort}</span>}
+            />
+          ))}
+        </ListGroup>
+      </div>
+
+      <div className="hidden grid-cols-[1.2fr_2fr] gap-6 desk:grid">
+        <Link href={sort.href} prefetch className="glass glass-strong pressable flex min-h-75 flex-col justify-between rounded-hero p-7">
+          <span className="flex items-center gap-3 text-lg font-medium"><sort.Icon aria-hidden strokeWidth={1.8} className="size-6" />{sort.label}</span>
+          <span>
+            <span className="mono block text-[5.25rem] font-medium leading-none">{toSort}</span>
+            <span className="mt-2 block text-ink-2">{toSort === 0 ? "nothing waiting" : `${toSort === 1 ? "note" : "notes"} waiting${oldestNote ? `, oldest ${oldestNote}` : ""}`}</span>
+          </span>
+        </Link>
+        <div className="grid grid-cols-2 content-start gap-4">
+          {rest.map(({ name, href, label, Icon }) => (
+            <Link key={name} href={href} prefetch className="row pressable flex min-h-22 items-center gap-4 rounded-[20px] px-5 py-4">
+              <Tile Icon={Icon} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{label}</span>
+                <span className="text-small block text-ink-2">{facts[name].words}</span>
+              </span>
+              <span className="mono text-[1.625rem] font-medium">{facts[name].figure}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
     </div>
   );
+}
+
+function Tile({ Icon }: { Icon: LucideIcon }) {
+  return <span className="grid size-10 shrink-0 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>;
 }
