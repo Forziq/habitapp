@@ -33,7 +33,7 @@ import { WrapUpCard } from "./WrapUp";
 
 const PATH = "/track/trading";
 
-/** The trading journal in one mode: today, the month's days, then the stats. Backtests have the same page without a today. */
+/** The trading journal in one mode: the stats, today, then the month's days. Backtests have the same page without a today. */
 export function JournalView(props: JournalViewData) {
   const { today, mode, backtests, month, range, source, tag, whole, current, unanswered, stats, lists, sources, solana, now } = props;
   const router = useRouter();
@@ -89,8 +89,8 @@ export function JournalView(props: JournalViewData) {
           <Button onClick={() => setLogging(true)}>{plus}Log a trade</Button>
           {filterBar}
         </div>
-        <section aria-label="Days" className="flex min-w-0 flex-col gap-6"><DayList {...props} /></section>
         {statsSection}
+        <section aria-label="Days" className="flex min-w-0 flex-col gap-6"><DayList {...props} /></section>
         {sheets}
       </div>
     );
@@ -110,6 +110,7 @@ export function JournalView(props: JournalViewData) {
         }
       />
       <ModeSwitch name="mode-phone" mode={mode} className="-mt-2 desk:hidden" />
+      {statsSection}
 
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] desk:items-start">
         <div className="flex min-w-0 flex-col gap-6">
@@ -145,7 +146,6 @@ export function JournalView(props: JournalViewData) {
           <Days {...props} onMonth={(next) => go({ month: next })} />
         </section>
       </div>
-      {statsSection}
       {sheets}
     </div>
   );
