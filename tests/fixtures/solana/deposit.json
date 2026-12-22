@@ -1,0 +1,68 @@
+{
+ "signature": "2BYk6Jh9CUNCYtf1G2uXNUNF3F8R8sejcQMzr8EtxeJPEbZrWuyzL37YdBrqGqgFYe2RwaZhJpJxuTVEGLqVxBZs",
+ "slot": 400000000,
+ "blockTime": 1767607200,
+ "err": null,
+ "fee": "5500",
+ "accountKeys": [
+  {
+   "pubkey": "3g7CEKw61YxiCo2xTV3AVqR5SeaX6d6NpwABRSggjq2S",
+   "signer": true,
+   "writable": true
+  },
+  {
+   "pubkey": "EjZ6Q8fkrasQ1aAZHiLkPzQqZFD9jNXvHryHRbbEi1YW",
+   "signer": false,
+   "writable": true
+  },
+  {
+   "pubkey": "11111111111111111111111111111111",
+   "signer": false,
+   "writable": false
+  },
+  {
+   "pubkey": "ComputeBudget111111111111111111111111111111",
+   "signer": false,
+   "writable": false
+  }
+ ],
+ "loadedAddresses": {
+  "writable": [],
+  "readonly": []
+ },
+ "preBalances": [
+  "7808288257",
+  "0",
+  "1",
+  "1"
+ ],
+ "postBalances": [
+  "0",
+  "750000000",
+  "1",
+  "1"
+ ],
+ "preTokenBalances": [],
+ "postTokenBalances": [],
+ "instructions": [
+  {
+   "programIdIndex": 3,
+   "accounts": [],
+   "data": "4"
+  },
+  {
+   "programIdIndex": 3,
+   "accounts": [],
+   "data": "3"
+  },
+  {
+   "programIdIndex": 2,
+   "accounts": [
+    0,
+    1
+   ],
+   "data": "3Bxs4NHKT2gdhMvF"
+  }
+ ],
+ "innerInstructions": []
+}
