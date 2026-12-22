@@ -249,6 +249,37 @@ test("paper and live are the same page over different trades", async ({ page }) 
   await expect(page.getByText("Paper money")).toBeVisible();
 });
 
+test("the news goes by a filter that stays, and opens on the view he picked", async ({ page }) => {
+  const news = page.getByRole("region", { name: "News" });
+  // It comes in by itself a few seconds after the server starts.
+  await expect(async () => {
+    await page.goto("/track/trading");
+    await expect(news).toContainText("Core PCE Price Index", { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(news).toContainText("forecast 0.2%");
+  // Canada and small events aren't in the filter he starts with.
+  await expect(news).not.toContainText("GDP m/m");
+  await expect(news).not.toContainText("New Home Sales");
+  await news.getByText("Tomorrow", { exact: true }).click();
+  await expect(news.getByRole("listitem").filter({ hasText: "Bank Holiday" })).toContainText("All day");
+  await expect(news.getByRole("listitem").filter({ hasText: "BOJ Summary" })).toContainText("Tentative");
+
+  await news.getByRole("button", { name: "Filter" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter the news" });
+  const currencies = sheet.getByRole("group", { name: "Currencies" });
+  await expect(currencies.getByRole("button", { name: "JPY" })).toHaveAttribute("aria-pressed", "true");
+  await currencies.getByRole("button", { name: "None: currencies" }).click();
+  await currencies.getByRole("button", { name: "CAD" }).click();
+  await sheet.getByRole("group", { name: "Event types" }).getByRole("button", { name: "Bonds" }).click();
+  await sheet.getByText("This week", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Apply filter" }).click();
+  await expect(news).toContainText("GDP m/m");
+  await expect(news).not.toContainText("Bank Holiday");
+  await page.reload();
+  await expect(news).toContainText("GDP m/m");
+  await expect(news).not.toContainText("Core PCE");
+});
+
 test("copied pictures can be pasted wherever one can be picked", async ({ page }) => {
   await page.goto("/track/trading?kind=backtest");
   await copy(page);

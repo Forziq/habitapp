@@ -32,10 +32,12 @@ import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
+import { newsFilter, NEWS_IMPACTS, NEWS_TYPES } from "@/lib/news";
 import { CADENCES, CATEGORIES, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
+import * as news from "@/server/services/news";
 import { importStatement, previewStatement, removeEntryRange } from "@/server/services/statement-import";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
@@ -1871,6 +1873,34 @@ export const operations: Operation[] = [
         solana: solana && { eurNet: solana.eurNet, otherFees: solana.otherFees, byHold: groups(solana.byHold), byAge: groups(solana.byAge), byVenue: groups(solana.byVenue) },
       };
     },
+    module: "trading",
+  }),
+  operation({
+    name: "get_news",
+    title: "Get the news calendar",
+    description: "Economic events that can move the market, from Forex Factory's weekly export: this week only, with forecast and previous but never the result. Times are Dublin's. By default what Egor's filter on the Trading tab shows; update_settings changes it (newsFilter). type is worked out from the event's name.",
+    method: "GET",
+    path: "/trading/news",
+    input: news.newsInput,
+    output: z.object({
+      filter: newsFilter,
+      fetchedAt: z.string().nullable().describe("null: the calendar hasn't come in yet."),
+      events: z.array(
+        z.object({
+          title: z.string(),
+          currency: z.string().describe("All: it concerns every currency."),
+          impact: z.enum(NEWS_IMPACTS),
+          type: z.enum(NEWS_TYPES),
+          at: z.string(),
+          date: calendarDate,
+          time: z.string().nullable().describe("null: all day, or tentative."),
+          tentative: z.boolean(),
+          forecast: z.string().nullable(),
+          previous: z.string().nullable(),
+        }),
+      ),
+    }),
+    run: (input) => news.listNews(input),
     module: "trading",
   }),
   operation({

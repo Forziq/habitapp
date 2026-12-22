@@ -4,15 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { dayClock, type DayClock } from "@/lib/day";
 
-/**
- * Where the app day stands, updated every minute. Starts from the server's time so the first
- * render matches, and reloads the page's data when the day ends while the app is open.
- */
-export function useClock(serverNow: number, dayEndHour: number, today: string): DayClock {
-  const router = useRouter();
+/** The time, updated every minute and when the app comes back to the front. Starts from the server's, so the first render matches. */
+export function useNow(serverNow: number): number {
   const [now, setNow] = useState(serverNow);
-  const clock = dayClock(new Date(now), dayEndHour);
-
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -31,6 +25,16 @@ export function useClock(serverNow: number, dayEndHour: number, today: string): 
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
+  return now;
+}
+
+/**
+ * Where the app day stands, updated every minute. Starts from the server's time so the first
+ * render matches, and reloads the page's data when the day ends while the app is open.
+ */
+export function useClock(serverNow: number, dayEndHour: number, today: string): DayClock {
+  const router = useRouter();
+  const clock = dayClock(new Date(useNow(serverNow)), dayEndHour);
 
   const dayEnded = clock.day !== today;
   useEffect(() => {

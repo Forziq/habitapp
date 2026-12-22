@@ -21,6 +21,7 @@ import type { JournalViewData } from "@/server/queries";
 import type { DayView } from "@/server/services/trading-days";
 import { FilterBar, type FilterGroup } from "./FilterBar";
 import { ModeSwitch } from "./ModeSwitch";
+import { News } from "./News";
 import { PlanSheet } from "./PlanForm";
 import { PlanStatusButtons } from "./PlanStatus";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
@@ -116,6 +117,8 @@ export function JournalView(props: JournalViewData) {
             <Button onClick={() => setLogging(true)} className="flex-1 px-3!">{plus}Log a trade</Button>
             <Button variant="quiet" onClick={() => setPlanning(true)} className="flex-1 px-3!">Add plan</Button>
           </SessionCard>
+
+          <News news={props.news} filter={props.newsFilter} weekStart={props.weekStart} now={now} />
 
           {unanswered.length > 0 && (
             <section aria-label="What happened?" className="flex flex-col gap-3">

@@ -57,6 +57,7 @@ export default defineConfig({
       HELIUS_URL: "http://localhost:3203",
       SOL_RATES_URL: "http://localhost:3203",
       HELIUS_API_KEY: "fake-key",
+      NEWS_FEED_URL: "http://localhost:3203/ff_calendar_thisweek.json",
     },
   }],
 });

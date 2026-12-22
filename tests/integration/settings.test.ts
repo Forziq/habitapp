@@ -1,3 +1,4 @@
+import { DEFAULT_NEWS_FILTER } from "@/lib/news";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, settings, users } from "@/db/schema";
@@ -35,6 +36,7 @@ describe("settings through the API", () => {
       windDownTime: "22:00",
       tradingOpenTime: "14:30",
       tradingMode: "paper",
+      newsFilter: DEFAULT_NEWS_FILTER,
       sleepWakeDefault: "09:00",
       sleepFallAsleepMin: 15,
       sleepAllowanceMin: 10,

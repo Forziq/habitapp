@@ -36,6 +36,7 @@ import {
 import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
+import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
 import { CATEGORIES, CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
@@ -122,6 +123,8 @@ export const settings = sqliteTable("settings", {
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
   /** Which trades the Trading tab shows, and what a new one starts as. */
   tradingMode: text("trading_mode", { enum: TRADING_MODES }).notNull().default("paper"),
+  /** Which news the Trading tab shows. */
+  newsFilter: text("news_filter", { mode: "json" }).$type<NewsFilter>().notNull().default(DEFAULT_NEWS_FILTER),
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),
@@ -1240,6 +1243,13 @@ export const subscriptions = sqliteTable(
   },
   (t) => [index("subscriptions_renewal_idx").on(t.nextRenewal)],
 );
+
+/** The latest copy of the economic calendar's weekly export, in one row. */
+export const newsFeed = sqliteTable("news_feed", {
+  id: integer("id").primaryKey(),
+  events: text("events", { mode: "json" }).$type<NewsEvent[]>().notNull(),
+  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 /** A screenshot of a banking app, until its payments are written down (read_money). */
 export const moneyShots = sqliteTable("money_shots", {

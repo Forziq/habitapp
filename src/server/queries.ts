@@ -25,6 +25,7 @@ import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/servi
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
+import { storedNews } from "@/server/services/news";
 import { moneyCharts } from "@/server/services/money-charts";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { waitingShots } from "@/server/services/money-shots";
@@ -208,6 +209,8 @@ export async function getJournalView({ backtests, month: asked, range, source: m
     lists: tradingLists(),
     sources,
     solana: solanaStatus(),
+    news: storedNews(),
+    newsFilter: s.newsFilter,
     now: Date.now(),
   };
 }

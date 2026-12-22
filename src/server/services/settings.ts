@@ -6,6 +6,7 @@ import { ACCENT_SLOTS, DEFAULT_ACCENT } from "@/lib/accent";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
 import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { TRADING_MODES, type TradingMode } from "@/lib/trading";
+import { newsFilter, type NewsFilter } from "@/lib/news";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -36,6 +37,7 @@ export const settingsFields = z.object({
   windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
+  newsFilter: newsFilter.describe("Which events the news on the Trading tab shows: expected impact, types, currencies, and the view it opens on. Sending it replaces all four."),
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
@@ -114,6 +116,11 @@ export function currentClock(now = new Date()): DayClock {
 /** What the Trading tab shows, and what a new trade is unless it says so. */
 export function currentTradingMode(): TradingMode {
   return getDb().select({ mode: settings.tradingMode }).from(settings).get()?.mode ?? "paper";
+}
+
+/** Which news Egor wants to see. */
+export function currentNewsFilter(): NewsFilter | undefined {
+  return getDb().select({ filter: settings.newsFilter }).from(settings).get()?.filter;
 }
 
 /** The first day of the week, for figures that go by week. */

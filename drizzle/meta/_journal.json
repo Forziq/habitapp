@@ -169,6 +169,13 @@
       "when": 1797980136886,
       "tag": "0023_lifeos_money_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797981461361,
+      "tag": "0024_lifeos_news",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
 import { listHabits } from "@/server/services/habits";
 import { removeClosedShots } from "@/server/services/money-shots";
+import { refreshDueNews } from "@/server/services/news";
 import { tidyConnections } from "@/server/services/oauth";
 import { startDailySync } from "@/server/services/solana-sync";
 import { listSubscriptions, recordRenewals } from "@/server/services/subscriptions";
@@ -101,6 +102,7 @@ export function startScheduler(): void {
       // These run on by themselves: a long import must not hold up the reminders.
       void startDailySync();
       void removeClosedShots();
+      void refreshDueNews();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

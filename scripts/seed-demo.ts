@@ -214,6 +214,7 @@ async function main() {
   await seedTrading(ago, new Date(Date.now() - 3_600_000));
   await seedSolana(ago);
   await seedMoney(ago, ahead);
+  await seedNews();
 
   db.insert(templates)
     .values([
@@ -355,6 +356,13 @@ async function main() {
   console.log(
     `Seeded ${path.relative(process.cwd(), dbPath)}: ${habitRows.length} habits, ${taskRows.length} tasks, 4 lists, ${classRows.length} classes, 2 calendars, 2 API tokens, 1 connected app, user "owner"${token ? ", demo session" : ""}.`,
   );
+}
+
+/** This week's news, made up. */
+async function seedNews() {
+  const { fakeNews } = await import("../tests/fake-news");
+  const { saveNews } = await import("../src/server/services/news");
+  saveNews(fakeNews());
 }
 
 /** Two months of spending in three lists, an entry in dollars and four subscriptions, one renewing soon. */

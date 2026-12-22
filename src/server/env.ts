@@ -49,6 +49,11 @@ export const env = {
   get solRatesUrl(): string {
     return process.env.SOL_RATES_URL || "https://api.exchange.coinbase.com/products/SOL-EUR/candles";
   },
+  /** The economic calendar for this week. "off": the Trading tab has no news. */
+  get newsFeedUrl(): string | null {
+    const url = process.env.NEWS_FEED_URL?.trim() || "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
+    return url === "off" ? null : url;
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },
