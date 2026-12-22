@@ -11,7 +11,7 @@ export function ShortcutsSection({ origin, onMakeToken, busy }: { origin: string
       {IPHONE_SHORTCUTS.map(({ file, name, does }) => (
         <Row key={file}>
           <RowLabel title={name} note={does} />
-          <a href={shortcutPath(file)} download={`${name}.shortcut`} aria-label={`Download ${name}`} className={`${buttonClass("ghost", "small")} px-3!`}>
+          <a href={shortcutPath(file)} download={`${name}.shortcut`} aria-label={`Download ${name}`} className={`${buttonClass("ghost", "small")} min-w-11 px-3!`}>
             <Download aria-hidden strokeWidth={1.8} className="size-4.5" />
           </a>
           <a href={importLink(origin, { file, name })} aria-label={`Add ${name}`} className={buttonClass("quiet", "small")}>Add</a>
