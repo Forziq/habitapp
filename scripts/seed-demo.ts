@@ -423,11 +423,12 @@ async function seedSolana(ago: (days: number) => string) {
 async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const trading = await import("../src/server/services/trading");
   const { createPlan, setPlanCoach } = await import("../src/server/services/trade-plans");
-  const { saveTradingDay } = await import("../src/server/services/trading-days");
+  const { saveTradingDay, setDayCoach } = await import("../src/server/services/trading-days");
   const { getDb } = await import("../src/db/client");
   const { trades } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { commitImport } = await import("../src/server/services/trade-import");
+  const { dismissOpenJobs } = await import("../src/server/services/ai-queue-rows");
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
   const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
   trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", description: "No entries while the candle is still forming." });
@@ -572,6 +573,11 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
       `MNQH7,,21480.25,21502.75,$45.00,${day(ago(20))} 15:31:05,${day(ago(20))} 15:40:10`,
     ].join("\n"),
   });
+
+  // Today is wrapped up and reviewed. Last, because anything new on the day queues its review again.
+  const { wrapUp } = saveTradingDay({ comment: "One trade, taken on the retest. No rush today." });
+  setDayCoach(wrapUp!.id, { wentWrong: "You entered while the spread was still wide.", didWell: "One planned setup, and you stopped after it.", nextTime: "Check the spread before you place the order." });
+  dismissOpenJobs("trading_days", wrapUp!.id, "Reviewed.");
 }
 
 main().catch((err: Error) => {

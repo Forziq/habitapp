@@ -19,6 +19,7 @@ import { monthName, shortDate } from "@/lib/dates";
 import { formatPnl, NO_TRADE_LABELS, PLAN_STATUS_LABELS, SOL_CURRENCY, SOURCE_LABELS, tradeName } from "@/lib/trading";
 import type { JournalViewData } from "@/server/queries";
 import type { DayView } from "@/server/services/trading-days";
+import { CoachSection } from "./Coach";
 import { FilterBar, type FilterGroup } from "./FilterBar";
 import { ModeSwitch } from "./ModeSwitch";
 import { News } from "./News";
@@ -187,14 +188,15 @@ function Days(props: JournalViewData & { onMonth: (month: string) => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const byDate = new Map(days.map((day) => [day.date, day]));
   const isBusy = (day: DayView | undefined) => !!day && day.trades.length + day.plans.length > 0;
-  // Today once something happened, else the latest day with something to show.
-  const latest = isBusy(byDate.get(today)) ? today : days.find(isBusy)?.date;
+  // Today once something happened or it's wrapped up, else the latest day with something to show.
+  const latest = isBusy(byDate.get(today)) || byDate.get(today)?.wrapUp ? today : days.find(isBusy)?.date;
   const selected = picked?.startsWith(month) ? picked : (latest ?? (month === today.slice(0, 7) ? today : `${month}-01`));
   const sums = resultsOf(days.flatMap((day) => day.trades), currency);
   const traded = days.flatMap((day) => resultsOf(day.trades, currency).slice(0, 1));
   const up = traded.filter((net) => net.minor > 0).length;
   const Icon = asList ? CalendarDays : List;
   const chosen = byDate.get(selected);
+  const review = chosen?.wrapUp;
 
   return (
     <>
@@ -235,13 +237,15 @@ function Days(props: JournalViewData & { onMonth: (month: string) => void }) {
           {asList && <div className="px-1.5 pt-2"><DayList {...props} /></div>}
         </MonthCalendar>
       </Section>
-      {!asList && (chosen ? (
+      {/* Today's session and wrap-up have their own cards, so without a plan or trade it has no rows. */}
+      {!asList && (chosen && (selected !== today || isBusy(chosen)) ? (
         <DayGroup day={chosen} today={today} />
       ) : (
         <Section label={dayTitle(selected, today)} title={<DayLink date={selected} today={today} />}>
           <ListGroup label={dayTitle(selected, today)}><ListRow leading={<Mark Icon={Coffee} />} title={selected > today ? "Still to come" : "No trades"} /></ListGroup>
         </Section>
       ))}
+      {!asList && review && <CoachSection title="The day’s review" job={{ type: "review_day", targetId: review.id }} coach={review.coach} queued={review.reviewQueued} waiting="No review yet." />}
     </>
   );
 }

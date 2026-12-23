@@ -14,7 +14,8 @@ const PARTS = [
 ] as const;
 
 /** The review of a plan, a trade or a day. earlier: one from before it had these three parts. */
-export function CoachSection({ job, coach, queued, waiting, earlier = null }: {
+export function CoachSection({ title = "Review coach", job, coach, queued, waiting, earlier = null }: {
+  title?: string;
   /** The review to run, once there is something to review. */
   job: JobRef | null;
   coach: CoachReview | null;
@@ -25,9 +26,9 @@ export function CoachSection({ job, coach, queued, waiting, earlier = null }: {
 }) {
   const state = queued ? <Badge tone="queued">{coach || earlier ? "Queued again" : "Queued for Claude"}</Badge> : coach || earlier ? <Badge tone="good">Added by {coach?.model ? "OpenRouter" : "Claude"}</Badge> : <Badge>Not queued yet</Badge>;
   return (
-    <Card as="section" aria-label="Review coach" className="flex flex-col gap-4 p-5 desk:p-6">
+    <Card as="section" aria-label={title} className="flex flex-col gap-4 p-5 desk:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title">Review coach</h2>
+        <h2 className="text-title">{title}</h2>
         {state}
       </div>
       {coach ? (

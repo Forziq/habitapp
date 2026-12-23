@@ -173,6 +173,11 @@ test("a past day with no trades gets a reason and a wrap-up", async ({ page }) =
   await page.goto("/track/trading?month=2026-01");
   await page.getByRole("button", { name: /^9 Jan 2026.*No trades: stayed out on purpose/ }).click();
   await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("Stayed out on purpose");
+  // Its review is there too, and goes with the day that's picked.
+  const review = page.getByRole("region", { name: "The day’s review" });
+  await expect(review).toContainText("Queued for Claude");
+  await page.getByRole("button", { name: /^8 Jan 2026/ }).click();
+  await expect(review).toHaveCount(0);
 });
 
 test("a trade saved as a screenshot needs details, and a plan fills the trade form", async ({ page }) => {
