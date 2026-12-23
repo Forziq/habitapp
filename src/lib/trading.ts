@@ -10,6 +10,24 @@ export type TradeSource = (typeof TRADE_SOURCES)[number];
 export const LOGGED_SOURCES = ["futures", "forex"] as const satisfies readonly TradeSource[];
 export const SOURCE_LABELS: Record<TradeSource, string> = { futures: "Futures", forex: "Forex", solana: "Solana" };
 
+/** The two halves of the journal, each with its own days, screens and lists. A trade's side follows from its source. */
+export const TRADING_SIDES = ["futures_forex", "solana"] as const;
+export type TradingSide = (typeof TRADING_SIDES)[number];
+export const SIDE_LABELS: Record<TradingSide, string> = { futures_forex: "Futures & forex", solana: "Solana" };
+const JOURNAL_PATHS: Record<TradingSide, string> = { futures_forex: "/track/trading", solana: "/track/trading/solana" };
+
+export function sideOf(source: TradeSource): TradingSide {
+  return source === "solana" ? "solana" : "futures_forex";
+}
+
+export function journalPath(side: TradingSide): string {
+  return JOURNAL_PATHS[side];
+}
+
+export function dayPath(side: TradingSide, date: string): string {
+  return `${JOURNAL_PATHS[side]}/day/${date}`;
+}
+
 /** live: real money. paper: a demo account in real time. backtest: practice on past charts. */
 export const TRADE_KINDS = ["live", "paper", "backtest"] as const;
 export type TradeKind = (typeof TRADE_KINDS)[number];

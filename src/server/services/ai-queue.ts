@@ -7,7 +7,7 @@ import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type
 import { DESTINATION_LABELS } from "@/lib/capture";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
-import { KIND_LABELS, PLAN_STATUS_LABELS, tradeName, type ReviewOrigin } from "@/lib/trading";
+import { KIND_LABELS, PLAN_STATUS_LABELS, SIDE_LABELS, tradeName, type ReviewOrigin, type TradingSide } from "@/lib/trading";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -173,8 +173,8 @@ export function requireNotInReview(type: "review_trade" | "review_plan" | "revie
   }
 }
 
-export function requireDayNotInReview(date: string | undefined): void {
-  requireNotInReview("review_day", getDb().select({ id: tradingDays.id }).from(tradingDays).where(eq(tradingDays.date, date ?? tradingDay(new Date()))).get()?.id);
+export function requireDayNotInReview(date: string | undefined, side: TradingSide): void {
+  requireNotInReview("review_day", getDb().select({ id: tradingDays.id }).from(tradingDays).where(and(eq(tradingDays.date, date ?? tradingDay(new Date())), eq(tradingDays.side, side))).get()?.id);
 }
 
 function oneLine(text: string): string {
@@ -224,11 +224,11 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
   );
   const dayNames = new Map(
     db
-      .select({ id: tradingDays.id, date: tradingDays.date })
+      .select({ id: tradingDays.id, date: tradingDays.date, side: tradingDays.side })
       .from(tradingDays)
       .where(inArray(tradingDays.id, rows.filter((r) => r.targetTable === "trading_days").map((r) => r.targetId)))
       .all()
-      .map((row) => [row.id, longDate(row.date)]),
+      .map((row) => [row.id, `${longDate(row.date)}${row.side === "solana" ? ` · ${SIDE_LABELS.solana}` : ""}`]),
   );
   const shotNames = new Map([...shotDays(rows.filter((r) => r.targetTable === "money_shots").map((r) => r.targetId))].map(([shotId, day]) => [shotId, `From ${longDate(day)}`]));
   const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames };

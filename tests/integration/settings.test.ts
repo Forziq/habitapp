@@ -37,6 +37,7 @@ describe("settings through the API", () => {
       windDownTime: "22:00",
       tradingOpenTime: "14:30",
       tradingMode: "paper",
+      tradingSide: "futures_forex",
       newsFilter: DEFAULT_NEWS_FILTER,
       positionSizing: DEFAULT_POSITION_SIZING,
       sleepWakeDefault: "09:00",

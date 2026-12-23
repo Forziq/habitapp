@@ -1,5 +1,6 @@
 "use server";
 
+import type { TradingSide } from "@/lib/trading";
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
@@ -96,6 +97,10 @@ export async function startSession(input: trading.SessionInput, images: NewImage
 
 export async function addListItem(input: Parameters<typeof trading.addListItem>[0]): Promise<ActionResult> {
   return runService(() => trading.addListItem(input));
+}
+
+export async function setListItemSide(kind: trading.SidedKind, itemId: number, side: TradingSide | null): Promise<ActionResult> {
+  return runService(() => trading.setListItemSide(kind, itemId, side));
 }
 
 export async function archiveListItem(kind: trading.ListKind, itemId: number, archived: boolean): Promise<ActionResult> {

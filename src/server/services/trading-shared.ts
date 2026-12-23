@@ -1,13 +1,13 @@
 // What trades, plans and days have in common: the app day, the pieces of their input,
 // screenshots, comments and the lists they pick from. Imports none of the three.
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { forexPnl } from "@/lib/forex";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
-import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, type CoachReview, type ReviewOrigin } from "@/lib/trading";
+import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide } from "@/lib/trading";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { requeueJobRow } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
@@ -68,6 +68,12 @@ const instant = (what: string) =>
     })
     .describe("YYYY-MM-DD HH:MM in Dublin time, or ISO 8601 with Z or an offset.");
 
+/** For what is one a day and side. */
+export const daySide = z
+  .enum(TRADING_SIDES)
+  .default("futures_forex")
+  .describe("Which half of the journal: futures_forex or solana. Each has its own session plan and wrap-up for a day. Default: futures_forex.");
+
 export const name = z.string().trim().min(1).max(NAME_MAX);
 export const commentText = z.string().trim().min(1).max(TEXT_MAX);
 
@@ -105,10 +111,22 @@ export function idByName<T extends typeof setups | typeof tradeTags | typeof emo
     .get()?.id;
 }
 
-/** The setup's id; a new name adds it. */
-export function setupIdFor(value: string | null): number | null {
+/** The lists where an item can be for one side of the journal only. */
+type SidedTable = typeof setups | typeof tradeTags | typeof tradingRules;
+
+/** A name used on the side it wasn't for is for both from then on, so the pickers there show it too. */
+export function shareWith(table: SidedTable, side: TradingSide, ids: number[]): void {
+  if (ids.length === 0) return;
+  getDb().update(table).set({ side: null }).where(and(inArray(table.id, ids), sql`${table.side} <> ${side}`)).run();
+}
+
+/** The setup's id; a new name adds it, for the side it was typed on. current: the one that's set already. */
+export function setupIdFor(value: string | null, side: TradingSide, current: number | null = null): number | null {
   if (value === null) return null;
-  return idByName(setups, value) ?? getDb().insert(setups).values({ name: value }).returning({ id: setups.id }).get().id;
+  const known = idByName(setups, value);
+  if (known === undefined) return getDb().insert(setups).values({ name: value, side }).returning({ id: setups.id }).get().id;
+  if (known !== current) shareWith(setups, side, [known]);
+  return known;
 }
 
 export function setupById(setupId: number | null): Named | null {
@@ -207,8 +225,12 @@ export function coachReview({ couldntRead, ...parts }: CoachInput, origin?: Revi
 }
 
 /** The day has something new. Its review is queued again if Egor has wrapped the day up already. */
-export function dayChanged(day: string): void {
-  const row = getDb().select({ id: tradingDays.id }).from(tradingDays).where(eq(tradingDays.date, parseInput(calendarDate, day))).get();
+export function dayChanged(day: string, side: TradingSide): void {
+  const row = getDb()
+    .select({ id: tradingDays.id })
+    .from(tradingDays)
+    .where(and(eq(tradingDays.date, parseInput(calendarDate, day)), eq(tradingDays.side, side)))
+    .get();
   if (row) requeueJobRow("review_day", "trading_days", row.id);
 }
 

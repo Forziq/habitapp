@@ -284,7 +284,7 @@ function savePlan(before: TradePlan, patch: Partial<TradePlan>, emptied: HandedO
   const explained = isMissedPlan(saved.status) && (saved.reason !== before.reason || saved.priceAfter !== before.priceAfter);
   if (!isMissedPlan(saved.status)) dismissOpenJobs("trade_plans", saved.id, linked ? "Reviewed with its trade." : "The plan isn't over.");
   if (linked || ended || explained) requestPlanReview(saved);
-  if (ended || saved.day !== before.day) dayChanged(saved.day);
+  if (ended || saved.day !== before.day) dayChanged(saved.day, "futures_forex");
   return saved;
 }
 
@@ -294,13 +294,13 @@ export function createPlan(input: PlanInput, images: NewImage[] = []): PlanView 
   return getDb().transaction(() => {
     const row = getDb()
       .insert(tradePlans)
-      .values({ kind: currentTradingMode(), ...fields, day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null), updatedAt: new Date() })
+      .values({ kind: currentTradingMode(), ...fields, day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null, "futures_forex"), updatedAt: new Date() })
       .returning()
       .get();
     attachImages({ planId: row.id }, images);
     if (comment) getDb().insert(tradeComments).values({ planId: row.id, body: comment }).run();
     requireContent(row.id);
-    dayChanged(row.day);
+    dayChanged(row.day, "futures_forex");
     savePlan(row, defined({ status, reason, priceAfter, tradeId }));
     return getPlan(row.id);
   });
@@ -311,7 +311,7 @@ export function updatePlan(input: PlanUpdate): PlanView {
   return getDb().transaction(() => {
     const row = requirePlan(planId);
     if (fields.day) requirePastDay(fields.day);
-    savePlan(row, { ...defined(fields), ...(setup !== undefined && { setupId: setupIdFor(setup) }) });
+    savePlan(row, { ...defined(fields), ...(setup !== undefined && { setupId: setupIdFor(setup, "futures_forex", row.setupId) }) });
     if (comment) getDb().insert(tradeComments).values({ planId, body: comment }).run();
     requireContent(planId);
     return getPlan(planId);

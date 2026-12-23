@@ -32,8 +32,8 @@ async function upload(request: Request) {
     try {
       if (target.kind === "trade") addScreenshot(target.tradeId, image);
       else if (target.kind === "plan") addPlanScreenshot(target.planId, image, target.after);
-      else if (target.kind === "session") startSession({ date: target.date }, [image]);
-      else if (target.kind === "wrap_up") saveTradingDay({ date: target.date }, [image]);
+      else if (target.kind === "session") startSession({ date: target.date, side: target.side }, [image]);
+      else if (target.kind === "wrap_up") saveTradingDay({ date: target.date, side: target.side }, [image]);
       else if (target.kind === "money") addMoneyShot(image.key);
       else if (target.kind === "old") addOldShot(target.shotId, image, sha256);
       else if (target.kind === "shot") {

@@ -5,7 +5,7 @@ import { settings, users, type Settings } from "@/db/schema";
 import { ACCENT_SLOTS, DEFAULT_ACCENT } from "@/lib/accent";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
 import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
-import { TRADING_MODES, type TradingMode } from "@/lib/trading";
+import { TRADING_MODES, TRADING_SIDES, type TradingMode } from "@/lib/trading";
 import { newsFilter, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
@@ -38,6 +38,7 @@ export const settingsFields = z.object({
   windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
+  tradingSide: z.enum(TRADING_SIDES).describe("Which half of the trading journal the app opens on: futures_forex or solana. It follows the switch on the Trading page."),
   newsFilter: newsFilter.describe("Which events the news on the Trading tab shows: expected impact, types, currencies, and the view it opens on. Sending it replaces all four."),
   positionSizing: positionSizing.describe("What the position size calculator starts from. Sending it replaces all of it."),
   sleepWakeDefault: timeOfDay

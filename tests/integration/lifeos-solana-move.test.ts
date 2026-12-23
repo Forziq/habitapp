@@ -59,10 +59,11 @@ describe("bringing the old journal in", () => {
     expect(getDb().select().from(aiJobs).all()).toEqual([]);
   });
 
-  it("brings the days and weeks over, under what a day already says", () => {
-    saveTradingDay({ date: "2026-01-05", comment: "Written here" });
+  it("brings the days and weeks over to the Solana side, under what a day there already says", () => {
+    saveTradingDay({ date: "2026-01-05", side: "solana", comment: "Written here" });
+    saveTradingDay({ date: "2026-01-05", comment: "A forex day" });
     bring();
-    expect(getDb().select().from(tradingDays).all()).toMatchObject([{ date: "2026-01-05", comment: expect.stringMatching(/^Written here\n\nQuiet day\.\nWent well/) }]);
+    expect(getDb().select().from(tradingDays).all()).toMatchObject([{ side: "solana", date: "2026-01-05", comment: expect.stringMatching(/^Written here\n\nQuiet day\.\nWent well/) }, { side: "futures_forex", comment: "A forex day" }]);
     expect(getDb().select().from(solanaPeriodReviews).all()).toMatchObject([{ kind: "week", start: "2026-01-05", lessons: "Fewer trades", stats: { best: keyIn(OLD_WALLET_ID, CLOSED), coach: { model: "old/model" } } }]);
     expect(extensionConfig().config.session).toMatchObject({ sessionGapMinutes: 90, breakevenPct: 2 });
   });

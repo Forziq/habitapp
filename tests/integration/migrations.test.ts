@@ -455,3 +455,56 @@ describe("0028_lifeos_solana_move", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0030_lifeos_trading_sides", () => {
+  it("keeps every day and list, and gives Solana what came with the old journal", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0030").forEach((file) => apply(db, file));
+    const imported = 1_797_500_000_000;
+    // The old ids are its own: 5 is the tag "chased pump" there, and "FOMO" was here before.
+    const backup = { tables: { tags: [{ id: "5" }, { id: "6" }, { id: "7" }], strategies: [{ id: "s" }], rules: [{ id: "r" }], daily_reviews: [{ day: "2026-01-05" }, { day: "2026-01-06" }], ai_daily_reviews: [{ day: "2026-01-07" }] } };
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id) VALUES (1);
+      INSERT INTO trade_tags (id, name, polarity, created_at) VALUES (90, 'chased pump', 'mistake', ${imported - 5}), (91, 'greedy', 'mistake', ${imported - 5}), (92, 'mine', 'mistake', ${imported + 9_000_000});
+      INSERT INTO setups (id, name, created_at) VALUES (90, 'Narrative', ${imported - 5}), (91, 'Liq sweep', 1);
+      INSERT INTO trading_rules (id, name, created_at) VALUES (90, 'Session limit', ${imported - 5});
+      INSERT INTO trades (id, source, entry_at, dedupe_key, updated_at) VALUES (1, 'forex', 1, 'a', 1), (2, 'solana', 2, 'b', 1);
+      INSERT INTO trade_tag_links (trade_id, tag_id) VALUES (1, 91), (2, 90), (2, 91);
+      INSERT INTO trading_sessions (id, date, plan, updated_at) VALUES (1, '2026-01-05', 'One setup.', 0);
+      INSERT INTO trading_days (id, date, comment, created_at, updated_at) VALUES (1, '2026-01-05', 'Mine, with the old words', 1, 0), (2, '2026-01-06', 'Old words', ${imported + 3}, 0), (3, '2026-01-07', NULL, ${imported + 3}, 0), (4, '2026-12-22', 'Forex day', ${imported + 9}, 0);
+      INSERT INTO trade_screenshots (id, day_id, key, width, height) VALUES (1, 1, 'trade/k', 1, 1);
+      INSERT INTO trade_screenshots (id, session_id, key, width, height) VALUES (2, 1, 'trade/l', 1, 1);
+    `);
+    db.prepare("INSERT INTO solana_imports (backup, lists, created_at) VALUES (?, ?, ?)").run(JSON.stringify(backup), JSON.stringify({ 5: 90, 6: 91, 7: 1, s: 90, r: 90 }), imported);
+    const tables = ["trading_sessions", "trading_days", "trade_tags", "setups", "trading_rules", "trade_screenshots", "trades"];
+    const read = () => tables.map((table) => (db.prepare(`SELECT * FROM ${table} ORDER BY id`).all() as Record<string, unknown>[]).map((row) => ({ ...row, side: undefined })));
+    const before = read();
+
+    apply(db, files.find((file) => file.startsWith("0030"))!);
+
+    expect(read()).toEqual(before);
+    const solana = (table: string) => db.prepare(`SELECT id FROM ${table} WHERE side = 'solana' ORDER BY id`).pluck().all();
+    // "greedy" is on a forex trade too, and "FOMO" was here first: both stay shared.
+    expect(solana("trade_tags")).toEqual([90]);
+    expect(solana("setups")).toEqual([90]);
+    expect(solana("trading_rules")).toEqual([90]);
+    expect(solana("trading_days")).toEqual([2, 3]);
+    expect(solana("trading_sessions")).toEqual([]);
+    expect(db.prepare("SELECT count(*) FROM trade_tags WHERE side = 'futures_forex'").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT trading_side FROM settings").pluck().get()).toBe("futures_forex");
+    // One a side and day.
+    db.exec("INSERT INTO trading_sessions (date, side, updated_at) VALUES ('2026-01-05', 'solana', 0)");
+    expect(() => db.exec("INSERT INTO trading_sessions (date, side, updated_at) VALUES ('2026-01-05', 'solana', 0)")).toThrow("UNIQUE");
+    expect(() => db.exec("INSERT INTO trading_days (date, updated_at) VALUES ('2026-01-05', 0)")).toThrow("UNIQUE");
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+
+  it("runs on a journal that never had Solana", () => {
+    const db = new Database(":memory:");
+    files.filter((file) => file < "0030").forEach((file) => apply(db, file));
+    apply(db, files.find((file) => file.startsWith("0030"))!);
+    expect(db.prepare("SELECT count(*) FROM trade_tags WHERE side IS NOT NULL").pluck().get()).toBe(0);
+  });
+});

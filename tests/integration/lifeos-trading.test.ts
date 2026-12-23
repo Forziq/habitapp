@@ -166,9 +166,9 @@ describe("sessions, today and stats", () => {
     expect(tradingToday()).toMatchObject({ active: false, planDone: false });
     startSession({ mood: 4 });
     startSession({ plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3 });
-    expect(getSession()).toEqual({ date: "2026-12-21", plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3, mood: 4, trades: 0, screenshots: [] });
+    expect(getSession()).toEqual({ date: "2026-12-21", side: "futures_forex", plan: "Wait for 14:30, one setup only.", bias: "long", maxTrades: 3, mood: 4, trades: 0, screenshots: [] });
     createTrade(base);
-    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ kind: "live", currency: "USD", net: "95.80", netMinor: 9580 }], openPlans: [] });
+    expect(tradingToday()).toEqual({ active: true, planDone: true, session: { ...getSession(), trades: 1 }, net: [{ kind: "live", currency: "USD", net: "95.80", netMinor: 9580 }], openPlans: [], solana: null });
   });
 
   it("works out stats in the most used currency, with the session's mood", () => {

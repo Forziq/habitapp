@@ -32,6 +32,7 @@ import {
   TRADE_SOURCES,
   type CoachReview,
   TRADING_MODES,
+  TRADING_SIDES,
 } from "@/lib/trading";
 import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
@@ -129,6 +130,8 @@ export const settings = sqliteTable("settings", {
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
   /** Which trades the Trading tab shows, and what a new one starts as. */
   tradingMode: text("trading_mode", { enum: TRADING_MODES }).notNull().default("paper"),
+  /** The side of the journal that was open last. Trading opens on it. */
+  tradingSide: text("trading_side", { enum: TRADING_SIDES }).notNull().default("futures_forex"),
   /** Which news the Trading tab shows. */
   newsFilter: text("news_filter", { mode: "json" }).$type<NewsFilter>().notNull().default(DEFAULT_NEWS_FILTER),
   /** What the position size calculator remembers. */
@@ -707,10 +710,14 @@ export const propAccounts = sqliteTable("prop_accounts", {
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
+/** Which side of the journal picks from it. Null: both. */
+const listSide = () => text("side", { enum: TRADING_SIDES });
+
 /** What the trade was: a named setup ("Opening range break"). */
 export const setups = sqliteTable("setups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
+  side: listSide(),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
@@ -720,6 +727,7 @@ export const tradeTags = sqliteTable("trade_tags", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   polarity: text("polarity", { enum: TAG_POLARITIES }).notNull(),
+  side: listSide(),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
@@ -735,22 +743,28 @@ export const tradingRules = sqliteTable("trading_rules", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   description: text("description"),
+  side: listSide(),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
 
-/** A trading day's plan and the pre-session mood tap. One per app day. */
-export const tradingSessions = sqliteTable("trading_sessions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  date: text("date").notNull().unique(),
-  plan: text("plan"),
-  bias: text("bias", { enum: BIASES }),
-  maxTrades: integer("max_trades"),
-  /** 1–5, asked only here. */
-  mood: integer("mood"),
-  createdAt: createdAt(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-});
+/** A trading day's plan and the pre-session mood tap. One per app day and side of the journal. */
+export const tradingSessions = sqliteTable(
+  "trading_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    date: text("date").notNull(),
+    side: text("side", { enum: TRADING_SIDES }).notNull().default("futures_forex"),
+    plan: text("plan"),
+    bias: text("bias", { enum: BIASES }),
+    maxTrades: integer("max_trades"),
+    /** 1–5, asked only here. */
+    mood: integer("mood"),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("trading_sessions_date_side_unique").on(t.date, t.side)],
+);
 
 /** A column mapping saved for reuse, one per platform export. */
 export const csvTemplates = sqliteTable("csv_templates", {
@@ -868,16 +882,21 @@ export const tradePlans = sqliteTable(
   (t) => [index("trade_plans_day_idx").on(t.day), index("trade_plans_trade_idx").on(t.tradeId)],
 );
 
-/** The wrap-up of a trading day. The plan and mood before it are in trading_sessions. */
-export const tradingDays = sqliteTable("trading_days", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  date: text("date").notNull().unique(),
-  comment: text("comment"),
-  noTradesReason: text("no_trades_reason", { enum: NO_TRADE_REASONS }),
-  coach: text("coach", { mode: "json" }).$type<CoachReview>(),
-  createdAt: createdAt(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-});
+/** The wrap-up of a trading day, one per side of the journal. The plan and mood before it are in trading_sessions. */
+export const tradingDays = sqliteTable(
+  "trading_days",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    date: text("date").notNull(),
+    side: text("side", { enum: TRADING_SIDES }).notNull().default("futures_forex"),
+    comment: text("comment"),
+    noTradesReason: text("no_trades_reason", { enum: NO_TRADE_REASONS }),
+    coach: text("coach", { mode: "json" }).$type<CoachReview>(),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("trading_days_date_side_unique").on(t.date, t.side)],
+);
 
 export const tradeTagLinks = sqliteTable(
   "trade_tag_links",

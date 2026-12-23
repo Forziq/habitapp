@@ -211,6 +211,13 @@
       "when": 1798061623734,
       "tag": "0029_lifeos_prop_grades",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798064727273,
+      "tag": "0030_lifeos_trading_sides",
+      "breakpoints": true
     }
   ]
 }

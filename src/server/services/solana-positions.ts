@@ -3,7 +3,7 @@
 // and screenshots hang on the trade, which keeps its id because its key stays the same.
 import { randomUUID } from "node:crypto";
 import type Decimal from "decimal.js";
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import {
   solanaCorrections,
@@ -126,7 +126,7 @@ export function rebuildPositions(wallet: SolanaWallet, mints: readonly string[],
       }
       if (review && position.outcome !== null && !before.get(position.positionKey)?.outcome) {
         queueJobRow("review_trade", "trades", tradeId);
-        dayChanged(tradingDay(position.openedAt));
+        dayChanged(tradingDay(position.openedAt), "solana");
       }
     }
 
@@ -400,6 +400,28 @@ export function solanaFacts(tradeIds: number[]): Map<number, SolanaFacts> {
   if (tradeIds.length === 0) return new Map();
   const rows = getDb().select().from(solanaPositions).where(inArray(solanaPositions.tradeId, tradeIds)).all();
   return new Map(rows.map((row) => [row.tradeId, { outcome: row.outcome, holdSeconds: row.holdingSeconds, ageSeconds: row.tokenAgeAtEntrySeconds, venue: row.entryVenue }]));
+}
+
+/** A trade that still holds tokens. */
+export type OpenPosition = { tradeId: number; name: string; openedAt: string; /** In SOL: all that was put in, what came back, and what the tokens still held cost. */ solIn: string; solOut: string; basisRemaining: string };
+
+/** Every open trade, the largest amount still in first. */
+export function openSolanaPositions(): OpenPosition[] {
+  return getDb()
+    .select({ position: solanaPositions, instrument: trades.instrument })
+    .from(solanaPositions)
+    .innerJoin(trades, eq(trades.id, solanaPositions.tradeId))
+    .where(and(eq(solanaPositions.status, "open"), isNull(trades.deletedAt)))
+    .orderBy(desc(solanaPositions.basisRemaining), desc(solanaPositions.openedAt))
+    .all()
+    .map(({ position, instrument }) => ({
+      tradeId: position.tradeId,
+      name: instrument ?? "Token",
+      openedAt: position.openedAt.toISOString(),
+      solIn: solText(position.solIn),
+      solOut: solText(position.solOut),
+      basisRemaining: solText(position.basisRemaining),
+    }));
 }
 
 export type SolanaTotals = {

@@ -51,13 +51,13 @@ function saveWallets({ wallets, settings: [settings] }: BackupTables): void {
 function saveLists({ strategies, tags, emotions: feelings, rules }: BackupTables): Record<string, number> {
   const db = getDb();
   return Object.fromEntries([
-    ...strategies.map(({ id, name, archived }) => [id, idByName(setups, name) ?? db.insert(setups).values({ name, archived }).returning({ id: setups.id }).get().id]),
-    ...tags.map(({ id, name, archived, polarity }) => [id, idByName(tradeTags, name) ?? db.insert(tradeTags).values({ name, archived, polarity }).returning({ id: tradeTags.id }).get().id]),
+    ...strategies.map(({ id, name, archived }) => [id, idByName(setups, name) ?? db.insert(setups).values({ name, archived, side: "solana" }).returning({ id: setups.id }).get().id]),
+    ...tags.map(({ id, name, archived, polarity }) => [id, idByName(tradeTags, name) ?? db.insert(tradeTags).values({ name, archived, polarity, side: "solana" }).returning({ id: tradeTags.id }).get().id]),
     ...feelings.map(({ id, name, archived }) => [id, idByName(emotions, name) ?? db.insert(emotions).values({ name, archived }).returning({ id: emotions.id }).get().id]),
     ...rules.map((rule) => [
       rule.id,
       idByName(tradingRules, rule.name) ??
-        db.insert(tradingRules).values({ name: rule.name, archived: rule.archived || !rule.active, description: ruleDescription(rule) }).returning({ id: tradingRules.id }).get().id,
+        db.insert(tradingRules).values({ name: rule.name, archived: rule.archived || !rule.active, description: ruleDescription(rule), side: "solana" }).returning({ id: tradingRules.id }).get().id,
     ]),
   ]);
 }
@@ -71,8 +71,8 @@ function saveReviews({ daily_reviews, ai_daily_reviews, weekly_reviews, monthly_
     const { comment = "", updatedAt = new Date() } = comments.get(date) ?? {};
     const coach = dayCoach.get(date) ?? null;
     if (!comment && !coach) continue;
-    const known = db.select().from(tradingDays).where(eq(tradingDays.date, date)).get();
-    if (!known) db.insert(tradingDays).values({ date, comment: comment || null, coach, updatedAt }).run();
+    const known = db.select().from(tradingDays).where(and(eq(tradingDays.date, date), eq(tradingDays.side, "solana"))).get();
+    if (!known) db.insert(tradingDays).values({ date, side: "solana", comment: comment || null, coach, updatedAt }).run();
     else db.update(tradingDays).set({ comment: [known.comment, comment].filter(Boolean).join("\n\n") || null, coach: known.coach ?? coach }).where(eq(tradingDays.id, known.id)).run();
   }
 

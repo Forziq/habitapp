@@ -250,8 +250,8 @@ describe("a position as a trade", () => {
     expect(getTradingStats(JANUARY).stats.overall).toMatchObject({ trades: 1, wins: 0, breakevens: 1, winRate: null, net: 7_907_502 });
   });
 
-  it("is in today's net in SOL", () => {
-    expect(tradingToday(new Date("2026-01-05T20:00:00Z")).net).toEqual([{ kind: "live", currency: "SOL", net: "0.007907502", netMinor: 7_907_502 }]);
+  it("is in today's Solana line, apart from futures and forex", () => {
+    expect(tradingToday(new Date("2026-01-05T20:00:00Z"))).toMatchObject({ net: [], solana: { trades: 2, netMinor: 7_907_502 } });
   });
 });
 

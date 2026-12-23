@@ -11,7 +11,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine, TRADING_SIDES } from "@/lib/trading";
 import { POSITION_STATUSES } from "@/lib/positions/types";
 import { VENUES } from "@/lib/solana/parser/types";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
@@ -65,7 +65,7 @@ import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
-import type { Screenshot } from "@/server/services/trading-shared";
+import { daySide, type Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
@@ -517,18 +517,23 @@ const tradeRow = z.object({
 
 const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_session", wrap_up: "trading_day" } as const;
 
+const listSide = z.enum(TRADING_SIDES).nullable().describe("The half of the journal it is for. null: both.");
+const sideOutput = z.enum(TRADING_SIDES).describe("Which half of the journal it's of: futures_forex or solana.");
+
 const sessionOutput = z.object({
   date: calendarDate,
+  side: sideOutput,
   plan: z.string().nullable(),
   bias: z.enum(BIASES).nullable(),
   maxTrades: z.number().int().nullable(),
   mood: z.number().int().nullable().describe("Pre-session mood, 1 to 5."),
-  trades: z.number().int().describe("Live and paper trades taken that day. Planned trades don't count."),
+  trades: z.number().int().describe("Live and paper trades taken that day on this side. Planned trades don't count."),
   screenshots: screenshotOutput,
 }) satisfies z.ZodType<trading.SessionView>;
 
 const dayOutput = z.object({
   date: calendarDate,
+  side: sideOutput,
   session: sessionOutput,
   plans: z.array(planRow),
   trades: z.array(tradeRow),
@@ -2167,15 +2172,15 @@ export const operations: Operation[] = [
   operation({
     name: "start_session",
     title: "Start a trading session",
-    description: "Save the trading day's plan: a few lines, a bias, the most trades to take, and the pre-session mood if Egor says it. Fields that are left out stay as they are.",
+    description: "Save the trading day's plan: a few lines, a bias, the most trades to take, and the pre-session mood if Egor says it. Solana has a session of its own: side solana. Fields that are left out stay as they are.",
     method: "POST",
     path: "/trading/session",
     idempotent: true,
     input: trading.sessionInput,
     output: z.object({ session: sessionOutput }),
     run: (input) => ({ session: trading.startSession(input) }),
-    guard: ({ date }) => aiQueue.requireDayNotInReview(date),
-    log: ({ session }) => ({ action: "plan", entity: "trading_session", entityId: null, summary: `Planned the trading session of ${session.date}` }),
+    guard: ({ date, side }) => aiQueue.requireDayNotInReview(date, side),
+    log: ({ session }) => ({ action: "plan", entity: "trading_session", entityId: null, summary: `Planned the ${session.side === "solana" ? "Solana" : "trading"} session of ${session.date}` }),
     module: "trading",
   }),
   operation({
@@ -2234,27 +2239,27 @@ export const operations: Operation[] = [
   operation({
     name: "get_trading_day",
     title: "Get a trading day",
-    description: "One trading day: the session plan, planned trades, trades and the wrap-up with its screenshots (as images) and Claude's review. Default: today.",
+    description: "One trading day on one side of the journal, futures and forex unless side is solana: the session plan, planned trades, trades and the wrap-up with its screenshots (as images) and Claude's review. Default: today.",
     method: "GET",
     path: "/trading/day",
-    input: z.strictObject({ date: calendarDate.optional() }),
+    input: z.strictObject({ date: calendarDate.optional(), side: daySide }),
     output: oneDay,
-    run: ({ date }) => ({ day: tradingDays.getTradingDay(date) }),
+    run: ({ date, side }) => ({ day: tradingDays.getTradingDay(date, side) }),
     images: ({ day }) => keysOf(day.session.screenshots, day.wrapUp?.screenshots),
     module: "trading",
   }),
   operation({
     name: "save_trading_day",
     title: "Wrap up a trading day",
-    description: "Save the wrap-up of a day: Egor's comment and, if there were no trades, why. Works for past days. Fields that are left out stay as they are. It queues the day's review.",
+    description: "Save the wrap-up of a day: Egor's comment and, if there were no trades, why. Solana has a wrap-up of its own: side solana. Works for past days. Fields that are left out stay as they are. It queues the day's review.",
     method: "POST",
     path: "/trading/day",
     idempotent: true,
     input: tradingDays.dayInput,
     output: oneDay,
     run: (input) => ({ day: tradingDays.saveTradingDay(input) }),
-    guard: ({ date }) => aiQueue.requireDayNotInReview(date),
-    log: ({ day }) => ({ action: "wrap_up", entity: "trading_day", entityId: null, summary: `Wrapped up the trading day of ${day.date}` }),
+    guard: ({ date, side }) => aiQueue.requireDayNotInReview(date, side),
+    log: ({ day }) => ({ action: "wrap_up", entity: "trading_day", entityId: null, summary: `Wrapped up the ${day.side === "solana" ? "Solana" : "trading"} day of ${day.date}` }),
     module: "trading",
   }),
   operation({
@@ -2277,26 +2282,26 @@ export const operations: Operation[] = [
   operation({
     name: "list_trading_lists",
     title: "List trading accounts, setups, tags, emotions and rules",
-    description: "The names add_trade and update_trade take, plus saved CSV templates.",
+    description: "The names add_trade and update_trade take, plus saved CSV templates. A setup, tag or rule with a side is only for that half of the journal.",
     method: "GET",
     path: "/trading/lists",
     input: z.strictObject({}),
     output: z.object({
       accounts: z.array(named.extend({ source: z.enum(LOGGED_SOURCES), currency: z.string() })),
-      setups: z.array(named),
-      tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES) })),
+      setups: z.array(named.extend({ side: listSide })),
+      tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES), side: listSide })),
       emotions: z.array(named),
-      rules: z.array(named.extend({ description: z.string().nullable() })),
+      rules: z.array(named.extend({ description: z.string().nullable(), side: listSide })),
       templates: z.array(named),
     }),
     run: () => {
       const { accounts, setups, tags, emotions, rules } = trading.tradingLists();
       return {
         accounts: accounts.map(({ id: accountId, name, source, currency }) => ({ id: accountId, name, source, currency })),
-        setups: setups.map(({ id: setupId, name }) => ({ id: setupId, name })),
-        tags: tags.map(({ id: tagId, name, polarity }) => ({ id: tagId, name, polarity })),
+        setups: setups.map(({ id: setupId, name, side }) => ({ id: setupId, name, side })),
+        tags: tags.map(({ id: tagId, name, polarity, side }) => ({ id: tagId, name, polarity, side })),
         emotions: emotions.map(({ id: emotionId, name }) => ({ id: emotionId, name })),
-        rules: rules.map(({ id: ruleId, name, description }) => ({ id: ruleId, name, description })),
+        rules: rules.map(({ id: ruleId, name, description, side }) => ({ id: ruleId, name, description, side })),
         templates: tradeImport.listTemplates().map(({ id: templateId, name }) => ({ id: templateId, name })),
       };
     },

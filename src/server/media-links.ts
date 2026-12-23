@@ -1,6 +1,7 @@
 // Short-lived links to images and money exports, signed by the app with HMAC. Kept apart from
 // media.ts so services can make links without loading the image library.
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { TradingSide } from "@/lib/trading";
 import { env } from "./env";
 
 export const LINK_SECONDS = 10 * 60;
@@ -66,14 +67,14 @@ export function verifyExportUrl(params: ExportParams, exp: string | null, sig: s
  * "money" keeps it as a screenshot to read. "journal" and "capture" only store it: the form that's being
  * filled in saves its key.
  */
-export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "session" | "wrap_up"; date: string } | { kind: "shot"; captureId: number } | { kind: "old"; shotId: string } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
+export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "session" | "wrap_up"; date: string; side: TradingSide } | { kind: "shot"; captureId: number } | { kind: "old"; shotId: string } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
 
 function targetText(target: UploadTarget): string {
   if (target.kind === "trade") return `trade:${target.tradeId}`;
   if (target.kind === "plan") return `${target.after ? "plan-after" : "plan"}:${target.planId}`;
   if (target.kind === "shot") return `shot:${target.captureId}`;
   if (target.kind === "old") return `old:${target.shotId}`;
-  if (target.kind === "session" || target.kind === "wrap_up") return `${target.kind}:${target.date}`;
+  if (target.kind === "session" || target.kind === "wrap_up") return `${target.kind}:${target.date}${target.side === "solana" ? ":solana" : ""}`;
   return target.kind;
 }
 
@@ -88,8 +89,8 @@ export function verifyUploadUrl(to: string | null, exp: string | null, sig: stri
   if (!to || !exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return null;
   if (!sameSignature(signature(`upload:${to}:${exp}`), sig)) return null;
   if (to === "capture" || to === "journal" || to === "money") return { kind: to };
-  const day = to.match(/^(session|wrap_up):(\d{4}-\d{2}-\d{2})$/);
-  if (day) return { kind: day[1] as "session" | "wrap_up", date: day[2] };
+  const day = to.match(/^(session|wrap_up):(\d{4}-\d{2}-\d{2})(:solana)?$/);
+  if (day) return { kind: day[1] as "session" | "wrap_up", date: day[2], side: day[3] ? "solana" : "futures_forex" };
   const old = to.match(/^old:([0-9a-f-]{36})$/);
   if (old) return { kind: "old", shotId: old[1] };
   const match = to.match(/^(trade|plan|plan-after|shot):(\d+)$/);

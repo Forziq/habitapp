@@ -9,7 +9,7 @@ import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
 import { momentOf } from "@/lib/schedule";
-import { LOGGED_SOURCES, TRADE_SOURCES, type TradeSource } from "@/lib/trading";
+import { LOGGED_SOURCES, sideOf, type TradingSide } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -36,6 +36,7 @@ import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from 
 import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { importStatus } from "@/server/services/solana-import";
+import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
@@ -71,7 +72,7 @@ export const getAppearance = cache(async (): Promise<Appearance> => {
 
 /** What the bars need: the lists and counts in the desktop sidebar, and timetable changes to answer. */
 export async function getShell() {
-  const { today } = await getAppContext();
+  const { today, settings: s } = await getAppContext();
   const day = getToday(today);
   const lists = listLists();
   const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
@@ -88,6 +89,7 @@ export async function getShell() {
     lists,
     classChanges: listClassChanges(),
     aiReady: aiStatus().ready,
+    tradingSide: s.tradingSide,
   };
 }
 
@@ -127,7 +129,7 @@ export async function getTodayView() {
     streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
     lists: listLists(),
     modules: classModules(),
-    tradingLists: tradingLists(),
+    tradingLists: tradingLists(false, "futures_forex"),
     ...getCockpit(today, habits, s),
   };
 }
@@ -163,11 +165,6 @@ export async function getSleepView() {
   return { today, week, wakeClass, settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
-/** Solana is a market to choose once there's a wallet. */
-function tradeSources(): TradeSource[] {
-  return activeWallet() ? [...TRADE_SOURCES] : [...LOGGED_SOURCES];
-}
-
 /** The journal: today, plans waiting for an answer, and the days in the chosen range. */
 export const STATS_RANGES = ["month", "90", "all"] as const;
 export type StatsRange = (typeof STATS_RANGES)[number];
@@ -178,23 +175,25 @@ type JournalQuery = {
   backtests: boolean;
   month?: string;
   range: StatsRange;
-  source?: TradeSource;
+  source?: (typeof LOGGED_SOURCES)[number];
   tag?: string;
   currency?: string;
 };
 
-/** The Trading tab: today, one month's days and the stats, all in the mode it's in. */
-export async function getJournalView({ backtests, month: asked, range, source: market, tag, currency }: JournalQuery) {
+/** The first and last day the stats are about: the month on show, the last 90 days or everything. */
+function statsDates(range: StatsRange, month: { from: string; end: string }, today: string) {
+  if (range === "month") return { from: month.from, to: month.end };
+  return { from: range === "all" ? EVERYTHING_FROM : addDays(today, 1 - STATS_DAYS), to: today };
+}
+
+/** The futures and forex side: today, one month's days and the stats, all in the mode it's in. */
+export async function getJournalView({ backtests, month: asked, range, source, tag, currency }: JournalQuery) {
   const { settings: s, today } = await getAppContext();
   const mode = s.tradingMode;
   const kind = backtests ? "backtest" : mode;
-  // The wallet only holds real trades.
-  const sources = tradeSources().filter((one) => one !== "solana" || kind === "live");
-  const source = sources.find((one) => one === market);
   const month = asked && asked < today.slice(0, 7) ? asked : today.slice(0, 7);
   const { from, to } = monthRange(month);
   const end = to < today ? to : today;
-  const statsFrom = backtests || range === "all" ? EVERYTHING_FROM : range === "month" ? from : addDays(today, 1 - STATS_DAYS);
   const day = getTradingDay(today);
   const trades = day.trades.filter((trade) => trade.kind === kind);
   return {
@@ -211,11 +210,10 @@ export async function getJournalView({ backtests, month: asked, range, source: m
     whole: day,
     current: { ...day, trades, session: { ...day.session, trades: trades.length } },
     unanswered: backtests ? [] : openPlans().filter((plan) => plan.overdue && plan.kind === mode),
-    stats: getTradingStats({ from: statsFrom, to: range === "month" && !backtests ? end : today, source, kind, tag, currency }),
-    lists: tradingLists(),
-    sources,
+    stats: getTradingStats({ ...statsDates(backtests ? "all" : range, { from, end }, today), side: "futures_forex", source, kind, tag, currency }),
+    lists: tradingLists(false, "futures_forex"),
+    sources: LOGGED_SOURCES,
     propAccounts: backtests ? [] : listPropAccounts(),
-    solana: solanaStatus(),
     news: storedNews(),
     newsFilter: s.newsFilter,
     statsOpen: await statsOpen(),
@@ -224,17 +222,41 @@ export async function getJournalView({ backtests, month: asked, range, source: m
 }
 export type JournalViewData = Awaited<ReturnType<typeof getJournalView>>;
 
-export async function getTradingDayView(date: string) {
+/** The Solana side: the wallet, today, what's still open, one month's days and the stats. */
+export async function getSolanaJournal({ month: asked, range, tag }: Pick<JournalQuery, "month" | "range" | "tag">) {
+  const { settings: s, today } = await getAppContext();
+  const month = asked && asked < today.slice(0, 7) ? asked : today.slice(0, 7);
+  const { from, to } = monthRange(month);
+  const end = to < today ? to : today;
+  const side = "solana";
+  return {
+    today,
+    month,
+    weekStart: s.weekStart,
+    range,
+    tag: tag ?? "",
+    ...journalDays({ from, to: end, side, tag }),
+    current: getTradingDay(today, side),
+    open: openSolanaPositions(),
+    stats: getTradingStats({ ...statsDates(range, { from, end }, today), side, tag }),
+    lists: tradingLists(false, side),
+    wallet: solanaStatus(),
+    now: Date.now(),
+  };
+}
+export type SolanaJournalData = Awaited<ReturnType<typeof getSolanaJournal>>;
+
+export async function getTradingDayView(date: string, side: TradingSide) {
   const { settings: s, today } = await getAppContext();
   if (!isValidDate(date) || date > today) return null;
-  return { today, mode: s.tradingMode, day: getTradingDay(date), lists: tradingLists() };
+  return { today, mode: s.tradingMode, day: getTradingDay(date, side), lists: tradingLists(false, side) };
 }
 
 export async function getPlanDetail(id: number) {
   const { today } = await getAppContext();
   try {
     const plan = getPlan(id);
-    return { today, plan, lists: tradingLists(), linkable: plan.tradeId === null ? linkableTrades(plan) : [] };
+    return { today, plan, lists: tradingLists(false, "futures_forex"), linkable: plan.tradeId === null ? linkableTrades(plan) : [] };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;
@@ -244,7 +266,8 @@ export async function getPlanDetail(id: number) {
 export async function getTradeView(id: number) {
   const { today } = await getAppContext();
   try {
-    return { today, trade: getTrade(id), lists: tradingLists() };
+    const trade = getTrade(id);
+    return { today, trade, lists: tradingLists(false, sideOf(trade.source)) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;
@@ -292,9 +315,9 @@ export async function getGradeModuleView(module: string) {
   }
 }
 
-export async function getTradingListsView() {
+export async function getTradingListsView(side: TradingSide) {
   await requireUser();
-  return tradingLists(true);
+  return { side, lists: tradingLists(true, side) };
 }
 
 /** Renewals this close are on the Money page itself. */
@@ -385,6 +408,7 @@ export async function getTrackView() {
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
     wake: wakeWeek().next,
     trading: tradingToday(),
+    tradingSide: s.tradingSide,
     grades: averageOf(listGrades()),
     money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7)).total },
   };
