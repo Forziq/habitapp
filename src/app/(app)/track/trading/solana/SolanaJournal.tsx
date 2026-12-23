@@ -42,13 +42,7 @@ export function SolanaJournal(props: SolanaJournalData) {
     { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) },
     { label: "Wallet settings", icon: Wallet, onSelect: () => router.push(WALLET_PAGE) },
   ];
-  const menu = <Menu label="More" items={more} />;
-  const header = (
-    <>
-      <PageHeader title="Trading" back={{ href: "/track", label: "Track" }} actions={menu} desktopActions={<><SideSwitch side="solana" className="w-72" />{menu}</>} />
-      <SideSwitch side="solana" className="-mt-2 desk:hidden" />
-    </>
-  );
+  const header = <PageHeader title="Trading" back={{ href: "/track", label: "Track" }} beside={<SideSwitch side="solana" />} actions={<Menu label="More" items={more} />} />;
 
   if (!wallet.wallet) {
     return (

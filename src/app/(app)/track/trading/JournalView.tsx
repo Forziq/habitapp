@@ -109,17 +109,16 @@ export function JournalView(props: JournalViewData) {
       <PageHeader
         title="Trading"
         back={{ href: "/track", label: "Track" }}
+        beside={<SideSwitch side="futures_forex" />}
         actions={<Menu label="More" items={[importCsv, ...rest]} />}
         desktopActions={
           <>
             <ModeSwitch name="mode-desktop" mode={mode} className="w-52" />
-            <SideSwitch side="futures_forex" className="w-72" />
             <Menu label="More" items={[importCsv, ...rest]} />
           </>
         }
       />
-      <SideSwitch side="futures_forex" className="-mt-2 desk:hidden" />
-      <ModeSwitch name="mode-phone" mode={mode} className="-mt-3 w-52 desk:hidden" />
+      <ModeSwitch name="mode-phone" mode={mode} className="-mt-2 w-52 desk:hidden" />
       {statsSection}
 
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] desk:items-start">
