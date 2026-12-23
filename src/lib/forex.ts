@@ -4,7 +4,7 @@ import { parseDecimal, type Direction } from "./trading";
 /** One standard lot, in units of the base currency. */
 export const LOT_UNITS = 100_000;
 
-const CURRENCIES = new Set("USD EUR GBP JPY CHF AUD NZD CAD SEK NOK DKK PLN CZK HUF TRY ZAR MXN SGD HKD CNH".split(" "));
+export const CURRENCIES = "USD EUR GBP JPY CHF AUD NZD CAD SEK NOK DKK PLN CZK HUF TRY ZAR MXN SGD HKD CNH".split(" ");
 /** Quoted with two decimals fewer, so their pip is the second decimal. */
 const BIG_PIP = new Set(["JPY", "HUF"]);
 
@@ -15,7 +15,7 @@ export function parsePair(instrument: string): Pair | null {
   const match = instrument.trim().toUpperCase().match(/^([A-Z]{3})[/_\- ]?([A-Z]{3})/);
   if (!match) return null;
   const [, base, quote] = match;
-  if (base === quote || !CURRENCIES.has(base) || !CURRENCIES.has(quote)) return null;
+  if (base === quote || !CURRENCIES.includes(base) || !CURRENCIES.includes(quote)) return null;
   return { base, quote, pip: BIG_PIP.has(quote) ? 0.01 : 0.0001 };
 }
 

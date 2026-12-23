@@ -38,6 +38,7 @@ import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
 import * as news from "@/server/services/news";
+import { sizeInput, sizePosition } from "@/server/services/position-size";
 import { importStatement, previewStatement, removeEntryRange, unknownCategories } from "@/server/services/statement-import";
 import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
@@ -1906,6 +1907,30 @@ export const operations: Operation[] = [
       ),
     }),
     run: (input) => news.listNews(input),
+    module: "trading",
+  }),
+  operation({
+    name: "get_position_size",
+    title: "Work out a position size",
+    description: "How many lots of a forex pair or gold to trade so that hitting the stop loses no more than the risk, rounded down to 0.01. Give the entry and the stop, or the distance. Balance, currency and risk are the ones Egor last used unless given. It only calculates: nothing is saved.",
+    method: "GET",
+    path: "/trading/position-size",
+    input: sizeInput,
+    output: z.object({
+      lots: z.number().describe("0: even 0.01 lots would lose more than the risk (see smallestRisk)."),
+      units: z.number().describe("Units of the base currency, or ounces of gold."),
+      currency: z.string().describe("The account's, which the amounts are in."),
+      riskAsked: z.number(),
+      riskTaken: z.number().describe("What these lots lose at the stop, before spread and fees."),
+      smallestRisk: z.number().describe("What 0.01 lots would lose."),
+      distance: z.number().describe("Entry to stop, as a price."),
+      pips: z.number().nullable().describe("null for gold: brokers don't agree on what its pip is."),
+      conversion: z
+        .object({ from: z.string(), to: z.string(), rate: z.number(), source: z.enum(["price", "daily", "typed"]), date: calendarDate.nullable() })
+        .nullable()
+        .describe("The exchange rate used. price: from the stop itself. daily: the last daily rate, of that date. null: none was needed."),
+    }),
+    run: (input) => sizePosition(input),
     module: "trading",
   }),
   operation({

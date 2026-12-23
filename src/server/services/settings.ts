@@ -7,6 +7,7 @@ import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claud
 import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { TRADING_MODES, type TradingMode } from "@/lib/trading";
 import { newsFilter, type NewsFilter } from "@/lib/news";
+import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -38,6 +39,7 @@ export const settingsFields = z.object({
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
   newsFilter: newsFilter.describe("Which events the news on the Trading tab shows: expected impact, types, currencies, and the view it opens on. Sending it replaces all four."),
+  positionSizing: positionSizing.describe("What the position size calculator starts from. Sending it replaces all of it."),
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
@@ -121,6 +123,11 @@ export function currentTradingMode(): TradingMode {
 /** Which news Egor wants to see. */
 export function currentNewsFilter(): NewsFilter | undefined {
   return getDb().select({ filter: settings.newsFilter }).from(settings).get()?.filter;
+}
+
+/** What the position size calculator remembers. */
+export function currentPositionSizing(): PositionSizing {
+  return getDb().select({ sizing: settings.positionSizing }).from(settings).get()?.sizing ?? DEFAULT_POSITION_SIZING;
 }
 
 /** The first day of the week, for figures that go by week. */

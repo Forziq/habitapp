@@ -345,3 +345,53 @@ test("the journal is reachable from the desktop sidebar", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Trading" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Track" })).toHaveAttribute("aria-current", "page");
 });
+
+test("size a planned trade, and find the balance remembered", async ({ page }) => {
+  await page.goto("/track/trading");
+  await page.getByRole("button", { name: "Add plan" }).click();
+  const plan = page.getByRole("dialog", { name: "Plan a trade" });
+  await plan.getByRole("radio", { name: "Forex" }).check({ force: true });
+  await plan.getByRole("radio", { name: "Long" }).check({ force: true });
+  await plan.getByLabel("Instrument").fill("EURUSD");
+  await plan.getByLabel("Entry price").fill("1.0690");
+  // The remembered values come in late, as on a slow connection.
+  await page.route("**/track/trading", async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  }, { times: 1 });
+  await plan.getByRole("button", { name: "Work out the lots" }).click();
+
+  const sheet = page.getByRole("dialog", { name: "Position size" });
+  const field = (name: string) => sheet.getByRole("textbox", { name, exact: true });
+  await expect(field("Instrument")).toHaveValue("EURUSD");
+  await expect(sheet.getByText("Add the entry and the stop.")).toBeVisible();
+  await field("Stop").fill("1.0710");
+  await expect(sheet.getByText("Above the entry of a long")).toBeVisible();
+  await field("Stop").fill("1.0670");
+  await expect(sheet.getByText("Above the entry of a long")).toBeHidden();
+  await expect(sheet.getByText("Add your balance.")).toBeVisible();
+  await field("Balance").fill("10,000");
+  await expect(sheet.getByText("Risks €99.34 of €100.00 · 20.0 pips")).toBeVisible();
+  // Enter in a field must not save the plan underneath.
+  await field("Balance").press("Enter");
+  await field("Balance").press("ControlOrMeta+Enter");
+  await expect(sheet).toBeHidden();
+  await expect(plan).toBeVisible();
+  await expect(plan.getByLabel("Lots")).toHaveValue("0.53");
+  await expect(plan.getByLabel("Stop")).toHaveValue("1.0670");
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan).toBeHidden();
+
+  // The page scrolls again once both sheets are gone.
+  await expect.poll(() => page.evaluate(() => document.body.style.position)).toBe("");
+  await page.reload();
+  await page.getByRole("button", { name: "Position size" }).click();
+  await expect(field("Balance")).toHaveValue("10000");
+  await field("Instrument").fill("GBPJPY");
+  await sheet.getByText("Pips", { exact: true }).click();
+  await field("Pips to the stop").fill("50");
+  await expect(sheet.getByText("0.34", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/daily rate of Tue 22 Dec/)).toBeVisible();
+  await field("1 JPY in EUR").fill("0.01");
+  await expect(sheet.getByText("0.20", { exact: true })).toBeVisible();
+});

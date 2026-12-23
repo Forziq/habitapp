@@ -183,6 +183,13 @@
       "when": 1798024075079,
       "tag": "0025_lifeos_money_category_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798035595670,
+      "tag": "0026_lifeos_position_size",
+      "breakpoints": true
     }
   ]
 }

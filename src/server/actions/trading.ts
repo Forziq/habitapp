@@ -4,6 +4,7 @@ import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import { keepStatsOpen } from "@/server/stats-fold";
+import { sizingStart, type SizingStart } from "@/server/services/position-size";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
@@ -14,6 +15,11 @@ import { askService, runService, runServiceFor, type ActionResult } from "./resu
 /** Leaves the stats open or folded on this device. */
 export async function rememberStats(open: boolean): Promise<void> {
   await askService(() => keepStatsOpen(open === true));
+}
+
+/** What the position size calculator remembers, and the day's exchange rates. */
+export async function startSizing(): Promise<ActionResult<SizingStart>> {
+  return askService(sizingStart);
 }
 
 export async function createTrade(input: trading.TradeInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {

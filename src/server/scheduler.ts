@@ -8,6 +8,7 @@ import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
 import { listHabits } from "@/server/services/habits";
 import { removeClosedShots } from "@/server/services/money-shots";
+import { refreshDueRates } from "@/server/services/fx-rates";
 import { refreshDueNews } from "@/server/services/news";
 import { tidyConnections } from "@/server/services/oauth";
 import { startDailySync } from "@/server/services/solana-sync";
@@ -103,6 +104,7 @@ export function startScheduler(): void {
       void startDailySync();
       void removeClosedShots();
       void refreshDueNews();
+      void refreshDueRates();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

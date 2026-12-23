@@ -1,7 +1,9 @@
 "use client";
 
+import { Calculator } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/Button";
 import { Field, FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
@@ -27,6 +29,7 @@ import type { PlanView } from "@/server/services/trade-plans";
 import type { TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
 import { OutcomeFields } from "./PlanStatus";
+import { PositionSizeSheet } from "./PositionSize";
 
 const FORM_ID = "plan-form";
 
@@ -72,6 +75,7 @@ function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, s
   const [status, setStatus] = useState<PlanStatus>(plan?.status ?? "watching");
   const [priceAfter, setPriceAfter] = useState<PriceAfter | null>(plan?.priceAfter ?? null);
   const [reason, setReason] = useState(plan?.reason ?? "");
+  const [sizing, setSizing] = useState(false);
   const [shots, setShots] = useState<File[]>([]);
   const [values, setValues] = useState({
     day: plan?.day ?? day,
@@ -140,44 +144,53 @@ function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, s
   const forex = source === "forex";
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
-    <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
-      {error && <FieldError>{error}</FieldError>}
-      <Field as="textarea" label="Why I believe in this trade" rows={2} maxLength={4000} {...bind("belief")} />
-      <Field as="textarea" label="What would cancel the idea" rows={2} maxLength={4000} {...bind("cancelIf")} />
-      <SegmentedControl name="plan-kind" legend="Type" hideLegend options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-      <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
-      <SegmentedControl name="plan-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
-        <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
-        <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
-        <Field label="Stop" {...decimal} {...bind("stopPrice")} />
-        <Field label="Target" {...decimal} {...bind("targetPrice")} />
-        <Field label="Setup" list="plan-setups" autoComplete="off" {...bind("setup")} />
-      </div>
-      <datalist id="plan-setups">
-        {lists.setups.map((setup) => (
-          <option key={setup.id} value={setup.name} />
-        ))}
-      </datalist>
-      <div className="grid grid-cols-2 gap-3">
-        <Field as="select" id="plan-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value as PlanStatus)}>
-          {PLAN_STATUSES.map((value) => (
-            <option key={value} value={value}>{PLAN_STATUS_LABELS[value]}</option>
+    <>
+      <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
+        {error && <FieldError>{error}</FieldError>}
+        <Field as="textarea" label="Why I believe in this trade" rows={2} maxLength={4000} {...bind("belief")} />
+        <Field as="textarea" label="What would cancel the idea" rows={2} maxLength={4000} {...bind("cancelIf")} />
+        <SegmentedControl name="plan-kind" legend="Type" hideLegend options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
+        <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+        <SegmentedControl name="plan-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+          <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
+          <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
+          <Field label="Stop" {...decimal} {...bind("stopPrice")} />
+          <Field label="Target" {...decimal} {...bind("targetPrice")} />
+          <Field label="Setup" list="plan-setups" autoComplete="off" {...bind("setup")} />
+        </div>
+        {forex && <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-2 -ml-3 self-start"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Work out the lots</Button>}
+        <datalist id="plan-setups">
+          {lists.setups.map((setup) => (
+            <option key={setup.id} value={setup.name} />
           ))}
-        </Field>
-        <Field label="Day" type="date" figure max={today} {...bind("day")} />
-      </div>
-      {isMissedPlan(status) && <OutcomeFields status={status} reason={reason} onReason={setReason} priceAfter={priceAfter} onPriceAfter={setPriceAfter} />}
-      {!plan && (
-        <>
-          <Field as="textarea" label="Comment" rows={2} maxLength={4000} {...bind("comment")} />
-          <div>
-            <PickedShots files={shots} onChange={setShots} />
-            <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. The rest can wait.</p>
-          </div>
-        </>
-      )}
-    </form>
+        </datalist>
+        <div className="grid grid-cols-2 gap-3">
+          <Field as="select" id="plan-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value as PlanStatus)}>
+            {PLAN_STATUSES.map((value) => (
+              <option key={value} value={value}>{PLAN_STATUS_LABELS[value]}</option>
+            ))}
+          </Field>
+          <Field label="Day" type="date" figure max={today} {...bind("day")} />
+        </div>
+        {isMissedPlan(status) && <OutcomeFields status={status} reason={reason} onReason={setReason} priceAfter={priceAfter} onPriceAfter={setPriceAfter} />}
+        {!plan && (
+          <>
+            <Field as="textarea" label="Comment" rows={2} maxLength={4000} {...bind("comment")} />
+            <div>
+              <PickedShots files={shots} onChange={setShots} />
+              <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. The rest can wait.</p>
+            </div>
+          </>
+        )}
+      </form>
+      <PositionSizeSheet
+        open={sizing}
+        onClose={() => setSizing(false)}
+        from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
+        onUse={(sized) => setValues((all) => ({ ...all, ...sized }))}
+      />
+    </>
   );
 }

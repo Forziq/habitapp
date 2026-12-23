@@ -1,7 +1,9 @@
 "use client";
 
+import { Calculator } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -15,6 +17,7 @@ import { SolanaForm } from "./Solana";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
+import { PositionSizeSheet } from "./PositionSize";
 
 const FORM_ID = "trade-form";
 
@@ -64,6 +67,7 @@ function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreate
   const upload = useNewShots();
   const start = trade ?? plan;
   const [kind, setKind] = useState<TradeKind>(start?.kind ?? startKind);
+  const [sizing, setSizing] = useState(false);
   const [shots, setShots] = useState<File[]>([]);
   const [error, setError] = useState<string>();
   const [direction, setDirection] = useState<Direction | null>(start?.direction ?? null);
@@ -158,64 +162,73 @@ function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreate
 
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
-    <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
-      {error && <FieldError>{error}</FieldError>}
-      {!trade && (
-        <div>
-          <PickedShots files={shots} onChange={setShots} />
-          <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. Everything below can wait.</p>
+    <>
+      <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
+        {error && <FieldError>{error}</FieldError>}
+        {!trade && (
+          <div>
+            <PickedShots files={shots} onChange={setShots} />
+            <p className="text-small mt-2 text-ink-2">A screenshot alone is enough. Everything below can wait.</p>
+          </div>
+        )}
+        {plan && (
+          <p className="text-small text-ink-2">
+            Filled in from your plan. Already in the journal?{" "}
+            <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent underline">Link it on the plan&apos;s page</Link>.
+          </p>
+        )}
+        <SegmentedControl name="trade-kind" legend="Type" hideLegend options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
+        <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+        <SegmentedControl name="trade-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+          <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
         </div>
-      )}
-      {plan && (
-        <p className="text-small text-ink-2">
-          Filled in from your plan. Already in the journal?{" "}
-          <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent underline">Link it on the plan&apos;s page</Link>.
-        </p>
-      )}
-      <SegmentedControl name="trade-kind" legend="Type" hideLegend options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-      <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
-      <SegmentedControl name="trade-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
-        <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
-      </div>
-      {accounts.length > 0 && (
-        <Field as="select" label="Account" {...bind("accountId")}>
-          <option value="">None</option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({account.currency})
-            </option>
+        {forex && <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-2 -ml-3 self-start"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Work out the lots</Button>}
+        {accounts.length > 0 && (
+          <Field as="select" label="Account" {...bind("accountId")}>
+            <option value="">None</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} ({account.currency})
+              </option>
+            ))}
+          </Field>
+        )}
+        <Field label={kind === "backtest" ? "Entry time on the chart" : "Entry time"} type="datetime-local" figure {...bind("entryAt")} />
+        {!values.entryAt && <Field label="Day, if the time isn't known (empty is today)" type="date" figure {...bind("day")} />}
+        <Field label="Exit time (empty while open)" type="datetime-local" figure {...bind("exitAt")} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
+          <Field label="Exit price" {...decimal} {...bind("exitPrice")} />
+          <Field label="Stop" {...decimal} {...bind("stopPrice")} />
+          <Field label="Target" {...decimal} {...bind("targetPrice")} />
+          <Field label={`P&L before fees (${currency})`} figure autoComplete="off" {...bind("pnl")} />
+          <Field label={`Fees (${currency})`} {...decimal} {...bind("fees")} />
+        </div>
+        {forex && <ForexLine prices={prices} size={values.size} currency={currency} typedPnl={values.pnl.trim() !== ""} />}
+        <Field label="Setup" list="trade-setups" autoComplete="off" {...bind("setup")} />
+        <datalist id="trade-setups">
+          {lists.setups.map((setup) => (
+            <option key={setup.id} value={setup.name} />
           ))}
-        </Field>
-      )}
-      <Field label={kind === "backtest" ? "Entry time on the chart" : "Entry time"} type="datetime-local" figure {...bind("entryAt")} />
-      {!values.entryAt && <Field label="Day, if the time isn't known (empty is today)" type="date" figure {...bind("day")} />}
-      <Field label="Exit time (empty while open)" type="datetime-local" figure {...bind("exitAt")} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
-        <Field label="Exit price" {...decimal} {...bind("exitPrice")} />
-        <Field label="Stop" {...decimal} {...bind("stopPrice")} />
-        <Field label="Target" {...decimal} {...bind("targetPrice")} />
-        <Field label={`P&L before fees (${currency})`} figure autoComplete="off" {...bind("pnl")} />
-        <Field label={`Fees (${currency})`} {...decimal} {...bind("fees")} />
-      </div>
-      {forex && <ForexLine prices={prices} size={values.size} currency={currency} typedPnl={values.pnl.trim() !== ""} />}
-      <Field label="Setup" list="trade-setups" autoComplete="off" {...bind("setup")} />
-      <datalist id="trade-setups">
-        {lists.setups.map((setup) => (
-          <option key={setup.id} value={setup.name} />
-        ))}
-      </datalist>
-      <Field label="Lesson" maxLength={500} autoComplete="off" {...bind("lesson")} />
-      {!trade && (
-        <>
-          <ChipGroup legend="Tags" options={lists.tags.map((tag) => tag.name)} selected={tags} onToggle={toggle(setTags)} />
-          <ChipGroup legend="Emotions" options={lists.emotions.map((emotion) => emotion.name)} selected={emotions} onToggle={toggle(setEmotions)} />
-          <Field as="textarea" label="Comment" rows={3} maxLength={4000} {...bind("comment")} />
-        </>
-      )}
-    </form>
+        </datalist>
+        <Field label="Lesson" maxLength={500} autoComplete="off" {...bind("lesson")} />
+        {!trade && (
+          <>
+            <ChipGroup legend="Tags" options={lists.tags.map((tag) => tag.name)} selected={tags} onToggle={toggle(setTags)} />
+            <ChipGroup legend="Emotions" options={lists.emotions.map((emotion) => emotion.name)} selected={emotions} onToggle={toggle(setEmotions)} />
+            <Field as="textarea" label="Comment" rows={3} maxLength={4000} {...bind("comment")} />
+          </>
+        )}
+      </form>
+      <PositionSizeSheet
+        open={sizing}
+        onClose={() => setSizing(false)}
+        from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
+        onUse={(sized) => setValues((all) => ({ ...all, ...sized }))}
+      />
+    </>
   );
 }
 

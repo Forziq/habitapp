@@ -49,7 +49,7 @@ const decimalText = (what: string) =>
       return decimal;
     });
 
-const price = (what: string) => decimalText(what).refine((d) => !d.startsWith("-") && Number(d) > 0, `${what} must be above 0.`);
+export const price = (what: string) => decimalText(what).refine((d) => !d.startsWith("-") && Number(d) > 0, `${what} must be above 0.`);
 
 export const money = (what: string) => decimalText(what).transform((d) => toMinor(d));
 

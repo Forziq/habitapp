@@ -304,6 +304,30 @@ const openExport = (page: Page) =>
     // The figures are there once they're counted.
   }).then(() => page.getByRole("dialog", { name: "Export a list" }).getByText(/^\d+ entr/).waitFor());
 
+/** A plan's own prices, in the sheet on top of the form. */
+async function sizePosition(page: Page) {
+  await openDialog(page, "Plan a trade", click(page, "button", "Add plan"));
+  const plan = page.getByRole("dialog", { name: "Plan a trade" });
+  await plan.getByText("Forex", { exact: true }).click();
+  await plan.getByLabel("Instrument").fill("GBPJPY");
+  await plan.getByLabel("Entry price").fill("206.40");
+  await plan.getByLabel("Stop").fill("205.90");
+  await openDialog(page, "Position size", click(page, "button", "Work out the lots"));
+  await page.getByRole("button", { name: "Use 0.34 lots" }).waitFor();
+}
+
+/** From the page itself, with too little for the smallest size. */
+async function sizeGold(page: Page) {
+  await openDialog(page, "Position size", click(page, "button", "Position size"));
+  const sheet = page.getByRole("dialog", { name: "Position size" });
+  await expect(sheet.getByLabel("Balance")).toHaveValue("10000");
+  await sheet.getByLabel("Instrument").fill("XAUUSD");
+  await sheet.getByText("Distance", { exact: true }).click();
+  await sheet.getByLabel(/^Distance to the stop/).fill("25");
+  await sheet.getByLabel("Risk", { exact: true }).fill("0.1");
+  await sheet.getByText(/^Too small for/).waitFor();
+}
+
 /** Dialogs and states opened on top of a screen. */
 export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
@@ -319,6 +343,8 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Filter the news", click(page, "button", "Filter")) },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
+  { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
+  { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
   { id: "trading-no-trades", path: "/track/trading/day/2020-01-06", signedIn: true, open: (page) => openDialog(page, "No trades this day", click(page, "button", "No trades this day")) },
   { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
@@ -654,6 +680,8 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-list", path: "/track/trading", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "trading-news-week", path: "/track/trading", signedIn: true, open: (page) => page.getByRole("region", { name: "News" }).getByText("This week", { exact: true }).click() },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
+  { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
+  { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "money", path: "/track/money", signedIn: true },
   { id: "money-list", path: "/track/money", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },

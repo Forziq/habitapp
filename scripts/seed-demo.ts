@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
+import { DEFAULT_POSITION_SIZING } from "../src/lib/position-size";
 import { DEFAULT_ACCENT } from "../src/lib/accent";
 import { WEEKDAYS } from "../src/lib/classes";
 import { addDays, dayFor, dublinInstant, startOfWeek, weekdayIndex } from "../src/lib/day";
@@ -55,7 +56,7 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live" })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live", positionSizing: { ...DEFAULT_POSITION_SIZING, balance: "10000" } })
     .run();
   // The buttons only show where the server has a key, which the screenshots' server has (a made-up one).
   db.insert(aiUsage).values([1_200_000, 635_000, 5_000].map((costMicros) => ({ at: new Date(), kind: "review_trade" as const, model: "fake/vision-1", costMicros }))).run();

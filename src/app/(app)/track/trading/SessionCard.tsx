@@ -62,7 +62,7 @@ export function SessionCard({ day, mode, children }: { day: DayView; mode: Tradi
       </div>
       {netOf(day.trades).sums.length > 0 ? <DayNet trades={day.trades}> · {tradeCount(session)}</DayNet> : !written && <p className="text-title">{session.trades > 0 ? tradeCount(session) : "No plan written yet"}</p>}
       {written && <SessionFacts session={session} />}
-      <div className="flex gap-3">{children}</div>
+      <div className="flex flex-wrap gap-3">{children}</div>
       <SessionSheet open={planning} onClose={() => setPlanning(false)} session={session} />
     </Card>
   );

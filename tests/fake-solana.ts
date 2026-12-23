@@ -7,6 +7,7 @@ import type { FetchTransactionsPageArgs, WalletDataProvider } from "../src/lib/s
 import type { TokenMeta, TrimmedTx } from "../src/lib/solana/types";
 import type { Candle, RateProvider } from "../src/server/sol-rates";
 import type { SyncDeps } from "../src/server/services/solana-sync";
+import { fakeFx, FX_PATH } from "./fake-fx";
 import { fakeNews, NEWS_PATH } from "./fake-news";
 
 export const FIXTURE_NAMES = ["deposit", "buy_pumpswap", "sell_pumpswap", "rent_reclaim", "buy_curve", "failed_swap", "sell_curve"] as const;
@@ -104,13 +105,14 @@ async function bodyOf(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString()) as { method: string; params: never };
 }
 
-/** POST answers as Helius does, GET as Coinbase's candles. The week's news is here too, to save a server. */
+/** POST answers as Helius does, GET as Coinbase's candles. The week's news and the exchange rates are here too, to save a server. */
 function serve(port: number) {
   const provider = new FakeProvider(fixtureTxs(), 100);
   const rates = new FakeRates();
   createServer(async (request, response) => {
     const send = (body: unknown) => response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(body));
     if (request.method === "GET" && request.url === NEWS_PATH) return send(fakeNews());
+    if (request.method === "GET" && request.url === FX_PATH) return send(fakeFx());
     if (request.method === "GET") {
       const { searchParams } = new URL(request.url!, "http://localhost");
       const [from, to] = ["start", "end"].map((name) => new Date(searchParams.get(name) ?? NOW));

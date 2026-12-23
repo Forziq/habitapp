@@ -37,6 +37,7 @@ import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } fr
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
 import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
+import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
@@ -125,6 +126,8 @@ export const settings = sqliteTable("settings", {
   tradingMode: text("trading_mode", { enum: TRADING_MODES }).notNull().default("paper"),
   /** Which news the Trading tab shows. */
   newsFilter: text("news_filter", { mode: "json" }).$type<NewsFilter>().notNull().default(DEFAULT_NEWS_FILTER),
+  /** What the position size calculator remembers. */
+  positionSizing: text("position_sizing", { mode: "json" }).$type<PositionSizing>().notNull().default(DEFAULT_POSITION_SIZING),
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),
@@ -1262,6 +1265,15 @@ export const subscriptions = sqliteTable(
 export const newsFeed = sqliteTable("news_feed", {
   id: integer("id").primaryKey(),
   events: text("events", { mode: "json" }).$type<NewsEvent[]>().notNull(),
+  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** The latest daily exchange rates, in one row: what one euro buys. */
+export const fxRates = sqliteTable("fx_rates", {
+  id: integer("id").primaryKey(),
+  /** The day they're for, which stays Friday's over a weekend. */
+  date: text("date").notNull(),
+  rates: text("rates", { mode: "json" }).$type<DailyRates["rates"]>().notNull(),
   fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
 });
 

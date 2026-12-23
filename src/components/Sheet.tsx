@@ -40,6 +40,8 @@ const DISMISS_VELOCITY = 0.6; // px per ms
 
 /** Locks page scroll without the iOS rubber-band: the body is pinned and its offset restored on unlock. */
 function lockBodyScroll() {
+  // A sheet on top of a sheet: the first one holds the lock.
+  if (document.body.style.position === "fixed") return () => {};
   const scrollY = window.scrollY;
   const { style } = document.body;
   style.position = "fixed";
@@ -126,6 +128,8 @@ export function Sheet({ open, onClose, title, children, primaryAction, secondary
       {...dialogProps}
       aria-label={shown.title}
       onKeyDown={(e) => {
+        // React passes on what is pressed in a sheet on top of this one.
+        if ((e.target as HTMLElement).closest("dialog") !== e.currentTarget) return;
         if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || !action || action.disabled || action.working) return;
         e.preventDefault();
         if (action.form) document.querySelector<HTMLFormElement>(`#${action.form}`)?.requestSubmit();

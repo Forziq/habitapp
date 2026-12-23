@@ -54,6 +54,10 @@ export const env = {
     const url = process.env.NEWS_FEED_URL?.trim() || "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
     return url === "off" ? null : url;
   },
+  /** Daily exchange rates for the position size calculator. Only the tests point this somewhere else. */
+  get fxRatesUrl(): string {
+    return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },
