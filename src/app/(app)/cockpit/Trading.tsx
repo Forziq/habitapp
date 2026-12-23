@@ -6,15 +6,17 @@ import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, formatPnl, tradeName } from "@/lib/trading";
+import { RULE_LABELS, shortMoney } from "@/lib/prop-firm";
+import type { PropAccount } from "@/server/services/prop-firms";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradingLists, TradingToday } from "@/server/services/trading";
 import { PlanStatusButtons } from "../track/trading/PlanStatus";
 import { SessionSheet } from "../track/trading/SessionSheet";
 
-type Props = { trading: TradingToday; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void };
+type Props = { trading: TradingToday; prop: PropAccount[]; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void };
 
-/** Whether today's plan is written, when New York opens, and plans still waiting. */
-export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
+/** Whether today's plan is written, when New York opens, what each prop firm account can still lose, and plans still waiting. */
+export function TradingStrip({ trading, prop, open, onPlan, onOpenPlan }: Props) {
   const { session, planDone, net, openPlans } = trading;
   const count = session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : session.trades > 0 ? `${session.trades} ${session.trades === 1 ? "trade" : "trades"}` : null;
   const result = net.map((one) => `${formatPnl(one.netMinor, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
@@ -34,6 +36,11 @@ export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
           {planDone ? "Edit" : "Plan"}
         </button>
       </div>
+      {prop.length > 0 && (
+        <ul aria-label="Prop firm accounts" className="flex flex-col gap-2">
+          {prop.map((account) => <PropLine key={account.id} account={account} />)}
+        </ul>
+      )}
       {openPlans.length > 0 && (
         <ul className="flex flex-col gap-2">
           {openPlans.map((plan) => (
@@ -51,6 +58,26 @@ export function TradingStrip({ trading, open, onPlan, onOpenPlan }: Props) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** The distance to today's loss limit. The drawdown floor is named too when it's closer, or when there's no daily limit. */
+function PropLine({ account: { id, name, currency, status } }: { account: PropAccount }) {
+  const { daily, drawdown, broken } = status;
+  const floor = shortMoney(drawdown.left, currency);
+  const words = broken?.rule === "drawdown" ? `${RULE_LABELS.drawdown} reached` : !daily ? "to the drawdown floor" : daily.left === 0 ? "daily loss limit reached" : `to the daily loss limit${drawdown.left < daily.left ? `, but ${floor} to the floor` : ""}`;
+  const stop = broken?.rule === "drawdown" || daily?.left === 0;
+  return (
+    <li>
+      <Link href={`/track/trading/account/${id}`} className={`row pressable flex min-h-14 items-center gap-3 rounded-[14px] px-3.5 py-2 ${stop ? "bg-danger-soft!" : ""}`}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[0.9375rem] font-medium">{name}</span>
+          <span className="text-small block text-ink-2">{words}</span>
+        </span>
+        <span className={`mono text-lg font-medium ${stop ? "text-danger" : ""}`}>{daily ? shortMoney(daily.left, currency) : floor}</span>
+        <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
+      </Link>
+    </li>
   );
 }
 

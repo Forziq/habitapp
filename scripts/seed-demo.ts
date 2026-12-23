@@ -253,6 +253,21 @@ async function main() {
     ])
     .run();
 
+  const { createAssessment, setGradeTarget } = await import("../src/server/services/grades");
+  const marks: [module: string, name: string, weight: string, mark: string | null][] = [
+    ["CMPU2007", "Lab exam", "30", "34/50"],
+    ["CMPU2007", "Group project with a long name, handed in twice", "10", "72.5"],
+    ["CMPU2007", "Exam", "60", null],
+    ["MATH2301", "Class test", "30", "35"],
+    ["MATH2301", "Weekly sheets", "20", "45"],
+    ["CMPU2020", "Portfolio", "60", "74"],
+    ["CMPU2020", "Presentation", "40", "66"],
+  ];
+  for (const [module, name, weight, mark] of marks) createAssessment({ module, name, weight, mark });
+  setGradeTarget("CMPU2007", "60");
+  setGradeTarget("MATH2301", "70");
+  setGradeTarget("CMPU2020", "70");
+
   // DEMO_CLASS_CHANGES=1: the timetable follows a link, which has changed four classes.
   if (process.env.DEMO_CLASS_CHANGES === "1") {
     const { dublinNow, segmentsOf } = await import("../src/server/services/linked-classes");
@@ -588,6 +603,23 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
       `MNQH7,1,21480.25,21502.75,$45.00,${day(ago(20))} 14:31:05,${day(ago(20))} 14:40:10`,
       `MNQH7,,21480.25,21502.75,$45.00,${day(ago(20))} 15:31:05,${day(ago(20))} 15:40:10`,
     ].join("\n"),
+  });
+
+  // The futures account is an evaluation, some way to its target.
+  const { savePropRules } = await import("../src/server/services/prop-firms");
+  savePropRules(account.id, {
+    firm: "Example Funding",
+    stage: "evaluation",
+    size: "50000",
+    target: "1500",
+    dailyLoss: "1000",
+    drawdown: "2000",
+    drawdownKind: "end_of_day",
+    floorStops: "50000",
+    consistencyPercent: 40,
+    payoutDates: [ago(-20), ago(-50)],
+    startedOn: ago(14),
+    dayStartsAt: "23:00",
   });
 
   // Today is wrapped up and reviewed. Last, because anything new on the day queues its review again.

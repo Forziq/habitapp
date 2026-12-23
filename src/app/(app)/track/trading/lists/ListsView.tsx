@@ -17,7 +17,7 @@ import { addListItem, archiveListItem } from "@/server/actions/trading";
 import type { ListKind, TradingLists } from "@/server/services/trading";
 
 const FORM_ID = "list-item-form";
-type Item = { id: number; name: string; note?: string; archived: boolean };
+type Item = { id: number; name: string; note?: string; archived: boolean; href?: string };
 type Adding = { kind: ListKind; polarity?: TagPolarity; title: string };
 
 /** What trades pick from. Archiving hides an item from the pickers; trades that have it keep it. */
@@ -35,7 +35,7 @@ export function ListsView({ lists }: { lists: TradingLists }) {
 
   const tags = (polarity: TagPolarity) => lists.tags.filter((tag) => tag.polarity === polarity);
   const sections: { name: string; note?: string; items: Item[]; add: Adding }[] = [
-    { name: "Accounts", note: "The account sets a trade's currency.", items: lists.accounts.map((a) => ({ ...a, note: `${SOURCE_LABELS[a.source]} · ${a.currency}` })), add: { kind: "account", title: "Add an account" } },
+    { name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account", title: "Add an account" } },
     { name: "Rules", note: "Mark each one followed or broken on a trade.", items: lists.rules.map((r) => ({ ...r, note: r.description ?? undefined })), add: { kind: "rule", title: "Add a rule" } },
     { name: "Setups", items: lists.setups, add: { kind: "setup", title: "Add a setup" } },
     { name: "Mistakes", items: tags("mistake"), add: { kind: "tag", polarity: "mistake", title: "Add a mistake tag" } },
@@ -52,6 +52,7 @@ export function ListsView({ lists }: { lists: TradingLists }) {
           key={item.id}
           title={<span className={archived ? "text-ink-2" : ""}>{item.name}</span>}
           subtitle={item.note}
+          href={item.href}
           trailing={
             <Button variant="quiet" size="small" disabled={pending} aria-label={`${archived ? "Restore" : "Archive"} ${item.name}`} onClick={() => archive(add.kind, item)}>
               {archived ? "Restore" : "Archive"}

@@ -32,6 +32,8 @@ type Props = {
   /** The planned trade this one came from: its details are filled in, and saving links the two. */
   plan?: PlanRow;
   trade?: TradeView;
+  /** The account a new trade starts in. */
+  account?: { id: number; source: (typeof LOGGED_SOURCES)[number] };
   onCreated?: (id: number) => void;
 };
 
@@ -62,7 +64,7 @@ function toLocal(time: string | null, iso: string | null): string {
 
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
-function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreated, saving, setSaving }: FormProps) {
+function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose, onCreated, saving, setSaving }: FormProps) {
   const toast = useToast();
   const upload = useNewShots();
   const start = trade ?? plan;
@@ -71,12 +73,12 @@ function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreate
   const [shots, setShots] = useState<File[]>([]);
   const [error, setError] = useState<string>();
   const [direction, setDirection] = useState<Direction | null>(start?.direction ?? null);
-  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(start?.source === "forex" ? "forex" : "futures");
+  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>((start ?? account)?.source === "forex" ? "forex" : "futures");
   const [tags, setTags] = useState<string[]>([]);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [values, setValues] = useState({
     instrument: start?.instrument ?? "",
-    accountId: trade?.account ? String(trade.account.id) : (lists.accounts.length === 1 ? String(lists.accounts[0].id) : ""),
+    accountId: trade?.account ? String(trade.account.id) : account ? String(account.id) : (lists.accounts.length === 1 ? String(lists.accounts[0].id) : ""),
     day: trade?.day ?? plan?.day ?? day ?? "",
     entryAt: trade ? toLocal(trade.entryTime, trade.entryAt) : "",
     exitAt: trade ? toLocal(trade.exitTime, trade.exitAt) : "",

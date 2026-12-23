@@ -25,6 +25,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { News } from "./News";
 import { PlanSheet } from "./PlanForm";
 import { PlanStatusButtons } from "./PlanStatus";
+import { PropAccounts } from "./PropAccounts";
 import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
 import { SessionCard, sessionLine } from "./SessionCard";
@@ -134,6 +135,8 @@ export function JournalView(props: JournalViewData) {
             <Button variant="quiet" onClick={() => { setSized(undefined); setPlanning(true); }} className="flex-1 px-3!">Add plan</Button>
             <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-1.5 basis-full"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Position size</Button>
           </SessionCard>
+
+          <PropAccounts accounts={props.propAccounts} />
 
           <News news={props.news} filter={props.newsFilter} weekStart={props.weekStart} now={now} />
 

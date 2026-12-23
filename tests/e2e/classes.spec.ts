@@ -88,3 +88,43 @@ test("a calendar link that can't be used is explained, and nothing is added", as
   await add.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: /^Family/ })).toBeHidden();
 });
+
+test("add marks to a module and see what the exam needs", async ({ page }) => {
+  await page.goto("/track/grades");
+  await page.getByRole("link", { name: /Algebra/ }).click();
+  const add = page.getByRole("dialog", { name: "Add a mark" });
+  const give = async (name: string, weight: string, mark?: string) => {
+    await page.getByRole("button", { name: "Add a mark" }).click();
+    await add.getByLabel("Name").fill(name);
+    await add.getByLabel(/^Worth/).fill(weight);
+    if (mark) await add.getByLabel(/^Mark/).fill(mark);
+    await add.getByRole("button", { name: "Save" }).click();
+  };
+  await give("Class test", "40", "34/50");
+  await expect(add).toBeHidden();
+  await give("Exam", "70");
+  await expect(add.getByRole("alert")).toContainText("There's 60% left");
+  await add.getByLabel(/^Worth/).fill("60");
+  await add.getByRole("button", { name: "Save" }).click();
+  await expect(add).toBeHidden();
+
+  // 60 − 27.2 = 32.8 points, from 60% of the module.
+  await page.getByRole("button", { name: "2.1", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Needed in Exam" })).toContainText("54.7%");
+
+  // From the overview, the exam that's waiting is one tap away.
+  await page.getByRole("link", { name: "Back to Grades" }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Add a mark" }).click();
+  await add.getByRole("button", { name: "Exam" }).click();
+  await add.getByLabel(/^Mark/).fill("70");
+  await add.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("region", { name: "Average so far" })).toContainText("69.2%");
+  await expect(page.getByRole("link", { name: /Algebra/ })).toContainText("Finished, enough for a 2.1");
+
+  await page.getByRole("link", { name: /Algebra/ }).click();
+  await page.getByRole("button", { name: /^Exam/ }).click();
+  await page.getByRole("dialog", { name: "Edit assessment" }).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("region", { name: "Needed in the rest" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Final grade" })).toBeVisible();
+});

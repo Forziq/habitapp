@@ -62,6 +62,12 @@ async function goToGaps(page: Page) {
   await page.getByText("Needs details").waitFor();
 }
 
+async function openAccount(page: Page, name: string) {
+  await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
+  await page.waitForURL(/\/track\/trading\/account\/\d+$/);
+  await page.getByRole("heading", { level: 1, name }).waitFor();
+}
+
 /** The forex backtest: pips, a worked-out P&L and a commented screenshot. */
 async function goToBacktest(page: Page) {
   await tradeRow(page, /^GBPUSD/).click();
@@ -267,6 +273,11 @@ export const screens: ScreenEntry[] = [
   { id: "trading-news-week", path: "/track/trading", signedIn: true, open: (page) => page.getByRole("region", { name: "News" }).getByText("This week", { exact: true }).click() },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
+  { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
+  { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
+  { id: "grades", path: "/track/grades", signedIn: true },
+  { id: "grades-module", path: "/track/grades/module?name=CMPU2007", signedIn: true },
+  { id: "grades-module-empty", path: "/track/grades/module?name=CMPU2012", signedIn: true },
   { id: "classes", path: "/classes", signedIn: true },
   { id: "classes-empty-week", path: "/classes?week=2020-01-06", signedIn: true },
   { id: "classes-import", path: "/classes/import", signedIn: true },
@@ -348,6 +359,18 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
   { id: "trading-no-trades", path: "/track/trading/day/2020-01-06", signedIn: true, open: (page) => openDialog(page, "No trades this day", click(page, "button", "No trades this day")) },
   { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
+  {
+    id: "trading-firm-rules",
+    path: "/track/trading/lists",
+    signedIn: true,
+    open: async (page) => {
+      await openAccount(page, "MT5 demo");
+      await openDialog(page, "Firm’s rules", click(page, "button", "Add the firm’s rules"));
+      await click(page, "button", "Add a date")();
+    },
+  },
+  { id: "grades-add", path: "/track/grades", signedIn: true, open: (page) => openDialog(page, "Add a mark", click(page, "button", "Add a mark")) },
+  { id: "grades-edit", path: "/track/grades/module?name=CMPU2007", signedIn: true, open: (page) => openDialog(page, "Edit assessment", click(page, "button", /^Lab exam/)) },
   { id: "trading-session", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Trading session", click(page, "button", /^(Edit|Plan the) session$/)) },
   {
     id: "track-search",
@@ -683,6 +706,11 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
+  { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
+  { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
+  { id: "grades", path: "/track/grades", signedIn: true },
+  { id: "grades-module", path: "/track/grades/module?name=CMPU2007", signedIn: true },
+  { id: "grades-add", path: "/track/grades", signedIn: true, open: (page) => openDialog(page, "Add a mark", click(page, "button", "Add a mark")) },
   { id: "money", path: "/track/money", signedIn: true },
   { id: "money-list", path: "/track/money", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
   { id: "money-lists", path: "/track/money/lists", signedIn: true },

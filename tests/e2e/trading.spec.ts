@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { dublinParts } from "../../src/lib/day";
 import { copy, png, pressPaste } from "./helpers";
 
 const phone = { width: 390, height: 844 };
@@ -450,4 +451,50 @@ test("a size from the Trading page becomes a plan, and the next plan starts empt
   await page.getByRole("button", { name: "Add plan" }).click();
   await expect(plan.getByLabel("Instrument")).toHaveValue("");
   await expect(plan.getByRole("radio", { name: "Short" })).not.toBeChecked();
+});
+
+test("add a prop firm's rules to an account, and a loss takes off what's left", async ({ page }) => {
+  await page.goto("/track/trading/lists");
+  await page.getByRole("button", { name: "Add an account" }).filter({ visible: true }).first().click();
+  const adding = page.getByRole("dialog", { name: "Add an account" });
+  await adding.getByLabel("Name").fill("Eval 50K");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("link", { name: /^Eval 50K/ }).click();
+
+  await page.getByRole("button", { name: "Add the firm’s rules" }).click();
+  const rules = page.getByRole("dialog", { name: "Firm’s rules" });
+  await rules.getByLabel("Firm", { exact: true }).fill("Example Funding");
+  await rules.getByLabel(/^Account size/).fill("50,000");
+  await rules.getByLabel("Profit target").fill("3000");
+  await rules.getByLabel("Daily loss limit").fill("1000");
+  await rules.getByLabel("Maximum drawdown").fill("60000");
+  await rules.getByRole("button", { name: "Save" }).click();
+  await expect(rules.getByRole("alert")).toContainText("smaller than the account");
+  await rules.getByLabel("Maximum drawdown").fill("2000");
+  await rules.getByRole("button", { name: "Save" }).click();
+  const left = page.getByRole("region", { name: "Left to lose today" });
+  await expect(left).toContainText("$1,000");
+
+  await left.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  const { date, hour, minute } = dublinParts(new Date());
+  const now = `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  await form.getByLabel("Instrument").fill("MES");
+  await form.getByLabel("Entry time").fill(now);
+  await form.getByLabel(/^Exit time/).fill(now);
+  await form.getByLabel(/^P&L before fees/).fill("-350");
+  await form.getByLabel(/^Fees/).fill("10");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+
+  await page.goto("/track/trading");
+  await page.getByRole("region", { name: "Prop firm" }).getByRole("link", { name: /^Eval 50K/ }).click();
+  await expect(left).toContainText("$640");
+  await expect(left).toContainText("−$360.00");
+
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Remove the rules" }).click();
+  await expect(page.getByRole("button", { name: "Add the firm’s rules" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(left).toContainText("$640");
 });
