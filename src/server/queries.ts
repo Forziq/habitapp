@@ -19,7 +19,9 @@ import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/c
 import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
+import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
 import { getCockpit } from "@/server/services/cockpit";
+import { getGoal, goalChoices, listGoals } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
 import { getTradingAccount, listPropAccounts } from "@/server/services/prop-firms";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
@@ -163,6 +165,41 @@ export async function getSleepView() {
   const week = wakeWeek();
   const wakeClass = classesBetween(week.next.date, week.next.date).find((one) => one.status !== "cancelled")?.start ?? null;
   return { today, week, wakeClass, settings: sleepSettings(), alarms: recentAlarms(7) };
+}
+
+/** A week of sleep, steps and workouts next to the one before. A week that hasn't come yet shows this one. */
+export async function getBodyView(date?: string) {
+  const { today } = await getAppContext();
+  const week = bodyWeek(date && date < today ? date : today);
+  return { today, week, inUse: bodyInUse(), workoutHabits: workoutHabits() };
+}
+
+export type BodyViewData = Awaited<ReturnType<typeof getBodyView>>;
+
+/** Every goal, and what a new one can be filled from. */
+export async function getGoalsView() {
+  const { today } = await getAppContext();
+  return { today, goals: listGoals(), choices: goalChoices() };
+}
+
+export async function getGoalView(id: number) {
+  const { today } = await getAppContext();
+  try {
+    const month = today.slice(0, 7);
+    const goal = getGoal(id);
+    const [first, second] = goal.period === month ? listGoals(month) : [];
+    return {
+      today,
+      goal,
+      /** There is another goal this month, and that one is on Today. */
+      canGoFirst: second !== undefined && first.id !== id,
+      yearGoals: listGoals().filter((one) => one.period.length === 4).map(({ id: yearId, name, period }) => ({ id: yearId, name, period })),
+      choices: goalChoices(goal.source),
+    };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
 }
 
 /** The journal: today, plans waiting for an answer, and the days in the chosen range. */
@@ -410,6 +447,7 @@ export async function getTrackView() {
     trading: tradingToday(),
     tradingSide: s.tradingSide,
     grades: averageOf(listGrades()),
+    body: bodyWeek().summary,
     money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7)).total },
   };
 }

@@ -175,6 +175,11 @@ async function main() {
     db.insert(topTasks).values({ date: today, taskId: taskIds.get(title)!, position }).run(),
   );
   db.insert(healthDays).values({ date: today, steps: 5140, sleepMinutes: 432, updatedAt: new Date() }).run();
+  // Two weeks before it, with a day the phone sent nothing.
+  for (let daysAgo = 1; daysAgo < 15; daysAgo++) {
+    if (daysAgo === 5) continue;
+    db.insert(healthDays).values({ date: ago(daysAgo), steps: 4200 + ((daysAgo * 2777) % 9000), sleepMinutes: 350 + ((daysAgo * 53) % 160), workouts: daysAgo % 3 === 1 ? 1 : 0, updatedAt: new Date() }).run();
+  }
   db.insert(journalEntries).values({ date: ago(1), wentWell: "Finished the lab early", wentBadly: "Phone in bed again", forTomorrow: "Gym before college", updatedAt: new Date() }).run();
 
   // Captured notes: three to sort (one queued for Claude), one kept as a trade note. A split waits for Claude.
@@ -216,6 +221,7 @@ async function main() {
   await seedSolana(ago);
   await seedMoney(ago, ahead);
   await seedNews();
+  await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
 
   db.insert(templates)
     .values([
@@ -456,6 +462,28 @@ async function seedSolana(ago: (days: number) => string) {
   addListItem({ kind: "rule", name: "Sell half at double", side: "solana" });
   startSession({ side: "solana", mood: 3, plan: "Two tokens at most, small size.", maxTrades: 2 });
   saveTradingDay({ date: ago(1), side: "solana", comment: "Sold too early, but the size was right." });
+}
+
+/** Two goals this month, the first of them part of one of the year's, one to come and one that is over. */
+async function seedGoals({ read, meditate, tasks }: { read: number; meditate: number; tasks: number[] }) {
+  const goals = await import("../src/server/services/goals");
+  const { moneyListItems } = await import("../src/server/services/money");
+  const { getDb } = await import("../src/db/client");
+  const { goals: goalTable } = await import("../src/db/schema");
+  const year = today.slice(0, 4);
+  const month = today.slice(0, 7);
+  const [nextMonth, lastMonth] = [ahead(32).slice(0, 7), addDays(`${month}-01`, -1).slice(0, 7)];
+  const evenings = goals.createGoal({ name: "Read on 300 evenings", period: year, source: { type: "habits", habitIds: [read] }, target: 300 });
+  goals.createGoal({ name: "Log 100 trades", period: year, source: { type: "trades", kind: "live" }, target: 100 });
+  goals.createGoal({ name: "Make the first thousand after fees", period: year, source: { type: "pnl", currency: "USD", kind: "live" }, target: "1000" });
+  goals.createGoal({ name: "Get the flat and the paperwork in order before the summer, one thing at a time", period: year, source: { type: "tasks", taskIds: tasks } });
+  goals.createGoal({ name: "Read on 25 evenings", period: month, source: { type: "habits", habitIds: [read] }, target: 25, yearGoalId: month.startsWith(year) ? evenings.id : null });
+  goals.createGoal({ name: "Put money aside", period: month, source: { type: "saved", list: moneyListItems()[0].id }, target: "900" });
+  goals.createGoal({ name: "Three workouts a week", period: nextMonth, source: { type: "workout_weeks", perWeek: 3 }, target: 4 });
+  const over = goals.createGoal({ name: "Meditate on 28 days", period: month, source: { type: "habits", habitIds: [meditate] }, target: 28 });
+  // Those of this year and month were added a while ago, so some are behind by now.
+  getDb().update(goalTable).set({ createdAt: new Date(Date.now() - 60 * 86_400_000) }).run();
+  getDb().update(goalTable).set({ period: lastMonth }).where(eq(goalTable.id, over.id)).run();
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */

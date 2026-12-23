@@ -30,6 +30,8 @@ Screenshots coming soon.
 - JSON export of all data
 - Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, a position size calculator for forex and gold, a prop firm account's distance to its loss limits and target, and reviews by Claude kept apart from your own notes
 - Solana trades in the same journal: give it a wallet's public address and it works out every Pump.fun and PumpSwap position from the chain, with fees, results in SOL and euro, and your notes kept through every rebuild
+- Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts, with the pace to keep and the month's goal on Today
+- Body: a week of sleep, steps and workouts from Apple Health beside the week before
 - Grades: what counts towards each college module, the average so far and what the exam needs for the grade you aim for
 - Money: expenses and income in lists you name yourself, subscriptions that add themselves and remind you two days before, and an export per list as CSV or a PDF summary
 - Optional: a button that does a queued AI job through OpenRouter instead, and pasted text turned into tasks you check first. Off by default, with a monthly spending limit

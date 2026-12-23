@@ -1,7 +1,7 @@
-import { Award, ChartCandlestick, GraduationCap, Inbox, ListChecks, Moon, Repeat, Wallet, type LucideIcon } from "lucide-react";
+import { Award, ChartCandlestick, GraduationCap, HeartPulse, Inbox, ListChecks, Moon, Repeat, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
-export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "trading" | "money";
+export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
 
 /** The places inside Track, in the order the sidebar and the Track page list them. */
 export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root: string; Icon: LucideIcon }[] = [
@@ -11,6 +11,7 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "classes", href: "/classes", label: "Classes", root: "/classes", Icon: GraduationCap },
   { name: "grades", href: "/track/grades", label: "Grades", root: "/track/grades", Icon: Award },
   { name: "sleep", href: "/track/sleep", label: "Sleep", root: "/track/sleep", Icon: Moon },
+  { name: "body", href: "/track/body", label: "Body", root: "/track/body", Icon: HeartPulse },
   { name: "trading", href: "/track/trading", label: "Trading", root: "/track/trading", Icon: ChartCandlestick },
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
 ];
@@ -21,6 +22,7 @@ export function placeHref({ name, href }: { name: string; href: string }, tradin
 }
 
 /** Which space a page belongs to. On the phone Settings hangs under Track. */
-export function spaceOf(pathname: string): "today" | "track" {
+export function spaceOf(pathname: string): "today" | "track" | "grow" {
+  if (pathname.startsWith("/grow")) return "grow";
   return pathname === "/" || pathname.startsWith("/wind-down") ? "today" : "track";
 }

@@ -68,6 +68,13 @@ async function openAccount(page: Page, name: string) {
   await page.getByRole("heading", { level: 1, name }).waitFor();
 }
 
+/** From Grow, by the goal's name. */
+async function openGoal(page: Page, name: string) {
+  await page.getByRole("link", { name: new RegExp(name) }).filter({ visible: true }).first().click();
+  await page.waitForURL(/\/grow\/goals\/\d+$/);
+  await page.getByRole("heading", { level: 1, name: new RegExp(name) }).waitFor();
+}
+
 /** The forex backtest: pips, a worked-out P&L and a commented screenshot. */
 async function goToBacktest(page: Page) {
   await tradeRow(page, /^GBPUSD/).click();
@@ -277,6 +284,14 @@ export const screens: ScreenEntry[] = [
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
+  { id: "body", path: "/track/body", signedIn: true },
+  { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },
+  { id: "grow", path: "/grow", signedIn: true },
+  { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
+  { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
+  { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
+  { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
+  { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
   { id: "grades", path: "/track/grades", signedIn: true },
   { id: "grades-module", path: "/track/grades/module?name=CMPU2007", signedIn: true },
   { id: "grades-module-empty", path: "/track/grades/module?name=CMPU2012", signedIn: true },
@@ -369,6 +384,16 @@ export const openStates: ScreenEntry[] = [
       await openAccount(page, "MT5 demo");
       await openDialog(page, "Firm’s rules", click(page, "button", "Add the firm’s rules"));
       await click(page, "button", "Add a date")();
+    },
+  },
+  { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
+  {
+    id: "goal-edit-tasks",
+    path: "/grow",
+    signedIn: true,
+    open: async (page) => {
+      await openGoal(page, "Get the flat");
+      await openDialog(page, "Edit goal", () => page.getByRole("button", { name: "Edit the goal" }).filter({ visible: true }).click());
     },
   },
   { id: "grades-add", path: "/track/grades", signedIn: true, open: (page) => openDialog(page, "Add a mark", click(page, "button", "Add a mark")) },
@@ -714,6 +739,15 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
+  { id: "body", path: "/track/body", signedIn: true },
+  { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },
+  { id: "grow", path: "/grow", signedIn: true },
+  { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
+  { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
+  { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
+  { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
+  { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
+  { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
   { id: "grades", path: "/track/grades", signedIn: true },
   { id: "grades-module", path: "/track/grades/module?name=CMPU2007", signedIn: true },
   { id: "grades-add", path: "/track/grades", signedIn: true, open: (page) => openDialog(page, "Add a mark", click(page, "button", "Add a mark")) },

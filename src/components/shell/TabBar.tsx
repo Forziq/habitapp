@@ -4,11 +4,11 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCapture } from "@/components/Capture";
-import { TodayIcon, TrackIcon } from "./icons";
+import { GrowIcon, TodayIcon, TrackIcon } from "./icons";
 import { spaceOf } from "./places";
 import { pressField } from "./press";
 
-/** Phone: the spaces, with Capture raised between them. Brain and Grow join once they hold something. */
+/** Phone: the spaces, with Capture raised in the middle. Brain joins once it holds something. */
 export function TabBar() {
   const capture = useCapture();
   const pathname = usePathname()!;
@@ -22,11 +22,15 @@ export function TabBar() {
       aria-label="Main"
       className="glass glass-bar fixed inset-x-0 bottom-0 z-40 select-none border-x-0! border-b-0! px-2 pb-[max(8px,calc(env(safe-area-inset-bottom)-12px))] pt-1.5 desk:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-3">
+      <div className="mx-auto grid max-w-lg grid-cols-[1fr_1fr_5rem_2fr]">
         {/* Full prefetch keeps each tab in the client cache, so switching is instant. */}
         <Link href="/" prefetch aria-current={space === "today" ? "page" : undefined} className={tab(space === "today")}>
           <TodayIcon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />
           Today
+        </Link>
+        <Link href="/track" prefetch aria-current={space === "track" ? "page" : undefined} className={tab(space === "track")}>
+          <TrackIcon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />
+          Track
         </Link>
         <div className="flex justify-center">
           <button
@@ -41,9 +45,9 @@ export function TabBar() {
             <Plus aria-hidden strokeWidth={2.4} className="size-6" />
           </button>
         </div>
-        <Link href="/track" prefetch aria-current={space === "track" ? "page" : undefined} className={tab(space === "track")}>
-          <TrackIcon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />
-          Track
+        <Link href="/grow" prefetch aria-current={space === "grow" ? "page" : undefined} className={tab(space === "grow")}>
+          <GrowIcon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />
+          Grow
         </Link>
       </div>
     </nav>

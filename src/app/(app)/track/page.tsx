@@ -9,6 +9,7 @@ import { placeHref, TRACK_PLACES, type PlaceName } from "@/components/shell/plac
 import { longDate, relativeDay } from "@/lib/dates";
 import { formatPercent } from "@/lib/grades";
 import { formatMoney, splitCents } from "@/lib/money";
+import { formatSleep } from "@/lib/sleep";
 import { getTrackView } from "@/server/queries";
 
 type Fact = {
@@ -21,7 +22,7 @@ type Fact = {
 
 /** Track: everything that isn't Today, one row per place on the phone and a card each on desktop. */
 export default async function TrackPage() {
-  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, tradingSide, grades, money, dayEnd } = await getTrackView();
+  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, body, trading, tradingSide, grades, money, dayEnd } = await getTrackView();
   const time = (value: string) => <span className="mono">{value}</span>;
   const wakeDay = relativeDay(wake.date, today).toLowerCase();
   const overdue = tasks.overdue > 0 ? `, ${tasks.overdue} overdue` : "";
@@ -40,6 +41,7 @@ export default async function TrackPage() {
         : { line: "No classes coming up", figure: "–", words: "none coming up" },
     grades: grades ? { line: <>{time(formatPercent(grades.average))} on average</>, figure: formatPercent(grades.average), words: "on average" } : { line: "Marks, and what the exam needs", figure: "–", words: "no marks yet" },
     sleep: wake.wake ? { line: <>Up at {time(wake.wake)} {wakeDay}</>, figure: wake.wake, words: `up ${wakeDay}` } : { line: `No wake-up set for ${wakeDay}`, figure: "–", words: `not set for ${wakeDay}` },
+    body: body.sleep !== null ? { line: <>{time(formatSleep(body.sleep))} of sleep a night this week</>, figure: formatSleep(body.sleep), words: "of sleep a night" } : { line: "Sleep, steps and workouts", figure: "–", words: "sleep, steps, workouts" },
     trading: journal ? { line: `${logged} ${logged === 1 ? "trade" : "trades"} today`, figure: String(logged), words: `${logged === 1 ? "trade" : "trades"} today` } : { line: "Futures, forex and Solana", figure: "–", words: "futures, forex and Solana" },
     money: money.active ? { line: <>{time(spent)} spent this month</>, figure: splitCents(spent)[0], words: "spent this month" } : { line: "Spending, income and subscriptions", figure: "–", words: "spending and income" },
     settings: { line: <>Day ends at {time(dayEnd)}</>, figure: dayEnd, words: "day ends" },

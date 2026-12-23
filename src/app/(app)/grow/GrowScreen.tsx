@@ -1,0 +1,115 @@
+"use client";
+
+import { ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
+import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
+import { ListGroup } from "@/components/ListGroup";
+import { PageHeader } from "@/components/PageHeader";
+import { Section } from "@/components/Section";
+import { useOpenKey } from "@/components/useSheetDialog";
+import { goalAmount, goalFigure, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
+import type { GoalChoices, GoalView } from "@/server/services/goals";
+import { GrowIcon } from "@/components/shell/icons";
+import { GoalSheet } from "./GoalSheet";
+import { GoalMeter, goalHref, GoalRow } from "./parts";
+
+const EARLIER_SHOWN = 5;
+
+/** Grow: this month's goal big, then the year's, then what is to come and what is over. */
+export function GrowScreen({ today, goals, choices }: { today: string; goals: GoalView[]; choices: GoalChoices }) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [allEarlier, setAllEarlier] = useState(false);
+  const sheetKey = useOpenKey(adding !== null);
+  const month = today.slice(0, 7);
+  const year = today.slice(0, 4);
+  const [first, ...others] = goals.filter((goal) => goal.period === month);
+  const yearly = goals.filter((goal) => goal.period === year);
+  const later = goals.filter((goal) => goal.period > (isMonthPeriod(goal.period) ? month : year)).sort((a, b) => a.period.localeCompare(b.period));
+  // A year sorts after its own months.
+  const ended = (period: string) => (isMonthPeriod(period) ? period : `${period}-13`);
+  const earlier = goals.filter((goal) => goal.period < (isMonthPeriod(goal.period) ? month : year)).sort((a, b) => ended(b.period).localeCompare(ended(a.period)));
+  const monthTitle = periodName(month, today);
+  const plus = <Plus aria-hidden strokeWidth={2} className="size-4.5" />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Goals"
+        eyebrow="Grow"
+        actions={goals.length > 0 && <IconButton label="Add a goal" variant={first ? "primary" : "outline"} onClick={() => setAdding(month)} icon={<Plus aria-hidden strokeWidth={2} className="size-5" />} />}
+        desktopActions={goals.length > 0 && <Button variant={first ? "primary" : "quiet"} onClick={() => setAdding(month)}>{plus}Add a goal</Button>}
+      />
+      {goals.length === 0 ? (
+        <EmptyState ring icon={GrowIcon} title="No goals yet" message="They fill themselves from your habits, tasks, trades, money and workouts.">
+          <Button onClick={() => setAdding(month)}>{plus}Add a goal</Button>
+        </EmptyState>
+      ) : (
+        <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
+          <div className="flex min-w-0 flex-col gap-6">
+            {first ? (
+              <MonthHero goal={first} today={today} title={monthTitle} />
+            ) : (
+              <Card as="section" hero aria-label={monthTitle} className="flex flex-col gap-4 p-5 desk:p-8">
+                <h2 className="eyebrow">{monthTitle}</h2>
+                <p className="text-title">No goal for this month</p>
+                <Button onClick={() => setAdding(month)}>{plus}Set one</Button>
+              </Card>
+            )}
+            {others.length > 0 && <Goals label={`Also in ${monthTitle}`} goals={others} today={today} />}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {yearly.length > 0 && <Goals label={year} goals={yearly} today={today} />}
+            {later.length > 0 && <Goals label="Coming up" goals={later} today={today} named />}
+            {earlier.length > 0 && (
+              <Section label="Earlier">
+                <ListGroup label="Earlier">{(allEarlier ? earlier : earlier.slice(0, EARLIER_SHOWN)).map((goal) => <GoalRow key={goal.id} goal={goal} today={today} named />)}</ListGroup>
+                {!allEarlier && earlier.length > EARLIER_SHOWN && <Button variant="ghost" size="small" onClick={() => setAllEarlier(true)} className="self-start">Show all <span className="mono">{earlier.length}</span></Button>}
+              </Section>
+            )}
+          </div>
+        </div>
+      )}
+      <GoalSheet key={sheetKey} open={adding !== null} onClose={() => setAdding(null)} today={today} choices={choices} yearGoals={goals.filter((goal) => !isMonthPeriod(goal.period))} draft={{ period: adding ?? month }} />
+    </div>
+  );
+}
+
+function Goals({ label, goals, today, named }: { label: string; goals: GoalView[]; today: string; named?: boolean }) {
+  return (
+    <Section label={label}>
+      <ListGroup label={label}>{goals.map((goal) => <GoalRow key={goal.id} goal={goal} today={today} named={named} />)}</ListGroup>
+    </Section>
+  );
+}
+
+/** The month's goal, which is also the one on Today. */
+function MonthHero({ goal, today, title }: { goal: GoalView; today: string; title: string }) {
+  const { name, source, period, progress } = goal;
+  const time = goalTime(progress, period, today);
+  return (
+    <section aria-label={title}>
+      <Link href={goalHref(goal.id)} className="glass glass-strong pressable flex flex-col gap-5 rounded-hero p-5 desk:p-8">
+        <span className="flex items-start gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="eyebrow block">{title}</span>
+            <span className="text-title mt-1 block wrap-anywhere">{name}</span>
+          </span>
+          <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
+        </span>
+        <span className="block">
+          <span className="figure-xl block tracking-[-0.03em]">{goalFigure(progress.value, source)}</span>
+          <span className="mt-1 block text-sm text-ink-2">of <span className="mono">{goalAmount(progress.target, source)}</span></span>
+        </span>
+        <GoalMeter goal={goal} />
+        <span className="flex flex-wrap justify-between gap-x-4 text-sm text-ink-2">
+          <span>{goalStanding(progress, source)}</span>
+          {time && <span>{time}</span>}
+        </span>
+      </Link>
+    </section>
+  );
+}

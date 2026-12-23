@@ -1,6 +1,10 @@
 export type Bar = {
   key: string;
   value: number;
+  /** What it's compared with, as an outlined bar in front of it. */
+  before?: number;
+  /** How its figure is written, when that isn't just the number. */
+  figure?: string;
   /** Under the bar, in the figure face. */
   tick?: string;
   /** On hover: the day and what was done. */
@@ -22,18 +26,22 @@ export function Bars({ bars, label, height, target, className = "gap-2" }: {
   target?: number;
   className?: string;
 }) {
-  const top = Math.max(1, ...bars.map((bar) => bar.value), target ?? 0);
+  const top = Math.max(1, ...bars.flatMap((bar) => [bar.value, bar.before ?? 0]), target ?? 0);
+  const tall = (value: number) => (value > 0 ? Math.max(STUB, (value / top) * height) : STUB);
   const ticked = bars.some((bar) => bar.tick !== undefined);
   return (
     <div role="img" aria-label={label}>
       <div aria-hidden className={`relative flex items-end ${className}`} style={{ height: height + 20 }}>
         {bars.map((bar) => (
           <span key={bar.key} title={bar.title} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1 self-stretch">
-            {bar.labelled && bar.value > 0 && <span className="mono text-xs leading-4 text-ink-2">{bar.value.toLocaleString("en-GB")}</span>}
-            <span
-              style={{ height: bar.value > 0 ? Math.max(STUB, (bar.value / top) * height) : STUB }}
-              className={`bar-y w-full max-w-8 origin-bottom rounded-t-[4px] transition-[height] duration-(--count) ease-standard ${bar.value === 0 ? "bg-track" : bar.current ? "bg-accent" : "bg-ink"}`}
-            />
+            {bar.labelled && bar.value > 0 && <span className="mono text-xs leading-4 text-ink-2">{bar.figure ?? bar.value.toLocaleString("en-GB")}</span>}
+            <span className="flex w-full items-end justify-center gap-0.5">
+              {bar.before !== undefined && <span style={{ height: tall(bar.before) }} className={`bar-y w-full max-w-5 origin-bottom rounded-t-[4px] ${bar.before === 0 ? "bg-track" : "border-[1.5px] border-b-0 border-ink-3"}`} />}
+              <span
+                style={{ height: tall(bar.value) }}
+                className={`bar-y w-full ${bar.before === undefined ? "max-w-8" : "max-w-5"} origin-bottom rounded-t-[4px] transition-[height] duration-(--count) ease-standard ${bar.value === 0 ? "bg-track" : bar.current ? "bg-accent" : "bg-ink"}`}
+              />
+            </span>
           </span>
         ))}
         {target !== undefined && (
