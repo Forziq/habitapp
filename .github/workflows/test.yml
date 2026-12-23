@@ -1,11 +1,13 @@
 name: Test
 
 # Runs on every pull request (Dependabot's too, which get no secrets: the tests need none)
-# and before every deploy, which calls it. The jobs run side by side, each on its own machine.
+# and before every deploy, which calls it. It can also be started by hand, without a deploy.
+# The jobs run side by side, each on its own machine.
 # They have time limits, because a machine that hangs would hold up every deploy after it.
 on:
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -47,6 +49,21 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # WebKit needs 140 MB of Ubuntu packages, and some days the mirror takes longer than a job may.
+      # They're kept between runs. apt checks each one against its index and only fetches what's new.
+      - name: Keep the packages in a folder of their own
+        id: packages
+        run: |
+          mkdir -p "$HOME/packages/partial"
+          printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/packages" | sudo tee /etc/apt/apt.conf.d/99packages
+          echo "key=packages-$ImageOS-$(npx playwright --version | tr -dc '0-9.')-${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+      - uses: actions/cache/restore@v6
+        id: kept
+        with:
+          path: ~/packages/*.deb
+          key: ${{ steps.packages.outputs.key }}
       # The download hangs now and then: a second try usually gets through. The first one's apt-get outlives
       # the timeout and holds the lock, so it's stopped before the second, which keeps what was downloaded.
       - name: Install browsers
@@ -58,6 +75,12 @@ jobs:
           timeout -k 10 8m $INSTALL
         env:
           INSTALL: npx playwright install --with-deps ${{ matrix.browsers }}
+      # Before the tests, so a failing test doesn't lose them.
+      - uses: actions/cache/save@v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: ~/packages/*.deb
+          key: ${{ steps.packages.outputs.key }}
       - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         # Lighthouse's reports are kept after a pass too, to see how close the scores are to the limits.
