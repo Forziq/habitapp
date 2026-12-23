@@ -25,7 +25,7 @@ import { CommentsCard } from "../Comments";
 import { PlanFacts, PlanWords } from "../PlanFacts";
 import { PlanBadge } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
-import { Fills, SolanaNumbers } from "../Solana";
+import { Fills, OldReflection, SolanaNumbers } from "../Solana";
 import { DirectionTile, Fact, NetFigure, RValue } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
@@ -119,7 +119,7 @@ export function TradeDetail({ trade, lists }: Props) {
             {trade.lesson && <p className="mt-4 border-t border-line pt-4 wrap-anywhere"><span className="eyebrow mb-1 block">Lesson</span>{trade.lesson}</p>}
           </Card>
           {trade.plan && <PlanBehind plan={trade.plan} />}
-          {trade.solana ? <SolanaNumbers trade={trade} solana={trade.solana} /> : <Section label="Numbers" className="max-desk:order-4">
+          {trade.solana ? <><SolanaNumbers trade={trade} solana={trade.solana} /><OldReflection reflection={trade.solana.reflection} /></> : <Section label="Numbers" className="max-desk:order-4">
             <Card className="p-5">
               <dl className="grid grid-cols-3 gap-x-3 gap-y-4">
                 <Fact label="Entry" read={read("entryPrice")}><span className="mono">{trade.entryPrice ?? "–"}</span></Fact>

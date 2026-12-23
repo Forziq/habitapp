@@ -76,6 +76,25 @@ export function SolanaNumbers({ trade, solana }: { trade: TradeView; solana: Sol
   );
 }
 
+/** Short answers sit side by side, sentences take the whole width. */
+const SHORT = 24;
+
+/** What Egor wrote in the old journal and nothing here asks for. */
+export function OldReflection({ reflection }: Pick<SolanaDetail, "reflection">) {
+  if (reflection.length === 0) return null;
+  return (
+    <Section label="From the old journal" className="max-desk:order-6">
+      <Card className="p-5">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
+          {reflection.map(({ label, text }) => (
+            <Fact key={label} label={label} className={text.length > SHORT ? "col-span-2" : ""}><span className="whitespace-pre-line">{text}</span></Fact>
+          ))}
+        </dl>
+      </Card>
+    </Section>
+  );
+}
+
 const FILLS: Record<SolanaFill["kind"], { word: string; Icon: LucideIcon }> = {
   buy: { word: "Bought", Icon: Plus },
   sell: { word: "Sold", Icon: Minus },

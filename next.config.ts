@@ -26,7 +26,11 @@ const nextConfig: NextConfig = {
   // CalDAV collections end in a slash, and Reminders doesn't expect to be redirected away from them.
   skipTrailingSlashRedirect: true,
   async redirects() {
-    return [{ source: "/.well-known/caldav", destination: "/dav/", statusCode: 301 }];
+    return [
+      { source: "/.well-known/caldav", destination: "/dav/", statusCode: 301 },
+      // Where the Chrome extension's "Edit in journal" links go.
+      { source: "/extension", destination: "/settings/solana", permanent: false },
+    ];
   },
   async rewrites() {
     // Route handlers refuse WebDAV methods such as PROPFIND; an API route takes any method.

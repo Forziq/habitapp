@@ -40,9 +40,9 @@ export function NetFigure({ minor, currency, className = "" }: { minor: number; 
 }
 
 /** A term and its value, for the facts of a trade or plan. read: Claude read it from a screenshot. */
-export function Fact({ label, read, children }: { label: string; read?: boolean; children: ReactNode }) {
+export function Fact({ label, read, className = "", children }: { label: string; read?: boolean; className?: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col items-start gap-0.5">
+    <div className={`flex min-w-0 flex-col items-start gap-0.5 ${className}`}>
       <dt className="eyebrow text-[0.6875rem]! text-ink-2!">{label}</dt>
       <dd className="font-medium wrap-anywhere">
         {children}

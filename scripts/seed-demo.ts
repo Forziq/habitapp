@@ -408,15 +408,31 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   createSubscription({ name: "Domain name", amount: "14", currency: "EUR", cadence: "yearly", nextRenewal: ahead(200), remind: true, listId: side });
 }
 
-/** The made-up wallet of the tests, as if it had traded yesterday afternoon: a trade that closed, one still open and a failed attempt. */
+/**
+ * The made-up wallet of the tests, as if it had traded yesterday afternoon: a trade that closed, one still open and a failed attempt.
+ * It came from the old journal, whose list has a trade that isn't here, and the Chrome extension has a token.
+ */
 async function seedSolana(ago: (days: number) => string) {
   const { FakeProvider, fakeDeps, fixtureTxs } = await import("../tests/fake-solana");
-  const { WALLET } = await import("../tests/fixtures/solana/wallet");
-  const { saveWallet, startSync } = await import("../src/server/services/solana-sync");
+  const { CLOSED, fakeBackup, fakeList, OPEN } = await import("../tests/fake-journal");
+  const { startSync } = await import("../src/server/services/solana-sync");
+  const { importBackup, saveOldFigures } = await import("../src/server/services/solana-import");
+  const { createExtensionToken } = await import("../src/server/services/tokens");
   const txs = fixtureTxs();
   const shift = Math.floor(dublinInstant(ago(1), "14:00").getTime() / 1000) - txs[0].blockTime!;
-  saveWallet({ address: WALLET, from: ago(30) });
+  const backup = fakeBackup();
+  backup.tables.wallets[0].historyStart = dublinInstant(ago(30), "00:00").toISOString();
+  importBackup(JSON.stringify(backup));
   await startSync(fakeDeps(new FakeProvider(txs.map((tx) => ({ ...tx, blockTime: tx.blockTime! + shift })), 100, "GIGACAT"), undefined, new Date()));
+  const opened = (time: string) => `${ago(1)} ${time}:00`;
+  saveOldFigures(
+    fakeList([
+      [opened("14:40"), "GIGACAT", CLOSED.mint, "closed", "win", "0.007907502", "1.19", "0.003342498", CLOSED.buy],
+      [opened("14:10"), "GIGACAT", OPEN.mint, "open", "", "", "", "0.001", OPEN.buy],
+      [opened("09:05"), "MOONDOG", OPEN.mint, "closed", "loss", "-0.0214", "-3.21", "0.002", CLOSED.sell],
+    ]),
+  );
+  createExtensionToken();
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */

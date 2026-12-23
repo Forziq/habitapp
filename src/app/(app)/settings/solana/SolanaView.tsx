@@ -14,12 +14,22 @@ import { fullDate } from "@/lib/dates";
 import { isWalletAddress, shortAddress } from "@/lib/solana/address";
 import { rebuildTrades, restoreTrades, saveWallet } from "@/server/actions/solana";
 import type { SolanaStatus } from "@/server/services/solana-sync";
+import type { AppPasswordItem } from "@/server/services/tokens";
+import type { ImportStatus } from "@/server/services/solana-import";
 import { ActionRow, PhoneHeader, Row, RowLabel, Section } from "../ui";
+import { ExtensionSection } from "./ExtensionSection";
+import { OldJournal } from "./OldJournal";
 
 const FORM = "wallet-form";
 
 /** The wallet whose trades are in the journal: what came in, when, and what was left out. */
-export function SolanaView({ status, now, today }: { status: SolanaStatus; now: number; today: string }) {
+export function SolanaView({ status, old, extension, now, today }: {
+  status: SolanaStatus;
+  old: ImportStatus | null;
+  extension: { tokens: AppPasswordItem[]; address: string };
+  now: number;
+  today: string;
+}) {
   const [editing, setEditing] = useState(false);
   const { wallet, counts } = status;
   return (
@@ -47,12 +57,14 @@ export function SolanaView({ status, now, today }: { status: SolanaStatus; now: 
             </Row>
           </Section>
           <LeftOut counts={counts} />
-          <Rebuild />
           <Sheet open={editing} onClose={() => setEditing(false)} title="Change wallet" primaryAction={{ label: "Save", form: FORM }}>
             {editing && <WalletForm today={today} wallet={wallet} onSaved={() => setEditing(false)} />}
           </Sheet>
         </>
       )}
+      <OldJournal old={old} />
+      <ExtensionSection {...extension} now={now} />
+      {wallet && <Rebuild />}
     </div>
   );
 }

@@ -32,6 +32,7 @@ import { moneyCharts } from "@/server/services/money-charts";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
+import { importStatus } from "@/server/services/solana-import";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
@@ -40,7 +41,7 @@ import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { activityTokens, listActivity } from "@/server/services/activity";
-import { listAppPasswords, listRevokedTokens, listTokens } from "@/server/services/tokens";
+import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getTrade, getTradingStats, linkableTrades, tradingLists, tradingToday } from "@/server/services/trading";
@@ -421,7 +422,13 @@ export async function getAiView() {
 
 export async function getSolanaView() {
   const { today } = await getAppContext();
-  return { status: solanaStatus(), now: Date.now(), today };
+  return {
+    status: solanaStatus(),
+    old: importStatus(),
+    extension: { tokens: listExtensionTokens(), address: new URL(env.appUrl).origin },
+    now: Date.now(),
+    today,
+  };
 }
 
 export async function getIntegrationsView() {
