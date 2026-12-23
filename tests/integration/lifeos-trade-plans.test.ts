@@ -9,10 +9,10 @@ import { getDb } from "@/db/client";
 import { activityLog, aiJobs, settings, trades, users } from "@/db/schema";
 import { uploadUrl } from "@/server/media-links";
 import { completeJob, dismissJob, getJob, jobImages, listQueue } from "@/server/services/ai-queue";
-import { addPlanComment, addPlanScreenshot, createPlan, deletePlan, getPlan, keepWaiting, listPlans, openPlans, updatePlan } from "@/server/services/trade-plans";
+import { addPlanComment, addPlanScreenshot, createPlan, deletePlan, fillPlan, getPlan, keepWaiting, listPlans, openPlans, updatePlan } from "@/server/services/trade-plans";
 import { getTradingDay, journalDays, saveTradingDay } from "@/server/services/trading-days";
 import { commitImport } from "@/server/services/trade-import";
-import { addScreenshot, createTrade, deleteTrade, getSession, getTrade, getTradingStats, linkableTrades, listTrades, removeScreenshot, setScreenshotNote, startSession, tradingToday, updateTrade } from "@/server/services/trading";
+import { addScreenshot, createTrade, deleteTrade, fillTrade, getSession, getTrade, getTradingStats, linkableTrades, listTrades, removeScreenshot, setScreenshotNote, startSession, tradingToday, updateTrade } from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 // Mon 21 Dec 2026, 16:00 in Dublin (GMT).
@@ -140,6 +140,60 @@ describe("planned trades", () => {
     expect(updatePlan({ id, tradeId: candidates[0].id }).status).toBe("filled");
     expect(linkableTrades(getPlan(id))).toEqual([]);
     expect(() => updatePlan({ id, tradeId: backtest.id })).toThrow("backtest");
+  });
+});
+
+describe("a trade that takes over its plan's details", () => {
+  const bare = { instrument: null, direction: null, stopPrice: null };
+
+  it("gets what it left empty when it's linked, but never a planned entry or size", () => {
+    const { id } = createPlan({ ...plan, setup: "Retest" });
+    const taken = createTrade({ ...trade, ...bare, entryPrice: null, size: null });
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id)).toMatchObject({ instrument: "MES", direction: "long", stopPrice: "5993.50", targetPrice: "6010", setup: { name: "Retest" }, entryPrice: null, size: null, missing: ["entryPrice", "size"] });
+  });
+
+  it("keeps what it had, and R follows a stop from the plan", () => {
+    const { id } = createPlan({ ...plan, stopPrice: "5990" });
+    const taken = createTrade({ ...trade, stopPrice: null, targetPrice: "6020" });
+    expect(taken.r).toBeNull();
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id)).toMatchObject({ stopPrice: "5990", targetPrice: "6020", entryPrice: "6000", r: 1 });
+  });
+
+  it("gets a forex P&L once the plan says which way it went", () => {
+    const { id } = createPlan({ source: "forex", instrument: "EURUSD", direction: "long" });
+    const taken = createTrade({ source: "forex", entryAt: trade.entryAt, exitAt: trade.exitAt, entryPrice: "1.1000", exitPrice: "1.1010", size: "1" });
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id)).toMatchObject({ pnl: "100.00", pnlAuto: true, missing: [] });
+    // One that was worked out already still follows the prices.
+    updatePlan({ id, status: "watching", stopPrice: "1.0990" });
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id)).toMatchObject({ stopPrice: "1.0990", pnl: "100.00", pnlAuto: true });
+  });
+
+  it("is logged with them, except for a field that was emptied on purpose", () => {
+    const { id } = createPlan({ ...plan, setup: "Retest" });
+    expect(createTrade({ ...trade, stopPrice: undefined, targetPrice: null, planId: id })).toMatchObject({ stopPrice: "5993.50", targetPrice: null, setup: { name: "Retest" } });
+  });
+
+  it("still says what Claude read off the plan's screenshot, and stays empty where Egor took a reading out", () => {
+    const { id } = createPlan({}, [image()]);
+    fillPlan(id, { stopPrice: "5993.50", targetPrice: "6010" });
+    const taken = createTrade({ ...trade, stopPrice: null });
+    fillTrade(taken.id, { targetPrice: "6030" });
+    updateTrade({ id: taken.id, targetPrice: null });
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id)).toMatchObject({ stopPrice: "5993.50", targetPrice: null, fromScreenshot: ["stopPrice"] });
+  });
+
+  it("isn't filled again by later changes to the plan", () => {
+    const { id } = createPlan(plan);
+    const taken = createTrade({ ...trade, planId: id });
+    updateTrade({ id: taken.id, stopPrice: null });
+    updatePlan({ id, belief: "It held twice." });
+    updatePlan({ id, tradeId: taken.id });
+    expect(getTrade(taken.id).stopPrice).toBeNull();
   });
 });
 

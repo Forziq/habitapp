@@ -19,13 +19,13 @@ export function PlanFacts({ plan }: { plan: PlanView }) {
   );
 }
 
-/** Why the trade was worth planning: the biggest thing on a plan's page. */
-export function PlanWords({ plan }: { plan: PlanView }) {
+/** Why the trade was worth planning: the biggest thing on a plan's page, and quiet on its trade's. */
+export function PlanWords({ plan, quiet }: { plan: PlanView; quiet?: boolean }) {
   return (
     <>
       <div>
         <h2 className="eyebrow">Why I believe in this trade</h2>
-        <p className={plan.belief ? "mt-1.5 whitespace-pre-line text-xl font-medium leading-7 wrap-anywhere" : "mt-1.5 text-ink-2"}>{plan.belief ?? "Nothing written"}</p>
+        <p className={plan.belief ? `mt-1.5 whitespace-pre-line wrap-anywhere ${quiet ? "" : "text-xl font-medium leading-7"}` : "mt-1.5 text-ink-2"}>{plan.belief ?? "Nothing written"}</p>
       </div>
       {plan.cancelIf && (
         <div>

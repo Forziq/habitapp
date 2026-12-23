@@ -173,7 +173,7 @@ function TradeForm({ trade, plan, day, lists, kind: startKind, onClose, onCreate
         )}
         {plan && (
           <p className="text-small text-ink-2">
-            Filled in from your plan. Already in the journal?{" "}
+            Filled in from your plan. Its reasons, comments and screenshots come along. Already in the journal?{" "}
             <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent underline">Link it on the plan&apos;s page</Link>.
           </p>
         )}

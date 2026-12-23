@@ -37,6 +37,7 @@ import {
   setupIdFor,
   TEXT_MAX,
   tradingDay,
+  writeTrade,
   type CoachInput,
   type Comment,
   type Named,
@@ -64,7 +65,7 @@ const planShape = {
   status: z.enum(PLAN_STATUSES).describe("watching, order_placed, filled (it became a trade), not_filled (the order never filled, or he cancelled it) or skipped. Default: watching."),
   reason: z.string().trim().max(300).transform((text) => text || null).nullable().describe("Why it wasn't filled or was skipped. An order he pulled himself is not_filled with “I cancelled it”."),
   priceAfter: FACTS.plan.priceAfter.nullable().describe("What price did afterwards."),
-  tradeId: id.nullable().describe("The trade it became. Setting it makes the plan filled."),
+  tradeId: id.nullable().describe("The trade it became. Setting it makes the plan filled, and fills the trade's instrument, direction, stop, target and setup where they're empty."),
 };
 
 const commentField = commentText.optional().describe("Adds a comment, in Egor's words. Never Claude's own.");
@@ -240,8 +241,28 @@ function requireLinkable(planId: number, tradeId: number): void {
   if (other) throw new ServiceError("conflict", "That trade is linked to another plan already.");
 }
 
-/** Saves a patch and does what follows from it: the link, the reason and the review queue. */
-function savePlan(before: TradePlan, patch: Partial<TradePlan>): TradePlan {
+/** What a trade takes from its plan where it has nothing itself. Not the entry and size: those are what Egor meant to do, not what happened. */
+export const HANDED_OVER = ["instrument", "direction", "stopPrice", "targetPrice", "setup"] as const;
+type HandedOver = (typeof HANDED_OVER)[number];
+
+/**
+ * Fills the linked trade's empty fields. The plan's words, comments and screenshots aren't copied:
+ * the trade shows them from the plan, so there is only ever one of each.
+ */
+function handOver(plan: TradePlan, tradeId: number, emptied: HandedOver[]): void {
+  const trade = getDb().select().from(trades).where(eq(trades.id, tradeId)).get()!;
+  const columnOf = (field: HandedOver) => (field === "setup" ? "setupId" : field);
+  const current = Object.fromEntries(HANDED_OVER.map((field) => [field, trade[columnOf(field)]]));
+  const taken = HANDED_OVER.filter((field) => plan[columnOf(field)] !== null && fillable(field, current, trade.marks) && !emptied.includes(field));
+  if (taken.length === 0) return;
+  const values = Object.fromEntries(taken.map((field) => [columnOf(field), plan[columnOf(field)]]));
+  const read = taken.filter((field) => plan.marks[field] === "screenshot");
+  // A worked-out P&L is worked out again.
+  writeTrade({ ...trade, ...(trade.pnlAuto && { pnlMinor: null }), ...values, marks: markFilled(trade.marks, read) });
+}
+
+/** Saves a patch and does what follows from it: the link, the reason and the review queue. emptied: what the linked trade keeps empty. */
+function savePlan(before: TradePlan, patch: Partial<TradePlan>, emptied: HandedOver[] = []): TradePlan {
   const next = { ...before, ...patch };
   if (patch.tradeId) {
     requireLinkable(before.id, patch.tradeId);
@@ -258,6 +279,7 @@ function savePlan(before: TradePlan, patch: Partial<TradePlan>): TradePlan {
     .get();
 
   const linked = saved.tradeId !== null && saved.tradeId !== before.tradeId;
+  if (linked) handOver(saved, saved.tradeId!, emptied);
   const ended = isMissedPlan(saved.status) && saved.status !== before.status;
   const explained = isMissedPlan(saved.status) && (saved.reason !== before.reason || saved.priceAfter !== before.priceAfter);
   if (!isMissedPlan(saved.status)) dismissOpenJobs("trade_plans", saved.id, linked ? "Reviewed with its trade." : "The plan isn't over.");
@@ -294,6 +316,11 @@ export function updatePlan(input: PlanUpdate): PlanView {
     requireContent(planId);
     return getPlan(planId);
   });
+}
+
+/** Links a trade that was just logged from the plan. */
+export function linkNewTrade(planId: number, tradeId: number, emptied: HandedOver[]): void {
+  savePlan(requirePlan(planId), { tradeId }, emptied);
 }
 
 /** "Still waiting": the plan carries on today. */

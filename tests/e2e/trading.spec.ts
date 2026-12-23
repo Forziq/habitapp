@@ -193,15 +193,24 @@ test("a trade saved as a screenshot needs details, and a plan fills the trade fo
   await plan.getByRole("radio", { name: "Short" }).check({ force: true });
   await plan.getByLabel("Entry price").fill("6040");
   await plan.getByLabel("Contracts").fill("1");
+  await plan.getByLabel("Why I believe in this trade").fill("It failed at the high twice.");
+  await plan.getByLabel("Choose screenshots").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: await png() });
   await plan.getByLabel("Status").selectOption("filled");
   await plan.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/plan\/\d+$/);
+  await page.getByLabel("Add a comment").fill("Waiting for the retest.");
+  await page.getByRole("button", { name: "Save comment" }).click();
+  await expect(page.getByRole("region", { name: "Comments" })).toContainText("Waiting for the retest.");
   await page.getByRole("button", { name: "Log the trade" }).click();
   await expect(form.getByLabel("Entry price")).toHaveValue("6040");
   await expect(form.getByRole("radio", { name: "Short" })).toBeChecked();
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
   await expect(page.getByRole("region", { name: "The plan" })).toContainText("ES short");
+  // What was on the plan is on the trade.
+  await expect(page.getByRole("region", { name: "The plan" })).toContainText("It failed at the high twice.");
+  await expect(page.getByRole("region", { name: "Screenshots" }).getByRole("listitem")).toContainText("Plan");
+  await expect(page.getByRole("region", { name: "Comments" })).toContainText(/Waiting for the retest\..*Plan/);
   await page.getByRole("region", { name: "The plan" }).getByRole("link").click();
   await expect(page.getByRole("link", { name: "Open the trade" })).toBeVisible();
 });

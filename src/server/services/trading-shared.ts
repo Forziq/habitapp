@@ -3,9 +3,10 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, tradingDays, tradingRules } from "@/db/schema";
+import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
-import { parseDateTime } from "@/lib/trade-csv";
+import { forexPnl } from "@/lib/forex";
+import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
 import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, type CoachReview, type ReviewOrigin } from "@/lib/trading";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { requeueJobRow } from "./ai-queue-rows";
@@ -161,6 +162,32 @@ export function commentsOf(owner: { tradeId: number } | { planId: number }): Com
     .orderBy(asc(tradeComments.id))
     .all()
     .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt.toISOString() }));
+}
+
+// Trades' columns -----------------------------------------------------------------------------
+
+export function checkTimes({ entryAt, entryTimeKnown, exitAt }: Pick<Trade, "entryAt" | "entryTimeKnown" | "exitAt">): void {
+  if (!entryTimeKnown) return void requirePastDay(tradingDay(entryAt));
+  if (exitAt && exitAt.getTime() < entryAt.getTime()) throw invalid("The exit is before the entry.");
+  if (entryAt.getTime() > Date.now() + 60_000) throw invalid("The entry is in the future.");
+}
+
+/** A closed forex trade without a P&L gets one from its prices, when that can be known. */
+export function withForexPnl(trade: Pick<Trade, "source" | "instrument" | "direction" | "entryPrice" | "exitPrice" | "size" | "currency" | "pnlMinor">) {
+  if (trade.pnlMinor !== null || trade.source !== "forex") return { pnlMinor: trade.pnlMinor, pnlAuto: false };
+  const pnlMinor = forexPnl(trade);
+  return { pnlMinor, pnlAuto: pnlMinor !== null };
+}
+
+/** Writes changed columns with what follows from them: the P&L of a forex pair and the import key. */
+export function writeTrade(next: Trade): Trade {
+  checkTimes(next);
+  return getDb()
+    .update(trades)
+    .set({ ...next, ...withForexPnl(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
+    .where(eq(trades.id, next.id))
+    .returning()
+    .get();
 }
 
 // Reviews ----------------------------------------------------------------------------------------

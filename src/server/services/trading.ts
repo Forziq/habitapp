@@ -21,7 +21,7 @@ import {
   type Trade,
   type TradingSession,
 } from "@/db/schema";
-import { forexPnl, tradePips, type Pips } from "@/lib/forex";
+import { tradePips, type Pips } from "@/lib/forex";
 import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
 import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
@@ -57,9 +57,10 @@ import {
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaTotals } from "./solana-positions";
-import { anyPlans, linkedTradeIds, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, updatePlan, type PlanRow, type PlanView } from "./trade-plans";
+import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
 import {
   attachImages,
+  checkTimes,
   coachReview,
   commentsOf,
   commentText,
@@ -70,12 +71,13 @@ import {
   money,
   name,
   noonOf,
-  requirePastDay,
   screenshotCounts,
   screenshotsOf,
   setupById,
   setupIdFor,
   tradingDay,
+  withForexPnl,
+  writeTrade,
   type CoachInput,
   type Comment,
   type Named,
@@ -128,7 +130,7 @@ export const tradeInput = z.strictObject({
   source: tradeShape.source.default("futures"),
   kind: tradeShape.kind.optional().describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times. Default: the mode the Trading tab is in (get_settings, tradingMode)."),
   comment: commentText.optional().describe("Egor's comment, in his words."),
-  planId: id.optional().describe("The planned trade it came from: the plan becomes filled and the two are linked."),
+  planId: id.optional().describe("The planned trade it came from: the plan becomes filled, the two are linked, and an instrument, direction, stop, target or setup left out here comes from the plan."),
 });
 export type TradeInput = z.input<typeof tradeInput>;
 
@@ -474,22 +476,9 @@ function writeLinks(tradeId: number, links: Links): void {
   }
 }
 
-function checkTimes({ entryAt, entryTimeKnown, exitAt }: Pick<Trade, "entryAt" | "entryTimeKnown" | "exitAt">): void {
-  if (!entryTimeKnown) return void requirePastDay(tradingDay(entryAt));
-  if (exitAt && exitAt.getTime() < entryAt.getTime()) throw invalid("The exit is before the entry.");
-  if (entryAt.getTime() > Date.now() + 60_000) throw invalid("The entry is in the future.");
-}
-
 /** The entry's columns: its time, or else noon of its day. */
 function entryColumns(entryAt: Date | null, day: string): Pick<Trade, "entryAt" | "entryTimeKnown"> {
   return entryAt ? { entryAt, entryTimeKnown: true } : { entryAt: noonOf(day), entryTimeKnown: false };
-}
-
-/** A closed forex trade without a P&L gets one from its prices, when that can be known. */
-function withForexPnl(trade: Pick<Trade, "source" | "instrument" | "direction" | "entryPrice" | "exitPrice" | "size" | "currency" | "pnlMinor">) {
-  if (trade.pnlMinor !== null || trade.source !== "forex") return { pnlMinor: trade.pnlMinor, pnlAuto: false };
-  const pnlMinor = forexPnl(trade);
-  return { pnlMinor, pnlAuto: pnlMinor !== null };
 }
 
 /** Puts the trade back in Claude's queue: there's something new to look at. */
@@ -577,7 +566,8 @@ export function createParsedTrade(data: z.output<typeof tradeInput>, images: New
     );
     if (data.comment) getDb().insert(tradeComments).values({ tradeId, body: data.comment }).run();
     attachImages({ tradeId }, images);
-    if (planId) updatePlan({ id: planId, tradeId });
+    // A field sent as empty was emptied on purpose; one left out comes from the plan.
+    if (planId) linkNewTrade(planId, tradeId, HANDED_OVER.filter((field) => data[field] === null));
     return getTrade(tradeId);
   });
 }
@@ -599,17 +589,6 @@ const factsOf = (row: Trade) => ({
   pnl: row.pnlMinor,
   setup: row.setupId,
 });
-
-/** Writes changed columns with what follows from them: the P&L of a forex pair and the import key. */
-function writeTrade(next: Trade): Trade {
-  checkTimes(next);
-  return getDb()
-    .update(trades)
-    .set({ ...next, ...withForexPnl(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
-    .where(eq(trades.id, next.id))
-    .returning()
-    .get();
-}
 
 /** Egor's side of a Solana trade. The rest comes from the chain, and the next rebuild would undo a change to it. */
 const SOLANA_FIELDS = new Set(["id", "stopPrice", "targetPrice", "setup", "tags", "emotions", "rules", "lesson", "comment"]);

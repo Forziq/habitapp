@@ -519,6 +519,23 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
 
   // Plans: one for today, one from two days ago still to be answered, and one that never filled on a day without trades.
   createPlan({ instrument: "MES", direction: "short", entryPrice: "6040", stopPrice: "6046", targetPrice: "6022", size: 1, setup: setups[1], status: "order_placed", belief: "Third test of yesterday's high." });
+  // The reviewed trade came from a plan with its own chart and comment.
+  createPlan(
+    {
+      day: reviewed.day,
+      instrument: "MES",
+      direction: reviewed.direction,
+      entryPrice: "6012",
+      stopPrice: "6017",
+      size: 2,
+      setup: setups[0],
+      belief: "Tight range all morning, and sellers defended the high twice.",
+      cancelIf: "A close back inside the range.",
+      comment: "Only if it breaks before 15:00.",
+      tradeId: reviewed.id,
+    },
+    [await storeImage("trade", chart)],
+  );
   createPlan({ day: ago(2), instrument: "MNQ", direction: "long", entryPrice: "21400", status: "order_placed" });
   const missed = createPlan(
     {

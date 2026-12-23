@@ -47,7 +47,7 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
     setLinking(false);
     const result = await updatePlan({ id: plan.id, tradeId });
     if (!result.ok) return toast(result.error, { tone: "error" });
-    toast("Linked to the trade");
+    toast("Linked, the plan is on the trade now");
   }
 
   async function remove() {
@@ -123,7 +123,7 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
           <ListGroup label="Trades">{linkable.map((trade) => <TradeListRow key={trade.id} trade={trade} showDay onClick={() => link(trade.id)} />)}</ListGroup>
         )}
       </Sheet>
-      <ConfirmSheet open={removing} title="Remove this plan?" message={plan.tradeId === null ? "It leaves the journal." : "It leaves the journal. The trade stays."} confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
+      <ConfirmSheet open={removing} title="Remove this plan?" message={plan.tradeId === null ? "It leaves the journal." : "It leaves the journal, and its reasons, comments and screenshots leave the trade. The trade stays."} confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { CoachSection } from "../Coach";
 import { CommentsCard } from "../Comments";
+import { PlanFacts, PlanWords } from "../PlanFacts";
 import { PlanBadge } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
 import { Fills, SolanaNumbers } from "../Solana";
@@ -29,6 +30,11 @@ import { DirectionTile, Fact, NetFigure, RValue } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
 type Props = { trade: TradeView; lists: TradingLists };
+
+/** What was saved on the plan and on the trade together, in the order it was added. */
+function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & { fromPlan?: boolean })[] {
+  return [...planned.map((item) => ({ ...item, fromPlan: true })), ...own].sort((a, b) => a.id - b.id);
+}
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
 export function TradeDetail({ trade, lists }: Props) {
@@ -72,9 +78,9 @@ export function TradeDetail({ trade, lists }: Props) {
 
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] desk:items-start">
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
-          <ScreenshotsCard shots={trade.screenshots} link={() => screenshotUploadUrl(trade.id)} className="max-desk:order-3" />
+          <ScreenshotsCard shots={together(trade.screenshots, trade.plan?.screenshots)} link={() => screenshotUploadUrl(trade.id)} className="max-desk:order-3" />
           <div className="max-desk:order-7"><CoachSection job={{ type: "review_trade", targetId: trade.id }} coach={trade.coach} queued={trade.reviewQueued} waiting="No review yet." earlier={trade.claude} /></div>
-          <div className="max-desk:order-8"><CommentsCard comments={trade.comments} onAdd={(body) => addComment(trade.id, body)} /></div>
+          <div className="max-desk:order-8"><CommentsCard comments={together(trade.comments, trade.plan?.comments)} onAdd={(body) => addComment(trade.id, body)} /></div>
           {trade.solana && <div className="max-desk:order-5"><Fills fills={trade.solana.fills} /></div>}
         </div>
 
@@ -145,7 +151,7 @@ export function TradeDetail({ trade, lists }: Props) {
   );
 }
 
-/** The planned trade this one came from. */
+/** The planned trade this one came from: why, and what was meant to happen. Its screenshots and comments are among the trade's own. */
 function PlanBehind({ plan }: { plan: PlanView }) {
   return (
     <Section label="The plan" title="The plan behind it" className="max-desk:order-2">
@@ -155,10 +161,14 @@ function PlanBehind({ plan }: { plan: PlanView }) {
           chevron={false}
           leading={<DirectionTile direction={plan.direction} plan />}
           title={[tradeName(plan, "Planned trade"), plan.setup?.name].filter(Boolean).join(", ")}
-          subtitle={plan.belief ? <span className="line-clamp-3">“{plan.belief}”</span> : "Open the plan"}
+          subtitle="Open the plan"
           after={<PlanBadge status={plan.status} />}
         />
       </ListGroup>
+      <Card className="flex flex-col gap-4 p-5">
+        {(plan.belief || plan.cancelIf) && <PlanWords plan={plan} quiet />}
+        <PlanFacts plan={plan} />
+      </Card>
     </Section>
   );
 }

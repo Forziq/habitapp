@@ -1774,7 +1774,7 @@ export const operations: Operation[] = [
   operation({
     name: "add_trade",
     title: "Log a trade",
-    description: "Log a futures or forex trade: live, paper or a backtest (kind). Nothing is required except one thing filled in, but until it has an instrument, direction, entry time, entry price and size it isn't in the stats. A trade Egor only planned goes to add_trade_plan; one that came from a plan takes its planId. It's queued for review.",
+    description: "Log a futures or forex trade: live, paper or a backtest (kind). Nothing is required except one thing filled in, but until it has an instrument, direction, entry time, entry price and size it isn't in the stats. A trade Egor only planned goes to add_trade_plan; one that came from a plan takes its planId and shows the plan's words, comments and screenshots, so don't copy them. It's queued for review.",
     method: "POST",
     path: "/trades",
     input: trading.tradeInput,

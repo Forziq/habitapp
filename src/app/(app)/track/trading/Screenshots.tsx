@@ -15,10 +15,12 @@ import { removeScreenshot, setScreenshotNote } from "@/server/actions/trading";
 import type { ActionResult } from "@/server/actions/result";
 import type { Screenshot } from "@/server/services/trading-shared";
 
+/** fromPlan: on a trade's page, a screenshot of the plan behind it. */
+type Shot = Screenshot & { fromPlan?: boolean };
 type UploadLink = () => Promise<ActionResult<{ url: string }>>;
 
 /** Saved screenshots. Tapping one shows it larger, with its comment and a delete button. lead: the first one gets the width on desktop. */
-export function ShotGrid({ shots, lead }: { shots: Screenshot[]; lead?: boolean }) {
+export function ShotGrid({ shots, lead }: { shots: Shot[]; lead?: boolean }) {
   const toast = useToast();
   const [openId, setOpenId] = useState<number | null>(null);
   const at = shots.findIndex((shot) => shot.id === openId);
@@ -41,7 +43,7 @@ export function ShotGrid({ shots, lead }: { shots: Screenshot[]; lead?: boolean 
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={lead && index === 0 ? shot.full : shot.thumb} alt={`Screenshot ${index + 1}${shot.after ? ", after" : ""}`} width={shot.width} height={shot.height} loading="lazy" className={`w-full ${lead && index === 0 ? "h-auto max-h-120 object-contain" : "aspect-3/2 object-cover"}`} />
               </button>
-              {(shot.after || shot.note) && <p className="text-small mt-1.5 text-ink-2 wrap-anywhere">{[shot.after && "After", shot.note].filter(Boolean).join(" · ")}</p>}
+              {(shot.fromPlan || shot.after || shot.note) && <p className="text-small mt-1.5 text-ink-2 wrap-anywhere">{[shot.fromPlan && "Plan", shot.after && "After", shot.note].filter(Boolean).join(" · ")}</p>}
             </li>
           ))}
         </ul>
@@ -68,7 +70,7 @@ export function ShotGrid({ shots, lead }: { shots: Screenshot[]; lead?: boolean 
 }
 
 /** The screenshots of something saved, and a button that adds more. afterLink adds the ones taken later. */
-export function ScreenshotsCard({ shots, link, afterLink, className }: { shots: Screenshot[]; link: UploadLink; afterLink?: UploadLink; className?: string }) {
+export function ScreenshotsCard({ shots, link, afterLink, className }: { shots: Shot[]; link: UploadLink; afterLink?: UploadLink; className?: string }) {
   return (
     <Section label="Screenshots" className={className}>
       <div className="flex flex-col gap-3">
