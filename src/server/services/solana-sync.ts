@@ -188,13 +188,16 @@ async function syncPage(deps: SyncDeps, wallet: SolanaWallet, runId: number, cur
     }
     saveTokens(tokens);
     rebuildPositions(wallet, mints, { review: !backfill });
-    db.update(solanaWallets)
-      .set({
-        ...(backfill && { backfillCursor: nextCursor, backfillComplete: nextCursor === null }),
-        ...(upTo !== null && { newestBlockTime: sql`max(coalesce(${solanaWallets.newestBlockTime}, 0), ${upTo})` }),
-      })
-      .where(eq(solanaWallets.id, wallet.id))
-      .run();
+    // The last page of an update can be empty, and then there is nothing to note down.
+    if (backfill || upTo !== null) {
+      db.update(solanaWallets)
+        .set({
+          ...(backfill && { backfillCursor: nextCursor, backfillComplete: nextCursor === null }),
+          ...(upTo !== null && { newestBlockTime: sql`max(coalesce(${solanaWallets.newestBlockTime}, 0), ${upTo})` }),
+        })
+        .where(eq(solanaWallets.id, wallet.id))
+        .run();
+    }
     db.update(solanaSyncRuns)
       .set({ pages: sql`${solanaSyncRuns.pages} + 1`, fetched: sql`${solanaSyncRuns.fetched} + ${txs.length}`, inserted: sql`${solanaSyncRuns.inserted} + ${parsed.length}` })
       .where(eq(solanaSyncRuns.id, runId))

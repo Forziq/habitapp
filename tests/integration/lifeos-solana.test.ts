@@ -125,6 +125,22 @@ describe("importing the wallet", () => {
     expect(getDb().select().from(aiJobs).all()).toMatchObject([{ type: "review_trade", targetId: closedTrade().id }]);
   });
 
+  it("ends well when the last page is empty, as Helius's can be", async () => {
+    class EmptyLastPage extends FakeProvider {
+      async fetchTransactionsPage(args: Parameters<FakeProvider["fetchTransactionsPage"]>[0]) {
+        const page = await super.fetchTransactionsPage(args);
+        return { ...page, nextCursor: page.txs.length > 0 ? (page.nextCursor ?? String(this.txs.length)) : null };
+      }
+    }
+    const provider = new EmptyLastPage();
+    await startSync(fakeDeps(provider));
+    const before = snapshot();
+    await startSync(fakeDeps(provider));
+    expect(solanaStatus()).toMatchObject({ lastError: null, counts: { transactions: 7 } });
+    expect(getDb().select().from(solanaSyncRuns).all()).toMatchObject([{ status: "ok" }, { status: "ok" }]);
+    expect(snapshot()).toEqual(before);
+  });
+
   it("doesn't start twice", async () => {
     const provider = new FakeProvider();
     let open!: () => void;
