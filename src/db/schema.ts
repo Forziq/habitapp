@@ -37,7 +37,7 @@ import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } fr
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
 import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
-import { CATEGORIES, CADENCES, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
+import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -1220,6 +1220,20 @@ export const moneyLists = sqliteTable("money_lists", {
   createdAt: createdAt(),
 });
 
+/** What expenses are for. The usual ones come with the app, the others were added by Claude. */
+export const moneyCategories = sqliteTable("money_categories", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull(),
+  /** What goes in it, for Claude. */
+  help: text("help").notNull(),
+  icon: text("icon", { enum: CATEGORY_ICONS }).notNull(),
+  tone: text("tone", { enum: TONES }).notNull().default("slate"),
+  sortOrder: integer("sort_order").notNull(),
+  /** Gone from the pickers. Nothing is in it any more. */
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
+
 /** An expense that comes back. On its renewal day it's added to money_entries and moves on to the next one. */
 export const subscriptions = sqliteTable(
   "subscriptions",
@@ -1277,8 +1291,8 @@ export const moneyEntries = sqliteTable(
     /** The app day it belongs to. */
     date: text("date").notNull(),
     note: text("note").notNull().default(""),
-    /** What an expense was for. null: nobody has said, or money that came in. */
-    category: text("category", { enum: CATEGORIES }),
+    /** What an expense was for: a key of money_categories. null: nobody has said, or money that came in. */
+    category: text("category"),
     /** The subscription that added it. */
     subscriptionId: integer("subscription_id").references(() => subscriptions.id),
     /** The screenshot it was read from. */

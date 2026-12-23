@@ -369,18 +369,21 @@ async function seedNews() {
 async function seedMoney(ago: (days: number) => string, ahead: (days: number) => string) {
   const money = await import("../src/server/services/money");
   const { createSubscription } = await import("../src/server/services/subscriptions");
+  const { addCategories } = await import("../src/server/services/money-categories");
+  // One that Claude added.
+  addCategories([{ name: "Hair and care", help: "Haircuts, soap, shampoo.", icon: "tag" }]);
   const [personal] = money.moneyListItems();
   const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
   const side = money.createMoneyList({ name: "Print shop side project with a long name", colour: "lagoon" }).id;
   money.archiveMoneyList(money.createMoneyList({ name: "Summer trip", colour: "berry" }).id, true);
 
-  const usual = [["Groceries", "23.40", "groceries"], ["Lunch", "8.50", "eating_out"], ["Bus", "2", "transport"], ["Coffee", "3.80", "eating_out"], ["Haircut", "18", "other"], ["Shoes", "31.15", "shopping"], ["Cinema with Sam", "12.50", "fun"]] as const;
+  const usual = [["Groceries", "23.40", "groceries"], ["Lunch", "8.50", "eating_out"], ["Bus", "2", "transport"], ["Coffee", "3.80", "eating_out"], ["Haircut", "18", "hair_and_care"], ["Shoes", "31.15", "shopping"], ["Cinema with Sam", "12.50", "fun"]] as const;
   for (let day = 60; day >= 1; day--) {
     const [note, amount, category] = usual[day % usual.length];
     if (day % 3 !== 0) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day), note, category });
   }
   for (const day of [0, 30]) money.createEntry({ kind: "income", amount: "640", currency: "EUR", listId: personal.id, date: ago(day), note: "Wages" });
-  money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account", category: "other" });
+  money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account", category: "investing" });
   money.createEntry({ kind: "expense", amount: "20", currency: "USD", listId: trading, date: ago(0), note: "Charting", category: "subscriptions" });
   money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: "Business cards, 250 of them, on the thicker paper with rounded corners" });
   money.createEntry({ kind: "expense", amount: "12.40", currency: "EUR", listId: personal.id, date: ago(0), note: "" });

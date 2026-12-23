@@ -5,10 +5,11 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { moneyEntries } from "@/db/schema";
 import { addDays, daysBetween } from "@/lib/day";
-import { CATEGORIES, CATEGORY_LABELS, CURRENCIES, type Category, type MoneyKind } from "@/lib/money";
+import { CURRENCIES, type MoneyKind } from "@/lib/money";
 import { readStatement, StatementError, type LeftOut, type Statement, type StatementProblem, type StatementRow } from "@/lib/statement";
 import { invalid, notFound, parseInput } from "./errors";
 import { entriesBetween, latestDate, moneyListNamed, requireMoneyList, usualCategories, type EntryItem } from "./money";
+import { categoryItems, categoryNamed } from "./money-categories";
 import { currentDayEndHour } from "./settings";
 import { id } from "./validation";
 
@@ -33,10 +34,11 @@ export type StatementLine = {
 };
 export type StatementPreview = { lines: StatementLine[]; problems: StatementProblem[] };
 
-/** "Eating out" or "eating_out". A bank's own categories have other names, and say nothing here. */
-function categoryNamed(name: string | null): Category | undefined {
-  const wanted = name?.trim().toLowerCase();
-  return CATEGORIES.find((one) => one === wanted || CATEGORY_LABELS[one].toLowerCase() === wanted);
+/** What the new expenses say they were for that isn't a category here. A bank's own have other names, and are passed over. */
+export function unknownCategories(lines: StatementLine[]): string[] {
+  const items = categoryItems();
+  const names = lines.flatMap(({ kind, leftOut, category }) => (kind === "expense" && leftOut === null && category && !categoryNamed(category, items) ? [category.trim()] : []));
+  return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
 }
 
 /** How far apart the same payment's days may be: a subscription is entered on its renewal day, the bank can be later. */
@@ -114,10 +116,11 @@ export function importStatement(input: StatementInput, { byColumn = false } = {}
     const picked = lines.filter((line) => (wanted ? wanted.has(line.row) : line.leftOut === null));
     if (wanted && picked.length !== wanted.size) throw invalid("Some of those rows aren’t in the file.");
     if (picked.length === 0) throw invalid("There’s nothing new in this statement.");
+    const items = categoryItems();
     const known = usualCategories();
     const categoryFor = (note: string, named: string | null) => {
       const shop = note.trim().toLowerCase();
-      const category = categoryNamed(named) ?? known.get(shop) ?? null;
+      const category = (named ? categoryNamed(named, items)?.key : undefined) ?? known.get(shop) ?? null;
       if (shop && category) known.set(shop, category);
       return category;
     };

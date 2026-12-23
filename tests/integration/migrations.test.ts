@@ -377,6 +377,23 @@ describe("0020_lifeos_money", () => {
   });
 });
 
+describe("0025_lifeos_money_category_rows", () => {
+  it("has a row for every category entries had, and leaves the entries alone", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0025").forEach((file) => apply(db, file));
+    const had = ["groceries", "eating_out", "shopping", "transport", "subscriptions", "health", "fun", "other"];
+    const insert = db.prepare("INSERT INTO money_entries (list_id, kind, amount_minor, date, updated_at, category) VALUES (1, 'expense', 100, '2026-12-22', 0, ?)");
+    for (const category of [...had, null]) insert.run(category);
+    const read = () => db.prepare("SELECT * FROM money_entries").all();
+    const before = read();
+    apply(db, files.find((file) => file.startsWith("0025"))!);
+    expect(read()).toEqual(before);
+    expect(db.prepare("SELECT count(*) AS count FROM money_entries JOIN money_categories ON key = category").get()).toEqual({ count: had.length });
+    expect(db.prepare("SELECT key FROM money_categories ORDER BY sort_order DESC LIMIT 1").get()).toEqual({ key: "other" });
+  });
+});
+
 describe("0018_redesign_accent", () => {
   const migrated = (accent: string) => {
     const db = new Database(":memory:");

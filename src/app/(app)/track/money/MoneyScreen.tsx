@@ -18,7 +18,7 @@ import { ToneSquare } from "@/components/TonePicker";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { monthName, relativeDay, weekdayName } from "@/lib/dates";
 import { addDays } from "@/lib/day";
-import { CATEGORY_LABELS, formatEntry, formatMoney, MONEY_KIND_LABELS } from "@/lib/money";
+import { formatEntry, formatMoney, MONEY_KIND_LABELS } from "@/lib/money";
 import type { MoneyView } from "@/server/queries";
 import type { EntryItem } from "@/server/services/money";
 import { AskCategories, CategoryIcon, WhereItWent } from "./categories";
@@ -41,7 +41,7 @@ function pathTo(month: string | null, list: number | null): string {
 
 /** One month of money: what went against last month, on what, and on which days. The chips narrow all of it to one list. */
 export function MoneyScreen(props: MoneyView) {
-  const { today, month, previous, lists, chosen, usualList, renewsSoon, entries, currency, categories, months, shots } = props;
+  const { today, month, previous, lists, chosen, usualList, renewsSoon, entries, currency, categories, choices, months, shots } = props;
   const router = useRouter();
   const [sheet, setSheet] = useState<{ entry?: EntryItem } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -69,7 +69,7 @@ export function MoneyScreen(props: MoneyView) {
 
       <Hero {...props} onAdd={() => setSheet({})} />
       <WaitingScreenshots shots={shots} />
-      <AskCategories entries={entries} onOpen={open} />
+      <AskCategories entries={entries} choices={choices} onOpen={open} />
       <ListChips lists={lists} chosen={chosen?.id ?? null} month={asked} />
 
       {/* Phone: where it went, the days, six months. Desktop: the days beside the other two. */}
@@ -100,7 +100,7 @@ export function MoneyScreen(props: MoneyView) {
         </div>
       </div>
 
-      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} today={today} lists={lists} usualList={usualList} entry={sheet?.entry} />
+      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} today={today} lists={lists} usualList={usualList} categories={choices} entry={sheet?.entry} />
       <ExportSheet key={exportKey} open={exporting} onClose={() => setExporting(false)} today={today} lists={lists} list={usualList} />
     </div>
   );
@@ -252,12 +252,12 @@ function EntryRow({ entry, onOpen }: { entry: EntryItem; onOpen: (entry: EntryIt
   return (
     <ListRow
       onClick={() => onOpen(entry)}
-      leading={<Tile>{income ? <ArrowDownLeft aria-hidden strokeWidth={1.8} className="size-5" /> : <CategoryIcon category={entry.category} />}</Tile>}
+      leading={<Tile>{income ? <ArrowDownLeft aria-hidden strokeWidth={1.8} className="size-5" /> : <CategoryIcon icon={entry.categoryIcon} />}</Tile>}
       title={nameOf(entry)}
       subtitle={
         <>
           <span className="flex max-w-full items-center gap-1.5">
-            {entry.category && <span className="shrink-0">{CATEGORY_LABELS[entry.category]} ·</span>}
+            {entry.categoryName && <span className="shrink-0">{entry.categoryName} ·</span>}
             <ToneSquare tone={entry.listColour} className="size-2" /><span className="truncate">{entry.listName}</span>
           </span>
           {entry.readBy && <span className="block">Added by {entry.readBy}</span>}

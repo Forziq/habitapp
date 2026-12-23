@@ -6,32 +6,23 @@ export const MONEY_KINDS = ["expense", "income"] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 export const MONEY_KIND_LABELS: Record<MoneyKind, string> = { expense: "Spent", income: "Came in" };
 
-/** What an expense was for. Money that came in has none. */
-export const CATEGORIES = ["groceries", "eating_out", "shopping", "transport", "subscriptions", "health", "fun", "other"] as const;
-export type Category = (typeof CATEGORIES)[number];
-export const CATEGORY_LABELS: Record<Category, string> = {
-  groceries: "Groceries",
-  eating_out: "Eating out",
-  shopping: "Shopping",
-  transport: "Transport",
-  subscriptions: "Subscriptions",
-  health: "Health",
-  fun: "Fun",
-  other: "Other",
+/** The pictures a category can have. */
+export const CATEGORY_ICONS = ["basket", "meal", "bag", "bus", "repeat", "heart", "ticket", "house", "people", "globe", "document", "chart", "box", "arrows", "car", "plane", "book", "gift", "phone", "pet", "fitness", "tools", "tag", "receipt"] as const;
+export type CategoryIconName = (typeof CATEGORY_ICONS)[number];
+
+/** What an expense was for. They are rows (money_categories), so Claude can add one when it splits another up. */
+export type CategoryItem = {
+  /** What an entry keeps. It stays the same when the name changes. */
+  key: string;
+  name: string;
+  /** What goes in it, for Claude. */
+  help: string;
+  icon: CategoryIconName;
+  /** The usual four have a colour each. The rest share the grey and have their icon. */
+  tone: Tone;
 };
-/** The usual four keep a colour each. The rest share the grey and have their icon. */
-export const CATEGORY_TONES: Record<Category, Tone> = {
-  groceries: "cobalt",
-  eating_out: "violet",
-  shopping: "berry",
-  transport: "lagoon",
-  subscriptions: "slate",
-  health: "slate",
-  fun: "slate",
-  other: "slate",
-};
-export const CATEGORY_HELP =
-  "groceries: supermarkets and food to cook. eating_out: cafés, restaurants, takeaways, pubs, a shop's lunch. shopping: clothes, things for the house, gifts, electronics. transport: buses, trains, taxis, fuel. subscriptions: what renews by itself. health: pharmacy, doctor, gym by the visit. fun: cinema, concerts, games, trips. other: known, but none of these.";
+/** The one a subscription's own expenses get. */
+export const SUBSCRIPTIONS_CATEGORY = "subscriptions";
 
 /** All with two decimals. The first is the default. */
 export const CURRENCIES = ["EUR", "USD", "GBP"] as const;

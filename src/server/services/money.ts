@@ -2,13 +2,14 @@
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, max, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { moneyEntries, moneyLists, moneyShots, subscriptions } from "@/db/schema";
+import { moneyCategories, moneyEntries, moneyLists, moneyShots, subscriptions } from "@/db/schema";
 import { TONES, type Tone } from "@/lib/classes";
 import { dayMonth } from "@/lib/dates";
 import { addDays, daysBetween, dublinParts } from "@/lib/day";
-import { CATEGORIES, CATEGORY_HELP, CATEGORY_LABELS, CURRENCIES, HOME_CURRENCY, MAX_AMOUNT_MINOR, MONEY_KINDS, formatEntry, formatMoney, mainCurrency, monthRange, type Category, type MoneyKind } from "@/lib/money";
+import { CURRENCIES, HOME_CURRENCY, MAX_AMOUNT_MINOR, MONEY_KINDS, formatEntry, formatMoney, mainCurrency, monthRange, type CategoryIconName, type MoneyKind } from "@/lib/money";
 import { parseMoney } from "@/lib/trading";
 import { invalid, notFound, parseInput } from "./errors";
+import { categoryItems, NO_CATEGORY_FILTER, requireCategory } from "./money-categories";
 import { currentDay } from "./settings";
 import { calendarDate, defined, id, idList } from "./validation";
 
@@ -20,8 +21,10 @@ export type EntryItem = {
   currency: (typeof CURRENCIES)[number];
   date: string;
   note: string;
-  /** What an expense was for. null: nobody has said, or it came in. */
-  category: Category | null;
+  /** What an expense was for: the key of a category. null: nobody has said, or it came in. */
+  category: string | null;
+  categoryName: string | null;
+  categoryIcon: CategoryIconName | null;
   listId: number;
   listName: string;
   listColour: Tone;
@@ -126,6 +129,8 @@ export function archiveMoneyList(listId: number, archived: boolean): void {
 
 // Entries ------------------------------------------------------------------------------------
 
+/** Looked up by requireCategory. */
+const categoryText = z.string().trim().min(1).max(60);
 const noteText = z.string().trim().max(200, "Keep the note under 200 characters.");
 
 export const entryInput = z.strictObject({
@@ -136,7 +141,7 @@ export const entryInput = z.strictObject({
   date: calendarDate,
   note: noteText,
   /** Left out: what the same note had last time. null: none. */
-  category: z.enum(CATEGORIES).nullable().optional(),
+  category: categoryText.nullable().optional(),
 });
 export type EntryInput = z.input<typeof entryInput>;
 
@@ -159,6 +164,8 @@ const entryColumns = {
   date: moneyEntries.date,
   note: moneyEntries.note,
   category: moneyEntries.category,
+  categoryName: moneyCategories.name,
+  categoryIcon: moneyCategories.icon,
   listId: moneyEntries.listId,
   listName: moneyLists.name,
   listColour: moneyLists.colour,
@@ -166,7 +173,7 @@ const entryColumns = {
   readBy: sql<EntryItem["readBy"]>`case when ${moneyShots.id} is null then null when ${moneyShots.model} is null then 'Claude' else 'OpenRouter' end`,
 };
 
-type EntryFilter = { from: string; to: string; listId?: number; kind?: MoneyKind; note?: string; /** none: expenses without one. */ category?: Category | "none"; limit?: number };
+type EntryFilter = { from: string; to: string; listId?: number; kind?: MoneyKind; note?: string; /** A key. none: expenses without one. */ category?: string; limit?: number };
 
 const isLive = isNull(moneyEntries.deletedAt);
 
@@ -176,12 +183,13 @@ export function entriesBetween({ from, to, listId, kind, note, category, limit =
   if (listId !== undefined) where.push(eq(moneyEntries.listId, listId));
   if (kind !== undefined) where.push(eq(moneyEntries.kind, kind));
   if (note !== undefined) where.push(sql`instr(lower(${moneyEntries.note}), lower(${note})) > 0`);
-  if (category === "none") where.push(eq(moneyEntries.kind, "expense"), isNull(moneyEntries.category));
+  if (category === NO_CATEGORY_FILTER) where.push(eq(moneyEntries.kind, "expense"), isNull(moneyEntries.category));
   else if (category !== undefined) where.push(eq(moneyEntries.category, category));
   return getDb()
     .select(entryColumns)
     .from(moneyEntries)
     .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
+    .leftJoin(moneyCategories, eq(moneyCategories.key, moneyEntries.category))
     .leftJoin(moneyShots, eq(moneyShots.id, moneyEntries.shotId))
     .where(and(...where))
     .orderBy(desc(moneyEntries.date), desc(moneyEntries.id))
@@ -194,6 +202,7 @@ export function getEntry(entryId: number): EntryItem {
     .select(entryColumns)
     .from(moneyEntries)
     .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
+    .leftJoin(moneyCategories, eq(moneyCategories.key, moneyEntries.category))
     .leftJoin(moneyShots, eq(moneyShots.id, moneyEntries.shotId))
     .where(and(eq(moneyEntries.id, entryId), isLive))
     .get();
@@ -202,7 +211,7 @@ export function getEntry(entryId: number): EntryItem {
 }
 
 /** What the same note was filed under last time, so nobody has to say it twice. */
-function usualCategory(kind: MoneyKind, note: string): Category | null {
+function usualCategory(kind: MoneyKind, note: string): string | null {
   if (kind === "income" || !note.trim()) return null;
   return (
     getDb()
@@ -216,7 +225,7 @@ function usualCategory(kind: MoneyKind, note: string): Category | null {
 }
 
 /** The same for every note at once, in small letters, for an import of thousands. */
-export function usualCategories(): Map<string, Category> {
+export function usualCategories(): Map<string, string> {
   const rows = getDb()
     .select({ note: moneyEntries.note, category: moneyEntries.category })
     .from(moneyEntries)
@@ -231,12 +240,15 @@ export function createEntry(input: EntryInput, shotId: number | null = null): En
   const { amount: amountMinor, ...values } = parseInput(entryInput, input);
   requireMoneyList(values.listId, { active: true });
   requirePast(values.date);
-  const { id: entryId } = getDb().insert(moneyEntries).values({ ...values, category: categoryOf(values), amountMinor, shotId, updatedAt: new Date() }).returning({ id: moneyEntries.id }).get();
+  const { id: entryId } = getDb().insert(moneyEntries).values({ ...values, category: categoryOf(values, () => usualCategory(values.kind, values.note)), amountMinor, shotId, updatedAt: new Date() }).returning({ id: moneyEntries.id }).get();
   return getEntry(entryId);
 }
 
 /** Money that came in never has one. */
-const categoryOf = ({ kind, note, category }: Pick<z.output<typeof entryInput>, "kind" | "note" | "category">) => (kind === "income" ? null : category === undefined ? usualCategory(kind, note) : category);
+function categoryOf({ kind, category }: Pick<z.output<typeof entryInput>, "kind" | "category">, leftOut: () => string | null): string | null {
+  if (kind === "income" || category === null) return null;
+  return category === undefined ? leftOut() : requireCategory(category).key;
+}
 
 export function updateEntry(entryId: number, input: EntryInput): void {
   const { amount: amountMinor, ...values } = parseInput(entryInput, input);
@@ -244,18 +256,19 @@ export function updateEntry(entryId: number, input: EntryInput): void {
   // An entry may stay in its list after that was archived.
   requireMoneyList(values.listId, { active: values.listId !== before.listId });
   requirePast(values.date);
-  getDb().update(moneyEntries).set({ ...values, category: values.kind === "income" ? null : values.category === undefined ? before.category : values.category, amountMinor, updatedAt: new Date() }).where(eq(moneyEntries.id, entryId)).run();
+  getDb().update(moneyEntries).set({ ...values, category: categoryOf(values, () => before.category), amountMinor, updatedAt: new Date() }).where(eq(moneyEntries.id, entryId)).run();
 }
 
-export const categoryPicks = z.array(z.strictObject({ id, category: z.enum(CATEGORIES).describe(CATEGORY_HELP) })).min(1).max(200);
+export const categoryPicks = z.array(z.strictObject({ id, category: categoryText.describe("A category's key or name, see categoryChoices in money_summary.") })).min(1).max(200);
 
 /** Says what expenses were for, all of them or none. */
 export function categoriseEntries(input: z.input<typeof categoryPicks>): EntryItem[] {
   const picks = parseInput(categoryPicks, input);
+  const items = categoryItems();
   return getDb().transaction((tx) =>
     picks.map(({ id: entryId, category }) => {
       if (getEntry(entryId).kind === "income") throw invalid(`Entry ${entryId} is money that came in. Only expenses have a category.`);
-      tx.update(moneyEntries).set({ category, updatedAt: new Date() }).where(eq(moneyEntries.id, entryId)).run();
+      tx.update(moneyEntries).set({ category: requireCategory(category, items).key, updatedAt: new Date() }).where(eq(moneyEntries.id, entryId)).run();
       return getEntry(entryId);
     }),
   );
@@ -357,7 +370,7 @@ export const namedEntryInput = z.strictObject({
   list: z.string().max(60).optional().describe("A list's name, see money_summary. Default: the list used last."),
   date: calendarDate.optional().describe("Default: today. Not in the future."),
   note: noteText.default("").describe("What it was, in a word or two."),
-  category: z.enum(CATEGORIES).optional().describe(`What an expense was for. Leave it out when you aren't sure: Egor is asked. ${CATEGORY_HELP}`),
+  category: categoryText.optional().describe("What an expense was for: a category's key or name, usually groceries, eating_out, shopping, transport, health or fun. categoryChoices in money_summary has all of them. Leave it out when you aren't sure: Egor is asked."),
   currency: z.enum(CURRENCIES).default(HOME_CURRENCY),
 });
 
@@ -367,7 +380,7 @@ export function createNamedEntry({ amount: minor, list, date, ...rest }: z.outpu
 
 /** "2 Dec: €23.40 Tesco (Personal, groceries)" */
 export function entryLine(entry: EntryItem): string {
-  return `${dayMonth(entry.date)}: ${[formatEntry(entry.kind, entry.amountMinor, entry.currency), entry.note].filter(Boolean).join(" ")} (${entry.listName}${entry.category ? `, ${CATEGORY_LABELS[entry.category].toLowerCase()}` : ""})`;
+  return `${dayMonth(entry.date)}: ${[formatEntry(entry.kind, entry.amountMinor, entry.currency), entry.note].filter(Boolean).join(" ")} (${entry.listName}${entry.categoryName ? `, ${entry.categoryName.toLowerCase()}` : ""})`;
 }
 
 const rangeShape = {
@@ -378,7 +391,7 @@ const rangeShape = {
 export const entryFilter = z.strictObject({
   ...rangeShape,
   kind: z.enum(MONEY_KINDS).optional(),
-  category: z.enum([...CATEGORIES, "none"]).optional().describe("none: expenses that have no category yet."),
+  category: categoryText.optional().describe("A category's key or name. none: expenses that have no category yet."),
   search: z.string().trim().min(1).max(100).optional().describe("Words in the note."),
   limit: z.number().int().min(1).max(200).default(50),
 });
@@ -394,7 +407,7 @@ export function moneyRange({ from, to }: { from?: string; to?: string }): { from
 
 export function listEntryLines({ list, search, limit, kind, category, ...asked }: z.output<typeof entryFilter>) {
   const range = moneyRange(asked);
-  const found = entriesBetween({ ...range, ...defined({ kind, category, note: search, listId: list === undefined ? undefined : moneyListNamed(list, true).id }), limit: limit + 1 });
+  const found = entriesBetween({ ...range, ...defined({ kind, category: category === undefined || category === NO_CATEGORY_FILTER ? category : requireCategory(category).key, note: search, listId: list === undefined ? undefined : moneyListNamed(list, true).id }), limit: limit + 1 });
   return { ...range, entries: found.slice(0, limit).map((entry) => ({ id: entry.id, line: entryLine(entry) })), more: found.length > limit };
 }
 
@@ -406,12 +419,14 @@ export function summariseMoney({ list, ...asked }: z.output<typeof summaryFilter
   const write = ({ currency, expense, income }: Sum) => ({ spent: formatMoney(expense, currency), cameIn: formatMoney(income, currency), net: formatMoney(income - expense, currency) });
   const lists = moneyListItems(true);
   const spent = entries.filter((entry) => entry.kind === "expense");
+  const choices = categoryItems();
   return {
     ...range,
     totals: sumEntries(entries).map((sum) => ({ currency: sum.currency, ...write(sum) })),
-    categories: [...CATEGORIES, null].flatMap((category) =>
+    categories: [...choices.map((one) => one.key), null].flatMap((category) =>
       sumEntries(spent.filter((entry) => entry.category === category)).map((sum) => ({ category, spent: formatMoney(sum.expense, sum.currency) })),
     ),
+    categoryChoices: choices.map(({ key, name, help }) => ({ key, name, help })),
     lists: lists
       .filter((one) => (listId === undefined ? !one.archived || entries.some((entry) => entry.listId === one.id) : one.id === listId))
       .map((one) => ({ name: one.name, totals: sumEntries(entries.filter((entry) => entry.listId === one.id)).map((sum) => ({ currency: sum.currency, ...write(sum) })) })),

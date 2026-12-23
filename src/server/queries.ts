@@ -27,6 +27,7 @@ import { listLists } from "@/server/services/lists";
 import { ServiceError } from "@/server/services/errors";
 import { statsOpen } from "@/server/stats-fold";
 import { storedNews } from "@/server/services/news";
+import { categoryItems } from "@/server/services/money-categories";
 import { moneyCharts } from "@/server/services/money-charts";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { waitingShots } from "@/server/services/money-shots";
@@ -281,6 +282,8 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     /** For the calendar. */
     renewals: subscriptions.filter((one) => one.nextRenewal.startsWith(month)),
     shots: waitingShots(),
+    /** To pick from. */
+    choices: categoryItems(),
     ...shown,
     ...moneyCharts({ month, today, currency: shown.currency, listId: chosen?.id }),
   };

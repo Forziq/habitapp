@@ -6,11 +6,13 @@ import { getDb } from "@/db/client";
 import { aiJobs, moneyShots, type MoneyShot } from "@/db/schema";
 import { dayLabel, instantParts } from "@/lib/dates";
 import { addDays } from "@/lib/day";
+import type { CategoryItem } from "@/lib/money";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { notFound, ServiceError } from "./errors";
 import { createNamedEntry, entriesBetween, entryLine, moneyListItems, namedEntryInput, usualListId } from "./money";
+import { categoryItems } from "./money-categories";
 import { currentDayEndHour } from "./settings";
 import { calendarDate } from "./validation";
 
@@ -27,6 +29,8 @@ export type MoneyShotView = {
   lists: string[];
   /** The list an entry goes in unless another one clearly fits. */
   usualList: string;
+  /** What an expense can be for. */
+  categories: Pick<CategoryItem, "key" | "name" | "help">[];
   /** What is written down already around that day, so nothing goes in twice. */
   recorded: string[];
 };
@@ -83,6 +87,7 @@ export function getMoneyShot(shotId: number): MoneyShotView {
     photo: row.photoKey && !row.closedAt ? { key: row.photoKey, ...imageLinks(row.photoKey) } : null,
     lists: lists.map((list) => list.name),
     usualList: lists.find((list) => list.id === usual)!.name,
+    categories: categoryItems().map(({ key, name, help }) => ({ key, name, help })),
     recorded: entriesBetween({ from: addDays(addedOn, -RECORDED_DAYS), to: addedOn }).map(entryLine),
   };
 }

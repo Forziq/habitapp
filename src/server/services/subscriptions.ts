@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { moneyEntries, moneyLists, subscriptions } from "@/db/schema";
 import type { Tone } from "@/lib/classes";
-import { CADENCES, CURRENCIES, renewalAfter, type Cadence, type Currency } from "@/lib/money";
+import { CADENCES, CURRENCIES, renewalAfter, SUBSCRIPTIONS_CATEGORY, type Cadence, type Currency } from "@/lib/money";
 import { invalid, notFound, parseInput } from "./errors";
 import { amount, requireMoneyList } from "./money";
 import { currentDay } from "./settings";
@@ -118,7 +118,7 @@ export function recordRenewals(today = currentDay()): number {
       let date = one.nextRenewal;
       for (; date <= today; date = renewalAfter(date, one.cadence, one.anchorDay)) {
         tx.insert(moneyEntries)
-          .values({ listId: one.listId, kind: "expense", amountMinor: one.amountMinor, currency: one.currency, date, note: one.name, category: "subscriptions", subscriptionId: one.id, updatedAt: new Date() })
+          .values({ listId: one.listId, kind: "expense", amountMinor: one.amountMinor, currency: one.currency, date, note: one.name, category: SUBSCRIPTIONS_CATEGORY, subscriptionId: one.id, updatedAt: new Date() })
           .run();
         added += 1;
       }

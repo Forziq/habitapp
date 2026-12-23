@@ -1,6 +1,7 @@
 // What the Money page draws: the pace against last month, where it went, and six months side by side.
-import { addMonths, CATEGORIES, monthRange, type Category } from "@/lib/money";
+import { addMonths, monthRange, type CategoryItem } from "@/lib/money";
 import { entriesBetween, firstEntryDate, type EntryItem } from "./money";
+import { categoryItems } from "./money-categories";
 
 const MONTHS_SHOWN = 6;
 /** Last month is only something to compare with if its first week was written down. */
@@ -8,7 +9,7 @@ const COMPLETE_FROM_DAY = "07";
 
 export type CategoryShare = {
   /** null: nobody has said yet. */
-  category: Category | null;
+  category: CategoryItem | null;
   minor: number;
   /** By the same day last month. null: nothing to compare with. */
   before: number | null;
@@ -53,9 +54,9 @@ export function moneyCharts({ month, today, currency, listId }: { month: string;
   return {
     pace: runningTotal(now, until),
     paceBefore: comparable ? runningTotal(before, dayOf(monthRange(last).to)) : null,
-    categories: [...CATEGORIES, null]
+    categories: [...categoryItems(), null]
       .map((category) => {
-        const of = (entries: EntryItem[]) => spent(entries.filter((entry) => entry.category === category));
+        const of = (entries: EntryItem[]) => spent(entries.filter((entry) => entry.category === (category?.key ?? null)));
         return { category, minor: of(now), before: comparable ? of(beforeByNow) : null };
       })
       .filter((share) => share.minor > 0)

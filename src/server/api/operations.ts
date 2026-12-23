@@ -33,12 +33,13 @@ import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
 import { newsFilter, NEWS_IMPACTS, NEWS_TYPES } from "@/lib/news";
-import { CADENCES, CATEGORIES, formatMoney, MONEY_KINDS } from "@/lib/money";
+import { CADENCES, CATEGORY_ICONS, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
 import * as news from "@/server/services/news";
-import { importStatement, previewStatement, removeEntryRange } from "@/server/services/statement-import";
+import { importStatement, previewStatement, removeEntryRange, unknownCategories } from "@/server/services/statement-import";
+import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { listSubscriptions } from "@/server/services/subscriptions";
@@ -650,6 +651,9 @@ const queueOutput = z.object({
   groups: z.array(z.object({ type: z.enum(AI_JOB_TYPES), label: z.string(), jobs: z.array(queueRow) })),
 }) satisfies z.ZodType<aiQueue.Queue>;
 
+const categoryChoices = z.array(z.object({ key: z.string(), name: z.string(), help: z.string().describe("What goes in it.") }));
+const categoryOutput = z.object({ key: z.string().describe("What entries keep. It stays when the name changes."), name: z.string(), help: z.string(), icon: z.enum(CATEGORY_ICONS), tone: z.enum(TONES) });
+
 const moneyShotOutput = z.object({
   id,
   addedOn: calendarDate.describe("The calendar day it was added: “Today” in the screenshot."),
@@ -658,6 +662,7 @@ const moneyShotOutput = z.object({
   photo: z.object({ key: z.string(), thumb: z.string(), full: z.string() }).nullable().describe("Links on this site, valid for about 10 minutes. null once it has been read: the image is deleted then."),
   lists: z.array(z.string()),
   usualList: z.string().describe("Where an entry goes when list is left out."),
+  categories: categoryChoices.describe("What an expense can be for."),
   recorded: z.array(z.string()).describe("What is written down already, from two weeks before: date, amount (+ for money in), note, list and category."),
 }) satisfies z.ZodType<MoneyShotView>;
 
@@ -2072,7 +2077,7 @@ export const operations: Operation[] = [
     path: "/money/entries",
     input: money.namedEntryInput,
     output: z.object({
-      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string(), category: z.enum(CATEGORIES).nullable() }),
+      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string(), category: z.string().nullable() }),
     }),
     run: (input) => {
       const { id: entryId, kind, amountMinor, currency, date, note, listName, category } = money.createNamedEntry(input);
@@ -2101,7 +2106,7 @@ export const operations: Operation[] = [
   operation({
     name: "money_summary",
     title: "Sum up money",
-    description: "What was spent, what came in and the difference, in all, per category and per list, plus what renews in the next 30 days. Default: this month so far. Also gives the lists' names.",
+    description: "What was spent, what came in and the difference, in all, per category and per list, plus what renews in the next 30 days. Default: this month so far. Also gives the lists' names and every category there is, with what goes in it.",
     method: "GET",
     path: "/money/summary",
     input: money.summaryFilter,
@@ -2109,7 +2114,8 @@ export const operations: Operation[] = [
       from: calendarDate,
       to: calendarDate,
       totals: moneyTotals,
-      categories: z.array(z.object({ category: z.enum(CATEGORIES).nullable().describe("null: expenses without one. categorise_money gives them one."), spent: z.string() })).describe("What the expenses were for, once per currency."),
+      categories: z.array(z.object({ category: z.string().nullable().describe("A key. null: expenses without one. categorise_money gives them one."), spent: z.string() })).describe("What the expenses were for, once per currency."),
+      categoryChoices: categoryChoices.describe("All categories, also those with nothing in them."),
       lists: z.array(z.object({ name: z.string(), totals: moneyTotals })),
       renewals: z.array(z.object({ name: z.string(), amount: z.string(), date: calendarDate, cadence: z.enum(CADENCES), list: z.string() })),
     }),
@@ -2128,7 +2134,7 @@ export const operations: Operation[] = [
   operation({
     name: "categorise_money",
     title: "Categorise money entries",
-    description: "Say what expenses were for, also to correct one. list_money with category none gives those that have none yet. Go by the note, and by what the same shop was before. Leave out any you aren't sure of and tell Egor which. Money that came in has no category.",
+    description: "Say what expenses were for, also to correct one. list_money with category none gives those that have none yet. Go by the note, and by what the same shop was before. Leave out any you aren't sure of and tell Egor which. To split a category up, like other: get its expenses with list_money (that category, and from well before the first one), group them, add what's missing with add_money_categories, then send them here with their new one. Money that came in has no category.",
     method: "POST",
     path: "/money/entries/categories",
     idempotent: true,
@@ -2136,6 +2142,32 @@ export const operations: Operation[] = [
     output: z.object({ entries: z.array(z.object({ id, line: z.string() })) }),
     run: ({ entries }) => ({ entries: money.categoriseEntries(entries).map((entry) => ({ id: entry.id, line: money.entryLine(entry) })) }),
     log: ({ entries }) => ({ action: "update", entity: "money", entityId: null, summary: `Categorised ${entries.length === 1 ? "1 expense" : `${entries.length} expenses`}` }),
+    module: "money",
+  }),
+  operation({
+    name: "add_money_categories",
+    title: "Add money categories",
+    description:
+      "Add categories for expenses, whenever you sort some and none fits: splitting one up, a bank statement, screenshots. Look at categoryChoices in money_summary first, and only add one for something that comes back, not for a single payment. Then use it with categorise_money, import_bank_statement or complete_ai_job. Tell Egor which you added.",
+    method: "POST",
+    path: "/money/categories",
+    input: z.strictObject({ categories: newCategories }),
+    output: z.object({ categories: z.array(categoryOutput) }),
+    run: ({ categories }) => ({ categories: addCategories(categories) }),
+    log: ({ categories }) => ({ action: "create", entity: "money", entityId: null, summary: `Added ${categories.length === 1 ? "the category" : "the categories"} ${categories.map((one) => one.name).join(", ")}` }),
+    module: "money",
+  }),
+  operation({
+    name: "update_money_category",
+    title: "Update a money category",
+    description: "Rename a category, change what goes in it or its icon, or archive one that's no longer used. Fields that are left out stay as they are, and so do its expenses.",
+    method: "PATCH",
+    path: "/money/categories/{key}",
+    idempotent: true,
+    input: categoryPatch.extend({ key: z.string().describe("Its key, see categoryChoices in money_summary.") }).strict(),
+    output: z.object({ category: categoryOutput }),
+    run: ({ key, ...patch }) => ({ category: updateCategory(key, patch) }),
+    log: ({ category }, { archived }) => ({ action: archived ? "archive" : "update", entity: "money", entityId: null, summary: `${archived ? "Archived" : "Changed"} the category ${category.name}` }),
     module: "money",
   }),
   operation({
@@ -2178,7 +2210,7 @@ export const operations: Operation[] = [
     name: "import_bank_statement",
     title: "Import a bank statement",
     description:
-      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Always add a Category column too when you make or can edit the table: one of groceries, eating_out, shopping, transport, subscriptions, health, fun or other, left empty when you aren't sure. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
+      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Always add a Category column too when you make or can edit the table: a key or name from categoryChoices in money_summary, left empty when you aren't sure. If several payments fit none of them, add one with add_money_categories first: a name it doesn't know is passed over and given back in unknownCategories. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
     method: "POST",
     path: "/money/statement",
     input: z.strictObject({
@@ -2195,6 +2227,7 @@ export const operations: Operation[] = [
       counts: z.object({ new: z.number().int(), leftOut: z.number().int(), problems: z.number().int() }),
       rows: z.array(z.object({ row: z.number().int().describe("As in a spreadsheet: the header is row 1."), line: z.string(), leftOut: z.string().nullable() })).describe(`The first ${STATEMENT_ROWS_SHOWN} rows, newest first.`),
       problems: z.array(z.object({ row: z.number().int(), error: z.string() })).describe("Rows that can't be read."),
+      unknownCategories: z.array(z.string()).describe("In the Category column of new rows, but not a category. Those rows get what the same shop had before, or none."),
     }),
     run: ({ csv, list, rows, commit }) => {
       const { id: listId, name } = list === undefined ? money.requireMoneyList(money.usualListId()) : money.moneyListNamed(list);
@@ -2213,6 +2246,7 @@ export const operations: Operation[] = [
           leftOut,
         })),
         problems: problems.slice(0, STATEMENT_ROWS_SHOWN),
+        unknownCategories: unknownCategories(lines),
       };
     },
     log: ({ added, list, counts }) => ({

@@ -7,6 +7,7 @@ import { exportUrl } from "@/server/media-links";
 import { moneyPdf, printable } from "@/server/money-pdf";
 import * as money from "@/server/services/money";
 import { moneyCharts } from "@/server/services/money-charts";
+import { addCategories, categoryItems, updateCategory } from "@/server/services/money-categories";
 import { exportFileName, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { setClaudeAccess } from "@/server/services/settings";
 import * as subscriptions from "@/server/services/subscriptions";
@@ -172,6 +173,77 @@ describe("what it was for", () => {
   });
 });
 
+describe("categories", () => {
+  const keys = () => categoryItems().map((one) => one.key);
+  const craft = { name: "Craft & hobby", help: "Wool, paint, model kits." };
+
+  it("can be added, before Other, and take expenses by key or name", () => {
+    expect(addCategories([craft, { name: "Pets", help: "Food and the vet.", icon: "pet" }])).toEqual([
+      { key: "craft_hobby", ...craft, icon: "tag", tone: "slate" },
+      { key: "pets", name: "Pets", help: "Food and the vet.", icon: "pet", tone: "slate" },
+    ]);
+    expect(keys().slice(-4)).toEqual(["investing", "craft_hobby", "pets", "other"]);
+    const entry = add("12", { note: "Wool shop", category: "craft & HOBBY" });
+    expect(entry).toMatchObject({ category: "craft_hobby", categoryName: "Craft & hobby", categoryIcon: "tag" });
+    expect(money.entryLine(entry)).toBe("16 Dec: €12.00 Wool shop (Personal, craft & hobby)");
+    expect(money.summariseMoney({}).categories).toEqual([{ category: "craft_hobby", spent: "€12.00" }]);
+    expect(moneyCharts({ month: "2026-12", today: TODAY, currency: "EUR" }).categories).toMatchObject([{ category: { key: "craft_hobby" }, minor: 1200 }]);
+  });
+
+  it("are never there twice, and none is made by a typo", () => {
+    const before = keys();
+    const refused = (name: string) => expect(() => addCategories([craft, { name, help: "x" }]));
+    refused("eating out").toThrow("“eating out” is too close to Eating out (eating_out), which is there already.");
+    refused("Eating-Out").toThrow("too close to Eating out");
+    refused("craft hobby").toThrow("too close to Craft & hobby");
+    refused("None").toThrow("can’t be a category’s name");
+    refused("!!").toThrow("can’t be a category’s name");
+    refused(" ").toThrow("Give the category a name.");
+    expect(keys()).toEqual(before);
+    expect(() => add("5", { category: "grocery" })).toThrow("Unknown category “grocery”. Categories: groceries, eating_out,");
+    expect(() => money.listEntryLines({ category: "grocery", limit: 50 })).toThrow("Unknown category");
+  });
+
+  it("can be renamed, and archived once they're empty", () => {
+    addCategories([craft]);
+    const { id } = add("12", { category: "craft_hobby" });
+    const gone = add("3", { category: "craft_hobby" }).id;
+    money.deleteEntry(gone);
+    expect(updateCategory("craft_hobby", { name: "Making things" })).toEqual({ key: "craft_hobby", name: "Making things", help: craft.help, icon: "tag", tone: "slate" });
+    expect(money.getEntry(id).categoryName).toBe("Making things");
+    expect(() => updateCategory("craft_hobby", { name: "Fun" })).toThrow("too close to Fun");
+    expect(() => updateCategory("craft_hobby", { archived: true })).toThrow("Making things still has 1 expense. Move it to another category first.");
+    expect(() => updateCategory("subscriptions", { archived: true })).toThrow("so it stays");
+    expect(() => updateCategory("nothing", {})).toThrow("Unknown category");
+    money.categoriseEntries([{ id, category: "fun" }]);
+    updateCategory("craft_hobby", { archived: true });
+    expect(keys()).not.toContain("craft_hobby");
+    expect(() => add("5", { category: "craft_hobby" })).toThrow("Unknown category");
+    // What was deleted is asked about again when it's back.
+    money.restoreEntry(gone);
+    expect(money.getEntry(gone).category).toBeNull();
+    // Added again, it's the same one.
+    expect(addCategories([{ name: "Making things", help: "Wool." }])).toMatchObject([{ key: "craft_hobby", help: "Wool." }]);
+  });
+
+  it("let Claude split one up with new ones", async () => {
+    const [wool, vet, stamps] = ["Wool shop", "Vet", "Stamps"].map((note) => add("10", { note, category: "other" }).id);
+    const client = await mcpClient(newToken("write"));
+    const call = async (name: string, args = {}) => JSON.parse(text(await client.callTool({ name, arguments: args })));
+    expect((await call("list_money", { category: "other" })).entries).toHaveLength(3);
+    const { categories } = await call("add_money_categories", { categories: [craft, { name: "Pets", help: "Food and the vet.", icon: "pet" }] });
+    expect(categories.map((one: { key: string }) => one.key)).toEqual(["craft_hobby", "pets"]);
+    await call("categorise_money", { entries: [{ id: wool, category: "craft_hobby" }, { id: vet, category: "Pets" }] });
+    expect((await call("list_money", { category: "other" })).entries).toEqual([{ id: stamps, line: "16 Dec: €10.00 Stamps (Personal, other)" }]);
+    // The same shop goes to the new one from now on.
+    expect(add("4", { note: "vet" }).category).toBe("pets");
+    expect((await call("update_money_category", { key: "pets", name: "Cat" })).category).toMatchObject({ key: "pets", name: "Cat" });
+    expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toEqual(["Added the categories Craft & hobby, Pets", "Categorised 2 expenses", "Changed the category Cat"]);
+    expect((await rest("POST", "/money/categories", { token: newToken("read"), body: { categories: [{ name: "Gifts", help: "x" }] } })).status).toBe(403);
+    expect((await rest("PATCH", "/money/categories/pets", { token: newToken("write"), body: { icon: "heart" } })).body.category.icon).toBe("heart");
+  });
+});
+
 describe("the charts", () => {
   const charts = (month = "2026-12", listId?: number) => moneyCharts({ month, today: TODAY, currency: "EUR", listId });
 
@@ -186,7 +258,7 @@ describe("the charts", () => {
     expect([pace[0], pace[1], pace[15], pace[16]]).toEqual([0, 500, 500, 1200]);
     expect([paceBefore?.length, paceBefore?.[16], paceBefore?.[30]]).toEqual([31, 1000, 4000]);
     // Only what had gone by the 16th last month.
-    expect(categories).toEqual([{ category: null, minor: 700, before: 0 }, { category: "groceries", minor: 500, before: 1000 }]);
+    expect(categories).toEqual([{ category: null, minor: 700, before: 0 }, { category: expect.objectContaining({ key: "groceries", name: "Groceries", tone: "cobalt" }), minor: 500, before: 1000 }]);
     expect(months.map((one) => one.month)).toEqual(["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
     expect(months.slice(-2).map((one) => one.expense)).toEqual([4000, 1200]);
     // A month that's over runs to its end.
@@ -369,6 +441,7 @@ describe("the API and Claude", () => {
       to: TODAY,
       totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }],
       categories: [{ category: null, spent: "€23.40" }],
+      categoryChoices: expect.arrayContaining([{ key: "other", name: "Other", help: expect.any(String) }]),
       lists: [{ name: "Personal", totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }] }],
       renewals: [{ name: "Netflix", amount: "€12.99", date: "2026-12-31", cadence: "monthly", list: "Personal" }],
     });

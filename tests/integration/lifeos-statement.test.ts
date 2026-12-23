@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, moneyEntries, settings, users } from "@/db/schema";
 import * as money from "@/server/services/money";
+import { addCategories } from "@/server/services/money-categories";
 import { importStatement, previewStatement, removeImported } from "@/server/services/statement-import";
 import { createSubscription } from "@/server/services/subscriptions";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
@@ -108,6 +109,16 @@ describe("over MCP and REST", () => {
     importStatement({ csv, listId: 1 });
     const found = money.entriesBetween({ from: "2026-11-01", to: "2026-11-30" }).map((entry) => [entry.note, entry.category]);
     expect(found.reverse()).toEqual([["Tesco", "groceries"], ["Zara", "shopping"], ["Bakery", "eating_out"], ["Who", null], ["Wages", null], ["TESCO", "groceries"]]);
+  });
+
+  it("says which categories it doesn't know, and takes them once they're added", async () => {
+    const token = newToken("write");
+    const table = "Date,Description,Amount,Currency,Category\n2026-11-01,Vet,-40,EUR,Pets\n2026-11-02,Cat food,-9,EUR,pets \n2026-11-03,Tesco,-23.40,EUR,groceries\n2026-11-04,Wages,500,EUR,Salary";
+    const send = async (more = {}) => (await rest("POST", "/money/statement", { token, body: { csv: table, ...more } })).body;
+    expect((await send()).unknownCategories).toEqual(["Pets"]);
+    addCategories([{ name: "Pets", help: "Food and the vet." }]);
+    expect(await send({ commit: true })).toMatchObject({ added: 4, unknownCategories: [] });
+    expect(all().map((entry) => entry.category)).toEqual([null, "groceries", "pets", "pets"]);
   });
 
   it("sorts a table Claude made into lists, and takes the import out again", async () => {

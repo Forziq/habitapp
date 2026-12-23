@@ -1,6 +1,5 @@
 "use server";
 
-import type { Category } from "@/lib/money";
 import { uploadUrl } from "@/server/media-links";
 import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
@@ -19,7 +18,7 @@ export async function updateEntry(entryId: number, input: money.EntryInput): Pro
 }
 
 /** What an expense was for, when Claude wasn't sure. */
-export async function categoriseEntry(entryId: number, category: Category): Promise<ActionResult> {
+export async function categoriseEntry(entryId: number, category: string): Promise<ActionResult> {
   return runService(() => money.categoriseEntries([{ id: entryId, category }]));
 }
 
