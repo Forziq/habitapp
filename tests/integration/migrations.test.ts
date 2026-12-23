@@ -436,3 +436,22 @@ describe("0021_lifeos_solana", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0028_lifeos_solana_move", () => {
+  it("only adds tables: a wallet, its trade and a token stay as they are", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0028").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO solana_wallets (id, address, activated_at) VALUES ('w', 'x', 1);
+      INSERT INTO trades (id, source, instrument, direction, entry_at, currency, dedupe_key, position_key, updated_at) VALUES (1, 'solana', 'CAT', 'long', 1, 'SOL', 'w:m:s', 'w:m:s', 1);
+      INSERT INTO api_tokens (name, scope, token_hash) VALUES ('Mine', 'write', 'h');
+    `);
+    const rows = () => ["solana_wallets", "trades", "api_tokens"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+    const before = rows();
+    apply(db, files.find((file) => file.startsWith("0028"))!);
+    expect(rows()).toEqual(before);
+    for (const table of ["solana_imports", "solana_captures", "solana_passes", "extension_settings"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

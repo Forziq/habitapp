@@ -11,6 +11,7 @@ import {
   solanaPositionEvents,
   solanaPositions,
   solanaRates,
+  solanaReflections,
   solanaTokens,
   solanaWallets,
   trades,
@@ -22,13 +23,15 @@ import { findOrphanKeys } from "@/lib/positions/corrections";
 import { buildPositions } from "@/lib/positions/engine";
 import type { EngineEvent, Position, PositionStatus, TokenInfo } from "@/lib/positions/types";
 import { shortAddress } from "@/lib/solana/address";
-import { toDecimal } from "@/lib/solana/decimal";
+import { lamportsToSol, toDecimal } from "@/lib/solana/decimal";
 import { positionEur, sumEur, type EurEvent, type PositionEur } from "@/lib/solana/eur";
 import { sumBig } from "@/lib/solana/lamports";
 import type { Venue } from "@/lib/solana/parser/types";
+import type { TradeFigures } from "@/lib/solana/parity";
 import { floorMinute } from "@/lib/solana/rates";
 import { minorToDecimal, SOL_CURRENCY, type Outcome } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow } from "./ai-queue-rows";
+import { linkCaptures } from "./extension-captures";
 import { dayChanged, tradingDay } from "./trading-shared";
 
 const PRICE_DECIMALS = 18;
@@ -133,6 +136,7 @@ export function rebuildPositions(wallet: SolanaWallet, mints: readonly string[],
       db.update(trades).set({ deletedAt: new Date() }).where(eq(trades.id, tradeId)).run();
       dismissOpenJobs("trades", tradeId, "The trade isn't in the journal any more.");
     }
+    linkCaptures(wallet.id, mints);
   });
 }
 
@@ -264,6 +268,8 @@ export type SolanaDetail = {
   fills: SolanaFill[];
   /** What makes this result unusual, in words. */
   notes: string[];
+  /** What Egor wrote about it in the old journal, beyond what every trade has. */
+  reflection: { label: string; text: string }[];
 };
 
 const FILL_KINDS: Partial<Record<SolanaEvent["kind"], SolanaFill["kind"]>> = { BUY: "buy", SELL: "sell", TOKEN_IN: "received", TOKEN_OUT: "sent" };
@@ -274,6 +280,37 @@ const FLAG_NOTES: Record<string, string> = {
   transferred: "Some of the tokens were sent away. They left at their average cost, without a result.",
   written_off_basis: "The tokens left over were written off as a loss.",
 };
+
+const DRIVERS = { good_execution: "Good execution", luck: "Luck", poor_execution: "Poor execution", mixed: "A mix" };
+const TERMINALS = { axiom: "Axiom", padre: "Padre", other: "Another" };
+
+/** The old journal's answers that were given, in the order it asked them. */
+function oldReflection(positionKey: string): SolanaDetail["reflection"] {
+  const row = getDb().select().from(solanaReflections).where(eq(solanaReflections.positionKey, positionKey)).get();
+  if (!row) return [];
+  const rating = (value: number | null) => value && `${value} of 5`;
+  const yesNo = (value: boolean | null) => value !== null && (value ? "Yes" : "No");
+  const level = (percent: string | null, marketCap: string | null) => [percent && `${percent}%`, marketCap && `${marketCap} SOL market cap`].filter(Boolean).join(", ");
+  const answers: [string, string | number | false | null | undefined][] = [
+    ["Grade", row.grade],
+    ["Confidence", rating(row.confidence)],
+    ["Terminal", row.terminal && TERMINALS[row.terminal]],
+    ["Planned", yesNo(row.planned)],
+    ["Entry", rating(row.entryQuality)],
+    ["Exit", rating(row.exitQuality)],
+    ["Would take it again", yesNo(row.takeAgain)],
+    ["Decided by", row.outcomeDriver && DRIVERS[row.outcomeDriver]],
+    ["Target", level(row.plannedTargetPct, row.plannedTargetMc)],
+    ["Stop", level(row.plannedStopPct, row.plannedStopMc)],
+    ["Why I got in", row.entryReason],
+    ["Confirmation", row.confirmation],
+    ["Would cancel the idea", row.invalidation],
+    ["Went well", row.wentWell],
+    ["Went badly", row.wentBadly],
+    ["Would change", row.wouldChange],
+  ];
+  return answers.flatMap(([label, text]) => (text ? [{ label, text: String(text) }] : []));
+}
 
 export function solanaDetail(tradeId: number): SolanaDetail | null {
   const db = getDb();
@@ -329,7 +366,31 @@ export function solanaDetail(tradeId: number): SolanaDetail | null {
       ];
     }),
     notes: Object.entries(FLAG_NOTES).flatMap(([flag, note]) => (flag in position.flags ? [note] : [])),
+    reflection: oldReflection(position.positionKey),
   };
+}
+
+/** Every position of a wallet as the old journal lists them, to compare the two. */
+export function positionFigures(walletId: string): (TradeFigures & { token: string })[] {
+  const rows = getDb()
+    .select({ position: solanaPositions, symbol: solanaTokens.symbol })
+    .from(solanaPositions)
+    .leftJoin(solanaTokens, eq(solanaTokens.mint, solanaPositions.mint))
+    .where(eq(solanaPositions.walletId, walletId))
+    .all();
+  const positions = rows.map((row) => row.position);
+  const linked = linkedEvents(positions.map((position) => position.positionKey));
+  const firstFill = new Map<string, string>();
+  for (const { positionKey, role, event } of linked) if (role === "fill" && !firstFill.has(positionKey)) firstFill.set(positionKey, event.signature);
+  const eur = inEuro(positions, linked);
+  return rows.map(({ position: { positionKey, mint, openedAt, outcome, netPnl }, symbol }) => ({
+    ref: `${mint}:${firstFill.get(positionKey)}`,
+    token: symbol ?? shortAddress(mint),
+    openedAt: openedAt.toISOString(),
+    outcome,
+    net: outcome === null ? null : lamportsToSol(netPnl).toFixed(),
+    eur: outcome === null ? null : euroText(eur.get(positionKey)!.netPnl),
+  }));
 }
 
 export type SolanaFacts = { outcome: Outcome | null; holdSeconds: number | null; ageSeconds: number | null; venue: Venue };

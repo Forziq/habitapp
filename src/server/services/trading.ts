@@ -56,6 +56,7 @@ import {
 } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
+import { forgetShot } from "./extension-captures";
 import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaTotals } from "./solana-positions";
 import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
 import {
@@ -677,6 +678,7 @@ export function removeScreenshot(screenshotId: number): { key: string } {
   if (!row) throw notFound("Unknown screenshot.");
   if (row.planId) removePlanScreenshot(row.planId, screenshotId);
   else getDb().delete(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).run();
+  forgetShot(row.key);
   return { key: row.key };
 }
 

@@ -1,11 +1,12 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, desc, eq, isNotNull, isNull, ne, type SQL } from "drizzle-orm";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { and, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { apiTokens, type ApiToken } from "@/db/schema";
 import { notFound, parseInput } from "./errors";
 
-export type TokenScope = Exclude<ApiToken["scope"], "caldav">;
+const API_SCOPES = ["read", "write"] as const;
+export type TokenScope = (typeof API_SCOPES)[number];
 export type TokenItem = {
   id: number;
   name: string;
@@ -17,7 +18,7 @@ export type TokenItem = {
   revokedAt: string | null;
 };
 
-/** A password for Apple Reminders. */
+/** A password for Apple Reminders, or a token for the Chrome extension. */
 export type AppPasswordItem = Pick<TokenItem, "id" | "name" | "createdAt" | "lastUsedAt">;
 
 const TOKEN_PREFIX = "habit_";
@@ -58,12 +59,27 @@ export function createAppPassword(name: string): { password: string } {
   return { password };
 }
 
+/** Exactly 32 random bytes and no prefix: the extension checks a token's shape before it sends it. */
+export function createExtensionToken(): { token: string } {
+  const token = randomBytes(32).toString("base64url");
+  getDb().insert(apiTokens).values({ name: "Chrome extension", scope: "extension", tokenHash: hashToken(token) }).run();
+  return { token };
+}
+
 /** App passwords that still work, newest first. */
 export function listAppPasswords(): AppPasswordItem[] {
+  return workingOnes("caldav");
+}
+
+export function listExtensionTokens(): AppPasswordItem[] {
+  return workingOnes("extension");
+}
+
+function workingOnes(scope: "caldav" | "extension"): AppPasswordItem[] {
   return getDb()
     .select()
     .from(apiTokens)
-    .where(and(eq(apiTokens.scope, "caldav"), isNull(apiTokens.revokedAt)))
+    .where(and(eq(apiTokens.scope, scope), isNull(apiTokens.revokedAt)))
     .orderBy(desc(apiTokens.id))
     .all()
     .map(({ id, name, createdAt, lastUsedAt }) => ({
@@ -78,7 +94,7 @@ function selectTokens(where: SQL): TokenItem[] {
   return getDb()
     .select()
     .from(apiTokens)
-    .where(and(where, ne(apiTokens.scope, "caldav")))
+    .where(and(where, inArray(apiTokens.scope, API_SCOPES)))
     .orderBy(desc(apiTokens.id))
     .all()
     .map((t) => ({
@@ -113,7 +129,7 @@ export function revokeToken(tokenId: number): void {
 
 /** The working row for a raw API token, or null. Records that it was used. */
 export function verifyToken(token: string, now = new Date()): ApiToken | null {
-  return token.startsWith(TOKEN_PREFIX) ? verify(token, ne(apiTokens.scope, "caldav"), now) : null;
+  return token.startsWith(TOKEN_PREFIX) ? verify(token, inArray(apiTokens.scope, API_SCOPES), now) : null;
 }
 
 /** The same for an app password. */
@@ -121,14 +137,20 @@ export function verifyAppPassword(password: string, now = new Date()): ApiToken 
   return password === "" ? null : verify(password, eq(apiTokens.scope, "caldav"), now);
 }
 
+/** The same for the Chrome extension's token. */
+export function verifyExtensionToken(token: string, now = new Date()): ApiToken | null {
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? verify(token, eq(apiTokens.scope, "extension"), now) : null;
+}
+
 function verify(secret: string, kind: SQL, now: Date): ApiToken | null {
   const db = getDb();
+  const hash = hashToken(secret);
   const row = db
     .select()
     .from(apiTokens)
-    .where(and(eq(apiTokens.tokenHash, hashToken(secret)), kind, isNull(apiTokens.revokedAt)))
+    .where(and(eq(apiTokens.tokenHash, hash), kind, isNull(apiTokens.revokedAt)))
     .get();
-  if (!row) return null;
+  if (!row || !timingSafeEqual(Buffer.from(row.tokenHash), Buffer.from(hash))) return null;
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= LAST_USED_STEP_MS) {
     db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, row.id)).run();
   }

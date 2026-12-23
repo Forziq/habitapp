@@ -36,6 +36,10 @@ import {
 import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
+import type { Backup } from "@/lib/solana/backup";
+import type { OldTrade } from "@/lib/solana/parity";
+import type { Capture, Pass } from "@/lib/extension/captures";
+import type { StoredConfig } from "@/lib/extension/config";
 import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
@@ -469,8 +473,9 @@ export const apiTokens = sqliteTable("api_tokens", {
   // Set for a connection made by signing in. Its real, short-lived tokens are in oauth_tokens;
   // token_hash then matches nothing.
   clientId: text("client_id").references(() => oauthClients.id),
-  // caldav: an app password for Apple Reminders, no use for the API or MCP.
-  scope: text("scope", { enum: ["read", "write", "caldav"] }).notNull(),
+  // caldav: an app password for Apple Reminders. extension: the Chrome extension's, only for /api/ext.
+  // Neither is any use for the API or MCP.
+  scope: text("scope", { enum: ["read", "write", "caldav", "extension"] }).notNull(),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
@@ -1192,6 +1197,73 @@ export const solanaAllocations = sqliteTable(
   (t) => [index("solana_allocations_event_idx").on(t.eventId), index("solana_allocations_position_idx").on(t.positionKey)],
 );
 
+/** A backup of the old Solana journal. Its rows wait here until the sync has built the trades they belong to. */
+export const solanaImports = sqliteTable("solana_imports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  backup: text("backup", { mode: "json" }).$type<Backup>().notNull(),
+  /** Its setups, tags, emotions and rules: their ids there, and here. */
+  lists: text("lists", { mode: "json" }).$type<Record<string, number>>().notNull(),
+  /** What has found its place: position keys whose notes are on their trade, and ids of corrections and claims. */
+  done: text("done", { mode: "json" }).$type<string[]>().notNull().default([]),
+  /** The screenshots whose image is here, by their id there, with the checksum of the file that came. */
+  shots: text("shots", { mode: "json" }).$type<Record<string, string>>().notNull().default({}),
+  /** The old journal's list of trades, to compare with. */
+  figures: text("figures", { mode: "json" }).$type<OldTrade[]>(),
+  figuresAt: moment("figures_at"),
+  createdAt: createdAt(),
+});
+
+/** What the Chrome extension saw when Egor pressed buy. Matched to a position again on every rebuild. */
+export const solanaCaptures = sqliteTable(
+  "solana_captures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    walletId: walletId(),
+    /** The extension's own id: a capture sent twice is stored once. */
+    clientId: text("client_id").notNull().unique(),
+    mint: text("mint").notNull(),
+    capturedAt: moment("captured_at").notNull(),
+    source: text("source").notNull(),
+    strategy: text("strategy"),
+    decisionMs: integer("decision_ms"),
+    typedAmount: lamports("typed_amount"),
+    stats: text("stats", { mode: "json" }).$type<Capture["stats"]>().notNull(),
+    ignoredWarnings: text("ignored_warnings", { mode: "json" }).$type<Capture["ignoredWarnings"]>().notNull(),
+    matchedPost: text("matched_post", { mode: "json" }).$type<Capture["matchedPost"]>(),
+    recap: text("recap", { mode: "json" }).$type<Capture["recap"]>(),
+    /** [seconds since the page opened, price]. */
+    pricePath: text("price_path", { mode: "json" }).$type<Capture["path"]>(),
+    positionKey: text("position_key"),
+    /** Its screenshot, which is on the trade while the capture is matched to one. */
+    shotKey: text("shot_key"),
+    shotWidth: integer("shot_width"),
+    shotHeight: integer("shot_height"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("solana_captures_mint_idx").on(t.walletId, t.mint)],
+);
+
+/** Tokens Egor looked at in the extension and left alone. */
+export const solanaPasses = sqliteTable("solana_passes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  clientId: text("client_id").notNull().unique(),
+  mint: text("mint").notNull(),
+  passedAt: moment("passed_at").notNull(),
+  strategy: text("strategy"),
+  stats: text("stats", { mode: "json" }).$type<Pass["stats"]>().notNull(),
+  createdAt: createdAt(),
+});
+
+/** The Chrome extension's settings, which it keeps in step both ways. One row. */
+export const extensionSettings = sqliteTable("extension_settings", {
+  id: integer("id").primaryKey(),
+  config: text("config", { mode: "json" }).$type<StoredConfig>().notNull(),
+  /** Goes up by one with every save that changed something. */
+  version: integer("version").notNull().default(1),
+  pulledAt: moment("pulled_at"),
+  updatedAt: moment("updated_at").notNull(),
+});
+
 /** The Top 3 of a day, in order. Chosen in the wind-down the evening before, or on the cockpit. */
 export const topTasks = sqliteTable(
   "top_tasks",
@@ -1372,6 +1444,8 @@ export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type SolanaWallet = typeof solanaWallets.$inferSelect;
 export type SolanaEvent = typeof solanaEvents.$inferSelect;
+export type SolanaImport = typeof solanaImports.$inferSelect;
+export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;

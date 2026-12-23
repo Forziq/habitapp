@@ -21,6 +21,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|api/health|api/v1/|api/media/|api/money/export$|mcp$|cal/|dav(?:/|$)|\\.well-known/|oauth/(?:register|token|revoke)$|manifest\\.webmanifest|sw\\.js|icons/|splash/|shortcuts/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
+    "/((?!login|api/health|api/v1/|api/ext/|api/media/|api/money/export$|mcp$|cal/|dav(?:/|$)|\\.well-known/|oauth/(?:register|token|revoke)$|manifest\\.webmanifest|sw\\.js|icons/|splash/|shortcuts/|favicon\\.ico|apple-touch-icon\\.png|_next/static|_next/image).*)",
   ],
 };

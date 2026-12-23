@@ -197,6 +197,13 @@
       "when": 1798036053477,
       "tag": "0027_lifeos_session_screenshots",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1798052879137,
+      "tag": "0028_lifeos_solana_move",
+      "breakpoints": true
     }
   ]
 }

@@ -52,6 +52,7 @@ import * as lists from "@/server/services/lists";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, requireClaudeAccess, settingsFields, settingsInput } from "@/server/services/settings";
 import type { SolanaDetail } from "@/server/services/solana-positions";
+import { importStatus, shotLinks, shotLinksInput, type ImportStatus } from "@/server/services/solana-import";
 import { rebuildAll, solanaStatus, startSync, type SolanaStatus } from "@/server/services/solana-sync";
 import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
@@ -432,6 +433,7 @@ const solanaOutput = z.object({
   eur: z.object({ in: euroText, out: euroText, fees: euroText, net: euroText }),
   fills: z.array(z.object({ at: z.string(), kind: z.enum(["buy", "sell", "received", "sent"]), tokens: z.string(), sol: solText.nullable(), fees: solText, signature: z.string() })),
   notes: z.array(z.string()),
+  reflection: z.array(z.object({ label: z.string(), text: z.string() })).describe("What Egor wrote about it in his old journal, in his words."),
 }) satisfies z.ZodType<SolanaDetail>;
 
 const tradeOutput = z.object({
@@ -555,6 +557,31 @@ const solanaStatusOutput = z.object({
     orphaned: z.number().int().describe("Trades that no longer have a position behind them. Their notes are kept."),
   }),
 }) satisfies z.ZodType<SolanaStatus>;
+
+const movedOutput = z.object({ old: z.number().int(), here: z.number().int() });
+const totalsOutput = z.object({
+  trades: z.number().int(),
+  open: z.number().int().describe("Without a result: open, or sent away."),
+  wins: z.number().int(),
+  losses: z.number().int(),
+  net: solText,
+  eur: z.string().describe("In euro, over the trades whose price is known."),
+  winRate: z.string().nullable().describe("Percent."),
+});
+const importOutput = z.object({
+  importedAt: z.string(),
+  backupAt: z.string().describe("When the backup was made."),
+  moved: z.object({ reflections: movedOutput, tags: movedOutput, ruleResults: movedOutput, corrections: movedOutput, screenshots: movedOutput }).describe("How many the old journal had, and how many are on their trade here."),
+  comparison: z
+    .object({
+      listAddedAt: z.string(),
+      old: totalsOutput,
+      here: totalsOutput,
+      differences: z.array(z.object({ token: z.string(), openedAt: z.string(), ref: z.string().describe("The token's address and the signature of the first fill."), what: z.string() })),
+    })
+    .nullable()
+    .describe("Every trade of the old journal next to the one here. null: its list of trades isn't here yet."),
+}) satisfies z.ZodType<ImportStatus>;
 
 const statLine = z.object({
   trades: z.number().int(),
@@ -1975,6 +2002,34 @@ export const operations: Operation[] = [
     output: z.object({ positions: z.number().int() }),
     run: () => ({ positions: rebuildAll() }),
     log: ({ positions }) => ({ action: "rebuild", entity: "solana", entityId: null, summary: `Rebuilt ${positions} Solana ${positions === 1 ? "trade" : "trades"}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "get_solana_import",
+    title: "Compare with the old Solana journal",
+    description: "How far the move from Egor's old Solana journal is: his notes, tags, rules and screenshots that are here, and every trade that differs from the old journal's. null: its backup isn't in yet, which he adds in Settings → Solana wallet.",
+    method: "GET",
+    path: "/solana/import",
+    input: z.strictObject({}),
+    output: z.object({ import: importOutput.nullable() }),
+    run: () => ({ import: importStatus() }),
+    module: "trading",
+  }),
+  operation({
+    name: "get_old_screenshot_links",
+    title: "Where the old journal's screenshots go",
+    description: "For the script that copies the old Solana journal's screenshots: the next ones that aren't here, each with its path there and a signed link to PUT the file to, valid for 10 minutes.",
+    method: "POST",
+    path: "/solana/import/screenshots",
+    input: shotLinksInput,
+    output: z.object({
+      total: z.number().int(),
+      here: z.number().int(),
+      withoutTrade: z.number().int().describe("Their trade isn't in the journal, so there's nowhere to put them."),
+      next: z.array(z.object({ id: z.string(), path: z.string(), bytes: z.number().int(), url: z.string() })),
+    }),
+    run: (input) => shotLinks(input),
+    log: ({ next }) => ({ action: "import", entity: "solana", entityId: null, summary: `Asked where ${next.length} old ${next.length === 1 ? "screenshot goes" : "screenshots go"}` }),
     module: "trading",
   }),
   operation({

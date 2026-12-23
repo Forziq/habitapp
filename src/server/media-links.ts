@@ -62,14 +62,17 @@ export function verifyExportUrl(params: ExportParams, exp: string | null, sig: s
 /**
  * What one upload is for. A trade or plan takes the image as its screenshot (after: a plan's, taken later),
  * and so do a trading day's session and wrap-up.
+ * "shot" is the Chrome extension's of a buy, "old" one of the old Solana journal's, by its row there.
  * "money" keeps it as a screenshot to read. "journal" and "capture" only store it: the form that's being
  * filled in saves its key.
  */
-export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "session" | "wrap_up"; date: string } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
+export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "session" | "wrap_up"; date: string } | { kind: "shot"; captureId: number } | { kind: "old"; shotId: string } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
 
 function targetText(target: UploadTarget): string {
   if (target.kind === "trade") return `trade:${target.tradeId}`;
   if (target.kind === "plan") return `${target.after ? "plan-after" : "plan"}:${target.planId}`;
+  if (target.kind === "shot") return `shot:${target.captureId}`;
+  if (target.kind === "old") return `old:${target.shotId}`;
   if (target.kind === "session" || target.kind === "wrap_up") return `${target.kind}:${target.date}`;
   return target.kind;
 }
@@ -87,9 +90,12 @@ export function verifyUploadUrl(to: string | null, exp: string | null, sig: stri
   if (to === "capture" || to === "journal" || to === "money") return { kind: to };
   const day = to.match(/^(session|wrap_up):(\d{4}-\d{2}-\d{2})$/);
   if (day) return { kind: day[1] as "session" | "wrap_up", date: day[2] };
-  const match = to.match(/^(trade|plan|plan-after):(\d+)$/);
+  const old = to.match(/^old:([0-9a-f-]{36})$/);
+  if (old) return { kind: "old", shotId: old[1] };
+  const match = to.match(/^(trade|plan|plan-after|shot):(\d+)$/);
   if (!match) return null;
   const owner = Number(match[2]);
+  if (match[1] === "shot") return { kind: "shot", captureId: owner };
   return match[1] === "trade" ? { kind: "trade", tradeId: owner } : { kind: "plan", planId: owner, after: match[1] === "plan-after" };
 }
 
