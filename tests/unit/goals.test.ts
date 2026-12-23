@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { bodySummary, type BodyDay } from "@/lib/body";
+import { goalAmount, goalFigure, goalProgress, goalStanding, goalTime, isPeriod, periodName, periodRange, weeksOf, type GoalSource, type GoalStep } from "@/lib/goals";
+
+const HABITS: GoalSource = { type: "habits", habitIds: [1] };
+const PNL: GoalSource = { type: "pnl", currency: "USD", kind: "live" };
+const SAVED: GoalSource = { type: "saved", listId: 1, currency: "EUR" };
+const step = (date: string, amount = 1): GoalStep => ({ date, amount, label: "x" });
+const december = (today: string, steps: GoalStep[], target = 31, source: GoalSource = HABITS) => goalProgress({ source, period: "2026-12", target, steps, today });
+
+describe("periods", () => {
+  it("reads years and months", () => {
+    expect(["2026", "2026-12", "2026-13", "26", "2026-1", "1999"].map(isPeriod)).toEqual([true, true, false, false, false, false]);
+    expect(periodRange("2028-02")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(periodRange("2026")).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+    expect([periodName("2026-12", "2026-12-23"), periodName("2027-01", "2026-12-23"), periodName("2026", "2026-12-23")]).toEqual(["December", "January 2027", "2026"]);
+  });
+
+  it("gives a week to the month most of its days are in", () => {
+    // 1 December 2026 is a Tuesday, 31 December a Thursday.
+    expect(weeksOf("2026-12", "monday")).toEqual(["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+    expect(weeksOf("2027-01", "monday")[0]).toBe("2027-01-04");
+    const months = Array.from({ length: 12 }, (_, i) => weeksOf(`2026-${String(i + 1).padStart(2, "0")}`, "sunday"));
+    expect(months.flat()).toEqual(weeksOf("2026", "sunday"));
+  });
+});
+
+describe("progress", () => {
+  it("is on pace while only today is missing", () => {
+    expect(december("2026-12-11", Array.from({ length: 10 }, (_, i) => step(`2026-12-${String(i + 1).padStart(2, "0")}`)))).toMatchObject({ value: 10, behind: 0, state: "open", daysLeft: 21 });
+    expect(december("2026-12-11", [step("2026-12-01")])).toMatchObject({ behind: 9 });
+    expect(december("2026-12-01", [])).toMatchObject({ behind: 0, pace: 0, part: 0 });
+  });
+
+  it("starts the pace on the day the goal was added, with what it had by then", () => {
+    const steps = [step("2026-12-03"), step("2026-12-09")];
+    const added = (today: string) => goalProgress({ source: HABITS, period: "2026-12", target: 12, steps, today, added: "2026-12-12" });
+    expect(added("2026-12-12")).toMatchObject({ behind: 0, pace: 2 / 12, start: { day: "2026-12-12", value: 2 } });
+    // Half of the 20 days left are over, so half of the 10 that were left are due.
+    expect(added("2026-12-22")).toMatchObject({ behind: 5, pace: 7 / 12 });
+    // Added before it began: the period's first day counts.
+    expect(goalProgress({ source: HABITS, period: "2026-12", target: 31, steps, today: "2026-12-11", added: "2026-11-02" }).behind).toBe(8);
+  });
+
+  it("counts being behind in whole units of money", () => {
+    expect(december("2026-12-16", [step("2026-12-02", 100_00)], 310_00, SAVED).behind).toBe(50_00);
+    expect(december("2026-12-16", [step("2026-12-02", 149_50)], 310_00, SAVED).behind).toBe(0);
+  });
+
+  it("never sets a pace for a trading result", () => {
+    const progress = december("2026-12-20", [step("2026-12-02", -100_00)], 500_00, PNL);
+    expect(progress).toMatchObject({ value: -100_00, part: 0, pace: null, behind: 0, state: "open" });
+    expect(goalStanding(progress, PNL)).toBe("In progress");
+  });
+
+  it("ends done or short, and hasn't begun before its period", () => {
+    const steps = [step("2026-12-03"), step("2026-12-09"), step("2026-12-19")];
+    expect(december("2027-01-02", steps, 3)).toMatchObject({ state: "done", reachedOn: "2026-12-19", daysLeft: 0 });
+    const missed = december("2027-01-02", steps, 4);
+    expect(missed).toMatchObject({ state: "missed", behind: 0, pace: null });
+    expect(goalStanding(missed, HABITS)).toBe("Ended at 3 of 4");
+    expect(december("2026-11-30", [], 4)).toMatchObject({ state: "ahead", pace: null });
+  });
+
+  it("takes the day a total went over the target for good", () => {
+    const steps = [step("2026-12-12", -60_00), step("2026-12-10", 120_00), step("2026-12-14", 50_00)];
+    expect(december("2026-12-20", steps, 100_00, SAVED)).toMatchObject({ value: 110_00, state: "done", reachedOn: "2026-12-14" });
+  });
+
+  it("is never done without a target", () => {
+    expect(december("2026-12-20", [], 0)).toMatchObject({ state: "open", part: 0 });
+  });
+
+  it("splits a year into months and a month into weeks, with every step in one of them", () => {
+    const year = goalProgress({ source: HABITS, period: "2026", target: 12, steps: [step("2026-01-31"), step("2026-02-01"), step("2026-12-31")], today: "2026-12-23" });
+    expect(year.bars.map((bar) => bar.value)).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(year.bars.findIndex((bar) => bar.current)).toBe(11);
+    const month = december("2026-12-23", [step("2026-12-01"), step("2026-12-06"), step("2026-12-07"), step("2026-12-31")]);
+    expect(month.bars.map(({ from, to, value }) => [from.slice(8), to.slice(8), value])).toEqual([["01", "06", 2], ["07", "13", 1], ["14", "20", 0], ["21", "27", 0], ["28", "31", 1]]);
+  });
+});
+
+describe("words", () => {
+  it("says where a goal stands and how long is left", () => {
+    const at = (today: string, steps: GoalStep[], target: number) => {
+      const progress = december(today, steps, target);
+      return [goalStanding(progress, HABITS), goalTime(progress, "2026-12", today)];
+    };
+    expect(at("2026-12-22", [step("2026-12-02")], 4)).toEqual(["1 behind", "10 days left"]);
+    expect(at("2026-12-31", [step("2026-12-02")], 1)).toEqual(["Done", "Finished 29 days early"]);
+    expect(at("2026-12-31", [], 1)).toEqual(["On pace", "Last day"]);
+    expect(at("2026-11-30", [], 1)).toEqual(["Not started yet", "Starts in 1 day"]);
+    expect(at("2027-01-05", [step("2026-12-31")], 1)).toEqual(["Done", "Finished on the last day"]);
+  });
+
+  it("writes amounts the way the goal counts", () => {
+    expect(goalFigure(1200, HABITS)).toBe("1,200");
+    expect([goalFigure(-40_00, SAVED), goalAmount(1000_00, SAVED)]).toEqual(["−€40", "€1,000"]);
+    expect([goalFigure(120_50, PNL), goalAmount(500_00, PNL)]).toEqual(["+$120.50", "$500"]);
+    const sol: GoalSource = { type: "pnl", currency: "SOL", kind: "live" };
+    expect([goalFigure(1_500_000_000, sol), goalAmount(2_000_000_000, sol)]).toEqual(["+1.50 SOL", "2.00 SOL"]);
+  });
+});
+
+describe("a week of Body", () => {
+  const day = (date: string, more: Partial<BodyDay> = {}): BodyDay => ({ date, sleepMinutes: null, steps: null, workout: false, ...more });
+
+  it("averages what there is and leaves today's steps out", () => {
+    const days = [day("2026-12-21", { sleepMinutes: 420, steps: 8000, workout: true }), day("2026-12-22", { steps: 6001 }), day("2026-12-23", { sleepMinutes: 481, steps: 300, workout: true })];
+    expect(bodySummary(days, "2026-12-23")).toEqual({ sleep: 451, steps: 7001, workouts: 2 });
+    expect(bodySummary([day("2026-12-21")], "2026-12-23")).toEqual({ sleep: null, steps: null, workouts: 0 });
+  });
+});

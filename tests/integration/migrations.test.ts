@@ -508,3 +508,25 @@ describe("0030_lifeos_trading_sides", () => {
     expect(db.prepare("SELECT count(*) FROM trade_tags WHERE side IS NOT NULL").pluck().get()).toBe(0);
   });
 });
+
+describe("0031_lifeos_goals", () => {
+  it("only adds a table", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0031").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO habits (id, name) VALUES (1, 'Read');
+      INSERT INTO habit_logs (habit_id, date, value) VALUES (1, '2026-12-22', 1);
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title) VALUES (1, 1, 'Open');
+    `);
+    const all = () => ["habits", "habit_logs", "tasks", "lists"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+    const before = all();
+
+    apply(db, files.find((file) => file.startsWith("0031"))!);
+
+    expect(all()).toEqual(before);
+    expect(db.prepare("SELECT count(*) AS count FROM goals").get()).toEqual({ count: 0 });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

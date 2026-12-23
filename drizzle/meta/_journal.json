@@ -218,6 +218,13 @@
       "when": 1798064727273,
       "tag": "0030_lifeos_trading_sides",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798068923334,
+      "tag": "0031_lifeos_goals",
+      "breakpoints": true
     }
   ]
 }

@@ -356,6 +356,19 @@ export function completionTimes(ids: number[]): Map<number, Date> {
   return new Map(rows.flatMap((row) => (row.at ? [[row.id, row.at] as const] : [])));
 }
 
+export type FinishedTask = { id: number; title: string; completedAt: Date };
+
+/** A list's tasks ticked off between two moments, oldest first. */
+export function finishedInList(listId: number, start: Date, end: Date): FinishedTask[] {
+  return getDb()
+    .select({ id: tasks.id, title: tasks.title, completedAt: tasks.completedAt })
+    .from(tasks)
+    .where(and(notDeleted, eq(tasks.listId, listId), gte(tasks.completedAt, start), lt(tasks.completedAt, end)))
+    .orderBy(asc(tasks.completedAt), asc(tasks.id))
+    .all()
+    .map((task) => ({ ...task, completedAt: task.completedAt! }));
+}
+
 export function countUpcoming(today: string): number {
   return getDb().select({ value: count() }).from(tasks).where(and(isOpen, gt(tasks.dueDate, today))).get()!.value;
 }

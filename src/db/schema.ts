@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   blob,
   customType,
   index,
@@ -18,6 +19,7 @@ import { ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_REASONS } from "@/lib/stuck";
 import type { CsvMapping, Preset } from "@/lib/trade-csv";
 import type { FieldMarks } from "@/lib/field-marks";
+import type { GoalSource } from "@/lib/goals";
 import {
   BIASES,
   DIRECTIONS,
@@ -1460,6 +1462,29 @@ export const moneyEntries = sqliteTable(
   (t) => [index("money_entries_date_idx").on(t.date), index("money_entries_list_idx").on(t.listId, t.date)],
 );
 
+/** A goal for a year or a month (§11). Its progress is never stored: it's worked out from what its source has logged. */
+export const goals = sqliteTable(
+  "goals",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    /** "2026" or "2026-12". */
+    period: text("period").notNull(),
+    /** What fills it. Something it names may be deleted later: then it no longer counts. */
+    source: text("source", { mode: "json" }).$type<GoalSource>().notNull(),
+    /** Counted things, or minor units of money. null: all of its tasks. */
+    target: integer("target"),
+    /** The year's goal a month's goal is part of. */
+    yearGoalId: integer("year_goal_id").references((): AnySQLiteColumn => goals.id),
+    /** The first of the current month's goals is the one on Today. */
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("goals_period_idx").on(t.period)],
+);
+
 /** What Apple Health sent for a day. A figure that wasn't sent stays null. */
 export const healthDays = sqliteTable("health_days", {
   date: text("date").primaryKey(),
@@ -1481,7 +1506,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1504,6 +1529,7 @@ export type Activity = typeof activityLog.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
+export type Goal = typeof goals.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;
 export type MoneyList = typeof moneyLists.$inferSelect;
 export type MoneyShot = typeof moneyShots.$inferSelect;

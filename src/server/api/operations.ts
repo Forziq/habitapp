@@ -28,6 +28,8 @@ import { answerClassChanges, classAnswers, listClassChanges, type ClassChange } 
 import * as classLink from "@/server/services/class-link";
 import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
+import { bodyWeek } from "@/server/services/body";
+import * as goals from "@/server/services/goals";
 import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
 import { habitHistory } from "@/server/services/habit-stats";
@@ -50,6 +52,7 @@ import { listSubscriptions } from "@/server/services/subscriptions";
 import { moodValue, setMood } from "@/server/services/mood";
 import { DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { bandOf, formatPercent } from "@/lib/grades";
+import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import * as lists from "@/server/services/lists";
@@ -858,6 +861,60 @@ function toGrade({ key, title, average, marked, target, needed, state, assessmen
   };
 }
 
+const goalOutput = z.object({
+  id,
+  name: z.string(),
+  period: z.string().describe("A year (2026) or a month (2026-12)."),
+  yearGoalId: id.nullable().describe("The year's goal it's part of."),
+  source: z.enum(GOAL_SOURCES),
+  filledBy: z.string().nullable().describe("What it reads its progress from. null: that was deleted, so it stands still until it gets another source."),
+  value: z.string().describe("So far."),
+  target: z.string(),
+  percent: z.number().int().describe("0 to 100."),
+  state: z.enum(["ahead", "open", "done", "missed"]).describe("ahead: its period hasn't begun. missed: the period is over and it fell short."),
+  standing: z.string().describe("In words: \"2 behind\", \"On pace\", \"Done\". A trading result never has a pace."),
+  time: z.string().nullable().describe("\"10 days left\", \"Finished 12 days early\"."),
+});
+
+function toGoal({ id: goalId, name, period, yearGoalId, source, filledBy, progress }: goals.GoalView): z.output<typeof goalOutput> {
+  return {
+    id: goalId,
+    name,
+    period,
+    yearGoalId,
+    source: source.type,
+    filledBy,
+    value: goalFigure(progress.value, source),
+    target: goalAmount(progress.target, source),
+    percent: Math.floor(progress.part * 100),
+    state: progress.state,
+    standing: goalStanding(progress, source),
+    time: goalTime(progress, period, currentDay()),
+  };
+}
+
+const oneGoal = z.object({ goal: goalOutput });
+/** A goal shows figures of what fills it, so that module's switch counts too. */
+const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", workout_weeks: "habits" };
+const requireGoalAccess = (goalId: number, next?: GoalSourceType) => {
+  requireClaudeAccess(GOAL_MODULES[goals.sourceTypeOf(goalId)]);
+  if (next) requireClaudeAccess(GOAL_MODULES[next]);
+};
+const mayShowGoal = () => {
+  const off = claudeModulesOff();
+  return (goal: goals.GoalView) => !off.includes(GOAL_MODULES[goal.source.type]);
+};
+const goalLog = (action: string, verb: string) => ({ goal }: z.output<typeof oneGoal>): LogEntry => ({ action, entity: "goal", entityId: goal.id, summary: `${verb} goal “${goal.name}” (${goal.period})` });
+/** Enough of the log to answer "what counted". */
+const GOAL_STEPS = 30;
+
+const bodySummaryOutput = z.object({
+  sleepMinutes: z.number().int().nullable().describe("Average a night."),
+  steps: z.number().int().nullable().describe("Average a day, over the days that are over."),
+  workoutDays: z.number().int(),
+});
+const toBodySummary = ({ sleep, steps, workouts }: ReturnType<typeof bodyWeek>["summary"]) => ({ sleepMinutes: sleep, steps, workoutDays: workouts });
+
 export const operations: Operation[] = [
   operation({
     name: "get_today",
@@ -1561,6 +1618,100 @@ export const operations: Operation[] = [
     },
     log: ({ assessment, module }) => ({ action: "update", entity: "grade", entityId: assessment.id, summary: `${assessment.name} in ${module.title}: ${assessment.mark}` }),
     say: ({ assessment, module }) => `${assessment.name}: ${assessment.mark}. ${module.title} is at ${module.average} so far.`,
+  }),
+  operation({
+    name: "list_goals",
+    title: "List goals",
+    description: "Egor's goals for a year or a month and where each stands. They fill themselves from habits, tasks, trades, money and workouts, so there is nothing to log here. Default: the current year and its months. Goals filled from a module Egor switched off for Claude are left out.",
+    method: "GET",
+    path: "/goals",
+    input: z.strictObject({
+      year: z.string().regex(/^2\d{3}$/, "Use a year, like 2027.").optional().describe("That year's goal and its months'. Default: this year."),
+      state: z.enum(["ahead", "open", "done", "missed"]).optional(),
+    }),
+    output: z.object({ goals: z.array(goalOutput) }),
+    run: ({ year = currentDay().slice(0, 4), state }) => ({ goals: goals.listGoals().filter(mayShowGoal()).filter((goal) => goal.period.startsWith(year) && (!state || goal.progress.state === state)).map(toGoal) }),
+    module: "goals",
+  }),
+  operation({
+    name: "get_goal_progress",
+    title: "Get a goal's progress",
+    description: "One goal in full: what feeds it, its months (or weeks) one by one, the last things that counted, its next open task and the months' goals that are part of it.",
+    method: "GET",
+    path: "/goals/{id}",
+    input: z.strictObject({ id }),
+    output: z.object({
+      goal: goalOutput,
+      from: calendarDate,
+      to: calendarDate,
+      feeds: z.array(z.object({ name: z.string(), figure: z.string().nullable(), done: z.boolean().optional().describe("Tasks only.") })),
+      parts: z.array(z.object({ from: calendarDate, to: calendarDate, value: z.string() })).describe("What each month of a year, or week of a month, brought."),
+      latest: z.array(z.object({ date: calendarDate, amount: z.string(), what: z.string() })).describe(`Newest first, ${GOAL_STEPS} at most.`),
+      nextTask: z.object({ id, title: z.string(), dueDate: calendarDate.nullable() }).nullable(),
+      monthGoals: z.array(goalOutput),
+    }),
+    run: ({ id: goalId }) => {
+      const goal = goals.getGoal(goalId);
+      const figure = (amount: number) => goalFigure(amount, goal.source);
+      return {
+        goal: toGoal(goal),
+        ...periodRange(goal.period),
+        feeds: goal.feeds.map((feed) => ({ name: feed.label, figure: feed.figure, done: feed.done })),
+        parts: goal.progress.bars.map(({ from, to, value }) => ({ from, to, value: figure(value) })),
+        latest: goal.steps.slice(0, GOAL_STEPS).map(({ date, amount, label }) => ({ date, amount: figure(amount), what: label })),
+        nextTask: goal.nextTask,
+        monthGoals: goal.monthGoals.filter(mayShowGoal()).map(toGoal),
+      };
+    },
+    guard: ({ id: goalId }) => requireGoalAccess(goalId),
+    module: "goals",
+  }),
+  operation({
+    name: "add_goal",
+    title: "Add a goal",
+    description: "Add a goal for a year or a month, filled from something Egor logs anyway. Use his words for the name. Ask him for the target if he didn't say one.",
+    method: "POST",
+    path: "/goals",
+    input: goals.goalInput,
+    output: oneGoal,
+    run: (input) => ({ goal: toGoal(goals.createGoal(input)) }),
+    guard: ({ source }) => requireClaudeAccess(GOAL_MODULES[source.type]),
+    log: goalLog("create", "Added"),
+    module: "goals",
+  }),
+  operation({
+    name: "update_goal",
+    title: "Update a goal",
+    description: "Change a goal. Fields that are left out stay as they are. With another kind of source, give a new target too.",
+    method: "PATCH",
+    path: "/goals/{id}",
+    idempotent: true,
+    input: goals.goalPatch.extend({ id }),
+    output: oneGoal,
+    run: ({ id: goalId, ...patch }) => ({ goal: toGoal(goals.updateGoal(goalId, patch)) }),
+    guard: ({ id: goalId, source }) => requireGoalAccess(goalId, source?.type),
+    log: goalLog("update", "Changed"),
+    module: "goals",
+  }),
+  operation({
+    name: "get_body_week",
+    title: "Get a week of sleep, steps and workouts",
+    description: "Sleep and steps from Apple Health and the days with a workout, day by day for one week, with the averages of that week and the one before. null: nothing was sent that day.",
+    method: "GET",
+    path: "/body/week",
+    input: z.strictObject({ date: calendarDate.optional().describe("Any day of the week. Default: this week.") }),
+    output: z.object({
+      from: calendarDate,
+      to: calendarDate,
+      days: z.array(z.object({ date: calendarDate, sleepMinutes: z.number().int().nullable().describe("The night before."), steps: z.number().int().nullable(), workout: z.boolean() })),
+      summary: bodySummaryOutput,
+      weekBefore: bodySummaryOutput,
+    }),
+    run: ({ date }) => {
+      const { from, to, days, summary, before } = bodyWeek(date);
+      return { from, to, days, summary: toBodySummary(summary), weekBefore: toBodySummary(before.summary) };
+    },
+    module: "sleep",
   }),
   operation({
     name: "list_events",

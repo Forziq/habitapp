@@ -375,6 +375,39 @@ function defaultRange(filter: { from?: string; to?: string }, days = 30): { from
   return { from, to };
 }
 
+export type ClosedTrade = { id: number; day: string; name: string; currency: string; netMinor: number };
+
+/** Closed trades with all their details, oldest first: the ones the stats count too. */
+export function closedTrades({ from, to, kind, side, currency }: { from: string; to: string; kind: TradeKind; side?: TradingSide; currency?: string }): ClosedTrade[] {
+  const { start, end } = dayBounds(from, to);
+  return getDb()
+    .select()
+    .from(trades)
+    .where(
+      and(
+        isNull(trades.deletedAt),
+        isComplete,
+        isNotNull(trades.pnlMinor),
+        eq(trades.kind, kind),
+        gte(trades.entryAt, start),
+        lt(trades.entryAt, end),
+        side ? onSide(side) : undefined,
+        currency ? eq(trades.currency, currency) : undefined,
+      ),
+    )
+    .orderBy(asc(trades.entryAt), asc(trades.id))
+    .all()
+    .map((row) => ({ id: row.id, day: tradingDay(row.entryAt), name: tradeName(row, "Trade"), currency: row.currency, netMinor: netMinor(row.pnlMinor, row.feesMinor)! }));
+}
+
+/** Every currency there is a trade or an account in, the most used first. */
+export function tradingCurrencies(): string[] {
+  const db = getDb();
+  const used = db.select({ currency: trades.currency }).from(trades).where(isNull(trades.deletedAt)).groupBy(trades.currency).orderBy(desc(sql`count(*)`)).all();
+  const accounts = db.select({ currency: tradingAccounts.currency }).from(tradingAccounts).where(eq(tradingAccounts.archived, false)).all();
+  return [...new Set([...used, ...accounts].map((row) => row.currency))];
+}
+
 const hasTag = (tag: string): SQL =>
   inArray(trades.id, getDb().select({ id: tradeTagLinks.tradeId }).from(tradeTagLinks).where(eq(tradeTagLinks.tagId, idByName(tradeTags, tag) ?? -1)));
 
