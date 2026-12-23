@@ -1,5 +1,6 @@
 // How many lots to trade so that hitting the stop loses no more than the risk chosen. Forex pairs and gold.
 import { z } from "zod";
+import type { Direction } from "./trading";
 import { CURRENCIES, LOT_UNITS, parsePair } from "./forex";
 
 export const ACCOUNT_CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY", "AUD", "CAD", "NZD"] as const;
@@ -81,6 +82,12 @@ export const PROBLEMS = {
   rate: "There’s no exchange rate for this one. Type it in.",
 } as const;
 export type Problem = keyof typeof PROBLEMS;
+
+/** Which way a trade goes, by the side its stop is on. Null without both prices. */
+export function sideOf(entryPrice: string | null, stopPrice: string | null): Direction | null {
+  if (entryPrice === null || stopPrice === null || Number(entryPrice) === Number(stopPrice)) return null;
+  return Number(stopPrice) < Number(entryPrice) ? "long" : "short";
+}
 
 /** The first eight decimals: past them it's only what binary fractions add. */
 const clean = (value: number) => Number(value.toFixed(8));

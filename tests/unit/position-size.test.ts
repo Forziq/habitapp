@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSized, positionSize, type SizeInput } from "@/lib/position-size";
+import { parseSized, positionSize, sideOf, type SizeInput } from "@/lib/position-size";
 
 const daily = { date: "2026-12-22", rates: { USD: 1.069, GBP: 0.836, JPY: 172.84 } };
 const base: SizeInput = { instrument: "EURUSD", entryPrice: null, stopPrice: null, distance: "200", balance: "100000", currency: "USD", riskIn: "percent", risk: "2", ounces: "100", rate: null, daily };
@@ -23,6 +23,15 @@ describe("parseSized", () => {
 
   it("leaves everything else out", () => {
     for (const name of ["", "MES", "US30", "XAU", "XAUXXX", "GOLDMAN", "BTCUSD"]) expect(parseSized(name)).toBeNull();
+  });
+});
+
+describe("sideOf", () => {
+  it("goes by the side the stop is on", () => {
+    expect(sideOf("1.0690", "1.0670")).toBe("long");
+    expect(sideOf("99.5", "100.25")).toBe("short");
+    expect(sideOf("1.07", "1.0700")).toBeNull();
+    expect(sideOf("1.07", null)).toBeNull();
   });
 });
 

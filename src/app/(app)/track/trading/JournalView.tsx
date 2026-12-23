@@ -24,7 +24,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { News } from "./News";
 import { PlanSheet } from "./PlanForm";
 import { PlanStatusButtons } from "./PlanStatus";
-import { PositionSizeSheet } from "./PositionSize";
+import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
 import { SessionCard, sessionLine } from "./SessionCard";
 import { netOf, Pnl } from "./shared";
@@ -41,6 +41,8 @@ export function JournalView(props: JournalViewData) {
   const [logging, setLogging] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [sizing, setSizing] = useState(false);
+  /** What the calculator hands to the plan it starts. */
+  const [sized, setSized] = useState<SizedTrade>();
   const [finding, setFinding] = useState(false);
   const thisMonth = today.slice(0, 7);
 
@@ -80,8 +82,16 @@ export function JournalView(props: JournalViewData) {
     <>
       <OpenDaySheet open={finding} today={today} onClose={() => setFinding(false)} />
       <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={backtests ? "backtest" : mode} onCreated={(id) => router.push(`${PATH}/${id}`)} />
-      <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={today} today={today} kind={mode} />
-      <PositionSizeSheet open={sizing} onClose={() => setSizing(false)} />
+      <PlanSheet open={planning} onClose={() => setPlanning(false)} lists={lists} day={today} today={today} kind={mode} sized={sized} />
+      <PositionSizeSheet
+        startsPlan
+        open={sizing}
+        onClose={() => setSizing(false)}
+        onUse={(used) => {
+          setSized(used);
+          setPlanning(true);
+        }}
+      />
     </>
   );
 
@@ -120,7 +130,7 @@ export function JournalView(props: JournalViewData) {
         <div className="flex min-w-0 flex-col gap-6">
           <SessionCard day={current} mode={mode}>
             <Button onClick={() => setLogging(true)} className="flex-1 px-3!">{plus}Log a trade</Button>
-            <Button variant="quiet" onClick={() => setPlanning(true)} className="flex-1 px-3!">Add plan</Button>
+            <Button variant="quiet" onClick={() => { setSized(undefined); setPlanning(true); }} className="flex-1 px-3!">Add plan</Button>
             <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-1.5 basis-full"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Position size</Button>
           </SessionCard>
 

@@ -404,3 +404,36 @@ test("size a planned trade, and find the balance remembered", async ({ page }) =
   await field("1 JPY in EUR").fill("0.01");
   await expect(sheet.getByText("0.20", { exact: true })).toBeVisible();
 });
+
+test("a size from the Trading page becomes a plan, and the next plan starts empty", async ({ page }) => {
+  await page.goto("/track/trading");
+  await page.getByRole("button", { name: "Position size" }).click();
+  const sheet = page.getByRole("dialog", { name: "Position size" });
+  const field = (name: string) => sheet.getByRole("textbox", { name, exact: true });
+  const start = sheet.getByRole("button", { name: "Plan this trade" });
+  await expect(start).toBeDisabled();
+  await field("Instrument").fill("GBPUSD");
+  await field("Entry price").fill("1.2700");
+  await field("Stop").fill("1.2750");
+  await sheet.getByLabel("Account currency").selectOption("USD");
+  await field("Balance").fill("20000");
+  await field("Risk").fill("0.5");
+  await start.click();
+
+  // $100 over 50 pips. The stop is above the entry, so it's a short.
+  const plan = page.getByRole("dialog", { name: "Plan a trade" });
+  await expect(sheet).toBeHidden();
+  await expect(plan.getByLabel("Lots")).toHaveValue("0.20");
+  await expect(plan.getByLabel("Instrument")).toHaveValue("GBPUSD");
+  await expect(plan.getByLabel("Entry price")).toHaveValue("1.2700");
+  await expect(plan.getByLabel("Stop")).toHaveValue("1.2750");
+  await expect(plan.getByRole("radio", { name: "Short" })).toBeChecked();
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.body.style.position)).toBe("");
+  await expect(page.getByRole("region", { name: "Days" }).getByText(/GBPUSD/).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Add plan" }).click();
+  await expect(plan.getByLabel("Instrument")).toHaveValue("");
+  await expect(plan.getByRole("radio", { name: "Short" })).not.toBeChecked();
+});

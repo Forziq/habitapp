@@ -9,6 +9,8 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
+import { typedPrice } from "@/lib/forex";
+import { sideOf } from "@/lib/position-size";
 import {
   DIRECTIONS,
   DIRECTION_LABELS,
@@ -29,7 +31,7 @@ import type { PlanView } from "@/server/services/trade-plans";
 import type { TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
 import { OutcomeFields } from "./PlanStatus";
-import { PositionSizeSheet } from "./PositionSize";
+import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
 
 const FORM_ID = "plan-form";
 
@@ -43,6 +45,8 @@ type Props = {
   /** What a new plan starts as. */
   kind: PlanKind;
   plan?: PlanView;
+  /** From the position size calculator: what a new plan has already. */
+  sized?: SizedTrade;
 };
 
 /** Plans a trade, or changes a plan. Comments and screenshots of a saved one are on its page. */
@@ -64,14 +68,14 @@ export function PlanSheet({ open, onClose, plan, ...rest }: Props) {
 
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
-function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, setSaving }: FormProps) {
+function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, saving, setSaving }: FormProps) {
   const toast = useToast();
   const router = useRouter();
   const upload = useNewShots();
   const [error, setError] = useState<string>();
   const [kind, setKind] = useState<PlanKind>(plan?.kind ?? startKind);
-  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(plan?.source ?? "futures");
-  const [direction, setDirection] = useState<Direction | null>(plan?.direction ?? null);
+  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(plan?.source ?? (sized ? "forex" : "futures"));
+  const [direction, setDirection] = useState<Direction | null>(plan?.direction ?? sideOf(typedPrice(sized?.entryPrice ?? ""), typedPrice(sized?.stopPrice ?? "")));
   const [status, setStatus] = useState<PlanStatus>(plan?.status ?? "watching");
   const [priceAfter, setPriceAfter] = useState<PriceAfter | null>(plan?.priceAfter ?? null);
   const [reason, setReason] = useState(plan?.reason ?? "");
@@ -79,11 +83,11 @@ function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, s
   const [shots, setShots] = useState<File[]>([]);
   const [values, setValues] = useState({
     day: plan?.day ?? day,
-    instrument: plan?.instrument ?? "",
-    entryPrice: plan?.entryPrice ?? "",
-    stopPrice: plan?.stopPrice ?? "",
+    instrument: plan?.instrument ?? sized?.instrument ?? "",
+    entryPrice: plan?.entryPrice ?? sized?.entryPrice ?? "",
+    stopPrice: plan?.stopPrice ?? sized?.stopPrice ?? "",
     targetPrice: plan?.targetPrice ?? "",
-    size: plan?.size ?? "",
+    size: plan?.size ?? sized?.size ?? "",
     setup: plan?.setup?.name ?? "",
     belief: plan?.belief ?? "",
     cancelIf: plan?.cancelIf ?? "",
@@ -189,7 +193,7 @@ function PlanForm({ plan, kind: startKind, lists, day, today, onClose, saving, s
         open={sizing}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
-        onUse={(sized) => setValues((all) => ({ ...all, ...sized }))}
+        onUse={(used) => setValues((all) => ({ ...all, ...used }))}
       />
     </>
   );
