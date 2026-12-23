@@ -27,14 +27,14 @@ export function WrapUpCard({ day, isToday }: { day: DayView; isToday: boolean })
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
-  const { wrapUp, date } = day;
+  const { wrapUp, date, side } = day;
   const written = !!wrapUp && (!!wrapUp.comment || wrapUp.screenshots.length > 0);
   const noTrades = isToday ? "No trades today" : "No trades this day";
 
   function pick(noTradesReason: NoTradeReason) {
     if (pending) return;
     start(async () => {
-      const result = await saveTradingDay({ date, noTradesReason }, []);
+      const result = await saveTradingDay({ date, side, noTradesReason }, []);
       if (!result.ok) return void toast(result.error, { tone: "error" });
       setAsking(false);
       toast("Day saved, queued for Claude's review");
@@ -91,7 +91,7 @@ function WrapUpForm({ day, saving, setSaving, onClose }: { day: DayView; saving:
     try {
       const uploaded = await upload(shots);
       if (!uploaded.ok) return setError(uploaded.error);
-      const result = await saveTradingDay({ date: day.date, comment: comment.trim() || null }, uploaded.images);
+      const result = await saveTradingDay({ date: day.date, side: day.side, comment: comment.trim() || null }, uploaded.images);
       if (!result.ok) return setError(result.error);
       pressField();
       toast("Day saved, queued for Claude's review");

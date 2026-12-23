@@ -5,7 +5,7 @@ import { CaptureButton } from "@/components/Capture";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchButton, SearchOrAddButton } from "@/components/Search";
-import { TRACK_PLACES, type PlaceName } from "@/components/shell/places";
+import { placeHref, TRACK_PLACES, type PlaceName } from "@/components/shell/places";
 import { longDate, relativeDay } from "@/lib/dates";
 import { formatPercent } from "@/lib/grades";
 import { formatMoney, splitCents } from "@/lib/money";
@@ -21,11 +21,12 @@ type Fact = {
 
 /** Track: everything that isn't Today, one row per place on the phone and a card each on desktop. */
 export default async function TrackPage() {
-  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, grades, money, dayEnd } = await getTrackView();
+  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, trading, tradingSide, grades, money, dayEnd } = await getTrackView();
   const time = (value: string) => <span className="mono">{value}</span>;
   const wakeDay = relativeDay(wake.date, today).toLowerCase();
   const overdue = tasks.overdue > 0 ? `, ${tasks.overdue} overdue` : "";
-  const logged = trading.session.trades;
+  const logged = trading.session.trades + (trading.solana?.trades ?? 0);
+  const journal = trading.active || logged > 0;
   const spent = formatMoney(money.month.expense, money.month.currency);
 
   const facts: Record<PlaceName | "settings", Fact> = {
@@ -39,11 +40,11 @@ export default async function TrackPage() {
         : { line: "No classes coming up", figure: "–", words: "none coming up" },
     grades: grades ? { line: <>{time(formatPercent(grades.average))} on average</>, figure: formatPercent(grades.average), words: "on average" } : { line: "Marks, and what the exam needs", figure: "–", words: "no marks yet" },
     sleep: wake.wake ? { line: <>Up at {time(wake.wake)} {wakeDay}</>, figure: wake.wake, words: `up ${wakeDay}` } : { line: `No wake-up set for ${wakeDay}`, figure: "–", words: `not set for ${wakeDay}` },
-    trading: { line: trading.active ? `${logged} ${logged === 1 ? "trade" : "trades"} logged today` : "Futures and forex journal", figure: trading.active ? String(logged) : "–", words: trading.active ? "logged today" : "futures and forex" },
+    trading: journal ? { line: `${logged} ${logged === 1 ? "trade" : "trades"} today`, figure: String(logged), words: `${logged === 1 ? "trade" : "trades"} today` } : { line: "Futures, forex and Solana", figure: "–", words: "futures, forex and Solana" },
     money: money.active ? { line: <>{time(spent)} spent this month</>, figure: splitCents(spent)[0], words: "spent this month" } : { line: "Spending, income and subscriptions", figure: "–", words: "spending and income" },
     settings: { line: <>Day ends at {time(dayEnd)}</>, figure: dayEnd, words: "day ends" },
   };
-  const places: { name: PlaceName | "settings"; href: string; label: string; Icon: LucideIcon }[] = [...TRACK_PLACES, { name: "settings", href: "/settings", label: "Settings", Icon: Settings }];
+  const places: { name: PlaceName | "settings"; href: string; label: string; Icon: LucideIcon }[] = [...TRACK_PLACES.map((place) => ({ ...place, href: placeHref(place, tradingSide) })), { name: "settings", href: "/settings", label: "Settings", Icon: Settings }];
   const [sort, ...rest] = places;
 
   return (

@@ -1,4 +1,5 @@
 import { Award, ChartCandlestick, GraduationCap, Inbox, ListChecks, Moon, Repeat, Wallet, type LucideIcon } from "lucide-react";
+import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "trading" | "money";
 
@@ -13,6 +14,11 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "trading", href: "/track/trading", label: "Trading", root: "/track/trading", Icon: ChartCandlestick },
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
 ];
+
+/** Where a place opens. Trading has two pages, and opens on the one that was open last. */
+export function placeHref({ name, href }: { name: string; href: string }, tradingSide: TradingSide): string {
+  return name === "trading" ? journalPath(tradingSide) : href;
+}
 
 /** Which space a page belongs to. On the phone Settings hangs under Track. */
 export function spaceOf(pathname: string): "today" | "track" {

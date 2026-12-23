@@ -448,6 +448,14 @@ async function seedSolana(ago: (days: number) => string) {
     ]),
   );
   createExtensionToken();
+
+  const { addListItem, startSession } = await import("../src/server/services/trading");
+  const { saveTradingDay } = await import("../src/server/services/trading-days");
+  addListItem({ kind: "tag", name: "Rugged", polarity: "mistake", side: "solana" });
+  addListItem({ kind: "tag", name: "Good research", polarity: "positive", side: "solana" });
+  addListItem({ kind: "rule", name: "Sell half at double", side: "solana" });
+  startSession({ side: "solana", mood: 3, plan: "Two tokens at most, small size.", maxTrades: 2 });
+  saveTradingDay({ date: ago(1), side: "solana", comment: "Sold too early, but the size was right." });
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */
@@ -462,8 +470,8 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const { dismissOpenJobs } = await import("../src/server/services/ai-queue-rows");
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
   const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
-  trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", description: "No entries while the candle is still forming." });
-  trading.addListItem({ kind: "rule", name: "Stop never moves away from the entry" });
+  trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", side: "futures_forex", description: "No entries while the candle is still forming." });
+  trading.addListItem({ kind: "rule", name: "Stop never moves away from the entry", side: "futures_forex" });
   const setups = ["Opening range break", "Pullback to VWAP"];
   for (let i = 0; i < 14; i++) {
     const day = ago(i + 1);

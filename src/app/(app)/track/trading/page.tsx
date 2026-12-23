@@ -1,5 +1,5 @@
 import { isMonth } from "@/lib/money";
-import { TRADE_SOURCES } from "@/lib/trading";
+import { LOGGED_SOURCES } from "@/lib/trading";
 import { getJournalView, STATS_RANGES } from "@/server/queries";
 import { JournalView } from "./JournalView";
 
@@ -13,7 +13,7 @@ export default async function TradingPage({ searchParams }: { searchParams: Sear
         backtests: kind === "backtest",
         month: isMonth(month) ? month : undefined,
         range: STATS_RANGES.find((value) => value === days) ?? "90",
-        source: TRADE_SOURCES.find((value) => value === source),
+        source: LOGGED_SOURCES.find((value) => value === source),
         tag: tag || undefined,
         currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : undefined,
       })}

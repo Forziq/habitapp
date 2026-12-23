@@ -190,7 +190,7 @@ export function Cockpit(props: TodayViewData) {
         />
         <div className="flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6">
           {money.active && <SpentToday spent={money} today={today} />}
-          {(trading.active || prop.length > 0) && <TradingStrip trading={trading} prop={prop} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
+          {(trading.active || prop.length > 0 || trading.solana) && <TradingStrip trading={trading} main={trading.active || prop.length > 0} prop={prop} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
           <Quiet allDay={allDay} />
         </div>
       </div>

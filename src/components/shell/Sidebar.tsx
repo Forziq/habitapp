@@ -7,14 +7,16 @@ import type { ReactNode } from "react";
 import { useSearch } from "@/components/Search";
 import { useToast } from "@/components/Toast";
 import { updateSettings } from "@/server/actions/settings";
+import type { TradingSide } from "@/lib/trading";
 import type { ListItem } from "@/server/services/lists";
 import { LayersMark, TodayIcon, TrackIcon } from "./icons";
-import { spaceOf, TRACK_PLACES, type PlaceName } from "./places";
+import { placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
 import { pressField } from "./press";
 
 type Props = {
   counts: { today: number; upcoming: number; toSort: number; habitsDone: number; habitsDue: number; tasks: number };
   lists: ListItem[];
+  tradingSide: TradingSide;
 };
 
 /** On the 76 px rail a name shows beside its icon on hover and focus. */
@@ -27,7 +29,7 @@ const FOOT = "group relative flex h-11 shrink-0 items-center gap-2.5 rounded-fie
  * Desktop navigation on frosted glass: the spaces, and the places of the one that is open, with the lists under
  * Tasks. Folds to a rail of icons below 1280 px. Search, settings and the theme stay at the foot.
  */
-export function Sidebar({ counts, lists }: Props) {
+export function Sidebar({ counts, lists, tradingSide }: Props) {
   const pathname = usePathname()!;
   const openSearch = useSearch();
   const settings = pathname.startsWith("/settings");
@@ -58,7 +60,7 @@ export function Sidebar({ counts, lists }: Props) {
           <div className="mb-1.5 ml-6.5 mt-0.5 flex flex-col gap-0.5 border-l border-edge pl-3 max-wide:hidden">
             {TRACK_PLACES.map(({ name, href, label, root, Icon }) => (
               <div key={name} className="contents">
-                <Place href={href} label={label} figure={figures[name]} current={pathname.startsWith(root)} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
+                <Place href={placeHref({ name, href }, tradingSide)} label={label} figure={figures[name]} current={pathname.startsWith(root)} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
                 {name === "tasks" && pathname.startsWith("/tasks") && (
                   <div className="mb-1 ml-2 flex flex-col gap-0.5 border-l border-edge pl-3">
                     {taskViews.map((view) => <Place key={view.href} href={view.href} label={view.label} figure={view.count || ""} current={pathname === view.href} />)}

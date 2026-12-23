@@ -10,21 +10,40 @@ import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { LOGGED_SOURCES, SOURCE_LABELS, type TagPolarity } from "@/lib/trading";
-import { addListItem, archiveListItem } from "@/server/actions/trading";
-import type { ListKind, TradingLists } from "@/server/services/trading";
+import { journalPath, LOGGED_SOURCES, SIDE_LABELS, SOURCE_LABELS, TRADING_SIDES, type TagPolarity, type TradingSide } from "@/lib/trading";
+import { addListItem, archiveListItem, setListItemSide } from "@/server/actions/trading";
+import type { ListKind, SidedKind, TradingLists } from "@/server/services/trading";
 
 const FORM_ID = "list-item-form";
-type Item = { id: number; name: string; note?: string; archived: boolean; href?: string };
+type Item = { id: number; name: string; note?: string; archived: boolean; href?: string; /** Setups, tags and rules: the side it is for, null for both. */ side?: TradingSide | null };
+/** "both" stands for null, which a radio can't hold. */
+type Use = TradingSide | "both";
+const USE_LABELS: Record<Use, string> = { both: "Both", ...SIDE_LABELS };
+const USES: Use[] = ["both", ...TRADING_SIDES];
 type Adding = { kind: ListKind; polarity?: TagPolarity; title: string };
 
-/** What trades pick from. Archiving hides an item from the pickers; trades that have it keep it. */
-export function ListsView({ lists }: { lists: TradingLists }) {
+const isSided = (kind: ListKind): kind is SidedKind => kind === "setup" || kind === "tag" || kind === "rule";
+
+/** What one side's trades pick from. Archiving hides an item from the pickers; trades that have it keep it. */
+export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLists }) {
   const toast = useToast();
   const [adding, setAdding] = useState<Adding | null>(null);
+  const [moving, setMoving] = useState<{ kind: SidedKind; item: Item } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function move(use: Use) {
+    if (!moving || pending) return;
+    const { kind, item } = moving;
+    startTransition(async () => {
+      const result = await setListItemSide(kind, item.id, use === "both" ? null : use);
+      if (!result.ok) return toast(result.error, { tone: "error" });
+      setMoving(null);
+      toast(use === "both" ? `“${item.name}” is for both` : `“${item.name}” is for ${SIDE_LABELS[use]} only`);
+    });
+  }
 
   function archive(kind: ListKind, item: Item) {
     startTransition(async () => {
@@ -35,14 +54,15 @@ export function ListsView({ lists }: { lists: TradingLists }) {
 
   const tags = (polarity: TagPolarity) => lists.tags.filter((tag) => tag.polarity === polarity);
   const sections: { name: string; note?: string; items: Item[]; add: Adding }[] = [
-    { name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account", title: "Add an account" } },
+    // The wallet is the only account on Solana, and it's in Settings.
+    ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }]),
     { name: "Rules", note: "Mark each one followed or broken on a trade.", items: lists.rules.map((r) => ({ ...r, note: r.description ?? undefined })), add: { kind: "rule", title: "Add a rule" } },
     { name: "Setups", items: lists.setups, add: { kind: "setup", title: "Add a setup" } },
     { name: "Mistakes", items: tags("mistake"), add: { kind: "tag", polarity: "mistake", title: "Add a mistake tag" } },
     { name: "Done well", items: tags("positive"), add: { kind: "tag", polarity: "positive", title: "Add a done well tag" } },
     { name: "Emotions", items: lists.emotions, add: { kind: "emotion", title: "Add an emotion" } },
   ];
-  const [shown, setShown] = useState("Accounts");
+  const [shown, setShown] = useState(sections[0].name);
   const { name, note, items, add } = sections.find((section) => section.name === shown)!;
   const rows = (archived: boolean) =>
     items
@@ -51,8 +71,8 @@ export function ListsView({ lists }: { lists: TradingLists }) {
         <ListRow
           key={item.id}
           title={<span className={archived ? "text-ink-2" : ""}>{item.name}</span>}
-          subtitle={item.note}
-          href={item.href}
+          subtitle={[item.side && `${SIDE_LABELS[item.side]} only`, item.note].filter(Boolean).join(" · ") || undefined}
+          {...(item.side === undefined ? { href: item.href } : { onClick: () => setMoving({ kind: add.kind as SidedKind, item }) })}
           trailing={
             <Button variant="quiet" size="small" disabled={pending} aria-label={`${archived ? "Restore" : "Archive"} ${item.name}`} onClick={() => archive(add.kind, item)}>
               {archived ? "Restore" : "Archive"}
@@ -66,8 +86,8 @@ export function ListsView({ lists }: { lists: TradingLists }) {
   return (
     <div className="flex flex-col gap-6 desk:max-w-180">
       <PageHeader
-        title="Accounts, tags and rules"
-        back={{ href: "/track/trading", label: "Trading" }}
+        title={side === "solana" ? "Tags and rules" : "Accounts, tags and rules"}
+        back={{ href: journalPath(side), label: side === "solana" ? "Solana" : "Trading" }}
         actions={<IconButton label={add.title} onClick={() => setAdding(add)} icon={plus} />}
         desktopActions={<Button size="small" onClick={() => setAdding(add)}>{plus}{add.title}</Button>}
       />
@@ -78,13 +98,21 @@ export function ListsView({ lists }: { lists: TradingLists }) {
       {note && <p className="text-small -mt-3 text-ink-2">{note}</p>}
       {archived.length > 0 && <Section label="Archived"><ListGroup label={`Archived ${name.toLowerCase()}`}>{archived}</ListGroup></Section>}
       <Sheet open={adding !== null} onClose={() => setAdding(null)} title={adding?.title ?? "Add"} primaryAction={{ label: "Add", form: FORM_ID }}>
-        {adding && <AddForm adding={adding} onDone={() => setAdding(null)} />}
+        {adding && <AddForm adding={adding} here={side} onDone={() => setAdding(null)} />}
+      </Sheet>
+      <Sheet open={moving !== null} onClose={() => setMoving(null)} title={moving?.item.name ?? ""} intro="Trades that have it keep it.">
+        {moving && <UsedOn value={moving.item.side ?? "both"} onChange={move} />}
       </Sheet>
     </div>
   );
 }
 
-function AddForm({ adding, onDone }: { adding: Adding; onDone: () => void }) {
+function UsedOn({ value, onChange }: { value: Use; onChange: (use: Use) => void }) {
+  return <SegmentedControl name="used-on" legend="Used for" options={USES.map((use) => ({ value: use, label: USE_LABELS[use] }))} value={value} onChange={onChange} />;
+}
+
+function AddForm({ adding, here, onDone }: { adding: Adding; here: TradingSide; onDone: () => void }) {
+  const [use, setUse] = useState<Use>(here);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
 
@@ -99,6 +127,7 @@ function AddForm({ adding, onDone }: { adding: Adding; onDone: () => void }) {
         name: text("name"),
         ...(adding.polarity && { polarity: adding.polarity }),
         ...(adding.kind === "account" && { source: text("source") as (typeof LOGGED_SOURCES)[number], currency: text("currency") }),
+        ...(isSided(adding.kind) && { side: use === "both" ? null : use }),
         ...(adding.kind === "rule" && text("description") && { description: text("description") }),
       });
       if (!result.ok) return setError(result.error);
@@ -121,6 +150,7 @@ function AddForm({ adding, onDone }: { adding: Adding; onDone: () => void }) {
         </div>
       )}
       {adding.kind === "rule" && <Field id="item-description" name="description" label="What it means (optional)" maxLength={300} autoComplete="off" />}
+      {isSided(adding.kind) && <UsedOn value={use} onChange={setUse} />}
     </form>
   );
 }

@@ -44,7 +44,7 @@ function SessionForm({ session, saving, setSaving, onClose }: { session: Session
     try {
       const uploaded = await upload(shots);
       if (!uploaded.ok) return setError(uploaded.error);
-      const result = await startSession({ date: session.date, mood, bias, plan: plan.trim() || null, maxTrades }, uploaded.images);
+      const result = await startSession({ date: session.date, side: session.side, mood, bias, plan: plan.trim() || null, maxTrades }, uploaded.images);
       if (!result.ok) return setError(result.error);
       onClose();
       pressField();
@@ -77,7 +77,7 @@ function SessionForm({ session, saving, setSaving, onClose }: { session: Session
       </fieldset>
       <Field as="textarea" id="session-plan" label="Plan for the session" rows={3} maxLength={1000} placeholder="What you're waiting for, and what you won't trade" value={plan} onChange={(e) => setPlan(e.target.value)} />
       <PickedShots files={shots} onChange={setShots} />
-      <SegmentedControl name="session-bias" legend="Bias" options={BIASES.map((value) => ({ value, label: BIAS_LABELS[value] }))} value={bias} onChange={setBias} />
+      {session.side !== "solana" && <SegmentedControl name="session-bias" legend="Bias" options={BIASES.map((value) => ({ value, label: BIAS_LABELS[value] }))} value={bias} onChange={setBias} />}
       <fieldset>
         <legend className="text-field-label mb-1.5">Most trades today</legend>
         <div className="flex items-center justify-between gap-3">

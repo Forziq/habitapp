@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Chip } from "@/components/Chip";
-import { formatR, type StatGroup } from "@/lib/trading";
+import { formatR, SOL_CURRENCY, type StatGroup } from "@/lib/trading";
 import { Pnl } from "./shared";
 
 /** One bar per group from a zero line in the middle: gains to the right, losses to the left, always with the amount. */
@@ -26,7 +26,8 @@ export function GroupBars({ rows, currency }: { rows: StatGroup[]; currency: str
               <span className="absolute inset-y-0 left-1/2 w-px bg-ink-3/40" />
               <span className={`absolute inset-y-1 ${row.net < 0 ? "right-1/2 origin-right rounded-l-[4px] bg-danger" : "left-1/2 origin-left rounded-r-[4px] bg-ok"} bar-x ${row.enough ? "" : "opacity-45"}`} style={{ width }} />
             </span>
-            <span className="min-w-20 text-right text-sm">
+            {/* As wide as its longest amount, so the zero lines of all rows meet. */}
+            <span className={`${currency === SOL_CURRENCY ? "min-w-25" : "min-w-20"} text-right text-sm`}>
               <Pnl minor={row.net} currency={currency} />
               {row.avgR !== null && <span className="mono block text-xs leading-5 text-ink-2">{formatR(row.avgR)}</span>}
             </span>

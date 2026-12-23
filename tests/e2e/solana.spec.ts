@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { fakeBackup, fakeList } from "../fake-journal";
 import { WALLET } from "../fixtures/solana/wallet";
 
@@ -9,6 +9,13 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();
 });
+
+/** The switch between the two sides, from the page that's open or from `path`. */
+async function openSide(page: Page, side: string, path?: string) {
+  if (path) await page.goto(path);
+  await page.getByRole("navigation", { name: "Journal" }).getByRole("link", { name: side }).filter({ visible: true }).click();
+  await expect(page.getByRole("navigation", { name: "Journal" }).filter({ visible: true }).getByRole("link", { name: side })).toHaveAttribute("aria-current", "page");
+}
 
 test("a wallet from its address to a trade with notes that outlive a rebuild", async ({ page }) => {
   await page.goto("/settings/solana");
@@ -34,12 +41,21 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await expect(main.getByRole("status").filter({ hasText: "Synced just now" })).toBeVisible({ timeout: 20_000 });
   await expect(main.getByRole("region", { name: "In the journal" })).toContainText("2 trades from 7 transactions");
 
-  // Real money, so they're under Live. Trades from January.
-  await page.goto("/track/trading?source=solana&days=all&month=2026-01");
+  // They have a side of the journal to themselves. The other one is in paper and shows none of them.
+  await page.goto("/track/trading?days=all&month=2026-01");
+  await expect(page.getByText("Paper money")).toBeVisible();
   await expect(page.getByRole("region", { name: "Days" }).getByRole("link", { name: /^T/ })).toHaveCount(0);
-  await page.getByText("Live", { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByText("Real money")).toBeVisible();
-  await page.goto("/track/trading?source=solana&days=all&month=2026-01");
+  await openSide(page, "Solana");
+  await expect(page).toHaveURL(/\/track\/trading\/solana$/);
+  await expect(page.getByText("Paper money")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Still open" }).getByRole("listitem")).toHaveCount(1);
+  // Trading opens on the side that was open last.
+  await page.goto("/track");
+  await page.getByRole("main").getByRole("link", { name: /^Trading/ }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/track\/trading\/solana$/);
+
+  // Trades from January.
+  await page.goto("/track/trading/solana?days=all&month=2026-01");
   const days = page.getByRole("region", { name: "Days" });
   await page.getByRole("button", { name: "Show as a list" }).click();
   await expect(days.getByRole("link", { name: /^T/ })).toHaveCount(2);
@@ -64,18 +80,52 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Remove trade" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await page.waitForURL(/\/track\/trading$/);
+  await page.waitForURL(/\/track\/trading\/solana$/);
   await page.goto("/settings/solana");
   await page.getByRole("button", { name: "Put back" }).click();
   await expect(page.getByText("1 put back")).toBeVisible();
   await page.goto(trade);
   await expect(page.getByText("Sold into strength")).toBeVisible();
 
-  await page.goto("/track/trading?source=solana&days=all");
+  await page.goto("/track/trading/solana?days=all");
   await expect(page.getByRole("region", { name: "Net P&L" })).toContainText("+0.0079 SOL");
-  // Back to paper, where the other tests begin.
-  await page.getByText("Paper", { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByText("Paper money")).toBeVisible();
+});
+
+test("Solana has its own plan, wrap-up and rules", async ({ page }) => {
+  await page.goto("/track/trading/solana");
+  await page.getByRole("button", { name: "Plan the session" }).click();
+  const session = page.getByRole("dialog", { name: "Trading session" });
+  await expect(session.getByText("Bias")).toHaveCount(0);
+  await session.getByLabel("Plan for the session").fill("Two tokens at most");
+  await session.getByRole("button", { name: "Start the session" }).click();
+  await expect(page.getByRole("region", { name: "Today's session" })).toContainText("Two tokens at most");
+  await page.getByRole("button", { name: "No trades today" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "No setup" }).click();
+  await expect(page.getByRole("region", { name: "Wrap-up" })).toContainText("No trades: no setup");
+
+  await page.goto("/track/trading/lists?side=solana");
+  await page.getByRole("button", { name: "Add a rule" }).filter({ visible: true }).first().click();
+  const adding = page.getByRole("dialog", { name: "Add a rule" });
+  await adding.getByLabel("Name").fill("Never average down");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  const rule = page.getByRole("button", { name: /^Never average down/ });
+  await expect(rule).toContainText("Solana only");
+
+  await openSide(page, "Futures & forex", "/track/trading/solana");
+  await expect(page.getByText("Two tokens at most")).toHaveCount(0);
+  await expect(page.getByText("No trades: no setup")).toHaveCount(0);
+  await page.goto("/track/trading/lists");
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await expect(rule).toHaveCount(0);
+
+  // For both, it shows on this side too.
+  await page.goto("/track/trading/lists?side=solana");
+  await rule.click();
+  await page.getByRole("dialog").getByText("Both", { exact: true }).click();
+  await expect(page.getByText("“Never average down” is for both")).toBeVisible();
+  await page.goto("/track/trading/lists");
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  await expect(rule).toBeVisible();
 });
 
 test("the old journal comes in, every trade is compared, and the extension gets its token", async ({ page, request }) => {

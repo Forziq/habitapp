@@ -16,7 +16,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { capitalise, fullDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
-import { DETAIL_LABELS, formatPnl, formatSol, KIND_LABELS, SOURCE_LABELS, toMinor, tradeName, type RuleResult } from "@/lib/trading";
+import { DETAIL_LABELS, formatPnl, formatSol, journalPath, KIND_LABELS, sideOf, SOURCE_LABELS, toMinor, tradeName, type RuleResult } from "@/lib/trading";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
@@ -43,7 +43,7 @@ export function TradeDetail({ trade, lists }: Props) {
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   // An old backtest isn't in the journal's last 30 days, so back goes to the backtests.
-  const journal = trade.kind === "backtest" ? "/track/trading?kind=backtest" : "/track/trading";
+  const journal = trade.kind === "backtest" ? "/track/trading?kind=backtest" : journalPath(sideOf(trade.source));
 
   // Without its details nobody knows yet whether it was closed.
   const open = trade.open && trade.missing.length === 0;
@@ -61,7 +61,7 @@ export function TradeDetail({ trade, lists }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={tradeName(trade, "Trade")}
-        back={{ href: journal, label: "Trading" }}
+        back={{ href: journal, label: trade.solana ? "Solana" : "Trading" }}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{fullDate(trade.day)}{trade.entryTime && <>, <span className="mono">{trade.entryTime}</span></>} · {SOURCE_LABELS[trade.source]}</span>
@@ -207,7 +207,7 @@ function Marks({ trade, lists }: { trade: TradeView; lists: TradingLists }) {
       <Section label="Rules" aside={broken > 0 && <Badge tone="danger">{broken} broken</Badge>} className="max-desk:order-5">
         <Card className="flex flex-col divide-y divide-line px-5 py-1">
           {ruleNames.length === 0 ? (
-            <p className="py-4 text-sm text-ink-2">Add your rules under Accounts, tags and rules to mark them here.</p>
+            <p className="py-4 text-sm text-ink-2">Add your rules under {trade.solana ? "Tags and rules" : "Accounts, tags and rules"} to mark them here.</p>
           ) : (
             ruleNames.map((rule) => (
               <div key={rule} className="py-4">

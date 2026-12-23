@@ -10,7 +10,7 @@ import { Ring } from "@/components/Ring";
 import { StatTile } from "@/components/StatTile";
 import { dayMonth, instantParts } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
-import { formatPnl, formatR, formatSol, MIN_GROUP, minorPerUnit, toMinor, type CurvePoint, type TradingStats } from "@/lib/trading";
+import { formatPnl, formatR, MIN_GROUP, minorPerUnit, type CurvePoint, type TradingStats } from "@/lib/trading";
 import { rememberStats } from "@/server/actions/trading";
 import type { StatsRange } from "@/server/queries";
 import type { StatsResult } from "@/server/services/trading";
@@ -19,18 +19,29 @@ import { RBars } from "./RBars";
 import { Pnl } from "./shared";
 
 /** Under this many trades a rate says more about luck than about trading. */
-const ENOUGH = 10;
+export const ENOUGH = 10;
 
-const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
+export const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
 
-type Props = {
-  data: StatsResult;
-  /** As it was left on this device. */
-  startsOpen: boolean;
+type RangeProps = {
   range: StatsRange;
   /** What can be picked, and what each is called. One: nothing to pick. */
   ranges: { value: StatsRange; label: string }[];
   onRange: (range: StatsRange) => void;
+};
+
+export function RangeChips({ range, ranges, onRange }: RangeProps) {
+  return (
+    <div role="group" aria-label="Stats for" className="flex flex-wrap gap-2">
+      {ranges.map(({ value, label }) => <Chip key={value} selected={value === range} onClick={() => onRange(value)}>{label}</Chip>)}
+    </div>
+  );
+}
+
+type Props = RangeProps & {
+  data: StatsResult;
+  /** As it was left on this device. */
+  startsOpen: boolean;
   /** "paper", "live" or "backtest" */
   word: string;
 };
@@ -60,9 +71,7 @@ export function Stats({ data, startsOpen, range, ranges, onRange, word }: Props)
       {open && (
         <div id="trading-stats" className="flex flex-col gap-4">
           {ranges.length > 1 && (
-            <div role="group" aria-label="Stats for" className="flex flex-wrap gap-2">
-              {ranges.map(({ value, label }) => <Chip key={value} selected={value === range} onClick={() => onRange(value)}>{label}</Chip>)}
-            </div>
+            <RangeChips range={range} ranges={ranges} onRange={onRange} />
           )}
           {some ? (
             <Figures data={data} currency={currency} label={ranges.find((one) => one.value === range)?.label ?? "all"} />
@@ -83,7 +92,7 @@ export function Stats({ data, startsOpen, range, ranges, onRange, word }: Props)
 }
 
 function Figures({ data, currency, label }: { data: StatsResult; currency: string; label: string }) {
-  const { stats, solana, needDetails } = data;
+  const { stats, needDetails } = data;
   const { overall, curve } = stats;
   const thin = overall.trades < ENOUGH;
   const rates: { label: string; note: string; figure: ReactNode }[] = [
@@ -97,7 +106,6 @@ function Figures({ data, currency, label }: { data: StatsResult; currency: strin
     { name: "Hour", rows: stats.byHour },
     { name: "Felt", rows: stats.byEmotion },
     { name: "Mood", rows: stats.byMood },
-    ...(solana ? [{ name: "Held", rows: solana.byHold }, { name: "Token’s age", rows: solana.byAge }, { name: "Bought on", rows: solana.byVenue }] : []),
   ];
   return (
     <>
@@ -106,17 +114,8 @@ function Figures({ data, currency, label }: { data: StatsResult; currency: strin
           <h3 className="eyebrow text-ink-2!">Net, {label}</h3>
           <Pnl minor={overall.net} currency={currency} className="text-[2rem] leading-tight tracking-[-0.03em]" />
           {overall.pips !== null && <p className="mono text-sm text-ink-2">{formatPips(overall.pips)} in forex</p>}
-          {solana?.eurNet && <p className="mono text-sm text-ink-2">{formatPnl(toMinor(solana.eurNet), "EUR")}</p>}
           {thin ? (
-            <div className="mt-4 flex items-center gap-4">
-              <Ring node part={overall.trades / ENOUGH} label={`${overall.trades} of ${ENOUGH} trades`} className="size-20">
-                <span className="mono font-medium">{overall.trades}/{ENOUGH}</span>
-              </Ring>
-              <div>
-                <h4 className="font-semibold">Not enough trades yet</h4>
-                <p className="text-small text-ink-2">Rates start at {ENOUGH}.</p>
-              </div>
-            </div>
+            <TooFew trades={overall.trades} />
           ) : (
             <dl className="mt-auto divide-y divide-line border-t border-line max-desk:hidden">
               {rates.map((rate) => (
@@ -145,7 +144,6 @@ function Figures({ data, currency, label }: { data: StatsResult; currency: strin
       </section>
       <p className="text-small text-ink-2">
         After fees. Under {MIN_GROUP} trades in a group is too few to judge.
-        {solana && Number(solana.otherFees) > 0 && ` Another ${formatSol(Number(solana.otherFees))} went on failed attempts and reclaiming deposits.`}
         {stats.open > 0 && ` ${stats.open} without a P&L, not counted.`}
         {needDetails > 0 && ` ${needDetails} ${needDetails === 1 ? "needs" : "need"} details, not counted.`}
       </p>
@@ -154,7 +152,7 @@ function Figures({ data, currency, label }: { data: StatsResult; currency: strin
 }
 
 /** The running total, trade by trade. */
-function NetCurve({ curve, currency }: { curve: CurvePoint[]; currency: string }) {
+export function NetCurve({ curve, currency }: { curve: CurvePoint[]; currency: string }) {
   const day = (point: CurvePoint) => dayMonth(instantParts(new Date(point.at).toISOString()).date);
   const unit = minorPerUnit(currency);
   const last = curve[curve.length - 1];
@@ -175,7 +173,7 @@ function NetCurve({ curve, currency }: { curve: CurvePoint[]; currency: string }
 }
 
 /** Trades that kept the rules marked on them against those that broke one. */
-function Rules({ stats: { byRules, brokenRules }, currency }: { stats: TradingStats; currency: string }) {
+export function Rules({ stats: { byRules, brokenRules }, currency }: { stats: TradingStats; currency: string }) {
   const broken = byRules.find((group) => group.key === "broken");
   const enough = byRules.length === 2 && byRules.every((group) => group.enough);
   return (
@@ -205,5 +203,20 @@ function Rules({ stats: { byRules, brokenRules }, currency }: { stats: TradingSt
         </>
       )}
     </section>
+  );
+}
+
+/** In place of rates, until there are enough trades for them. */
+export function TooFew({ trades }: { trades: number }) {
+  return (
+    <div className="mt-4 flex items-center gap-4">
+      <Ring node part={trades / ENOUGH} label={`${trades} of ${ENOUGH} trades`} className="size-20">
+        <span className="mono font-medium">{trades}/{ENOUGH}</span>
+      </Ring>
+      <div>
+        <h3 className="font-semibold">Not enough trades yet</h3>
+        <p className="text-small text-ink-2">Rates start at {ENOUGH}.</p>
+      </div>
+    </div>
   );
 }
