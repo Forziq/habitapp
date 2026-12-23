@@ -41,6 +41,7 @@ import type { OldTrade } from "@/lib/solana/parity";
 import type { Capture, Pass } from "@/lib/extension/captures";
 import type { StoredConfig } from "@/lib/extension/config";
 import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
+import { DRAWDOWN_KINDS, PROP_STAGES } from "@/lib/prop-firm";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
@@ -355,6 +356,30 @@ export const classSeries = sqliteTable("class_series", {
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
+/** Something that counts towards a module's grade (§4). Weight and mark are hundredths of a percent. */
+export const assessments = sqliteTable(
+  "assessments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** The module's code, or its title when it has none, as on assignments. */
+    module: text("module").notNull(),
+    name: text("name").notNull(),
+    weight: integer("weight").notNull(),
+    /** null: not marked yet. */
+    mark: integer("mark"),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("assessments_module_idx").on(t.module)],
+);
+
+/** The grade aimed for in a module, in hundredths of a percent. No row: a pass. */
+export const gradeTargets = sqliteTable("grade_targets", {
+  module: text("module").primaryKey(),
+  target: integer("target").notNull(),
+});
+
 /** The college's calendar link the timetable follows. At most one isn't deleted. */
 export const classLinks = sqliteTable("class_links", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -655,6 +680,31 @@ export const tradingAccounts = sqliteTable("trading_accounts", {
   currency: text("currency").notNull().default("USD"),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
+});
+
+/** The prop firm's rules for a trading account, as Egor copied them from the firm's page. Amounts in the account's minor units. */
+export const propAccounts = sqliteTable("prop_accounts", {
+  accountId: integer("account_id")
+    .primaryKey()
+    .references(() => tradingAccounts.id),
+  firm: text("firm").notNull(),
+  stage: text("stage", { enum: PROP_STAGES }).notNull(),
+  sizeMinor: integer("size_minor").notNull(),
+  targetMinor: integer("target_minor"),
+  dailyLossMinor: integer("daily_loss_minor"),
+  drawdownMinor: integer("drawdown_minor").notNull(),
+  drawdownKind: text("drawdown_kind", { enum: DRAWDOWN_KINDS }).notNull(),
+  /** A trailing floor stops rising at this balance. null: never. */
+  floorStopsMinor: integer("floor_stops_minor"),
+  consistencyPercent: integer("consistency_percent"),
+  payoutDates: text("payout_dates", { mode: "json" }).$type<string[]>().notNull().default([]),
+  /** Trades count from this day of the firm's. */
+  startedOn: text("started_on").notNull(),
+  /** When the firm's day begins, in Dublin: the daily limit starts again then. */
+  dayStartsAt: text("day_starts_at").notNull().default("23:00"),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
 /** What the trade was: a named setup ("Opening range break"). */
@@ -1412,7 +1462,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1447,6 +1497,8 @@ export type SolanaEvent = typeof solanaEvents.$inferSelect;
 export type SolanaImport = typeof solanaImports.$inferSelect;
 export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
+export type PropAccountRow = typeof propAccounts.$inferSelect;
+export type Assessment = typeof assessments.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;

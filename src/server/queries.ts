@@ -7,6 +7,7 @@ import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
 import { addMonths, monthRange } from "@/lib/money";
+import { averageOf } from "@/lib/grades";
 import { momentOf } from "@/lib/schedule";
 import { LOGGED_SOURCES, TRADE_SOURCES, type TradeSource } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
@@ -19,6 +20,8 @@ import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { getCockpit } from "@/server/services/cockpit";
+import { getGrades, listGrades } from "@/server/services/grades";
+import { getTradingAccount, listPropAccounts } from "@/server/services/prop-firms";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
@@ -44,7 +47,7 @@ import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
-import { getTrade, getTradingStats, linkableTrades, tradingLists, tradingToday } from "@/server/services/trading";
+import { getTrade, getTradingStats, listTrades, linkableTrades, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays } from "@/server/services/trading-days";
 
 /** Before any trade: the "All" range. */
@@ -211,6 +214,7 @@ export async function getJournalView({ backtests, month: asked, range, source: m
     stats: getTradingStats({ from: statsFrom, to: range === "month" && !backtests ? end : today, source, kind, tag, currency }),
     lists: tradingLists(),
     sources,
+    propAccounts: backtests ? [] : listPropAccounts(),
     solana: solanaStatus(),
     news: storedNews(),
     newsFilter: s.newsFilter,
@@ -250,6 +254,42 @@ export async function getTradeView(id: number) {
 export async function getTradeImportView() {
   const { settings: s } = await getAppContext();
   return { mode: s.tradingMode, templates: listTradeTemplates(), accounts: tradingLists().accounts, imports: recentImports() };
+}
+
+/** How many of an account's latest trades its page shows. */
+const ACCOUNT_TRADES = 5;
+
+export async function getAccountView(accountId: number) {
+  const { settings: s, today } = await getAppContext();
+  try {
+    const account = getTradingAccount(accountId);
+    return {
+      today,
+      mode: s.tradingMode,
+      account,
+      trades: listTrades({ from: EVERYTHING_FROM, accountId, limit: ACCOUNT_TRADES }).trades,
+      lists: tradingLists(),
+    };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
+}
+export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
+
+export async function getGradesView() {
+  await requireUser();
+  return { modules: listGrades() };
+}
+
+export async function getGradeModuleView(module: string) {
+  await requireUser();
+  try {
+    return { module: getGrades(module) };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
 }
 
 export async function getTradingListsView() {
@@ -345,6 +385,7 @@ export async function getTrackView() {
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
     wake: wakeWeek().next,
     trading: tradingToday(),
+    grades: averageOf(listGrades()),
     money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7)).total },
   };
 }

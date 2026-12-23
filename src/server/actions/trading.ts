@@ -5,6 +5,7 @@ import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import { keepStatsOpen } from "@/server/stats-fold";
 import { sizingStart, type SizingStart } from "@/server/services/position-size";
+import { removePropRules, savePropRules, type PropInput } from "@/server/services/prop-firms";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
@@ -99,6 +100,14 @@ export async function addListItem(input: Parameters<typeof trading.addListItem>[
 
 export async function archiveListItem(kind: trading.ListKind, itemId: number, archived: boolean): Promise<ActionResult> {
   return runService(() => trading.archiveListItem(kind, itemId, archived));
+}
+
+export async function saveFirmRules(accountId: number, input: PropInput): Promise<ActionResult> {
+  return runService(() => savePropRules(accountId, input));
+}
+
+export async function removeFirmRules(accountId: number, removed: boolean): Promise<ActionResult> {
+  return runService(() => removePropRules(accountId, removed));
 }
 
 export async function previewImport(input: tradeImport.ImportInput): Promise<ActionResult<tradeImport.ImportPreview>> {
