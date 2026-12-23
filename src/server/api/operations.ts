@@ -571,7 +571,8 @@ const totalsOutput = z.object({
 const importOutput = z.object({
   importedAt: z.string(),
   backupAt: z.string().describe("When the backup was made."),
-  moved: z.object({ reflections: movedOutput, tags: movedOutput, ruleResults: movedOutput, corrections: movedOutput, screenshots: movedOutput }).describe("How many the old journal had, and how many are on their trade here."),
+  moved: z.object({ reflections: movedOutput, tags: movedOutput, ruleResults: movedOutput, corrections: movedOutput, screenshots: movedOutput }).describe("For the wallet that is shown now: how many the old journal had, and how many are on their trade here."),
+  otherWallets: z.array(z.string()).describe("Other wallets of the backup whose trades aren't in yet, by short address. One comes in when Egor changes to it in Settings and syncs."),
   comparison: z
     .object({
       listAddedAt: z.string(),

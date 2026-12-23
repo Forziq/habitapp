@@ -31,7 +31,7 @@ export function OldJournal({ old }: { old: ImportStatus | null }) {
       </Section>
     );
   }
-  const { moved, comparison } = old;
+  const { moved, comparison, otherWallets } = old;
   // The screenshots don't come with a sync: a script copies them.
   const waiting = Object.entries(moved).some(([key, one]) => key !== "screenshots" && one.here < one.old);
   return (
@@ -40,6 +40,11 @@ export function OldJournal({ old }: { old: ImportStatus | null }) {
         <Row>
           <RowLabel title={`Backup of ${day(old.backupAt)}`} note={`Brought in ${day(old.importedAt)}`} />
         </Row>
+        {otherWallets.map((address) => (
+          <Row key={address}>
+            <RowLabel title={<>Another wallet, <span className="mono">{address}</span></>} note="Change to it above and sync, if you want its trades too" />
+          </Row>
+        ))}
         {(Object.keys(MOVED) as (keyof typeof MOVED)[]).filter((key) => moved[key].old > 0).map((key) => <MovedRow key={key} title={MOVED[key]} {...moved[key]} />)}
         <Row>
           <RowLabel title="Compare the trades" note={comparison ? `List added ${day(comparison.listAddedAt)}` : "With the CSV from its Trades page"} />

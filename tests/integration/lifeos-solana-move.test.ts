@@ -104,6 +104,20 @@ describe("bringing the old journal in", () => {
     expect(importStatus()!.moved.reflections.here).toBe(2);
   });
 
+  it("counts for the wallet that is shown, and names one that hasn't come in", async () => {
+    const backup = fakeBackup();
+    const older = { ...backup.tables.wallets[0], id: "55555555-5555-4555-8555-555555555555", address: OPEN.mint, activatedAt: "2025-01-01T00:00:00.000Z" };
+    backup.tables.wallets.unshift(older);
+    backup.tables.corrections.push({ ...correction(3, "VOID", { positionKey: keyIn(older.id, CLOSED) }), walletId: older.id });
+    bring(backup);
+    await sync();
+    expect(activeWallet()!.address).toBe(WALLET);
+    expect(importStatus()).toMatchObject({ moved: { corrections: { old: 1, here: 1 } }, otherWallets: [`${OPEN.mint.slice(0, 4)}…${OPEN.mint.slice(-4)}`] });
+    // Changed to, it has its own count.
+    saveWallet({ address: older.address, from: null });
+    expect(importStatus()).toMatchObject({ moved: { corrections: { old: 1, here: 0 }, reflections: { old: 0 } }, otherWallets: [] });
+  });
+
   it("applies the corrections, with the notes of a removed trade kept for when it comes back", async () => {
     const backup = fakeBackup();
     const sale = loadFixture("sell_pumpswap").signature;

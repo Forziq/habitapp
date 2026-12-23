@@ -1,8 +1,9 @@
 // The move from the old Solana journal (§10): its backup, its screenshots, and whether everything is here.
-import { eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { emotions, ruleResults, setups, solanaCounterparties, solanaImports, solanaPeriodReviews, solanaReflections, solanaTransactions, solanaWallets, tradeTagLinks, tradeTags, trades, tradingDays, tradingRules, type SolanaImport } from "@/db/schema";
+import { shortAddress } from "@/lib/solana/address";
 import { BackupError, dailyComment, oldCoachReview, readBackup, ruleDescription, withWalletIds, type BackupTables } from "@/lib/solana/backup";
 import { compareTrades, FiguresError, readOldTrades, type Comparison } from "@/lib/solana/parity";
 import { env } from "@/server/env";
@@ -126,13 +127,16 @@ export type ImportStatus = {
   importedAt: string;
   /** When the backup was made. */
   backupAt: string;
+  /** Of the wallet that is shown now. */
   moved: { reflections: Moved; tags: Moved; ruleResults: Moved; corrections: Moved; screenshots: Moved };
+  /** Other wallets of the backup whose history hasn't been brought in. Short addresses. */
+  otherWallets: string[];
   /** The trades side by side, once the old journal's list is here. */
   comparison: (Comparison & { listAddedAt: string }) | null;
 };
 
 /** Looks each of the backup's rows up on its trade: what counts is what is there, not what was put there. */
-function movedRows({ backup: { tables }, lists, done, shots }: SolanaImport): ImportStatus["moved"] {
+function movedRows({ backup: { tables }, lists, done, shots }: SolanaImport, walletId: string): ImportStatus["moved"] {
   const db = getDb();
   const placed = new Set(done);
   const tradeIds = new Map(db.select({ id: trades.id, key: trades.positionKey }).from(trades).where(isNotNull(trades.positionKey)).all().map((trade) => [trade.key!, trade.id]));
@@ -140,24 +144,28 @@ function movedRows({ backup: { tables }, lists, done, shots }: SolanaImport): Im
   const tagged = new Set(db.select().from(tradeTagLinks).all().map((row) => `${row.tradeId} ${row.tagId}`));
   const ruled = new Set(db.select().from(ruleResults).all().map((row) => `${row.tradeId} ${row.ruleId} ${row.result}`));
   const count = <T>(rows: T[], isHere: (row: T) => boolean): Moved => ({ old: rows.length, here: rows.filter(isHere).length });
+  const own = <T extends { positionKey: string }>(rows: T[]) => rows.filter((row) => row.positionKey.startsWith(`${walletId}:`));
   return {
-    reflections: count(tables.reflections, (row) => reflected.has(row.positionKey)),
-    tags: count(tables.reflection_tags, (row) => tagged.has(`${tradeIds.get(row.positionKey)} ${lists[row.tagId]}`)),
-    ruleResults: count(tables.rule_results, (row) => ruled.has(`${tradeIds.get(row.positionKey)} ${lists[row.ruleId]} ${row.result}`)),
-    corrections: count([...tables.corrections.map((row) => row.id), ...tables.sol_allocations.map(claimId)], (id) => placed.has(id)),
-    screenshots: count(tables.screenshots, (row) => row.id in shots),
+    reflections: count(own(tables.reflections), (row) => reflected.has(row.positionKey)),
+    tags: count(own(tables.reflection_tags), (row) => tagged.has(`${tradeIds.get(row.positionKey)} ${lists[row.tagId]}`)),
+    ruleResults: count(own(tables.rule_results), (row) => ruled.has(`${tradeIds.get(row.positionKey)} ${lists[row.ruleId]} ${row.result}`)),
+    corrections: count([...tables.corrections.filter((row) => row.walletId === walletId).map((row) => row.id), ...own(tables.sol_allocations).map(claimId)], (id) => placed.has(id)),
+    screenshots: count(own(tables.screenshots), (row) => row.id in shots),
   };
 }
 
 export function importStatus(): ImportStatus | null {
   const row = backupRow();
   if (!row) return null;
-  const wallet = activeWallet();
+  const wallet = activeWallet()!;
+  const others = row.backup.tables.wallets.filter(({ id }) => id !== wallet.id).map(({ id }) => id);
+  const waiting = getDb().select({ address: solanaWallets.address }).from(solanaWallets).where(and(inArray(solanaWallets.id, others), eq(solanaWallets.backfillComplete, false))).all();
   return {
     importedAt: row.createdAt.toISOString(),
     backupAt: row.backup.createdAt,
-    moved: movedRows(row),
-    comparison: row.figures && wallet ? { ...compareTrades(row.figures, positionFigures(wallet.id)), listAddedAt: row.figuresAt!.toISOString() } : null,
+    moved: movedRows(row, wallet.id),
+    otherWallets: waiting.map(({ address }) => shortAddress(address)),
+    comparison: row.figures ? { ...compareTrades(row.figures, positionFigures(wallet.id)), listAddedAt: row.figuresAt!.toISOString() } : null,
   };
 }
 
