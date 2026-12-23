@@ -118,7 +118,7 @@ export function setupById(setupId: number | null): Named | null {
 // Screenshots and comments ---------------------------------------------------------------------
 
 /** What a screenshot or comment belongs to. */
-export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number };
+export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number } | { sessionId: number };
 
 export type Screenshot = { id: number; key: string; width: number; height: number; note: string | null; after: boolean } & ImageLinks;
 export type Comment = { id: number; body: string; createdAt: string };
@@ -134,7 +134,8 @@ const newImages = z.array(newImage).max(20, "Add at most 20 screenshots at a tim
 
 function ownedBy(owner: JournalOwner) {
   if ("tradeId" in owner) return eq(tradeScreenshots.tradeId, owner.tradeId);
-  return "planId" in owner ? eq(tradeScreenshots.planId, owner.planId) : eq(tradeScreenshots.dayId, owner.dayId);
+  if ("planId" in owner) return eq(tradeScreenshots.planId, owner.planId);
+  return "dayId" in owner ? eq(tradeScreenshots.dayId, owner.dayId) : eq(tradeScreenshots.sessionId, owner.sessionId);
 }
 
 export function screenshotsOf(owner: JournalOwner): Screenshot[] {

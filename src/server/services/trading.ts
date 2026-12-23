@@ -237,6 +237,8 @@ export type SessionView = {
   maxTrades: number | null;
   mood: number | null;
   trades: number;
+  /** Charts from before trading. The wrap-up has its own. */
+  screenshots: Screenshot[];
 };
 
 const hhmm = (at: Date) => {
@@ -674,7 +676,7 @@ export function addScreenshot(tradeId: number, image: NewImage): void {
 
 export const screenshotNoteInput = z.strictObject({ id, note: z.string().trim().max(500) });
 
-/** Egor's comment on one screenshot of a trade, a plan or a day. Empty clears it. App only. */
+/** Egor's comment on one screenshot of a trade, a plan, a session or a day. Empty clears it. App only. */
 export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): void {
   const { id: screenshotId, note } = parseInput(screenshotNoteInput, input);
   getDb().transaction(() => {
@@ -686,6 +688,7 @@ export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): v
     if (row.tradeId) requestReview(row.tradeId);
     else if (row.planId) planScreenshotNoted(row.planId);
     else if (row.dayId) requeueJobRow("review_day", "trading_days", row.dayId);
+    else if (row.sessionId) dayChanged(getDb().select({ date: tradingSessions.date }).from(tradingSessions).where(eq(tradingSessions.id, row.sessionId)).get()!.date);
   });
 }
 
@@ -757,6 +760,7 @@ function sessionView(date: string, row: TradingSession | undefined): SessionView
     maxTrades: row?.maxTrades ?? null,
     mood: row?.mood ?? null,
     trades: tradesOn(date),
+    screenshots: row ? screenshotsOf({ sessionId: row.id }) : [],
   };
 }
 
@@ -765,18 +769,22 @@ export function getSession(date?: string): SessionView {
   return sessionView(day, getDb().select().from(tradingSessions).where(eq(tradingSessions.date, day)).get());
 }
 
-/** Starts or updates a trading day's session: plan, bias, max trades and the mood tap. */
-export function startSession(input: SessionInput): SessionView {
+/** Starts or updates a trading day's session: plan, bias, max trades and the mood tap. images: uploaded in the app. */
+export function startSession(input: SessionInput, images: NewImage[] = []): SessionView {
   const { date, ...fields } = parseInput(sessionInput, input);
   const day = date ?? tradingDay(new Date());
   const values = defined(fields);
-  const row = getDb()
-    .insert(tradingSessions)
-    .values({ date: day, ...values, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: tradingSessions.date, set: { ...values, updatedAt: new Date() } })
-    .returning()
-    .get();
-  return sessionView(day, row);
+  return getDb().transaction(() => {
+    const row = getDb()
+      .insert(tradingSessions)
+      .values({ date: day, ...values, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: tradingSessions.date, set: { ...values, updatedAt: new Date() } })
+      .returning()
+      .get();
+    attachImages({ sessionId: row.id }, images);
+    if (images.length > 0) dayChanged(day);
+    return sessionView(day, row);
+  });
 }
 
 export type TradingToday = {

@@ -8,7 +8,7 @@ import { POST as uploadMedia } from "@/app/api/media/upload/route";
 import { getDb } from "@/db/client";
 import { activityLog, aiJobs, settings, trades, users } from "@/db/schema";
 import { uploadUrl } from "@/server/media-links";
-import { completeJob, dismissJob, getJob, listQueue } from "@/server/services/ai-queue";
+import { completeJob, dismissJob, getJob, jobImages, listQueue } from "@/server/services/ai-queue";
 import { addPlanComment, addPlanScreenshot, createPlan, deletePlan, getPlan, keepWaiting, listPlans, openPlans, updatePlan } from "@/server/services/trade-plans";
 import { getTradingDay, journalDays, saveTradingDay } from "@/server/services/trading-days";
 import { commitImport } from "@/server/services/trade-import";
@@ -202,6 +202,29 @@ describe("days", () => {
     // Fields left out stay as they are.
     expect(saveTradingDay({ date: FRIDAY, noTradesReason: "order_not_filled" }).wrapUp).toMatchObject({ comment: "Didn't chase it.", noTradesReason: "order_not_filled" });
     expect(getTradingStats().stats.overall.trades).toBe(0);
+  });
+
+  it("keep the charts from before trading with the session, for the day's review too", async () => {
+    const before = image();
+    expect(startSession({ date: FRIDAY }, [before]).screenshots).toMatchObject([{ key: before.key }]);
+    // Words saved later leave them be, and nothing is reviewed before the day is wrapped up.
+    expect(startSession({ date: FRIDAY, plan: "Only the retest." }).screenshots).toHaveLength(1);
+    expect(getTradingDay(FRIDAY).wrapUp).toBeNull();
+    expect(openJobs()).toHaveLength(0);
+
+    const after = image();
+    const day = saveTradingDay({ date: FRIDAY, comment: "Patient." }, [after]);
+    expect(day.wrapUp?.screenshots).toMatchObject([{ key: after.key }]);
+    const job = getDb().select().from(aiJobs).where(eq(aiJobs.type, "review_day")).get()!;
+    expect(jobImages(getJob(job.id))).toEqual([before.key, after.key]);
+
+    // A comment on one, or another chart, asks for the review again.
+    const [shot] = day.session.screenshots;
+    dismissJob(job.id);
+    setScreenshotNote({ id: shot.id, note: "The level" });
+    expect(getTradingDay(FRIDAY)).toMatchObject({ session: { screenshots: [{ note: "The level" }] }, wrapUp: { reviewQueued: true } });
+    expect(removeScreenshot(shot.id)).toEqual({ key: before.key });
+    expect(getSession(FRIDAY).screenshots).toEqual([]);
   });
 
   it("need something to save, and a reason only without trades", () => {
@@ -400,6 +423,47 @@ describe("over MCP and REST", () => {
     const response = await uploadMedia(new Request(`http://localhost:3000${uploadUrl(target)}`, { method: "POST", body: new Uint8Array(await png()) }));
     return { status: response.status, body: await response.json() };
   };
+
+  it("gives Claude a link that adds a picture where it was made for, and nowhere else", async () => {
+    const trade = createTrade({ instrument: "MES", direction: "long" });
+    const made = createPlan({ instrument: "EURUSD" });
+    const client = await mcpClient(newToken("write"));
+    const ask = async (args: object) => {
+      const said = (await client.callTool({ name: "add_trading_screenshot", arguments: args as Record<string, unknown> })) as { isError?: boolean; content: { text: string }[] };
+      return said.isError ? said.content[0].text : JSON.parse(said.content[0].text);
+    };
+    const send = async (url: string, body: BodyInit) => uploadMedia(new Request(url, { method: "POST", body }));
+    const bytes = new Uint8Array(await png());
+
+    const link = await ask({ to: "session" });
+    expect(link).toMatchObject({ minutes: 10, addsTo: `the session of ${TODAY}` });
+    // The link alone adds nothing.
+    expect(getSession(TODAY).screenshots).toEqual([]);
+    expect((await send(link.url, bytes)).status).toBe(200);
+    expect((await send(link.url, bytes)).status).toBe(200);
+    expect(getSession(TODAY).screenshots).toHaveLength(2);
+    expect(getTradingDay(TODAY).wrapUp).toBeNull();
+
+    expect((await send((await ask({ to: "wrap_up", date: FRIDAY })).url, bytes)).status).toBe(200);
+    expect(getTradingDay(FRIDAY).wrapUp).toMatchObject({ screenshots: [{}], reviewQueued: true });
+    expect((await send((await ask({ to: "trade", id: trade.id })).url, bytes)).status).toBe(200);
+    expect(getTrade(trade.id).screenshots).toHaveLength(1);
+    expect((await send((await ask({ to: "plan", id: made.id, after: true })).url, bytes)).status).toBe(200);
+    expect(getPlan(made.id).screenshots).toMatchObject([{ after: true }]);
+
+    // Not a picture, a changed link, and one that has run out.
+    expect((await send(link.url, "hello")).status).toBe(400);
+    expect((await send(link.url.replace(TODAY, FRIDAY), bytes)).status).toBe(403);
+    vi.setSystemTime(Date.now() + 12 * 60_000);
+    expect((await send(link.url, bytes)).status).toBe(403);
+    expect(getSession(TODAY).screenshots).toHaveLength(2);
+
+    expect(await ask({ to: "trade" })).toBe("Give the trade's id.");
+    expect(await ask({ to: "trade", id: 999 })).toMatch(/Unknown/);
+    expect(await ask({ to: "session", date: "2099-01-01" })).toBe("That day is in the future.");
+    expect((await rest("POST", "/trading/screenshots", { token: newToken("read"), body: { to: "session" } })).status).toBe(403);
+    expect(getDb().select().from(activityLog).all().map((entry) => entry.summary)).toContain(`Opened an upload link for the session of ${TODAY}`);
+  });
 
   it("shows Claude the screenshots of plans, their trades and days", async () => {
     const { key, width, height } = (await upload({ kind: "journal" })).body;

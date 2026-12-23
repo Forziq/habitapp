@@ -1,7 +1,12 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { dayFor } from "../../src/lib/day";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { png } from "./helpers";
 
 const BASE = "http://localhost:3100";
 
@@ -105,6 +110,25 @@ test.describe.serial("integrations", () => {
     } finally {
       await client.close();
     }
+  });
+
+  test("Claude can add a screenshot to the day's session, with the command it is told", async ({ page }) => {
+    const client = new Client({ name: "e2e", version: "1.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { requestInit: { headers: bearer(token) } }));
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "chart-")), "chart.png");
+    try {
+      const { content } = (await client.callTool({ name: "add_trading_screenshot", arguments: { to: "session", date: "2026-01-07" } })) as { content: { text: string }[] };
+      writeFileSync(file, await png());
+      const answer = execFileSync("curl", ["-sS", "--data-binary", `@${file}`, JSON.parse(content[0].text).url], { encoding: "utf8" });
+      expect(JSON.parse(answer)).toMatchObject({ width: 1600, height: 800 });
+    } finally {
+      await client.close();
+      rmSync(path.dirname(file), { recursive: true, force: true });
+    }
+    await signIn(page);
+    await page.goto("/track/trading/day/2026-01-07");
+    const shot = page.getByRole("region", { name: "Session" }).getByRole("img", { name: "Screenshot 1" });
+    await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   });
 
   test("the iPhone shortcuts can be fetched without signing in, and ask for a token of their own", async ({ page }) => {

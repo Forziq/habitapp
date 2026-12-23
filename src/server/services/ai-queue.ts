@@ -290,7 +290,7 @@ export function peekJob(jobId: number): JobDetail {
 
 /** The photo or screenshots that go with a job, in the order the instructions give. */
 export function jobImages({ item, trade, plan, day, shot }: JobTarget): string[] {
-  const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.wrapUp?.screenshots];
+  const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.session.screenshots, day?.wrapUp?.screenshots];
   return [...(item?.photo ? [item.photo.key] : []), ...(shot?.photo ? [shot.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
 }
 

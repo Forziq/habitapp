@@ -4,9 +4,10 @@ import { reportError } from "@/server/report-error";
 import { ServiceError } from "@/server/services/errors";
 import { addMoneyShot } from "@/server/services/money-shots";
 import { addPlanScreenshot, planExists } from "@/server/services/trade-plans";
-import { addScreenshot, tradeExists } from "@/server/services/trading";
+import { addScreenshot, startSession, tradeExists } from "@/server/services/trading";
+import { saveTradingDay } from "@/server/services/trading-days";
 
-/** Takes one image through a signed upload link (from a server action): a journal or money screenshot, or a capture's photo. */
+/** Takes one image through a signed upload link (from a server action, or Claude's add_trading_screenshot): a journal or money screenshot, or a capture's photo. */
 export async function POST(request: Request) {
   const { searchParams } = new URL(request.url);
   const target = verifyUploadUrl(searchParams.get("to"), searchParams.get("exp"), searchParams.get("sig"));
@@ -22,6 +23,8 @@ export async function POST(request: Request) {
     try {
       if (target.kind === "trade") addScreenshot(target.tradeId, image);
       else if (target.kind === "plan") addPlanScreenshot(target.planId, image, target.after);
+      else if (target.kind === "session") startSession({ date: target.date }, [image]);
+      else if (target.kind === "wrap_up") saveTradingDay({ date: target.date }, [image]);
       else if (target.kind === "money") addMoneyShot(image.key);
     } catch (error) {
       await removeImage(image.key);

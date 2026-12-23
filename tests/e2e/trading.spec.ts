@@ -18,8 +18,17 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await expect(session.getByRole("heading", { name: "How are you, right now?" })).toBeVisible();
   await session.getByRole("radio", { name: "4" }).check({ force: true });
   await session.getByLabel("Plan for the session").fill("One setup only.");
+  await session.getByLabel("Choose screenshots").setInputFiles({ name: "before.png", mimeType: "image/png", buffer: await png() });
+  await expect(session.getByRole("img", { name: "Screenshot 1 to add" })).toBeVisible();
   await session.getByRole("button", { name: "Start the session" }).click();
-  await expect(page.getByRole("region", { name: "Today's session" })).toContainText("Good");
+  await expect(session).toBeHidden();
+  const today = page.getByRole("region", { name: "Today's session" });
+  await expect(today).toContainText("4 of 5");
+  // Its picture is on the card, and opens larger.
+  await expect(today.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
+  await today.getByRole("button", { name: "Screenshot 1" }).click();
+  await expect(page.getByRole("dialog", { name: "Screenshot" }).getByRole("img", { name: "Screenshot, larger" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Screenshot" }).getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("region", { name: "Today's session" }).getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });

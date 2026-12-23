@@ -865,7 +865,7 @@ export const ruleResults = sqliteTable(
   (t) => [primaryKey({ columns: [t.tradeId, t.ruleId] })],
 );
 
-/** A screenshot of a trade, a plan or a day (exactly one), in blob storage: key/thumb.webp and key/full.webp (≤ 1600 px). */
+/** A screenshot of a trade, a plan, a day or its session (exactly one), in blob storage: key/thumb.webp and key/full.webp (≤ 1600 px). */
 export const tradeScreenshots = sqliteTable(
   "trade_screenshots",
   {
@@ -873,6 +873,8 @@ export const tradeScreenshots = sqliteTable(
     tradeId: integer("trade_id").references(() => trades.id),
     planId: integer("plan_id").references(() => tradePlans.id),
     dayId: integer("day_id").references(() => tradingDays.id),
+    /** Taken before trading, with the session's plan. */
+    sessionId: integer("session_id").references(() => tradingSessions.id),
     /** Plans only: taken later, to show what price did afterwards. */
     after: integer("after", { mode: "boolean" }).notNull().default(false),
     key: text("key").notNull().unique(),
@@ -886,6 +888,7 @@ export const tradeScreenshots = sqliteTable(
     index("trade_screenshots_trade_idx").on(t.tradeId),
     index("trade_screenshots_plan_idx").on(t.planId),
     index("trade_screenshots_day_idx").on(t.dayId),
+    index("trade_screenshots_session_idx").on(t.sessionId),
   ],
 );
 

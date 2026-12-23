@@ -89,8 +89,8 @@ export async function saveTradingDay(input: tradingDays.DayInput, images: NewIma
   return runService(() => tradingDays.saveTradingDay(input, images));
 }
 
-export async function startSession(input: trading.SessionInput): Promise<ActionResult> {
-  return runService(() => trading.startSession(input));
+export async function startSession(input: trading.SessionInput, images: NewImage[]): Promise<ActionResult> {
+  return runService(() => trading.startSession(input, images));
 }
 
 export async function addListItem(input: Parameters<typeof trading.addListItem>[0]): Promise<ActionResult> {

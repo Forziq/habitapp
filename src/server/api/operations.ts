@@ -39,6 +39,7 @@ import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
 import * as news from "@/server/services/news";
 import { sizeInput, sizePosition } from "@/server/services/position-size";
+import { screenshotLink, screenshotLinkInput } from "@/server/services/screenshot-link";
 import { importStatement, previewStatement, removeEntryRange, unknownCategories } from "@/server/services/statement-import";
 import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
@@ -508,6 +509,8 @@ const tradeRow = z.object({
   reviewQueued: z.boolean(),
 }) satisfies z.ZodType<trading.TradeRow>;
 
+const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_session", wrap_up: "trading_day" } as const;
+
 const sessionOutput = z.object({
   date: calendarDate,
   plan: z.string().nullable(),
@@ -515,6 +518,7 @@ const sessionOutput = z.object({
   maxTrades: z.number().int().nullable(),
   mood: z.number().int().nullable().describe("Pre-session mood, 1 to 5."),
   trades: z.number().int().describe("Live and paper trades taken that day. Planned trades don't count."),
+  screenshots: screenshotOutput,
 }) satisfies z.ZodType<trading.SessionView>;
 
 const dayOutput = z.object({
@@ -2049,7 +2053,7 @@ export const operations: Operation[] = [
     input: z.strictObject({ date: calendarDate.optional() }),
     output: oneDay,
     run: ({ date }) => ({ day: tradingDays.getTradingDay(date) }),
-    images: ({ day }) => keysOf(day.wrapUp?.screenshots),
+    images: ({ day }) => keysOf(day.session.screenshots, day.wrapUp?.screenshots),
     module: "trading",
   }),
   operation({
@@ -2064,6 +2068,23 @@ export const operations: Operation[] = [
     run: (input) => ({ day: tradingDays.saveTradingDay(input) }),
     guard: ({ date }) => aiQueue.requireDayNotInReview(date),
     log: ({ day }) => ({ action: "wrap_up", entity: "trading_day", entityId: null, summary: `Wrapped up the trading day of ${day.date}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "add_trading_screenshot",
+    title: "Add a screenshot to the trading journal",
+    description:
+      "Get a link to upload an image to a trade, a plan, or a day's session or wrap-up. Then send the file itself, one request each: curl --data-binary @chart.png \"<url>\". Nothing is added until the file arrives; the answer has its key, or an error in words. The link takes several images. It needs somewhere to run a request from with the file at hand, such as Claude Code: without that, tell Egor to add the picture in the app. Only images Egor gave you. PNG, JPEG or WebP, up to 15 MB. A new screenshot queues a review again.",
+    method: "POST",
+    path: "/trading/screenshots",
+    input: screenshotLinkInput,
+    output: z.object({
+      url: z.string().describe("POST the image's bytes here. Anyone with it can add images there until it expires: don't share it."),
+      minutes: z.number().int().describe("How long it works, about."),
+      addsTo: z.string(),
+    }),
+    run: (input) => screenshotLink(input),
+    log: ({ addsTo }, { to, id: ownerId }) => ({ action: "upload", entity: LINK_ENTITIES[to], entityId: ownerId ?? null, summary: `Opened an upload link for ${addsTo}` }),
     module: "trading",
   }),
   operation({

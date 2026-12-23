@@ -60,15 +60,17 @@ export function verifyExportUrl(params: ExportParams, exp: string | null, sig: s
 }
 
 /**
- * What one upload is for. A trade or plan takes the image as its screenshot (after: a plan's, taken later).
+ * What one upload is for. A trade or plan takes the image as its screenshot (after: a plan's, taken later),
+ * and so do a trading day's session and wrap-up.
  * "money" keeps it as a screenshot to read. "journal" and "capture" only store it: the form that's being
  * filled in saves its key.
  */
-export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
+export type UploadTarget = { kind: "trade"; tradeId: number } | { kind: "plan"; planId: number; after: boolean } | { kind: "session" | "wrap_up"; date: string } | { kind: "journal" } | { kind: "capture" } | { kind: "money" };
 
 function targetText(target: UploadTarget): string {
   if (target.kind === "trade") return `trade:${target.tradeId}`;
   if (target.kind === "plan") return `${target.after ? "plan-after" : "plan"}:${target.planId}`;
+  if (target.kind === "session" || target.kind === "wrap_up") return `${target.kind}:${target.date}`;
   return target.kind;
 }
 
@@ -83,6 +85,8 @@ export function verifyUploadUrl(to: string | null, exp: string | null, sig: stri
   if (!to || !exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < now.getTime()) return null;
   if (!sameSignature(signature(`upload:${to}:${exp}`), sig)) return null;
   if (to === "capture" || to === "journal" || to === "money") return { kind: to };
+  const day = to.match(/^(session|wrap_up):(\d{4}-\d{2}-\d{2})$/);
+  if (day) return { kind: day[1] as "session" | "wrap_up", date: day[2] };
   const match = to.match(/^(trade|plan|plan-after):(\d+)$/);
   if (!match) return null;
   const owner = Number(match[2]);

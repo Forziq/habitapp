@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { BIAS_LABELS, formatR, type TradingMode } from "@/lib/trading";
 import type { SessionView } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
+import { ShotGrid } from "./Screenshots";
 import { SessionSheet } from "./SessionSheet";
 import { Fact, NetFigure, Pnl, netOf } from "./shared";
 
@@ -35,7 +36,10 @@ export function DayNet({ trades, children }: { trades: DayView["trades"]; childr
   );
 }
 
-/** Mood, bias and how many trades are left, with the plan's own words. */
+/** Something was saved before trading: words, a mood, a bias or a chart. */
+export const isPlanned = ({ plan, mood, bias, screenshots }: SessionView) => plan !== null || mood !== null || bias !== null || screenshots.length > 0;
+
+/** Mood, bias and how many trades are left, with the plan's own words and charts. */
 export function SessionFacts({ session }: { session: SessionView }) {
   return (
     <>
@@ -45,6 +49,7 @@ export function SessionFacts({ session }: { session: SessionView }) {
         <Fact label="Trades"><span className="mono">{session.maxTrades ? `${session.trades} of ${session.maxTrades}` : session.trades}</span></Fact>
       </dl>
       {session.plan && <p className="whitespace-pre-line text-ink-2 wrap-anywhere">{session.plan}</p>}
+      <ShotGrid shots={session.screenshots} />
     </>
   );
 }
@@ -53,7 +58,7 @@ export function SessionFacts({ session }: { session: SessionView }) {
 export function SessionCard({ day, mode, children }: { day: DayView; mode: TradingMode; children: ReactNode }) {
   const [planning, setPlanning] = useState(false);
   const { session } = day;
-  const written = session.plan !== null || session.mood !== null || session.bias !== null;
+  const written = isPlanned(session);
   return (
     <Card as="section" hero aria-label="Today's session" className={`flex flex-col gap-4 p-5 desk:p-7 ${mode === "paper" ? "border-dashed! border-ink-3/60!" : ""}`}>
       <div className="-my-2.5 flex items-center justify-between gap-3">

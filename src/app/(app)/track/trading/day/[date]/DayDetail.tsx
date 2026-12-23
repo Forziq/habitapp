@@ -17,7 +17,7 @@ import type { DayView } from "@/server/services/trading-days";
 import { CoachSection } from "../../Coach";
 import { PlanSheet } from "../../PlanForm";
 import { PlanListRow, TradeListRow } from "../../rows";
-import { DayNet, SessionFacts } from "../../SessionCard";
+import { DayNet, isPlanned, SessionFacts } from "../../SessionCard";
 import { SessionSheet } from "../../SessionSheet";
 import { netOf } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
@@ -50,7 +50,7 @@ export function DayDetail({ today, mode, day, lists }: { today: string; mode: Tr
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-3 desk:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           {netOf(trades).sums.length > 0 && <Card as="section" hero aria-label="Result" className="p-5 desk:p-7"><DayNet trades={trades} /></Card>}
-          <Section label="Session" aside={<Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{session.plan || session.mood || session.bias ? "Edit session" : "Plan the session"}</Button>}>
+          <Section label="Session" aside={<Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{isPlanned(session) ? "Edit session" : "Plan the session"}</Button>}>
             <Card className="flex flex-col gap-4 p-5"><SessionFacts session={session} /></Card>
           </Section>
         </div>

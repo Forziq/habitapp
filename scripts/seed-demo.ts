@@ -540,7 +540,7 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     [await storeImage("trade", chart)],
   );
   setPlanCoach(missed.id, { wentWrong: "Nothing: the level made sense and price didn't reach it.", didWell: "You left the order where the plan had it.", nextTime: "Decide beforehand how long the order stays in." });
-  trading.startSession({ date: ago(16), plan: "Buy the 6000 retest, nothing else.", mood: 4, maxTrades: 2 });
+  trading.startSession({ date: ago(16), plan: "Buy the 6000 retest, nothing else.", mood: 4, maxTrades: 2 }, [await storeImage("trade", chart)]);
   saveTradingDay({ date: ago(16), comment: "Quiet day. I didn't chase it.", noTradesReason: "order_not_filled" }, [await storeImage("trade", chart)]);
   // Only a screenshot so far.
   trading.createTrade({ day: ago(1), instrument: "MGC" }, [await storeImage("trade", chart)]);

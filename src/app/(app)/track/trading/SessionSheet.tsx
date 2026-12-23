@@ -1,7 +1,7 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { chipClass } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
 import { IconButton } from "@/components/IconButton";
@@ -12,37 +12,48 @@ import { useToast } from "@/components/Toast";
 import { BIASES, BIAS_LABELS, MOODS, MOOD_LABELS, MOOD_REASON, type Bias } from "@/lib/trading";
 import { startSession } from "@/server/actions/trading";
 import type { SessionView } from "@/server/services/trading";
+import { PickedShots, useNewShots } from "./NewShots";
 
 const FORM_ID = "session-form";
 
 /** The plan for a trading day, and the one mood tap the app asks for. */
 export function SessionSheet({ open, onClose, session }: { open: boolean; onClose: () => void; session: SessionView }) {
+  const [saving, setSaving] = useState(false);
   return (
-    <Sheet open={open} onClose={onClose} title="Trading session" heading="How are you, right now?" intro="Before you trade" primaryAction={{ label: session.mood === null ? "Start the session" : "Save", form: FORM_ID }}>
-      {open && <SessionForm session={session} onClose={onClose} />}
+    <Sheet open={open} onClose={onClose} locked={saving} title="Trading session" heading="How are you, right now?" intro="Before you trade" primaryAction={{ label: saving ? "Saving…" : session.mood === null ? "Start the session" : "Save", form: FORM_ID, working: saving }}>
+      {open && <SessionForm session={session} saving={saving} setSaving={setSaving} onClose={onClose} />}
     </Sheet>
   );
 }
 
-function SessionForm({ session, onClose }: { session: SessionView; onClose: () => void }) {
+function SessionForm({ session, saving, setSaving, onClose }: { session: SessionView; saving: boolean; setSaving: (saving: boolean) => void; onClose: () => void }) {
   const toast = useToast();
-  const [pending, startTransition] = useTransition();
+  const upload = useNewShots();
   const [error, setError] = useState<string>();
   const [mood, setMood] = useState<number | null>(session.mood);
   const [bias, setBias] = useState<Bias | null>(session.bias);
   const [plan, setPlan] = useState(session.plan ?? "");
   const [maxTrades, setMaxTrades] = useState(session.maxTrades);
+  const [shots, setShots] = useState<File[]>([]);
 
-  function save(event: React.FormEvent) {
+  async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (pending) return;
-    startTransition(async () => {
-      const result = await startSession({ date: session.date, mood, bias, plan: plan.trim() || null, maxTrades });
+    if (saving) return;
+    setError(undefined);
+    setSaving(true);
+    try {
+      const uploaded = await upload(shots);
+      if (!uploaded.ok) return setError(uploaded.error);
+      const result = await startSession({ date: session.date, mood, bias, plan: plan.trim() || null, maxTrades }, uploaded.images);
       if (!result.ok) return setError(result.error);
       onClose();
       pressField();
       toast("Session saved");
-    });
+    } catch {
+      setError("Couldn't save the session. Check your connection.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -65,6 +76,7 @@ function SessionForm({ session, onClose }: { session: SessionView; onClose: () =
         <p className="text-small mt-2 text-ink-2">{MOOD_REASON}</p>
       </fieldset>
       <Field as="textarea" id="session-plan" label="Plan for the session" rows={3} maxLength={1000} placeholder="What you're waiting for, and what you won't trade" value={plan} onChange={(e) => setPlan(e.target.value)} />
+      <PickedShots files={shots} onChange={setShots} />
       <SegmentedControl name="session-bias" legend="Bias" options={BIASES.map((value) => ({ value, label: BIAS_LABELS[value] }))} value={bias} onChange={setBias} />
       <fieldset>
         <legend className="text-field-label mb-1.5">Most trades today</legend>
