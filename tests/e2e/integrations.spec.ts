@@ -127,7 +127,8 @@ test.describe.serial("integrations", () => {
     }
     await signIn(page);
     await page.goto("/track/trading/day/2026-01-07");
-    const shot = page.getByRole("region", { name: "Session" }).getByRole("img", { name: "Screenshot 1" });
+    await page.getByRole("button", { name: "Open the chart" }).click();
+    const shot = page.getByRole("dialog", { name: "Screenshot" }).getByRole("img", { name: "Screenshot, larger" });
     await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   });
 
