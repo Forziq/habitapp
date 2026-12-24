@@ -183,6 +183,63 @@ export const mediaItems = sqliteTable(
   (t) => [index("media_items_kind_idx").on(t.kind, t.status)],
 );
 
+/** What people belong to, with its other names: College is also uni and TU Dublin. */
+export const peopleGroups = sqliteTable("people_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  aliases: text("aliases", { mode: "json" }).$type<string[]>().notNull().default([]),
+  createdAt: createdAt(),
+});
+
+/** People Egor knows (Brain). Searched through people_fts and people_trigrams, which services/people-index.ts keeps up to date. */
+export const people = sqliteTable(
+  "people",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    groupId: integer("group_id").references(() => peopleGroups.id, { onDelete: "set null" }),
+    /** Who they are, in one line. */
+    description: text("description").notNull().default(""),
+    /** "2005-03-14", or "03-14" when the year isn't known. */
+    birthday: text("birthday"),
+    notes: text("notes").notNull().default(""),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("people_group_idx").on(t.groupId)],
+);
+
+/** One line each: "Trades gold". */
+export const personFacts = sqliteTable(
+  "person_facts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    personId: integer("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("person_facts_person_idx").on(t.personId)],
+);
+
+export const giftIdeas = sqliteTable(
+  "gift_ideas",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    personId: integer("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    /** The day it was given. */
+    givenOn: text("given_on"),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("gift_ideas_person_idx").on(t.personId)],
+);
+
 export const habits = sqliteTable("habits", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -652,6 +709,8 @@ export const inboxItems = sqliteTable(
     sortedTo: text("sorted_to", { enum: INBOX_DESTINATIONS }),
     /** The task it became, when sorted to a task. */
     taskId: integer("task_id").references(() => tasks.id),
+    /** Who it is about, when sorted to a person. */
+    personId: integer("person_id").references(() => people.id),
   },
   (t) => [index("inbox_items_sorted_idx").on(t.sortedAt)],
 );
@@ -1682,7 +1741,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1720,6 +1779,7 @@ export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;
 export type MediaItem = typeof mediaItems.$inferSelect;
+export type Person = typeof people.$inferSelect;
 export type ReadingLog = typeof readingLogs.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;

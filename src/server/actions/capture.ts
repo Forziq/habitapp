@@ -18,9 +18,9 @@ export async function captureUploadUrl(): Promise<ActionResult<{ url: string }>>
   return { ok: true, data: { url: uploadUrl({ kind: "capture" }) } };
 }
 
-/** Returns the task's title when the item became one, for the toast. */
-export async function sortInboxItem(itemId: number, destination: InboxDestination): Promise<ActionResult<{ taskTitle: string | null }>> {
-  return runServiceFor(() => ({ taskTitle: inbox.sortInboxItem(itemId, destination).task?.title ?? null }));
+/** Returns the task's title when the item became one, for the toast. personId: who it's about, when it goes to a person. */
+export async function sortInboxItem(itemId: number, destination: InboxDestination, personId?: number): Promise<ActionResult<{ taskTitle: string | null }>> {
+  return runServiceFor(() => ({ taskTitle: inbox.sortInboxItem(itemId, destination, {}, "hand", personId).task?.title ?? null }));
 }
 
 /** Undo for Delete. */

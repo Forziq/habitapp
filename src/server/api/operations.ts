@@ -63,6 +63,7 @@ import { HEALTH_METRICS } from "@/lib/health";
 import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS, type Pattern } from "@/lib/reviews";
 import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import * as lists from "@/server/services/lists";
+import * as people from "@/server/services/people";
 import * as reading from "@/server/services/reading";
 import * as reviews from "@/server/services/reviews";
 import type { TaskRef } from "@/server/services/task-moves";
@@ -266,6 +267,19 @@ const titleLog = ({ book, item }: z.output<typeof oneTitle>) => ({ entity: "medi
 const titleInput = media.mediaFields.partial().extend({ author: media.mediaFields.shape.creator.optional().describe("A book's author, the same as creator.") });
 const withCreator = <T extends { author?: string; creator?: string }>({ author, ...input }: T) => ({ ...input, creator: input.creator ?? author });
 
+const personOutput = z.object({
+  id,
+  name: z.string(),
+  group: z.string().nullable(),
+  description: z.string(),
+  birthday: z.string().nullable().describe("YYYY-MM-DD, or MM-DD when the year isn't known."),
+  notes: z.string(),
+  facts: z.array(z.object({ id, text: z.string() })),
+  gifts: z.array(z.object({ id, text: z.string(), givenOn: calendarDate.nullable() })).describe("Gift ideas. givenOn: the day it was given."),
+});
+const onePerson = z.object({ person: personOutput });
+const toPerson = ({ id: personId, name, group, description, birthday, notes, facts, gifts }: people.PersonView): z.input<typeof personOutput> => ({ id: personId, name, group, description, birthday, notes, facts, gifts });
+
 const readingOutput = z.object({
   id,
   bookId: id,
@@ -419,6 +433,7 @@ const inboxItemOutput = z.object({
   createdAt: z.string(),
   sortedTo: z.enum(INBOX_DESTINATIONS).nullable().describe("null while it waits in the Inbox."),
   taskId: id.nullable().describe("The task it became."),
+  personId: id.nullable().describe("Who it is about, when it was sorted to a person."),
   queued: z.boolean().describe("A sort is queued for Claude."),
   photo: z.object({ key: z.string(), thumb: z.string(), full: z.string() }).nullable().describe("Its photo: links on this site, valid for about 10 minutes."),
 }) satisfies z.ZodType<inbox.InboxItemView>;
@@ -867,7 +882,7 @@ const oneLineOf = (text: string) => {
 
 function inboxLog({ item }: { item: inbox.InboxItemView }): LogEntry {
   const note = `“${oneLineOf(item.text)}”`;
-  const to = item.sortedTo === null ? null : item.sortedTo === "task" ? "a task" : DESTINATION_LABELS[item.sortedTo].toLowerCase();
+  const to = item.sortedTo === null ? null : item.sortedTo === "task" ? "a task" : item.sortedTo === "person" ? "a person" : DESTINATION_LABELS[item.sortedTo].toLowerCase();
   return { action: to ? "sort" : "create", entity: "inbox", entityId: item.id, summary: to ? `Sorted ${note} to ${to}` : `Captured ${note}` };
 }
 
@@ -2275,6 +2290,95 @@ export const operations: Operation[] = [
     module: "brain",
   }),
   operation({
+    name: "search_people",
+    title: "Search people",
+    description:
+      "Find someone Egor knows by anything about them: name, group, who they are, facts or notes. Send several short queries at once, one per way of saying it (e.g. [\"trades gold\", \"XAU trader\", \"commodities\"]), since it matches words, not meaning. Word endings, typos and a group's other names are taken care of. The 5 best, with a score from 0 to 100 and the lines that matched. If two fit about equally, ask Egor which one; if none is convincing, read people_directory.",
+    method: "POST",
+    path: "/people/search",
+    input: z.strictObject({ queries: people.searchQueries }),
+    output: z.object({ people: z.array(z.object({ id, name: z.string(), group: z.string().nullable(), description: z.string(), score: z.number().int(), matched: z.array(z.string()) })) }),
+    run: ({ queries }) => ({
+      people: people.searchPeople(queries).map(({ id: personId, name, group, description, score, matches }) => ({
+        id: personId,
+        name,
+        group,
+        description,
+        score,
+        // Who they are is there already.
+        matched: matches.filter(({ field }) => field === "fact" || field === "note").map(({ text }) => oneLineOf(text)),
+      })),
+    }),
+    module: "people",
+  }),
+  operation({
+    name: "people_directory",
+    title: "List everyone",
+    description: "Everyone Egor knows in one line each (name · group · who they are · facts), and the groups with their other names. For when search_people finds nobody convincing.",
+    method: "GET",
+    path: "/people",
+    input: z.strictObject({}),
+    output: z.object({
+      people: z.array(z.object({ id, line: z.string() })),
+      groups: z.array(z.object({ name: z.string(), aliases: z.array(z.string()), count: z.number().int() })),
+    }),
+    run: () => ({ people: people.peopleDirectory(), groups: people.listGroups().map(({ name, aliases, count }) => ({ name, aliases, count })) }),
+    module: "people",
+  }),
+  operation({
+    name: "get_person",
+    title: "Get a person",
+    description: "One person with their facts, birthday, notes and gift ideas.",
+    method: "GET",
+    path: "/people/{id}",
+    input: byId,
+    output: onePerson,
+    run: ({ id: personId }) => ({ person: toPerson(people.getPerson(personId)) }),
+    module: "people",
+  }),
+  operation({
+    name: "add_person",
+    title: "Add a person",
+    description: "Add someone Egor knows. Only what he told you: never guess a birthday or a fact. Check with search_people first that they aren't there yet.",
+    method: "POST",
+    path: "/people",
+    input: people.personCreate.strict(),
+    output: onePerson,
+    run: (input) => ({ person: toPerson(people.addPerson(input)) }),
+    log: ({ person }) => ({ action: "create", entity: "person", entityId: person.id, summary: `Added ${person.name} to People` }),
+    module: "people",
+  }),
+  operation({
+    name: "add_person_fact",
+    title: "Add a fact about a person",
+    description: "Keep one thing about someone, in one line of Egor's own words, e.g. \"Trades gold\". One fact a call.",
+    method: "POST",
+    path: "/people/{id}/facts",
+    input: z.strictObject({ id, text: people.factText }),
+    output: onePerson,
+    run: ({ id: personId, text }) => {
+      people.addLine("fact", personId, text);
+      return { person: toPerson(people.getPerson(personId)) };
+    },
+    log: ({ person }) => ({ action: "create", entity: "person", entityId: person.id, summary: `Added a fact about ${person.name}` }),
+    module: "people",
+  }),
+  operation({
+    name: "add_gift_idea",
+    title: "Add a gift idea",
+    description: "Keep an idea of what to give someone. It shows on their page.",
+    method: "POST",
+    path: "/people/{id}/gifts",
+    input: z.strictObject({ id, text: people.giftText }),
+    output: onePerson,
+    run: ({ id: personId, text }) => {
+      people.addLine("gift", personId, text);
+      return { person: toPerson(people.getPerson(personId)) };
+    },
+    log: ({ person }) => ({ action: "create", entity: "person", entityId: person.id, summary: `Added a gift idea for ${person.name}` }),
+    module: "people",
+  }),
+  operation({
     name: "list_events",
     title: "List calendar events",
     description: `Events from the connected calendars, one entry for each day an event is on. Known from a week back to about three months ahead. ${EVENTS_NOTE}`,
@@ -2363,13 +2467,14 @@ export const operations: Operation[] = [
     name: "sort_inbox_item",
     title: "Sort an inbox item",
     description:
-      "Move a note out of the Inbox: to a task (made from the note; give task fields to set the title, list or date), trade_note (kept for the trading journal), brain (an idea or something to remember) or deleted. If a sort is queued for it, use complete_ai_job instead.",
+      "Move a note out of the Inbox: to a task (made from the note; give task fields to set the title, list or date), trade_note (kept for the trading journal), brain (an idea or something to remember), person (something about someone Egor knows: give personId, from search_people; one line becomes a fact, a longer note goes under their notes) or deleted. If a sort is queued for it, use complete_ai_job instead.",
     method: "POST",
     path: "/inbox/{id}/sort",
-    input: z.strictObject({ id, destination: inbox.inboxDestination, task: inbox.taskFromItem.optional() }),
+    input: z.strictObject({ id, destination: inbox.inboxDestination, task: inbox.taskFromItem.optional(), personId: id.optional().describe("With destination person.") }),
     output: z.object({ item: inboxItemOutput, task: taskOutput.nullable() }),
-    run: ({ id: itemId, destination, task }) => inbox.sortInboxItem(itemId, destination, task),
+    run: ({ id: itemId, destination, task, personId }) => inbox.sortInboxItem(itemId, destination, task, "hand", personId),
     log: inboxLog,
+    module: ({ destination }) => (destination === "person" ? "people" : null),
   }),
   operation({
     name: "list_ai_queue",
@@ -2410,7 +2515,7 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task and personId when it is about a person. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
@@ -2418,6 +2523,7 @@ export const operations: Operation[] = [
     run: (input) => aiQueue.completeParsedJob(input),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,
+    guard: ({ destination }) => destination === "person" && requireClaudeAccess("people"),
   }),
   operation({
     name: "dismiss_ai_job",

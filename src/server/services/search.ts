@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { habits } from "@/db/schema";
 import { listLists } from "./lists";
 import { searchMedia, type MediaView } from "./media-items";
+import { searchPeople } from "./people";
 import { searchReading, type ReadingMatch } from "./reading";
 import { listTasks } from "./tasks";
 
@@ -16,12 +17,14 @@ export type SearchResults = {
   /** Films, shows and games. */
   media: Pick<MediaView, "id" | "kind" | "title" | "creator">[];
   reading: ReadingMatch[];
+  /** detail: the line about them that matched, or who they are. */
+  people: { id: number; name: string; detail: string }[];
 };
 
-/** Active habits, open tasks (title and notes), lists, films, shows, games, books and what was written about them, containing the text, whatever its case. */
+/** Active habits, open tasks (title and notes), lists, films, shows, games, books and what was written about them, containing the text, whatever its case. People are found by any word about them. */
 export function search(text: string): SearchResults {
   const query = text.trim();
-  if (query === "") return { habits: [], tasks: [], lists: [], books: [], media: [], reading: [] };
+  if (query === "") return { habits: [], tasks: [], lists: [], books: [], media: [], reading: [], people: [] };
   return {
     habits: getDb()
       .select({ id: habits.id, name: habits.name })
@@ -37,5 +40,10 @@ export function search(text: string): SearchResults {
       .map(({ id, name, isInbox }) => ({ id, name, isInbox })),
     media: searchMedia(query, LIMIT),
     ...searchReading(query, LIMIT),
+    people: searchPeople([query], LIMIT).map(({ id, name, group, description, matches }) => ({
+      id,
+      name,
+      detail: matches.find(({ field }) => field === "fact" || field === "note")?.text ?? [group, description].filter(Boolean).join(" · "),
+    })),
   };
 }

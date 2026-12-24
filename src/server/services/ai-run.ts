@@ -39,7 +39,8 @@ const words = z.string().nullable();
 const splitAnswer = z.object({ steps: z.array(z.string()) });
 const energyAnswer = z.object({ energy: z.enum(ENERGY_LEVELS) });
 const sortAnswer = z.object({
-  destination: z.enum(INBOX_DESTINATIONS),
+  // Who Egor knows stays here, so a note about someone waits in Brain.
+  destination: z.enum(INBOX_DESTINATIONS).exclude(["person"]),
   title: words,
   list: words.describe("The name of one of the lists, or null."),
   dueDate: words.describe("YYYY-MM-DD, or null."),
@@ -136,7 +137,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
     const answer = await ask(type, {
       name: "place",
       schema: sortAnswer,
-      system: system(job, unseen),
+      system: system(job, `person can't be chosen here: use brain for something about a person. ${unseen}`.trim()),
       user: forModel({ note: job.item!.text, captured: job.item!.createdAt, lists: lists.map((list) => list.name) }),
       images,
       maxTokens: SHORT_TOKENS,

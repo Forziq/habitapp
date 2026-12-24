@@ -7,6 +7,7 @@ import { CAPTURE_MAX_LENGTH, INBOX_DESTINATIONS, type InboxDestination } from "@
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
+import { addNoteTo } from "./people";
 import { MAX_TITLE, createTask, quickAddTask, taskFields, type TaskItem } from "./tasks";
 
 export type InboxItemView = {
@@ -16,6 +17,8 @@ export type InboxItemView = {
   sortedTo: InboxDestination | null;
   /** The task it became. */
   taskId: number | null;
+  /** Who it is about. */
+  personId: number | null;
   /** A sort is queued for Claude. */
   queued: boolean;
   /** Its photo: signed links, valid for about 10 minutes. */
@@ -39,12 +42,13 @@ const KEPT: InboxDestination[] = ["trade_note", "brain"];
 
 function toViews(rows: InboxItem[]): InboxItemView[] {
   const queued = targetsWithOpenJob("sort_inbox", "inbox_items", rows.map((row) => row.id));
-  return rows.map(({ id, text, createdAt, sortedTo, taskId, photoKey }) => ({
+  return rows.map(({ id, text, createdAt, sortedTo, taskId, personId, photoKey }) => ({
     id,
     text,
     createdAt: createdAt.toISOString(),
     sortedTo,
     taskId,
+    personId,
     queued: queued.has(id),
     photo: photoKey ? { key: photoKey, ...imageLinks(photoKey) } : null,
   }));
@@ -56,10 +60,13 @@ function requireItem(itemId: number): InboxItem {
   return row;
 }
 
+/** The words of a photo captured without any. */
+const PHOTO_ONLY = "Photo";
+
 /** photoKey: a photo uploaded for this capture. A photo needs no words. */
 export function addCapture(text: string, photoKey: string | null = null): InboxItemView {
   if (photoKey !== null && (!isMediaKey(photoKey) || !photoKey.startsWith("capture/"))) throw invalid("Unknown photo.");
-  const value = photoKey && !text.trim() ? "Photo" : parseInput(captureText, text);
+  const value = photoKey && !text.trim() ? PHOTO_ONLY : parseInput(captureText, text);
   const row = getDb().insert(inboxItems).values({ text: value, photoKey }).returning().get();
   return toViews([row])[0];
 }
@@ -116,19 +123,22 @@ function noteFrom(text: string, title?: string): string | undefined {
 export type SortResult = { item: InboxItemView; task: TaskItem | null };
 
 /**
- * Sorts an item: to a task (made from the note), a trade note or Brain (kept for their phases),
- * or deleted (hidden, can be undone). by: who sorted it, so a queued sort is closed the right way.
+ * Sorts an item: to a task (made from the note), a trade note or Brain (kept for their phases), a person (a fact or
+ * a note about them), or deleted (hidden, can be undone). by: who sorted it, so a queued sort is closed the right way.
  */
-export function sortInboxItem(itemId: number, destination: InboxDestination, task: TaskFromItem = {}, by: "hand" | "queue" = "hand"): SortResult {
+export function sortInboxItem(itemId: number, destination: InboxDestination, task: TaskFromItem = {}, by: "hand" | "queue" = "hand", personId?: number): SortResult {
   const to = parseInput(inboxDestination, destination);
   const given = parseInput(taskFromItem, task);
   if (to !== "task" && Object.keys(given).length > 0) throw invalid("Task fields only go with destination task.");
+  if (to === "person" && personId === undefined) throw invalid("Say who it's about.");
+  if (to !== "person" && personId !== undefined) throw invalid("personId only goes with destination person.");
   return getDb().transaction((tx) => {
     const row = requireItem(itemId);
     if (row.sortedAt) throw new ServiceError("conflict", "That item has been sorted already.");
     const made = to === "task" ? taskFromText(row.text, given) : null;
+    if (personId !== undefined && !(row.photoKey && row.text === PHOTO_ONLY)) addNoteTo(personId, row.text);
     tx.update(inboxItems)
-      .set({ sortedAt: new Date(), sortedTo: to, taskId: made?.id ?? null })
+      .set({ sortedAt: new Date(), sortedTo: to, taskId: made?.id ?? null, personId: personId ?? null })
       .where(eq(inboxItems.id, itemId))
       .run();
     if (by === "hand") dismissOpenJobs("inbox_items", itemId, "Sorted by hand.");

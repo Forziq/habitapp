@@ -88,6 +88,7 @@ export const completeInput = z.object({
   energy: z.enum(ENERGY_LEVELS).optional().describe("tag_energy: how much energy the task takes."),
   destination: inboxDestination.optional().describe("sort_inbox: where the item goes. task makes a task from it."),
   task: taskFromItem.optional().describe("sort_inbox with destination task: the task's title, list and date. Left out, they're read from the note."),
+  personId: id.optional().describe("sort_inbox with destination person: who the note is about, from search_people."),
   ...coachInput.partial().shape,
   tradeFields: tradeFacts.optional().describe("review_trade: empty fields of the trade that a screenshot clearly shows. Anything Egor filled in is left alone."),
   planFields: planFacts.optional().describe("review_plan, or the plan in review_trade: empty fields that a screenshot clearly shows."),
@@ -327,7 +328,7 @@ export function completeJob(input: CompleteInput, origin?: ReviewOrigin): JobOut
  * For callers that have parsed the input already: a review's fields hold dates and minor units by then.
  * origin: OpenRouter did it in place of Claude, which a review says.
  */
-export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
+export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, personId, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -344,7 +345,7 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
       }
       case "sort_inbox": {
         if (!destination) throw invalid("A sort_inbox job needs a destination.");
-        const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue");
+        const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue", personId);
         const where = sorted.task ? `task “${sorted.task.title}”` : DESTINATION_LABELS[destination].toLowerCase();
         return { ...NO_TARGET, job: finish(jobId, summary ?? `Sorted to ${where}.`), skipped: [], task: sorted.task, item: sorted.item };
       }

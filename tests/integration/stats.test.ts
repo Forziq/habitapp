@@ -91,8 +91,8 @@ describe("search", () => {
   });
 
   it("treats wildcards as plain text and an empty search as nothing", () => {
-    expect(search("%")).toEqual({ habits: [], tasks: [], lists: [], books: [], media: [], reading: [] });
-    expect(search("  ")).toEqual({ habits: [], tasks: [], lists: [], books: [], media: [], reading: [] });
+    expect(search("%")).toEqual({ habits: [], tasks: [], lists: [], books: [], media: [], reading: [], people: [] });
+    expect(search("  ")).toEqual({ habits: [], tasks: [], lists: [], books: [], media: [], reading: [], people: [] });
   });
 });
 

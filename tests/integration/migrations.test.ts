@@ -634,3 +634,28 @@ describe("0035_lifeos_reviews", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0036_lifeos_people", () => {
+  it("only adds: captured notes stay as they are, with four groups to start from", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0036").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO inbox_items (id, text, sorted_at, sorted_to) VALUES (1, 'Waiting', NULL, NULL), (2, 'Kept', 1, 'brain')");
+    const read = () => db.prepare("SELECT * FROM inbox_items").all() as object[];
+    const before = read();
+
+    apply(db, files.find((file) => file.startsWith("0036"))!);
+
+    expect(read()).toEqual(before.map((row) => ({ ...row, person_id: null })));
+    expect(db.prepare("SELECT name, aliases FROM people_groups").all()).toEqual([
+      { name: "College", aliases: '["uni","university","TU Dublin"]' },
+      { name: "Family", aliases: '["relatives"]' },
+      { name: "Friends", aliases: '["mates"]' },
+      { name: "Minecraft server", aliases: '["Minecraft","server"]' },
+    ]);
+    db.exec("INSERT INTO people_fts (rowid, name, facts) VALUES (1, 'Dan', 'Trades gold'); INSERT INTO people_trigrams (rowid, words) VALUES (1, 'Trades gold')");
+    expect(db.prepare("SELECT rowid AS id FROM people_fts WHERE people_fts MATCH 'trading'").all()).toEqual([{ id: 1 }]);
+    expect(db.prepare("SELECT rowid AS id FROM people_trigrams WHERE people_trigrams MATCH 'gol'").all()).toEqual([{ id: 1 }]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

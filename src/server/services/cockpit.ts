@@ -8,6 +8,7 @@ import { goalOfTheMonth } from "./goals";
 import { healthOn } from "./health";
 import { currentEnergy } from "./energy";
 import { inboxCount } from "./inbox";
+import { comingBirthdays } from "./people";
 import { spentToday } from "./money";
 import { practiceToday } from "./practice";
 import { propToday } from "./prop-firms";
@@ -67,6 +68,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     assignments: upcomingAssignments(today),
     classes: classes.filter((one) => one.status !== "cancelled"),
     nextClass: nextClass(today),
+    birthdays: comingBirthdays(today),
     allDay: events.filter((event) => !isTimed(event)),
     toSort: inboxCount(),
     wake,
