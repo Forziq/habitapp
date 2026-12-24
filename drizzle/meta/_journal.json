@@ -232,6 +232,13 @@
       "when": 1798070113243,
       "tag": "0032_lifeos_books",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798112953035,
+      "tag": "0033_lifeos_trading_redesign",
+      "breakpoints": true
     }
   ]
 }

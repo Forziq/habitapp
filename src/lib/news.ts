@@ -1,6 +1,8 @@
 // The economic calendar beside the trading journal: what the weekly feed says, which kind of event each one is, and Egor's filter.
 import { z } from "zod";
 import { addDays, dublinParts, startOfWeek, type WeekStart } from "./day";
+import { parsePair } from "./forex";
+import type { TradeKind, TradeSource } from "./trading";
 
 export const NEWS_IMPACTS = ["high", "medium", "low", "holiday"] as const;
 export type NewsImpact = (typeof NEWS_IMPACTS)[number];
@@ -134,4 +136,40 @@ export function inView(event: Pick<NewsEvent, "date">, view: NewsView, today: st
   if (view === "tomorrow") return event.date === addDays(today, 1);
   const start = startOfWeek(today, weekStart);
   return event.date >= start && event.date <= addDays(start, 6);
+}
+
+/** An event that came out while a trade was open. */
+export type HeldNews = { title: string; currency: string; impact: "high" | "medium"; /** ISO. */ at: string; /** HH:MM in Dublin. */ time: string };
+
+/** Futures that move on American news: the CME's indices, metals, energy, bonds and currencies, with or without a contract month. */
+const US_FUTURES = /^(M?ES|M?NQ|M?YM|RTY|M2K|M?GC|SI|SIL|M?HG|PL|M?CL|M?NG|RB|HO|Z[BNFTCSW]|UB|TN|M?6[ABCEJNS]|M?BT|M?ET)(?=$|[\s\d]|[FGHJKMNQUVXZ]\d)/;
+
+/** The currencies whose news moves a trade: a pair's own two, or the dollar for American futures and gold. */
+export function newsCurrencies({ source, instrument }: { source: TradeSource; instrument: string | null }): string[] {
+  if (!instrument || source === "solana") return [];
+  const name = instrument.trim().toUpperCase();
+  if (source === "futures") return US_FUTURES.test(name) ? ["USD"] : [];
+  if (/^(XAU|GOLD)/.test(name)) return ["USD"];
+  const pair = parsePair(name);
+  return pair ? [pair.base, pair.quote] : [];
+}
+
+type Held = { kind: TradeKind; source: TradeSource; instrument: string | null; entryAt: Date; entryTimeKnown: boolean; exitAt: Date | null; exitPrice: string | null };
+
+/** The high and medium news with a set time that came out while the trade was open. Practice on past charts has none. */
+export function newsDuring(trade: Held, events: NewsEvent[], now: Date): HeldNews[] {
+  // Without its times nobody can say what it was held through.
+  if (trade.kind === "backtest" || !trade.entryTimeKnown || (trade.exitAt === null && trade.exitPrice !== null)) return [];
+  const currencies = newsCurrencies(trade);
+  if (currencies.length === 0) return [];
+  const [from, to] = [trade.entryAt.toISOString(), (trade.exitAt ?? now).toISOString()];
+  return events.flatMap(({ title, currency, impact, at, time }) =>
+    (impact === "high" || impact === "medium") && time !== null && at >= from && at <= to && currencies.includes(currency) ? [{ title, currency, impact, at, time }] : [],
+  );
+}
+
+/** What was known and what is found now, in the order it came out, each once. */
+export function joinNews(known: HeldNews[] | null, found: HeldNews[]): HeldNews[] | null {
+  const all = new Map([...(known ?? []), ...found].map((one) => [`${one.at} ${one.currency} ${one.title}`, one]));
+  return all.size === 0 ? null : [...all.values()].sort((a, b) => a.at.localeCompare(b.at));
 }

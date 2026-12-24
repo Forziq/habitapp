@@ -20,6 +20,7 @@ import { currentDay } from "./settings";
 import { MAX_TITLE } from "./tasks";
 import { planFacts } from "./trade-plans";
 import { tradeFacts } from "./trading";
+import { HEADLINE_MAX } from "./trading-shared";
 import { id, timeOfDay } from "./validation";
 
 export type RunResult =
@@ -45,7 +46,7 @@ const sortAnswer = z.object({
   dueTime: words.describe("HH:MM, or null."),
   priority: priorityName,
 });
-const coachAnswer = z.object({ wentWrong: z.string(), didWell: z.string(), nextTime: z.string(), couldntRead: words });
+const coachAnswer = z.object({ wentWrong: z.string(), didWell: z.string(), nextTime: z.string(), headline: words.describe(`One line, ${HEADLINE_MAX} characters at most.`), couldntRead: words });
 const facts = { instrument: words, direction: z.enum(DIRECTIONS).nullable(), entryPrice: words, stopPrice: words, targetPrice: words, size: words, setup: words };
 const tradeAnswer = coachAnswer.extend({ tradeFields: z.object({ ...facts, entryAt: words, exitAt: words, exitPrice: words, pnl: words }).nullable() });
 const planAnswer = coachAnswer.extend({ planFields: z.object({ ...facts, priceAfter: z.enum(PRICE_AFTER).nullable() }).nullable() });
@@ -186,6 +187,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
       wentWrong: clip(answer.wentWrong, 600),
       didWell: clip(answer.didWell, 600),
       nextTime: clip(answer.nextTime, 600),
+      headline: clip(answer.headline ?? "", HEADLINE_MAX) || undefined,
       couldntRead: couldntRead || undefined,
       ...read,
     },

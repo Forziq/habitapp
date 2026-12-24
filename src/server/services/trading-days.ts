@@ -4,11 +4,11 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
 import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind, type TradeSource, type TradingSide } from "@/lib/trading";
-import { requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
+import { queueJobRow, requeueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
 import { getSession, listTrades, tradesOn, type SessionView, type TradeRow } from "./trading";
-import { attachImages, coachReview, daySide, requirePastDay, screenshotsOf, TEXT_MAX, tradingDay, type CoachInput, type NewImage, type Screenshot } from "./trading-shared";
+import { attachImages, coachReview, daySide, requirePastDay, reviewState, screenshotsOf, TEXT_MAX, tradingDay, type CoachInput, type NewImage, type ReviewState, type Screenshot } from "./trading-shared";
 import { calendarDate, defined } from "./validation";
 
 export type WrapUp = {
@@ -21,6 +21,9 @@ export type WrapUp = {
   reviewQueued: boolean;
 };
 
+/** Claude's review of the day, wrapped up or not. */
+export type DayReview = { /** The day's row, which its job points at. */ id: number; coach: CoachReview | null } & ReviewState;
+
 export type DayView = {
   date: string;
   side: TradingSide;
@@ -28,7 +31,10 @@ export type DayView = {
   session: SessionView;
   plans: PlanRow[];
   trades: TradeRow[];
+  /** Null until Egor wraps the day up. A review he asked for before that doesn't count as one. */
   wrapUp: WrapUp | null;
+  /** Null until one was queued. */
+  review: DayReview | null;
 };
 
 const DAY_TRADES = 200;
@@ -57,8 +63,14 @@ function wrapUpOf(row: TradingDay, trades: number): WrapUp {
     noTradesReason: trades === 0 ? row.noTradesReason : null,
     screenshots: screenshotsOf({ dayId: row.id }),
     coach: row.coach,
-    reviewQueued: targetsWithOpenJob("review_day", "trading_days", [row.id]).has(row.id),
+    reviewQueued: reviewState("review_day", row.id).reviewQueued,
   };
+}
+
+/** What a day's row says: the wrap-up, unless it's only there for a review, and the review. */
+function fromRow(row: TradingDay | undefined, trades: number): Pick<DayView, "wrapUp" | "review"> {
+  if (!row) return { wrapUp: null, review: null };
+  return { wrapUp: row.reviewOnly ? null : wrapUpOf(row, trades), review: { id: row.id, coach: row.coach, ...reviewState("review_day", row.id) } };
 }
 
 export function getTradingDay(date?: string, side: TradingSide = "futures_forex"): DayView {
@@ -72,7 +84,7 @@ export function getTradingDay(date?: string, side: TradingSide = "futures_forex"
     // Plans are for futures and forex: nothing on the Solana side is planned as a trade.
     plans: side === "solana" ? [] : listPlans({ from: day, to: day }).plans,
     trades: listTrades({ from: day, to: day, side, limit: DAY_TRADES }).trades,
-    wrapUp: row ? wrapUpOf(row, session.trades) : null,
+    ...fromRow(row, session.trades),
   };
 }
 
@@ -88,7 +100,9 @@ export function saveTradingDay(input: DayInput, images: NewImage[] = []): DayVie
   const day = requirePastDay(date ?? tradingDay(new Date()));
   if (fields.noTradesReason && tradesOn(day, side) > 0) throw invalid("There are trades on this day.");
   return getDb().transaction(() => {
-    const values = { ...defined(fields), updatedAt: new Date() };
+    // A review he asked for earlier isn't words of his, so it doesn't make an empty wrap-up one.
+    const reviewed = dayRow(day, side)?.reviewOnly === false;
+    const values = { ...defined(fields), reviewOnly: false, updatedAt: new Date() };
     const row = getDb()
       .insert(tradingDays)
       .values({ date: day, side, ...values })
@@ -98,8 +112,27 @@ export function saveTradingDay(input: DayInput, images: NewImage[] = []): DayVie
     attachImages({ dayId: row.id }, images);
     const saved = getTradingDay(day, side);
     const { comment, noTradesReason, screenshots, coach } = saved.wrapUp!;
-    if (!comment && !noTradesReason && screenshots.length === 0 && !coach) throw invalid("Add a comment, a screenshot or a reason.");
+    if (!comment && !noTradesReason && screenshots.length === 0 && !(coach && reviewed)) throw invalid("Add a comment, a screenshot or a reason.");
     requeueJobRow("review_day", "trading_days", row.id);
+    return getTradingDay(day, side);
+  });
+}
+
+export const dayReviewInput = z.strictObject({
+  date: calendarDate.optional().describe("The trading day. Default: today."),
+  side: daySide,
+});
+
+/** Egor asks for the day's review before he wraps it up. It needs something to go by, and doesn't count as a wrap-up. */
+export function requestDayReview(input: z.input<typeof dayReviewInput> = {}): DayView {
+  const { date, side } = parseInput(dayReviewInput, input);
+  const day = requirePastDay(date ?? tradingDay(new Date()));
+  const view = getTradingDay(day, side);
+  const planned = !!getDb().select({ id: tradingSessions.id }).from(tradingSessions).where(and(eq(tradingSessions.date, day), eq(tradingSessions.side, side))).get();
+  if (view.session.trades === 0 && view.plans.length === 0 && !planned && !view.wrapUp) throw invalid("There's nothing to review yet: no trade, plan or session on this day.");
+  return getDb().transaction(() => {
+    const id = dayRow(day, side)?.id ?? getDb().insert(tradingDays).values({ date: day, side, reviewOnly: true, updatedAt: new Date() }).returning({ id: tradingDays.id }).get().id;
+    queueJobRow("review_day", "trading_days", id);
     return getTradingDay(day, side);
   });
 }
@@ -125,7 +158,7 @@ export function journalDays({ from, to, side = "futures_forex", source, kind, ta
   const wraps = db.select().from(tradingDays).where(and(eq(tradingDays.side, side), gte(tradingDays.date, first), lte(tradingDays.date, to))).orderBy(desc(tradingDays.date)).all();
   if (!source && !tag && kind !== "backtest") {
     const sessions = db.select({ date: tradingSessions.date }).from(tradingSessions).where(and(eq(tradingSessions.side, side), gte(tradingSessions.date, first), lte(tradingSessions.date, to))).all();
-    for (const { date } of [...sessions, ...wraps]) dates.add(date);
+    for (const { date } of [...sessions, ...wraps.filter((wrap) => !wrap.reviewOnly)]) dates.add(date);
   }
   const days = [...dates].sort().reverse().map((date) => {
     const session = getSession(date, side);
@@ -136,7 +169,7 @@ export function journalDays({ from, to, side = "futures_forex", source, kind, ta
       session,
       plans: plans.filter((plan) => plan.day === date),
       trades: trades.filter((trade) => trade.day === date),
-      wrapUp: row ? wrapUpOf(row, session.trades) : null,
+      ...fromRow(row, session.trades),
     };
   });
   return { days, next };

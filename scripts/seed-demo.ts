@@ -461,8 +461,58 @@ async function seedSolana(ago: (days: number) => string) {
   addListItem({ kind: "tag", name: "Rugged", polarity: "mistake", side: "solana" });
   addListItem({ kind: "tag", name: "Good research", polarity: "positive", side: "solana" });
   addListItem({ kind: "rule", name: "Sell half at double", side: "solana" });
-  startSession({ side: "solana", mood: 3, plan: "Two tokens at most, small size.", maxTrades: 2 });
+  startSession({ side: "solana", plan: "Two tokens at most, small size.", maxTrades: 2 });
+  await seedChain(ago);
   saveTradingDay({ date: ago(1), side: "solana", comment: "Sold too early, but the size was right." });
+}
+
+/** Over a hundred quick trades at 18 different hours and on every weekday, none with a setup or a feeling, and without a price in euro. Three are from today. */
+async function seedChain(ago: (days: number) => string) {
+  const { getDb } = await import("../src/db/client");
+  const { solanaPositions, trades } = await import("../src/db/schema");
+  const { activeWallet } = await import("../src/server/services/solana-sync");
+  const { queueJobRow } = await import("../src/server/services/ai-queue-rows");
+  const { completeJob, requireOpenJob } = await import("../src/server/services/ai-queue");
+  const wallet = activeWallet()!;
+  const names = ["Brindlo", "Mosslet", "Pixling", "Wobbo", "Kitelet", "Noodlo", "Tofuso", "Glimmo", "Ottolo"];
+  const holds = [42, 180, 300, 260, 25, 900, 5400, 340, 30_000, 75, 640];
+  const LAMPORTS = 1e9;
+  const now = Date.now();
+  const midday = dublinInstant(today, "05:00").getTime();
+  for (let i = 0; i < 108; i++) {
+    const hold = holds[i % holds.length];
+    const openedAt = i < 3 ? new Date(now - (i + 1) * 9 * 60_000) : new Date(dublinInstant(ago(1 + Math.floor(i / 3)), `${String(5 + ((i * 7) % 18)).padStart(2, "0")}:${String((i * 13) % 60).padStart(2, "0")}`));
+    if (i < 3 && openedAt.getTime() < midday) continue;
+    const seconds = i < 3 ? 42 * (i + 1) : hold;
+    const stillOpen = i % 27 === 14;
+    const solIn = Math.round((0.05 + ((i * 5) % 9) * 0.03) * LAMPORTS);
+    const part = i % 13 === 5 ? 0 : (i * 11) % 19 < 8 ? 0.08 + (i % 7) * 0.11 : -0.06 - (i % 5) * 0.07;
+    const gross = Math.round(solIn * part);
+    const fees = 1_500_000;
+    const net = gross - fees;
+    const closedAt = stillOpen ? null : new Date(openedAt.getTime() + seconds * 1000);
+    const key = `${wallet.id}:demo${i}:buy`;
+    const { id: tradeId } = getDb()
+      .insert(trades)
+      .values({ source: "solana", kind: "live", direction: "long", currency: "SOL", instrument: names[i % names.length], positionKey: key, dedupeKey: key, entryAt: openedAt, exitAt: closedAt, entryPrice: "0.00000003", exitPrice: stillOpen ? null : "0.00000004", size: "1000000", pnlMinor: stillOpen ? null : gross, feesMinor: fees, updatedAt: openedAt })
+      .returning({ id: trades.id })
+      .get();
+    getDb()
+      .insert(solanaPositions)
+      .values({
+        positionKey: key, tradeId, walletId: wallet.id, mint: `demo${i}`, status: stillOpen ? "open" : "closed", openedAt, closedAt, holdingSeconds: stillOpen ? null : seconds,
+        buyCount: 1, sellCount: 1, failedCount: 0, qtyBoughtRaw: 1000n, qtySoldRaw: stillOpen ? 500n : 1000n, qtyHeldRaw: stillOpen ? 500n : 0n,
+        solIn: BigInt(solIn), solOut: BigInt(stillOpen ? Math.round(solIn * 0.6) : solIn + gross), basisRemaining: BigInt(stillOpen ? Math.round(solIn / 2) : 0), peakCapital: BigInt(solIn),
+        feeNetwork: 10_000n, feePriority: 490_000n, feeTip: 1_000_000n, feePlatform: 0n, feeFailed: 0n, feesTotal: BigInt(fees), grossPnl: BigInt(gross), netPnl: BigInt(net),
+        roi: stillOpen ? null : String(net / solIn), outcome: stillOpen ? null : part === 0 ? "breakeven" : net > 0 ? "win" : "loss",
+        rentPaid: 0n, rentRefunded: 0n, entryVenue: i % 4 === 0 ? "pumpswap" : "pump_curve", tokenAgeAtEntrySeconds: [90, 700, 5000, 40_000, 200_000][i % 5],
+      })
+      .run();
+    if (i >= 3 || stillOpen) continue;
+    queueJobRow("review_trade", "trades", tradeId);
+    // The newest is still waiting.
+    if (i > 0) completeJob({ id: requireOpenJob("review_trade", tradeId).id, wentWrong: `Held ${seconds} seconds with no plan for the exit.`, didWell: "Small size, so it stayed small.", nextTime: "Pick the exit before you buy.", headline: "Small and quick, without an exit" });
+  }
 }
 
 /** Two goals this month, the first of them part of one of the year's, one to come and one that is over. */
@@ -537,12 +587,13 @@ async function seedBooks(readHabit: number) {
 async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const trading = await import("../src/server/services/trading");
   const { createPlan, setPlanCoach } = await import("../src/server/services/trade-plans");
-  const { saveTradingDay, setDayCoach } = await import("../src/server/services/trading-days");
+  const { saveTradingDay } = await import("../src/server/services/trading-days");
   const { getDb } = await import("../src/db/client");
   const { trades } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { commitImport } = await import("../src/server/services/trade-import");
-  const { dismissOpenJobs } = await import("../src/server/services/ai-queue-rows");
+  const { completeJob, requireOpenJob } = await import("../src/server/services/ai-queue");
+  const finishReview = (type: "review_trade" | "review_day", targetId: number, coach: { wentWrong: string; didWell: string; nextTime: string; headline?: string }) => completeJob({ id: requireOpenJob(type, targetId).id, ...coach });
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
   const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
   trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", side: "futures_forex", description: "No entries while the candle is still forming." });
@@ -584,6 +635,20 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     setup: setups[0],
     comment: "Entered on the retest. Spread was wide.",
   });
+  // Two short ones before it, of 9 and 13 minutes, the first held through news. That makes one more than the plan allowed.
+  const early = (minutes: number) => new Date(anHourAgo.getTime() - minutes * 60_000);
+  if (dayFor(early(80), 4) === today) {
+    const { saveNews } = await import("../src/server/services/news");
+    const { fakeNews } = await import("../tests/fake-news");
+    const out = new Date(Math.floor(early(66).getTime() / 300_000) * 300_000);
+    saveNews([...fakeNews(), { title: "Consumer Sentiment", country: "USD", date: out.toISOString(), impact: "Medium", forecast: "71.8", previous: "70.4" }]);
+    const quick = { instrument: "MES", direction: "long" as const, size: 1, fees: "1.24", rules: [{ rule: "Wait for the 5-minute close", result: "followed" as const }] };
+    const first = trading.createTrade({ ...quick, entryAt: early(70).toISOString(), exitAt: early(61).toISOString(), entryPrice: "6020.00", exitPrice: "6028.50", stopPrice: "6015.00", pnl: "42.50", setup: setups[0] });
+    const second = trading.createTrade({ ...quick, direction: "short", entryAt: early(40).toISOString(), exitAt: early(27).toISOString(), entryPrice: "6031.00", exitPrice: "6034.00", stopPrice: "6036.00", pnl: "-15" });
+    finishReview("review_trade", first.id, { wentWrong: "You held through Consumer Sentiment.", didWell: "Waited for the pullback, and the stop never moved.", nextTime: "Be flat five minutes before news.", headline: "Good entry, but held through news" });
+    finishReview("review_trade", second.id, { wentWrong: "It went against the bias you wrote down an hour before.", didWell: "You closed it before the stop.", nextTime: "Only take what fits the bias." });
+  }
+  trading.startSession({ plan: "First pullback after the open, nothing before news.", bias: "long", mood: 4, maxTrades: 2 });
   // Practice: one paper trade, and a backtest on last year's chart with its P&L worked out from the pips.
   trading.createTrade({
     kind: "paper",
@@ -707,8 +772,7 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
 
   // Today is wrapped up and reviewed. Last, because anything new on the day queues its review again.
   const { wrapUp } = saveTradingDay({ comment: "One trade, taken on the retest. No rush today." });
-  setDayCoach(wrapUp!.id, { wentWrong: "You entered while the spread was still wide.", didWell: "One planned setup, and you stopped after it.", nextTime: "Check the spread before you place the order." });
-  dismissOpenJobs("trading_days", wrapUp!.id, "Reviewed.");
+  finishReview("review_day", wrapUp!.id, { wentWrong: "You entered while the spread was still wide.", didWell: "Every trade had its stop from the start.", nextTime: "Check the spread before you place the order.", headline: "Three planned trades, one of them too many" });
 }
 
 main().catch((err: Error) => {

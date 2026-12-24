@@ -145,11 +145,11 @@ export function queueInboxSort(itemIds: number[]): AiJobView[] {
   return getDb().transaction(() => itemIds.map((itemId) => enqueueJob("sort_inbox", itemId)));
 }
 
-/** Egor takes back a queued job, e.g. Queued · Cancel on a task. */
+/** Egor takes back a queued job, e.g. Queued · Cancel on a task or a review. It can be queued again. */
 export function cancelJob(type: AiJobType, targetId: number): void {
   const job = openJob(type, targetId);
   if (!job) return;
-  getDb().update(aiJobs).set({ status: "dismissed", doneAt: new Date(), error: "Cancelled in the app." }).where(eq(aiJobs.id, job.id)).run();
+  getDb().update(aiJobs).set({ status: "cancelled", doneAt: new Date() }).where(eq(aiJobs.id, job.id)).run();
 }
 
 export function jobModule(jobId: number): ClaudeModule | null {
@@ -352,10 +352,10 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
       case "review_trade":
       case "review_plan":
       case "review_day": {
-        const { wentWrong, didWell, nextTime, couldntRead } = parts;
+        const { wentWrong, didWell, nextTime, headline, couldntRead } = parts;
         if (!wentWrong || !didWell || !nextTime) throw invalid("A review needs wentWrong, didWell and nextTime.");
         const skipped = fillFields(job, { tradeFields, planFields });
-        const review = { wentWrong, didWell, nextTime, couldntRead };
+        const review = { wentWrong, didWell, nextTime, headline, couldntRead };
         if (job.type === "review_trade") setCoach(job.targetId, review, origin);
         else if (job.type === "review_plan") setPlanCoach(job.targetId, review, origin);
         else setDayCoach(job.targetId, review, origin);

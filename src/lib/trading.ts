@@ -141,6 +141,8 @@ export type CoachReview = {
   wentWrong: string;
   didWell: string;
   nextTime: string;
+  /** The whole review in one line. Older ones have none. */
+  headline?: string;
   /** What the screenshots didn't show clearly enough to fill in. */
   couldntRead: string | null;
   reviewedAt: string;

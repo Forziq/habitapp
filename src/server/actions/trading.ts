@@ -1,5 +1,6 @@
 "use server";
 
+import type { JobRef } from "@/lib/ai";
 import type { TradingSide } from "@/lib/trading";
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
@@ -12,6 +13,7 @@ import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
 import type { NewImage } from "@/server/services/trading-shared";
+import * as aiQueue from "@/server/services/ai-queue";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
 /** Leaves the stats open or folded on this device. */
@@ -89,6 +91,19 @@ export async function planScreenshotUploadUrl(planId: number, after: boolean): P
 
 export async function saveTradingDay(input: tradingDays.DayInput, images: NewImage[]): Promise<ActionResult> {
   return runService(() => tradingDays.saveTradingDay(input, images));
+}
+
+/** "Ask Claude to review", before the day is wrapped up. */
+export async function requestDayReview(date: string, side: TradingSide): Promise<ActionResult> {
+  return runService(() => tradingDays.requestDayReview({ date, side }));
+}
+
+export async function queueReview({ type, targetId }: JobRef): Promise<ActionResult> {
+  return runService(() => aiQueue.enqueueJob(type, targetId));
+}
+
+export async function cancelReview({ type, targetId }: JobRef): Promise<ActionResult> {
+  return runService(() => aiQueue.cancelJob(type, targetId));
 }
 
 export async function startSession(input: trading.SessionInput, images: NewImage[]): Promise<ActionResult> {

@@ -2,7 +2,7 @@
 // Only a public address is ever used. A sync runs in the background, page by page; every page is saved
 // whole, with the place to go on from, so one that stops halfway is picked up by the next.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { solanaEvents, solanaPositionEvents, solanaPositions, solanaRates, solanaSyncRuns, solanaTokens, solanaTransactions, solanaWallets, type SolanaWallet } from "@/db/schema";
@@ -187,7 +187,7 @@ async function syncPage(deps: SyncDeps, wallet: SolanaWallet, runId: number, cur
       saveEvents(wallet.id, one);
     }
     saveTokens(tokens);
-    rebuildPositions(wallet, mints, { review: !backfill });
+    const added = rebuildPositions(wallet, mints, { review: !backfill });
     // The last page of an update can be empty, and then there is nothing to note down.
     if (backfill || upTo !== null) {
       db.update(solanaWallets)
@@ -199,7 +199,7 @@ async function syncPage(deps: SyncDeps, wallet: SolanaWallet, runId: number, cur
         .run();
     }
     db.update(solanaSyncRuns)
-      .set({ pages: sql`${solanaSyncRuns.pages} + 1`, fetched: sql`${solanaSyncRuns.fetched} + ${txs.length}`, inserted: sql`${solanaSyncRuns.inserted} + ${parsed.length}` })
+      .set({ pages: sql`${solanaSyncRuns.pages} + 1`, fetched: sql`${solanaSyncRuns.fetched} + ${txs.length}`, inserted: sql`${solanaSyncRuns.inserted} + ${parsed.length}`, added: sql`${solanaSyncRuns.added} + ${added}` })
       .where(eq(solanaSyncRuns.id, runId))
       .run();
   });
@@ -367,6 +367,8 @@ export type SolanaStatus = {
   progress: number | null;
   lastSyncAt: string | null;
   lastError: string | null;
+  /** The latest sync that ended, and how many trades it brought. */
+  lastRun: { id: number; ok: boolean; added: number } | null;
   counts: {
     transactions: number;
     positions: number;
@@ -382,16 +384,18 @@ export type SolanaStatus = {
 export function solanaStatus(): SolanaStatus {
   const ready = env.heliusKey !== null;
   const wallet = activeWallet();
-  if (!wallet) return { ready, wallet: null, progress: null, lastSyncAt: null, lastError: null, counts: { transactions: 0, positions: 0, unreadable: 0, unsupported: 0, removed: 0, orphaned: 0 } };
+  if (!wallet) return { ready, wallet: null, progress: null, lastSyncAt: null, lastError: null, lastRun: null, counts: { transactions: 0, positions: 0, unreadable: 0, unsupported: 0, removed: 0, orphaned: 0 } };
   const db = getDb();
   const parsed = new Map(db.select({ status: solanaTransactions.parseStatus, n: count() }).from(solanaTransactions).where(eq(solanaTransactions.walletId, wallet.id)).groupBy(solanaTransactions.parseStatus).all().map((row) => [row.status, row.n]));
   const running = shared.solanaSync;
+  const lastRun = db.select().from(solanaSyncRuns).where(and(eq(solanaSyncRuns.walletId, wallet.id), ne(solanaSyncRuns.status, "running"))).orderBy(desc(solanaSyncRuns.id)).limit(1).get();
   return {
     ready,
     wallet: { address: wallet.address, from: wallet.historyStart ? dublinParts(wallet.historyStart).date : null, imported: wallet.backfillComplete },
     progress: running?.walletId === wallet.id ? running.progress : null,
     lastSyncAt: wallet.lastSuccessAt?.toISOString() ?? null,
     lastError: wallet.lastError,
+    lastRun: lastRun ? { id: lastRun.id, ok: lastRun.status === "ok", added: lastRun.added } : null,
     counts: {
       transactions: [...parsed.values()].reduce((sum, n) => sum + n, 0),
       positions: db.select({ n: count() }).from(solanaPositions).where(eq(solanaPositions.walletId, wallet.id)).get()!.n,

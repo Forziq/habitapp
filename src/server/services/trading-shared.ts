@@ -4,13 +4,15 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
+import { TARGET_OF } from "@/lib/ai-queue";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { forexPnl } from "@/lib/forex";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
 import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide } from "@/lib/trading";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
-import { requeueJobRow } from "./ai-queue-rows";
+import { requeueJobRow, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
+import { heldNewsOf } from "./news";
 import { calendarDate } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
@@ -202,7 +204,7 @@ export function writeTrade(next: Trade): Trade {
   checkTimes(next);
   return getDb()
     .update(trades)
-    .set({ ...next, ...withForexPnl(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
+    .set({ ...next, ...withForexPnl(next), heldNews: heldNewsOf(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
     .where(eq(trades.id, next.id))
     .returning()
     .get();
@@ -210,18 +212,28 @@ export function writeTrade(next: Trade): Trade {
 
 // Reviews ----------------------------------------------------------------------------------------
 
+export const HEADLINE_MAX = 80;
 const part = z.string().trim().min(1).max(600);
 /** Claude's three parts, the same for a trade, a plan and a day. */
 export const coachInput = z.object({
   wentWrong: part.describe("Reviews: what went wrong. About his decisions, not the result. One to three sentences."),
   didWell: part.describe("Reviews: what he did well."),
   nextTime: part.describe("Reviews: one concrete thing to do next time."),
+  headline: z.string().trim().min(1).max(HEADLINE_MAX).optional().describe(`Reviews: the whole review in one line of ${HEADLINE_MAX} characters at most, for lists. Say what mattered, not whether it won.`),
   couldntRead: z.string().trim().min(1).max(300).optional().describe("Reviews: what the screenshots didn't show clearly enough to fill in."),
 });
 export type CoachInput = z.output<typeof coachInput>;
 
-export function coachReview({ couldntRead, ...parts }: CoachInput, origin?: ReviewOrigin): CoachReview {
-  return { ...parts, couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString(), ...origin };
+export function coachReview({ couldntRead, headline, ...parts }: CoachInput, origin?: ReviewOrigin): CoachReview {
+  return { ...parts, ...(headline && { headline }), couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString(), ...origin };
+}
+
+/** Where a review stands in Claude's queue: waiting, or how it was stopped. Both empty: neither. */
+export type ReviewState = { reviewQueued: boolean; reviewStopped: StoppedReview | null };
+
+export function reviewState(type: "review_trade" | "review_plan" | "review_day", targetId: number): ReviewState {
+  const table = TARGET_OF[type];
+  return { reviewQueued: targetsWithOpenJob(type, table, [targetId]).has(targetId), reviewStopped: stoppedJobs(type, table, [targetId]).get(targetId) ?? null };
 }
 
 /** The day has something new. Its review is queued again if Egor has wrapped the day up already. */
@@ -229,7 +241,7 @@ export function dayChanged(day: string, side: TradingSide): void {
   const row = getDb()
     .select({ id: tradingDays.id })
     .from(tradingDays)
-    .where(and(eq(tradingDays.date, parseInput(calendarDate, day)), eq(tradingDays.side, side)))
+    .where(and(eq(tradingDays.date, parseInput(calendarDate, day)), eq(tradingDays.side, side), eq(tradingDays.reviewOnly, false)))
     .get();
   if (row) requeueJobRow("review_day", "trading_days", row.id);
 }

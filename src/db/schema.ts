@@ -43,7 +43,7 @@ import type { Backup } from "@/lib/solana/backup";
 import type { OldTrade } from "@/lib/solana/parity";
 import type { Capture, Pass } from "@/lib/extension/captures";
 import type { StoredConfig } from "@/lib/extension/config";
-import { DEFAULT_NEWS_FILTER, type NewsEvent, type NewsFilter } from "@/lib/news";
+import { DEFAULT_NEWS_FILTER, type HeldNews, NewsEvent, type NewsFilter } from "@/lib/news";
 import { DRAWDOWN_KINDS, PROP_STAGES } from "@/lib/prop-firm";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
@@ -888,6 +888,8 @@ export const trades = sqliteTable(
     currency: text("currency").notNull().default("USD"),
     setupId: integer("setup_id").references(() => setups.id),
     lesson: text("lesson"),
+    /** News that came out while it was open. Kept: the feed only holds one week. */
+    heldNews: text("held_news", { mode: "json" }).$type<HeldNews[]>(),
     ...reviewColumns(),
     /** Claude's review from before the coach had three parts. Not written any more, still shown. */
     claudeNotes: text("claude_notes"),
@@ -951,6 +953,8 @@ export const tradingDays = sqliteTable(
     comment: text("comment"),
     noTradesReason: text("no_trades_reason", { enum: NO_TRADE_REASONS }),
     coach: text("coach", { mode: "json" }).$type<CoachReview>(),
+    /** Only here for a review he asked for. The day isn't wrapped up. */
+    reviewOnly: integer("review_only", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -1099,6 +1103,8 @@ export const solanaSyncRuns = sqliteTable(
     pages: integer("pages").notNull().default(0),
     fetched: integer("fetched").notNull().default(0),
     inserted: integer("inserted").notNull().default(0),
+    /** Trades that weren't in the journal before. */
+    added: integer("added").notNull().default(0),
     error: text("error"),
   },
   (t) => [index("solana_sync_runs_wallet_idx").on(t.walletId, t.startedAt)],

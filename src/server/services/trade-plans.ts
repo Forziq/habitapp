@@ -20,11 +20,12 @@ import {
   type PriceAfter,
   type ReviewOrigin,
 } from "@/lib/trading";
-import { dismissOpenJobs, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
+import { dismissOpenJobs, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import {
   attachImages,
   coachReview,
+  reviewState,
   commentsOf,
   commentText,
   dayChanged,
@@ -108,11 +109,12 @@ export type PlanView = {
   coach: CoachReview | null;
   /** A filled plan is reviewed with its trade, so this is about the plan's own review. */
   reviewQueued: boolean;
+  reviewStopped: StoppedReview | null;
   createdAt: string;
 };
 
 /** A plan in a list, with enough to change its status or start its trade. */
-export type PlanRow = Omit<PlanView, "belief" | "cancelIf" | "comments" | "screenshots" | "fromScreenshot" | "coach" | "createdAt"> & { screenshots: number; reviewed: boolean };
+export type PlanRow = Omit<PlanView, "belief" | "cancelIf" | "comments" | "screenshots" | "fromScreenshot" | "coach" | "reviewStopped" | "createdAt"> & { screenshots: number; reviewed: boolean };
 
 function requirePlan(planId: number): TradePlan {
   const row = getDb()
@@ -144,7 +146,7 @@ export function getPlan(planId: number): PlanView {
     screenshots: screenshotsOf({ planId }),
     fromScreenshot: fromScreenshot(row.marks),
     coach: row.coach,
-    reviewQueued: targetsWithOpenJob("review_plan", "trade_plans", [planId]).has(planId),
+    ...reviewState("review_plan", planId),
     createdAt: row.createdAt.toISOString(),
   };
 }

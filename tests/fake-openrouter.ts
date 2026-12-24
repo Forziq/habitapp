@@ -29,6 +29,7 @@ export const ANSWERS: Record<string, object> = {
     wentWrong: "The entry came before the candle closed.",
     didWell: "The stop was where the idea was wrong.",
     nextTime: "Wait for the close, then enter.",
+    headline: "A good stop on a late entry",
     couldntRead: null,
     tradeFields: { ...NO_FIELDS, entryAt: null, exitAt: null, exitPrice: null, pnl: null },
     planFields: { ...NO_FIELDS, priceAfter: null },

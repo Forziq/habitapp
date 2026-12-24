@@ -24,6 +24,7 @@ import {
 import { tradePips, type Pips } from "@/lib/forex";
 import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
+import type { HeldNews } from "@/lib/news";
 import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
 import { dedupeKey } from "@/lib/trade-csv";
 import {
@@ -57,9 +58,10 @@ import {
   type TradingStats,
   tradeName,
 } from "@/lib/trading";
-import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
+import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { forgetShot } from "./extension-captures";
+import { heldNewsOf } from "./news";
 import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaFacts, type SolanaTotals } from "./solana-positions";
 import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
 import {
@@ -76,6 +78,7 @@ import {
   money,
   name,
   noonOf,
+  reviewState,
   screenshotCounts,
   screenshotsOf,
   setupById,
@@ -232,13 +235,17 @@ export type TradeView = {
   /** A review from before the coach, still readable. */
   claude: { notes: string | null; flags: string[]; addition: string | null; reviewedAt: string } | null;
   reviewQueued: boolean;
+  /** Its review was taken back by Egor, or closed by Claude with a reason. */
+  reviewStopped: StoppedReview | null;
+  /** High and medium news that came out while it was open. */
+  heldNews: HeldNews[];
   importId: number | null;
   createdAt: string;
 };
 
 export type TradeRow = Pick<
   TradeView,
-  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryAt" | "entryTime" | "exitAt" | "exitTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
+  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryAt" | "entryTime" | "exitAt" | "exitTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued" | "heldNews"
 > & {
   pips: number | null;
   setup: string | null;
@@ -363,7 +370,8 @@ export function getTrade(tradeId: number): TradeView {
     claude: row.claudeReviewedAt
       ? { notes: row.claudeNotes, flags: row.claudeFlags ?? [], addition: row.claudeAddition, reviewedAt: row.claudeReviewedAt.toISOString() }
       : null,
-    reviewQueued: openReviews([row.id]).has(row.id),
+    heldNews: row.heldNews ?? [],
+    ...reviewState("review_trade", row.id),
     importId: row.importId,
     createdAt: row.createdAt.toISOString(),
   };
@@ -483,6 +491,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         screenshots: shots.get(trade.id) ?? 0,
         reviewed: trade.coach !== null || trade.claudeReviewedAt !== null,
         reviewQueued: queued.has(trade.id),
+        heldNews: trade.heldNews ?? [],
         onChain: chain ? { holdSeconds: chain.holdSeconds, solIn: chain.solIn, stillIn: chain.stillIn, roi: chain.roi } : null,
       };
     }),
@@ -586,6 +595,7 @@ export function insertTrade(values: NewTrade, extra: { setup?: string | null; le
       setupId: setupIdFor(extra.setup ?? null, sideOf(values.source)),
       lesson: extra.lesson ?? null,
       dedupeKey: dedupeKey(values),
+      heldNews: heldNewsOf({ entryTimeKnown: true, ...values }),
       updatedAt: new Date(),
     })
     .returning({ id: trades.id })
@@ -858,7 +868,7 @@ export function tradingToday(now = new Date()): TradingToday {
     !!db.select({ id: trades.id }).from(trades).where(and(isNull(trades.deletedAt), onSide("futures_forex"))).limit(1).get() ||
     anyPlans() ||
     !!db.select({ id: tradingSessions.id }).from(tradingSessions).where(eq(tradingSessions.side, "futures_forex")).limit(1).get() ||
-    !!db.select({ id: tradingDays.id }).from(tradingDays).where(eq(tradingDays.side, "futures_forex")).limit(1).get();
+    !!db.select({ id: tradingDays.id }).from(tradingDays).where(and(eq(tradingDays.side, "futures_forex"), eq(tradingDays.reviewOnly, false))).limit(1).get();
   const { start, end } = dayBounds(day, day);
   const nets = (side: TradingSide) => db
     .select({ kind: trades.kind, currency: trades.currency, net: sql<number>`sum(${trades.pnlMinor} - ${trades.feesMinor})` })

@@ -73,7 +73,7 @@ function saveReviews({ daily_reviews, ai_daily_reviews, weekly_reviews, monthly_
     if (!comment && !coach) continue;
     const known = db.select().from(tradingDays).where(and(eq(tradingDays.date, date), eq(tradingDays.side, "solana"))).get();
     if (!known) db.insert(tradingDays).values({ date, side: "solana", comment: comment || null, coach, updatedAt }).run();
-    else db.update(tradingDays).set({ comment: [known.comment, comment].filter(Boolean).join("\n\n") || null, coach: known.coach ?? coach }).where(eq(tradingDays.id, known.id)).run();
+    else db.update(tradingDays).set({ comment: [known.comment, comment].filter(Boolean).join("\n\n") || null, coach: known.coach ?? coach, reviewOnly: false }).where(eq(tradingDays.id, known.id)).run();
   }
 
   const periodCoach = new Map(ai_period_reviews.map((review) => [`${review.kind} ${review.periodStart}`, oldCoachReview(review)]));

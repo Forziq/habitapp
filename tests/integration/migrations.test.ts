@@ -560,3 +560,26 @@ describe("0032_lifeos_books", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0033_lifeos_trading_redesign", () => {
+  it("only adds: trades, wrap-ups and syncs stay as they are, and every day there is counts as wrapped up", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0033").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO trades (id, source, instrument, direction, entry_at, pnl_minor, dedupe_key, coach, updated_at) VALUES (1, 'futures', 'MES', 'long', 1797000000000, 5000, 'k', '{"wentWrong":"a","didWell":"b","nextTime":"c"}', 1);
+      INSERT INTO trading_days (id, date, comment, updated_at) VALUES (1, '2026-12-18', 'Fine.', 1);
+      INSERT INTO trading_days (id, date, side, coach, updated_at) VALUES (2, '2026-12-18', 'solana', '{"wentWrong":"a","didWell":"b","nextTime":"c"}', 1);
+      INSERT INTO solana_wallets (id, address, activated_at) VALUES ('w', 'addr', 1);
+      INSERT INTO solana_sync_runs (id, wallet_id, kind, status, started_at) VALUES (1, 'w', 'backfill', 'ok', 1);
+      INSERT INTO ai_jobs (id, type, target_table, target_id, status, error) VALUES (1, 'review_trade', 'trades', 1, 'dismissed', 'No.');
+    `);
+    const read = () => ["trades", "trading_days", "solana_sync_runs", "ai_jobs"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [trades, days, runs, jobs] = read();
+
+    apply(db, files.find((file) => file.startsWith("0033"))!);
+
+    expect(read()).toEqual([trades.map((row) => ({ ...row, held_news: null })), days.map((row) => ({ ...row, review_only: 0 })), runs.map((row) => ({ ...row, added: 0 })), jobs]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

@@ -1,0 +1,263 @@
+import { describe, expect, it } from "vitest";
+import { breakdownColumns, clockChart, dayThread, fewNote, fitsColumns, hourGroups, isUnmarked, plainGroups, rBars, shortHold, shortInstrument, spread, stepLine, tradeThread, weekdayGroups, type ClockTrade, type DayTrade, type ThreadPoint } from "@/lib/trade-charts";
+import type { StatGroup } from "@/lib/trading";
+
+// Winter: Dublin is on UTC.
+const at = (time: string) => Date.parse(`2026-12-18T${time}:00Z`);
+let id = 0;
+const trade = (entry: string | null, exit: string | null, r: number | null, over: Partial<ClockTrade> = {}): ClockTrade => ({
+  id: ++id,
+  name: "MES",
+  entry: entry === null ? null : at(entry),
+  exit: exit === null ? null : at(exit),
+  open: false,
+  r,
+  amount: "+$42.10",
+  outcome: r === null ? "win" : r > 0 ? "win" : r < 0 ? "loss" : "breakeven",
+  ...over,
+});
+const news = [
+  { title: "Retail sales", at: at("13:30"), impact: "high" as const },
+  { title: "Consumer sentiment", at: at("15:00"), impact: "medium" as const },
+  { title: "Fed member speaks", at: at("16:30"), impact: "medium" as const },
+];
+const clock = (trades: ClockTrade[], over: Partial<Parameters<typeof clockChart>[0]> = {}) => clockChart({ trades, news, maxTrades: null, now: at("15:20"), width: 362, height: 188, ...over });
+const HOUR = 3_600_000;
+
+describe("today by the clock", () => {
+  it("runs from the first trade or event to the next event ahead", () => {
+    const chart = clock([trade("13:38", "14:12", -0.6, { name: "EURUSD" }), trade("14:41", "15:06", 1.9)], { maxTrades: 3 });
+    expect([chart.from, chart.to]).toEqual([at("13:20"), at("16:40")]);
+    expect(chart.hours.map((hour) => hour.text)).toEqual(["14:00", "15:00", "16:00"]);
+    expect(chart.left).toMatchObject({ count: 1 });
+    expect(chart.over).toBe(0);
+    const [lost, won] = chart.bars;
+    expect(lost.y).toBeCloseTo(chart.zero);
+    expect(won.y + won.height).toBeCloseTo(chart.zero);
+    expect(won.height / lost.height).toBeCloseTo(1.9 / 0.6);
+    expect(chart.now).toBeGreaterThan(won.x + won.width);
+  });
+
+  it("is two hours at least, at any time of day, and isn't stretched by news from the night", () => {
+    const early = clock([trade("08:12", "08:50", 1.3)], { now: at("09:10"), news: [{ title: "PMI", at: at("09:30"), impact: "high" }, { title: "Overnight", at: at("00:30"), impact: "high" }] });
+    expect(early.from).toBe(at("08:02"));
+    expect(early.to - early.from).toBeGreaterThanOrEqual(2 * HOUR);
+    expect(early.news).toHaveLength(1);
+    const empty = clock([], { now: at("13:10"), maxTrades: 2, news: [] });
+    expect(empty.to - empty.from).toBe(2 * HOUR);
+    expect(empty.left!.count).toBe(2);
+    expect(empty.left!.x + empty.left!.width).toBeLessThanOrEqual(362);
+  });
+
+  it("keeps trades of 9 and 13 minutes wide enough to see and apart", () => {
+    const { bars } = clock([trade("14:40", "14:49", 1.2), trade("14:51", "15:04", -0.7)]);
+    expect(bars.map((bar) => bar.width >= 14)).toEqual([true, true]);
+    expect(bars[1].x).toBeGreaterThan(bars[0].x + bars[0].width);
+  });
+
+  it("never lets bars touch, however many, and all of them end before now", () => {
+    const many = Array.from({ length: 24 }, (_, i) => trade(`14:${String(i * 2).padStart(2, "0")}`, `14:${String(i * 2 + 1).padStart(2, "0")}`, i % 2 ? 1 : -1));
+    const { bars, now } = clock(many);
+    bars.slice(1).forEach((bar, i) => expect(bar.x).toBeGreaterThan(bars[i].x + bars[i].width));
+    expect(bars.at(-1)!.x + bars.at(-1)!.width).toBeLessThanOrEqual(now!);
+    expect(bars[0].x).toBeGreaterThanOrEqual(0);
+  });
+
+  it("steps a label aside when it would sit on another", () => {
+    const { bars } = clock([trade("14:33", "14:41", 1), trade("14:42", "14:52", 1.05)]);
+    expect(Math.abs(bars[0].label.y - bars[1].label.y)).toBeGreaterThanOrEqual(12);
+  });
+
+  it("shortens pairs from four trades on", () => {
+    const three = [trade("13:41", "13:50", -0.8, { name: "EURUSD" }), trade("14:33", "14:41", 1), trade("15:00", "15:05", 1, { name: "GBPJPY" })];
+    expect(clock(three).bars[2].label.text).toBe("GBPJPY");
+    expect(clock([...three, trade("15:10", "15:12", 1)]).bars.map((bar) => bar.label.text)).toEqual(["EU", "MES", "GJ", "MES"]);
+    expect([shortInstrument("NQ 03-27"), shortInstrument("XAUUSD")]).toEqual(["NQ", "XU"]);
+  });
+
+  it("marks each trade past the maximum", () => {
+    const chart = clock([trade("14:41", "14:50", 1.2), trade("15:01", "15:09", -0.7)], { maxTrades: 1 });
+    expect(chart).toMatchObject({ over: 1, left: null });
+    expect(chart.bars.map((bar) => bar.over)).toEqual([false, true]);
+  });
+
+  it("draws an open trade up to now, one without a stop as a diamond with its amount, and only counts one without a time", () => {
+    const chart = clock([trade("14:05", "14:50", null, { name: "GBPJPY" }), trade("15:02", null, null, { open: true, outcome: null }), trade(null, null, 2)], { maxTrades: 5 });
+    expect(chart.bars.map((bar) => [bar.shape, bar.label.text])).toEqual([["diamond", "GBPJPY +$42.10"], ["open", "MES open"]]);
+    expect(chart.bars[1].x + chart.bars[1].width).toBeCloseTo(chart.now!, 0);
+    expect(chart).toMatchObject({ untimed: 1, left: { count: 2 } });
+  });
+
+  it("has no now line and nothing left on a past day", () => {
+    const chart = clock([trade("14:41", "15:06", 1.9)], { now: null, maxTrades: 3 });
+    expect(chart).toMatchObject({ now: null, left: null });
+    expect(chart.to - chart.from).toBe(2 * HOUR);
+  });
+
+  it("makes room for a result far past three R", () => {
+    const { bars, floor, levels } = clock([trade("14:00", "14:30", 9), trade("14:40", "15:00", -4)]);
+    expect(bars[0].y).toBeGreaterThan(0);
+    expect(bars[1].y + bars[1].height).toBeLessThan(floor);
+    expect(levels.length).toBeLessThanOrEqual(8);
+  });
+
+  it("puts events that come out together under one mark, the strongest", () => {
+    const { news: marks } = clock([], { now: at("13:10"), news: [{ title: "Claims", at: at("13:30"), impact: "low" }, { title: "Retail sales", at: at("13:30"), impact: "high" }] });
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toMatchObject({ impact: "high", label: { anchor: "start" } });
+  });
+
+  it("shrinks things only when there is no room for them", () => {
+    expect(spread([{ x: 10, width: 14 }, { x: 12, width: 14 }], 4, 0, 100)).toEqual([{ x: 10, width: 14 }, { x: 28, width: 14 }]);
+    const tight = spread(Array.from({ length: 10 }, () => ({ x: 0, width: 14 })), 4, 0, 88);
+    expect(tight[0].width).toBeLessThan(8);
+    expect(tight[9].x + tight[9].width).toBeLessThanOrEqual(88.001);
+  });
+});
+
+const points = (count: number): ThreadPoint[] => {
+  let total = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const net = i % 5 === 4 ? 0 : i % 2 ? -0.05 : 0.08;
+    total += net;
+    return { net, total, outcome: net > 0 ? "win" : net < 0 ? "loss" : "breakeven", solIn: 0.05 + (i % 4) / 10, name: `T${i}`, tradeId: i };
+  });
+};
+
+describe("the trade thread", () => {
+  it("has a bead for each trade, of four kinds", () => {
+    const thread = tradeThread({ points: points(66), open: 4, width: 362, height: 172 });
+    expect(thread).toMatchObject({ each: 1, tail: { more: 0 } });
+    expect(thread.beads).toHaveLength(66);
+    expect(new Set([...thread.beads, ...thread.tail!.beads].map((bead) => bead.kind))).toEqual(new Set(["won", "lost", "even", "open"]));
+    const all = [...thread.beads, ...thread.tail!.beads];
+    expect(Math.max(...all.map((bead) => bead.x + bead.r))).toBeLessThan(362 - 48);
+  });
+
+  it("shares beads when they'd be under 3 px apart, and says how many", () => {
+    const thread = tradeThread({ points: points(204), open: 12, width: 398, height: 186 });
+    expect(thread.each).toBe(5);
+    expect(thread.beads).toHaveLength(41);
+    expect(thread.beads.at(-1)).toMatchObject({ from: 200, to: 203 });
+    expect(thread.tail).toMatchObject({ more: 8 });
+    expect(thread.tail!.beads).toHaveLength(4);
+    expect(tradeThread({ points: points(204), open: 0, width: 1110, height: 420 }).each).toBe(1);
+  });
+
+  it("makes a bead bigger the more SOL went in", () => {
+    const [small, , , big] = tradeThread({ points: points(5), open: 0, width: 362, height: 172 }).beads;
+    expect(big.r).toBeGreaterThan(small.r);
+  });
+
+  it("stands on one trade, on none, and on a total that never moved", () => {
+    expect(tradeThread({ points: points(1), open: 0, width: 362, height: 172 }).beads).toHaveLength(1);
+    expect(tradeThread({ points: [], open: 2, width: 362, height: 172 }).tail!.beads).toHaveLength(2);
+    const flat = tradeThread({ points: [{ net: 0, total: 0, outcome: "breakeven", solIn: null, name: "T", tradeId: 1 }], open: 0, width: 362, height: 172 });
+    expect(flat.beads[0].y).toBe(140);
+    expect(flat.path).not.toContain("NaN");
+  });
+});
+
+const held = (count: number, over: Partial<DayTrade> = {}): DayTrade[] => Array.from({ length: count }, (_, i) => ({ id: i, name: `T${i}`, outcome: i % 2 ? "loss" : "win", open: false, solIn: 0.1, holdSeconds: 42 * (i + 1), ...over }));
+
+describe("today's thread", () => {
+  it("has dashed beads for what is left up to the maximum, and none without one", () => {
+    expect(dayThread({ trades: held(7), maxTrades: 10, width: 282 })).toMatchObject({ over: 0, limit: null, left: { length: 3 } });
+    const none = dayThread({ trades: held(4), maxTrades: null, width: 282 });
+    expect(none.left).toHaveLength(0);
+    expect(none.beads.map((bead) => bead.x)).toEqual([16, 56, 96, 136]);
+    expect(none.rest).toBe("");
+  });
+
+  it("says where the maximum was passed", () => {
+    const { over, limit, beads } = dayThread({ trades: held(12), maxTrades: 10, width: 282 });
+    expect(over).toBe(2);
+    expect(limit).toBeGreaterThan(beads[9].x);
+    expect(limit).toBeLessThan(beads[10].x);
+    expect(dayThread({ trades: held(2), maxTrades: 1, width: 282 }).over).toBe(1);
+  });
+
+  it("puts the times in two rows when they'd touch, and leaves them out when even that is too tight", () => {
+    expect(new Set(dayThread({ trades: held(12), maxTrades: 10, width: 282 }).beads.map((bead) => bead.heldY)).size).toBe(2);
+    expect(dayThread({ trades: held(40), maxTrades: null, width: 282 }).crowded).toBe(true);
+  });
+
+  it("draws a day without trades, and trades still open", () => {
+    const empty = dayThread({ trades: [], maxTrades: 10, width: 282 });
+    expect(empty).toMatchObject({ path: "", beads: [], left: { length: 10 } });
+    expect(empty.rest).not.toBe("");
+    expect(dayThread({ trades: held(1, { open: true, outcome: null }), maxTrades: null, width: 282 }).beads[0]).toMatchObject({ kind: "open", held: "open" });
+  });
+
+  it("says how long in a few letters", () => {
+    expect([42, 180, 3599, 7300, 200_000, null].map(shortHold)).toEqual(["42s", "3m", "1h", "2h", "2d", "–"]);
+  });
+});
+
+const group = (key: string, trades: number, net: number, wins = Math.ceil(trades / 2)): StatGroup => ({
+  key, label: key, trades, net, wins, losses: trades - wins, breakevens: 0, winRate: wins / trades, expectancy: 0, avgWin: 0, avgLoss: 0, profitFactor: 1, avgR: null, rTrades: 0, pips: null, enough: trades >= 10,
+});
+
+describe("breakdowns", () => {
+  it("always has seven days", () => {
+    const days = weekdayGroups([group("1", 11, 500), group("4", 2, -20)]);
+    expect(days.map((day) => day.short)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(days[1]).toMatchObject({ trades: 11, net: 500, enough: true });
+    expect(days[0]).toMatchObject({ trades: 0, winRate: null });
+  });
+
+  it("keeps up to six hours and turns more into six blocks of four", () => {
+    expect(hourGroups([group("09", 1, -29), group("14", 8, 471)]).map((one) => one.short)).toEqual(["09", "14"]);
+    const hours = Array.from({ length: 18 }, (_, i) => group(String(i + 6).padStart(2, "0"), 6, i % 2 ? 10 : -4, 3));
+    const blocks = hourGroups(hours);
+    expect(blocks.map((one) => one.label)).toEqual(["00–04", "04–08", "08–12", "12–16", "16–20", "20–24"]);
+    expect(blocks.map((one) => one.trades)).toEqual([0, 12, 24, 24, 24, 24]);
+    expect(blocks[1]).toMatchObject({ winRate: 0.5, enough: true });
+  });
+
+  it("says when groups are too small to judge", () => {
+    expect(fewNote(plainGroups([group("a", 12, 1), group("b", 30, 1)]))).toBeNull();
+    expect(fewNote(plainGroups([group("a", 12, 1), group("b", 3, 1)]))).toBe("some");
+    expect(fewNote(weekdayGroups([group("1", 9, 1)]))).toBe("all");
+  });
+
+  it("knows when nothing was ever marked", () => {
+    expect(isUnmarked([group("", 108, 5)])).toBe(true);
+    expect(isUnmarked([group("", 5, 5), group("Fresh launch", 2, 1)])).toBe(false);
+    expect(isUnmarked([])).toBe(true);
+  });
+
+  it("puts gains above the zero line and losses under it, each with its figure outside", () => {
+    const { zero, columns } = breakdownColumns({ groups: plainGroups([group("a", 12, 300), group("b", 14, -100)]), width: 322, height: 172, shape: "bars" });
+    expect(columns[0].y).toBeLessThan(zero);
+    expect(columns[0].labelY).toBeLessThan(columns[0].y);
+    expect(columns[1].labelY).toBeGreaterThan(columns[1].y);
+    expect((zero - columns[0].y) / (columns[1].y - zero)).toBeCloseTo(3);
+    const flat = breakdownColumns({ groups: plainGroups([group("a", 1, 0)]), width: 322, height: 172, shape: "stems" });
+    expect(Number.isFinite(flat.zero + flat.columns[0].y)).toBe(true);
+  });
+
+  it("turns names that don't fit under a column into rows", () => {
+    expect(fitsColumns(weekdayGroups([]), 322)).toBe(true);
+    expect(fitsColumns(plainGroups([group("Opening pullback", 7, 1), group("Range break", 5, 1), group("Level retest", 4, 1)]), 322)).toBe(false);
+  });
+});
+
+describe("the net and every trade in R", () => {
+  it("moves the level at each trade", () => {
+    const { path, end, ticks } = stepLine({ totals: [100, 50, 300], width: 362, height: 108 });
+    expect(path.match(/H/g)).toHaveLength(3);
+    expect(end).toEqual({ x: 296, y: 22 });
+    expect(ticks[0]).toEqual({ value: 0, y: 82 });
+    expect(stepLine({ totals: [-20, -80], width: 362, height: 108 }).ticks.map((tick) => tick.value)).toContain(-50);
+  });
+
+  it("counts the losses that ran past their stop", () => {
+    const { bars, past, zero, stop } = rBars({ results: [1.6, -1, -1.4, 0], width: 362, height: 158 });
+    expect(past).toBe(1);
+    expect(bars.map((bar) => bar.past)).toEqual([false, false, true, false]);
+    expect(bars[1].y + bars[1].height).toBeCloseTo(stop);
+    expect(bars[0].y + bars[0].height).toBeCloseTo(zero);
+    expect(bars.every((bar) => bar.x + bar.width < 362 - 40)).toBe(true);
+  });
+});

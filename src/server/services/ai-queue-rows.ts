@@ -1,6 +1,6 @@
 // The few queue lookups the task and inbox services need, kept apart from ai-queue.ts so
 // those services don't import the queue (which imports them).
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { aiJobs } from "@/db/schema";
 import { OPEN_STATUSES, type AiJobTarget, type AiJobType } from "@/lib/ai-queue";
@@ -16,6 +16,27 @@ export function targetsWithOpenJob(type: AiJobType, table: AiJobTarget, ids: num
     .where(and(isOpen, eq(aiJobs.type, type), eq(aiJobs.targetTable, table), inArray(aiJobs.targetId, ids)))
     .all();
   return new Set(rows.map((row) => row.targetId));
+}
+
+/** A review that won't come: Egor took it back, or Claude closed it and said why. */
+export type StoppedReview = { by: "egor" } | { by: "claude"; reason: string };
+
+/** The targets whose latest job of this type was stopped. A job that is open or done since then takes them off. */
+export function stoppedJobs(type: AiJobType, table: AiJobTarget, ids: number[]): Map<number, StoppedReview> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb()
+    .select({ targetId: aiJobs.targetId, status: aiJobs.status, error: aiJobs.error })
+    .from(aiJobs)
+    .where(and(eq(aiJobs.type, type), eq(aiJobs.targetTable, table), inArray(aiJobs.targetId, ids)))
+    .orderBy(asc(aiJobs.id))
+    .all();
+  const stopped = new Map<number, StoppedReview>();
+  for (const { targetId, status, error } of rows) {
+    if (status === "cancelled") stopped.set(targetId, { by: "egor" });
+    else if (status === "dismissed") stopped.set(targetId, { by: "claude", reason: error ?? "No reason given." });
+    else stopped.delete(targetId);
+  }
+  return stopped;
 }
 
 /** Closes the target's open jobs (of one type, if given), e.g. when a task is completed or an inbox item sorted by hand. */

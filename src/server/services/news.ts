@@ -1,10 +1,11 @@
 // Forex Factory's weekly export, for the news on the Trading tab. It holds this week only and no results.
 // It's copyrighted: it stays behind the login, only the latest copy is kept, and none of it goes in the repo.
 import { z } from "zod";
+import { and, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { newsFeed } from "@/db/schema";
+import { newsFeed, trades, type Trade } from "@/db/schema";
 import { dublinParts } from "@/lib/day";
-import { DEFAULT_NEWS_FILTER, everything, inView, NEWS_VIEWS, passes, readFeed, type NewsEvent, type NewsFilter } from "@/lib/news";
+import { DEFAULT_NEWS_FILTER, everything, inView, joinNews, newsDuring, NEWS_VIEWS, passes, readFeed, type HeldNews, type NewsEvent, type NewsFilter } from "@/lib/news";
 import { env } from "@/server/env";
 import { reportError } from "@/server/report-error";
 import { currentNewsFilter, currentWeekStart } from "./settings";
@@ -32,7 +33,31 @@ export function storedNews(): News {
 
 export function saveNews(body: unknown, now = new Date()): void {
   const values = { events: readFeed(body), fetchedAt: now };
-  getDb().insert(newsFeed).values({ id: ROW, ...values }).onConflictDoUpdate({ target: newsFeed.id, set: values }).run();
+  getDb().transaction(() => {
+    getDb().insert(newsFeed).values({ id: ROW, ...values }).onConflictDoUpdate({ target: newsFeed.id, set: values }).run();
+    noteHeldNews(values.events, now);
+  });
+}
+
+/** The news a trade was held through, when it's saved: what the feed says now, and what was noted before and is still inside its times. */
+export function heldNewsOf(trade: Pick<Trade, "kind" | "source" | "instrument" | "entryAt" | "entryTimeKnown" | "exitAt" | "exitPrice"> & { heldNews?: HeldNews[] | null }, now = new Date()): HeldNews[] | null {
+  const noted = (trade.heldNews ?? []).map((one): NewsEvent => ({ ...one, type: "misc", date: "", tentative: false, forecast: null, previous: null }));
+  return joinNews(newsDuring(trade, noted, now), newsDuring(trade, storedNews().events, now));
+}
+
+/** After a refresh: notes the week's news on the trades it came out in. It only ever adds, since the feed forgets last week. */
+function noteHeldNews(events: NewsEvent[], now: Date): void {
+  if (events.length === 0) return;
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(trades)
+    .where(and(isNull(trades.deletedAt), ne(trades.kind, "backtest"), ne(trades.source, "solana"), eq(trades.entryTimeKnown, true), lte(trades.entryAt, new Date(events[events.length - 1].at)), or(isNull(trades.exitAt), gte(trades.exitAt, new Date(events[0].at)))))
+    .all();
+  for (const row of rows) {
+    const heldNews = joinNews(row.heldNews, newsDuring(row, events, now));
+    if ((heldNews?.length ?? 0) > (row.heldNews?.length ?? 0)) db.update(trades).set({ heldNews }).where(eq(trades.id, row.id)).run();
+  }
 }
 
 /** Fetches the export when the stored one is a few hours old. One that fails keeps the old one and waits a while. */

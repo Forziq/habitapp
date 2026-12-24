@@ -1,3 +1,5 @@
+import { roundStep } from "@/lib/trade-charts";
+
 type Point = [x: number, y: number];
 type Line = {
   points: Point[];
@@ -12,13 +14,6 @@ type Line = {
 const LEFT = 40;
 const TOP = 18;
 const AXIS = 24;
-
-/** A round step that gives two or three lines. */
-function stepFor(range: number): number {
-  const rough = range / 2.5;
-  const unit = 10 ** Math.floor(Math.log10(rough));
-  return ([1, 2, 5, 10].find((n) => n * unit >= rough) ?? 10) * unit;
-}
 
 /** A total over time in ink, with another one to compare it with if there is one. `label` says what it shows, for screen readers. */
 export function LineChart({ lines, label, from, to, format, width, height, className = "" }: {
@@ -41,7 +36,7 @@ export function LineChart({ lines, label, from, to, format, width, height, class
   const bottom = height - AXIS;
   const across = (x: number) => LEFT + (x / furthest) * (width - LEFT - 8);
   const down = (y: number) => TOP + ((high - y) / range) * (bottom - TOP);
-  const step = stepFor(range);
+  const step = roundStep(range);
   const grid = Array.from({ length: 6 }, (_, i) => (Math.ceil(low / step) + i) * step).filter((value) => value <= high);
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} className={`block w-full overflow-visible ${className}`}>

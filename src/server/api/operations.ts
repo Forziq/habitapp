@@ -21,6 +21,7 @@ import * as sleep from "@/server/services/sleep";
 import { logStuck, stuckInput } from "@/server/services/stuck";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
+import type { StoppedReview } from "@/server/services/ai-queue-rows";
 import { aiStatus } from "@/server/services/ai-spend";
 import * as inbox from "@/server/services/inbox";
 import * as calendars from "@/server/services/calendars";
@@ -37,7 +38,7 @@ import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
-import { newsFilter, NEWS_IMPACTS, NEWS_TYPES } from "@/lib/news";
+import { newsFilter, NEWS_IMPACTS, NEWS_TYPES, type HeldNews } from "@/lib/news";
 import { CADENCES, CATEGORY_ICONS, formatMoney, MONEY_KINDS } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
@@ -417,6 +418,7 @@ const coachOutput = z
     wentWrong: z.string(),
     didWell: z.string(),
     nextTime: z.string(),
+    headline: z.string().optional().describe("The review in one line. Older ones have none."),
     couldntRead: z.string().nullable(),
     reviewedAt: z.string(),
     model: z.string().optional().describe("The OpenRouter model that wrote it. Left out when Claude did."),
@@ -424,6 +426,13 @@ const coachOutput = z
   })
   .nullable()
   .describe("The review, kept apart from Egor's words. By Claude, unless model says otherwise.") satisfies z.ZodType<CoachReview | null>;
+const reviewStopped = z
+  .union([z.object({ by: z.literal("egor") }), z.object({ by: z.literal("claude"), reason: z.string() })])
+  .nullable()
+  .describe("The latest review won't come: Egor took it back, or Claude closed it with a reason. queue_review queues it again.") satisfies z.ZodType<StoppedReview | null>;
+const heldNewsOutput = z
+  .array(z.object({ title: z.string(), currency: z.string(), impact: z.enum(["high", "medium"]), at: z.string(), time: z.string().describe("HH:MM in Dublin time.") }))
+  .describe("High and medium news for its currencies that came out while it was open. Never for backtests or Solana.") satisfies z.ZodType<HeldNews[]>;
 const fromScreenshot = z.array(z.string()).describe("Fields Claude read from a screenshot and Egor hasn't changed.");
 const keysOf = (...groups: (Screenshot[] | undefined)[]) => groups.flatMap((shots) => shots?.map((shot) => shot.key) ?? []);
 
@@ -456,6 +465,7 @@ const planOutput = planRow.omit({ reviewed: true }).extend({
   screenshots: screenshotOutput,
   fromScreenshot,
   coach: coachOutput,
+  reviewStopped,
   createdAt: z.string(),
 }) satisfies z.ZodType<plans.PlanView>;
 const onePlan = z.object({ plan: planOutput });
@@ -535,6 +545,8 @@ const tradeOutput = z.object({
     .nullable()
     .describe("An older review by Claude, from before coach replaced it."),
   reviewQueued: z.boolean(),
+  reviewStopped,
+  heldNews: heldNewsOutput,
   importId: id.nullable(),
   createdAt: z.string(),
 }) satisfies z.ZodType<trading.TradeView>;
@@ -564,6 +576,7 @@ const tradeRow = z.object({
   screenshots: z.number().int(),
   reviewed: z.boolean().describe("Claude has reviewed it."),
   reviewQueued: z.boolean(),
+  heldNews: heldNewsOutput,
   onChain: z
     .object({
       holdSeconds: z.number().int().nullable(),
@@ -608,8 +621,46 @@ const dayOutput = z.object({
     })
     .nullable()
     .describe("null when the day hasn't been wrapped up."),
+  review: z
+    .object({ id, coach: coachOutput, reviewQueued: z.boolean(), reviewStopped })
+    .nullable()
+    .describe("Claude's review of the day. Egor can ask for one before he wraps up, so it can be there without a wrapUp."),
 }) satisfies z.ZodType<tradingDays.DayView>;
 const oneDay = z.object({ day: dayOutput });
+
+const reviewTarget = z.strictObject({
+  of: z.enum(["trade", "plan", "day"]),
+  id: id.optional().describe("The trade's or the plan's id."),
+  date: calendarDate.optional().describe("of day: which. Default: today."),
+  side: daySide,
+});
+const reviewQueue = z.object({ about: z.string(), reviewQueued: z.boolean(), reviewStopped });
+
+/** Queues or cancels one review and says where it stands. */
+function reviewed({ of, id: targetId, date, side }: z.output<typeof reviewTarget>, queue: boolean): z.output<typeof reviewQueue> {
+  if (of === "day") {
+    if (queue) tradingDays.requestDayReview({ date, side });
+    else {
+      const { review } = tradingDays.getTradingDay(date, side);
+      if (review) aiQueue.cancelJob("review_day", review.id);
+    }
+    const { date: day, review } = tradingDays.getTradingDay(date, side);
+    return { about: `the ${side === "solana" ? "Solana" : "trading"} day of ${day}`, reviewQueued: review?.reviewQueued ?? false, reviewStopped: review?.reviewStopped ?? null };
+  }
+  if (targetId === undefined) throw invalid(`Which ${of}? Give its id.`);
+  const type = of === "trade" ? "review_trade" : "review_plan";
+  const read = () => (of === "trade" ? trading.getTrade(targetId) : plans.getPlan(targetId));
+  // Unknown ones throw before anything changes.
+  read();
+  if (queue) aiQueue.enqueueJob(type, targetId);
+  else aiQueue.cancelJob(type, targetId);
+  const { reviewQueued, reviewStopped: stopped, ...record } = read();
+  return { about: tradeName(record, of === "trade" ? "Trade" : "Planned trade"), reviewQueued, reviewStopped: stopped };
+}
+
+const reviewLog =
+  (action: string, verb: string) =>
+  ({ about }: z.output<typeof reviewQueue>): LogEntry => ({ action, entity: "ai_job", entityId: null, summary: `${verb} ${about}` });
 
 const solanaStatusOutput = z.object({
   ready: z.boolean().describe("The server has the key it needs to sync."),
@@ -617,6 +668,7 @@ const solanaStatusOutput = z.object({
   progress: z.number().nullable().describe("0 to 1 while a sync runs, else null."),
   lastSyncAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  lastRun: z.object({ id, ok: z.boolean(), added: z.number().int().describe("Trades that weren't in the journal before.") }).nullable().describe("The latest sync that ended."),
   counts: z.object({
     transactions: z.number().int(),
     positions: z.number().int(),
@@ -2000,7 +2052,7 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell and nextTime, plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, and task fields when it becomes a task. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
@@ -2563,6 +2615,33 @@ export const operations: Operation[] = [
     run: (input) => ({ day: tradingDays.saveTradingDay(input) }),
     guard: ({ date, side }) => aiQueue.requireDayNotInReview(date, side),
     log: ({ day }) => ({ action: "wrap_up", entity: "trading_day", entityId: null, summary: `Wrapped up the ${day.side === "solana" ? "Solana" : "trading"} day of ${day.date}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "queue_review",
+    title: "Queue a review",
+    description:
+      "Queue the review of a trade, a planned trade or a trading day, only when Egor asks: trades queue by themselves, a plan when it ends without a trade, and a day when it's wrapped up. A day can be reviewed before its wrap-up, if there's a trade, plan or session on it. Also brings back one that was cancelled or dismissed. Queueing what is queued already changes nothing.",
+    method: "POST",
+    path: "/reviews",
+    idempotent: true,
+    input: reviewTarget,
+    output: reviewQueue,
+    run: (input) => reviewed(input, true),
+    log: reviewLog("queue", "Queued the review of"),
+    module: "trading",
+  }),
+  operation({
+    name: "cancel_review",
+    title: "Cancel a review",
+    description: "Take a queued review back, only when Egor asks. It isn't a dismissal: when you can't do a review yourself, use dismiss_ai_job with the reason.",
+    method: "POST",
+    path: "/reviews/cancel",
+    idempotent: true,
+    input: reviewTarget,
+    output: reviewQueue,
+    run: (input) => reviewed(input, false),
+    log: reviewLog("cancel", "Cancelled the review of"),
     module: "trading",
   }),
   operation({

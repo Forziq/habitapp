@@ -81,12 +81,12 @@ function positionColumns({ avgEntryPrice, avgExitPrice, entryMcSol, exitMcSol, r
 /**
  * Builds the positions of these tokens again. A trade whose position is gone is hidden with its notes,
  * and comes back if the position does. review: queue the trades that have just closed for a review,
- * which an import of old trades doesn't.
+ * which an import of old trades doesn't. Returns how many trades weren't in the journal before.
  */
-export function rebuildPositions(wallet: SolanaWallet, mints: readonly string[], { review }: { review: boolean }): void {
-  if (mints.length === 0) return;
+export function rebuildPositions(wallet: SolanaWallet, mints: readonly string[], { review }: { review: boolean }): number {
+  if (mints.length === 0) return 0;
   const db = getDb();
-  db.transaction(() => {
+  return db.transaction(() => {
     const ofMints = and(eq(solanaPositions.walletId, wallet.id), inArray(solanaPositions.mint, [...mints]));
     const events = db
       .select()
@@ -137,6 +137,7 @@ export function rebuildPositions(wallet: SolanaWallet, mints: readonly string[],
       dismissOpenJobs("trades", tradeId, "The trade isn't in the journal any more.");
     }
     linkCaptures(wallet.id, mints);
+    return positions.filter((position) => !before.has(position.positionKey)).length;
   });
 }
 
