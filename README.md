@@ -1,62 +1,67 @@
 # Life OS
 
-A self-hosted, single-user habit tracker and task planner (PWA).
+One app for the things I'd otherwise forget: habits, tasks, college, sleep, trading, money, people and ideas. It's self-hosted, built for one user, installs on a phone, and Claude can read and write all of it through an MCP server.
 
-## Screenshots
+**[Open the demo](https://demo.habit.egorgrigorciuc.dev)**: no account needed. Everything in it is made up, you can change what you like, and it's reset every night at 04:00.
 
-Screenshots coming soon.
+![Today: the day on a timeline, the Top 3 and the habits side by side](docs/screenshots/today.webp)
 
-<!-- ![Today view](docs/screenshots/today.png) -->
+| | |
+| --- | --- |
+| ![The futures and forex journal: today's session, the month's result and Claude's review](docs/screenshots/trading.webp) | ![The Solana side: a month of quick trades, each a dot on the line](docs/screenshots/solana.webp) |
 
-## Features
+| Money | Brain | People | Goals | Wrapped |
+| --- | --- | --- | --- | --- |
+| ![Spending in a month against the month before](docs/screenshots/money.webp) | ![A lesson worth remembering, and what waits to be looked at](docs/screenshots/brain.webp) | ![People, with the birthdays coming up](docs/screenshots/people.webp) | ![The month's goal and how far along it is](docs/screenshots/goals.webp) | ![The first card of the year in highlights](docs/screenshots/wrapped.webp) |
 
-- Habits with streaks, completion rates, per-day charts and a 12-week history you can correct
-- Tick, count, timed (with a timer that keeps running on the server) and quit habits; daily, chosen days or a number of times a week
-- Skip a day (once a week) or pause a habit without breaking its streak, a note per day, an optional daily mood, and a late "streak at risk" reminder
-- Today as a cockpit: your day on a timeline, a Top 3 that follows your energy and your habits side by side, and what's next. Before noon it leads with the night and the day's classes. The day ends at a configurable hour (default 04:00)
-- A wind-down for the evening in five skippable steps: habits, a three-line journal, the inbox, tomorrow's Top 3 and bedtime
-- Quick add in plain English: `Hand in essay fri 3pm #college !high remind 1h`
-- Repeating tasks, checklists, and templates that add a set of tasks from a start date
-- College timetable: weekly classes with odd, even or numbered weeks, changed for one week or from now on, and imported from CSV, JSON or by Claude
-- Or let the timetable follow the college's calendar link: it updates by itself, keeps your own changes, and shows what changed side by side
-- Other calendars (Google, iCloud and the like) shown read-only on Today and in Upcoming through their private iCal link
-- Tasks with lists, due dates and reminders; on desktop a side panel that saves as you type and keyboard shortcuts
-- Search or add from anywhere (⌘K)
-- Phone and desktop layouts, light, dark and true black themes, an accent colour of your own and a calm motion setting
-- Password and passkey login (WebAuthn)
-- Web push reminders: morning summary, evening nudge, and per-habit and per-task reminders
-- Subscribable calendar (ICS) feed of tasks and classes
-- Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
-- JSON export of all data
-- Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, a position size calculator for forex and gold, a prop firm account's distance to its loss limits and target, practice evaluations that play a firm's rules with paper trades, and reviews by Claude kept apart from your own notes
-- Solana trades in the same journal: give it a wallet's public address and it works out every Pump.fun and PumpSwap position from the chain, with fees, results in SOL and euro, and your notes kept through every rebuild
-- Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts, with the pace to keep and the month's goal on Today
-- Weekly and monthly reviews from what you logged: habits, tasks, trading, money, sleep and energy, patterns found by plain rules, then a day for next week's tasks or one thing to change
-- Wrapped: a year from December on, or any month, as a few full-screen cards with one figure each: best month, longest streak, workouts, goals, trading, money by list, best rated titles and lessons
-- Films, shows, books and games: a backlog, what you're at, and stars and one line for what's done. Details and covers from Wikipedia, TVmaze and Open Library, no keys needed
-- Books with a reading log: a habit or task can be about a book, and each tick then asks what you read and keeps your words with it, where search and Claude can find them
-- People: who someone is, facts, birthdays (on Today three days before) and gift ideas. Search finds them by any word, its other endings, a typo or a group's other names, and Claude can ask several ways at once
-- Brain: ideas, lessons and memories, linked to trades, tasks, people or anything else. A lesson can be made from a trade's comment, a review or a stuck task, and one comes back on Today every so often. Claude can draft a lesson, take an idea further or suggest links, and nothing is added until you accept it
-- Body: a week of sleep, steps and workouts from Apple Health beside the week before
-- Grades: what counts towards each college module, the average so far and what the exam needs for the grade you aim for
-- Money: expenses and income in lists you name yourself, subscriptions that add themselves and remind you two days before, and an export per list as CSV or a PDF summary
-- Optional: a button that does a queued AI job through OpenRouter instead, and pasted text turned into tasks you check first. Off by default, with a monthly spending limit
-- REST API and MCP server (for Claude on the web, phone and desktop, and Claude Code), with sign-in (OAuth), access tokens and an activity log
-- Installable PWA
-- All dates and times in Europe/Dublin
+The screenshots come from the demo.
+
+## What it does
+
+Something is logged once and shows up wherever it matters: a workout ticked as a habit also counts in Body, in a goal and in the week's review.
+
+### Today
+- A cockpit: your day on a timeline, a Top 3 that follows your energy, your habits and what's next. Before noon it leads with the night and the day's classes. The day ends at an hour you choose (default 04:00)
+- Capture from any screen, and an inbox to sort later
+- A wind-down in five skippable steps: habits, a three-line journal, the inbox, tomorrow's Top 3 and bedtime
+
+### Track
+- **Habits:** tick, count, timed and quit habits, daily, on chosen days or a number of times a week. Streaks, a 12-week history you can correct, skips and pauses that don't break a streak
+- **Tasks:** lists, due dates, reminders, repeats, checklists and templates. Quick add takes plain English: `Hand in essay fri 3pm #college !high remind 1h`
+- **Classes and grades:** a timetable with odd, even or numbered weeks that can follow the college's calendar link, and what the exam needs for the grade you aim for
+- **Sleep and body:** wake-up times and a bedtime alarm, then a week of sleep, steps and workouts from Apple Health beside the week before
+- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades
+- **Trading, Solana:** from a wallet's public address it works out every Pump.fun and PumpSwap position on the chain, with fees and results in SOL and euro. Your notes stay through every rebuild
+- **Money:** expenses and income in lists you name yourself, bank statement import, subscriptions that remind you two days before, and an export as CSV or PDF
+
+### Brain
+- Ideas, lessons and memories, linked to trades, tasks, people or anything else. One lesson comes back on Today every so often
+- People: facts, birthdays and gift ideas, found by any word, a typo or a group's other names
+- Films, shows, books and games, with a reading log that asks what you read when you tick the habit
+
+### Grow
+- Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts
+- Weekly and monthly reviews from what you logged, with patterns found by plain rules
+- Wrapped: a year or a month as a few full-screen cards
+
+### Around it
+- Light, dark and true black themes, an accent colour of your own and a calm motion setting, on phone and desktop
+- Password and passkey login, web push reminders (each says why it was sent) and a JSON export of everything
+- Two-way sync with Apple Reminders (CalDAV), a calendar feed to subscribe to, and other calendars shown read-only
+- A REST API, an MCP server and an activity log of every change made through them
 
 ## Stack
 
 - Next.js (App Router, Server Actions) and TypeScript
 - Tailwind CSS
-- Drizzle ORM with SQLite (better-sqlite3, WAL mode)
+- Drizzle ORM with SQLite (better-sqlite3, WAL mode, FTS5 for search)
 - argon2 for password hashing, SimpleWebAuthn for passkeys
 - web-push for reminders
 - Zod for validation, and as the source of the OpenAPI document and the MCP tool schemas
 - The official MCP TypeScript SDK
 - node-ical for reading other calendars
 - Sentry for error reports (optional)
-- Vitest for unit and integration tests, Playwright for end-to-end tests
+- Vitest for unit and integration tests, Playwright for end-to-end and visual tests, axe and Lighthouse in CI
 
 ## Architecture
 
@@ -65,6 +70,7 @@ Screenshots coming soon.
 - The SQLite database lives on a mounted volume.
 - Business logic lives in `src/server/services`. Server actions, the REST API and the MCP tools are thin wrappers around it.
 - Every API operation is defined once in `src/server/api/operations.ts`; the REST routes, the OpenAPI document and the MCP tools all come from that list.
+- The public demo is a second container from the same image. It has no keys, no share in the app's files and a network without a way out, and only Caddy can reach it. A script fills it with made-up data on every start, and it starts again every night at 04:00.
 - An in-process scheduler sends reminders and fetches the connected calendars every half hour.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
 - CI runs the tests on every pull request and before each deploy, builds an image to GHCR and deploys over SSH with a health check. Dependabot opens weekly update pull requests; nothing merges by itself.
@@ -74,11 +80,28 @@ Screenshots coming soon.
 
 The look, its rules and where they live in the code: [docs/design.md](docs/design.md).
 
-## API and MCP
+## How the MCP server works
 
-Create a token in Settings → Integrations. A token is either read-only or read and write, is shown once, and can be revoked at any time. Each token may make 120 requests a minute.
+The server is at `/mcp` (Streamable HTTP, stateless). Every operation is defined once in `src/server/api/operations.ts`: a name, a description, a Zod schema for what goes in and comes out, and the service it calls. That one list becomes the 135 MCP tools, the REST routes and the OpenAPI document, so they can't drift apart.
 
-REST, under `/api/v1` (described by `/api/v1/openapi.json`):
+- **Access:** a token is read-only, or read and write. Read-only tokens don't see the tools that write. Each module (habits, money, people and so on) has its own switch in Settings, and a tool of a module that's off says so.
+- **Search first:** tools that look for something return one short line per result. Claude then asks for the one record it needs.
+- **Nothing runs by itself:** pressing "Ask Claude" puts a job in a queue. Claude picks it up when you ask it to (`list_ai_queue`, `get_ai_job`, `complete_ai_job`). What it writes is stored apart from your own words and labelled.
+- **Nothing is lost:** tools can't delete anything for good, and each change is listed in Settings → Activity.
+
+**Claude (web, desktop, phone):** add a custom connector with the URL `https://your-host/mcp`, sign in and choose read only, or read and write.
+
+**Claude Code** takes a token from Settings → Integrations:
+
+```bash
+claude mcp add --transport http habit https://your-host/mcp --header "Authorization: Bearer $HABIT_TOKEN"
+```
+
+Signing in is OAuth 2.1 for the one account: the app is its own authorisation server, with PKCE (S256), client ID metadata documents or dynamic registration, access tokens that last an hour and refresh tokens that work once and last 30 days. Only apps on the hosts in `OAUTH_REDIRECT_HOSTS` (Claude's by default) can connect, and the tokens only work on `/mcp`. Connected apps are listed in Settings → Integrations, where you can cut them off.
+
+## REST API
+
+The same operations under `/api/v1`, described by `/api/v1/openapi.json`. Tokens come from Settings → Integrations, are shown once and can be revoked at any time. Each may make 120 requests a minute.
 
 ```bash
 curl https://your-host/api/v1/today -H "Authorization: Bearer $HABIT_TOKEN"
@@ -89,47 +112,7 @@ curl https://your-host/api/v1/tasks \
   -d '{"title": "Book dentist", "dueDate": "2026-12-20", "priority": 2}'
 ```
 
-| Endpoint | What it does |
-| --- | --- |
-| `GET /today` | Today's habits, overdue tasks and tasks due today |
-| `GET` `POST /habits`, `PATCH /habits/{id}` | List, create and change habits |
-| `POST /habits/{id}/archive` | Archive a habit, or restore it with `{"archived": false}` |
-| `PUT /habits/{id}/logs/{date}` | Set a habit's value for a day |
-| `PUT /habits/{id}/skips/{date}`, `POST /habits/{id}/pause` | Skip a day, or pause until a date |
-| `PUT /habits/{id}/notes/{date}` | One line about a day |
-| `POST /habits/{id}/timer/start`, `.../timer/stop` | Time a timed habit |
-| `POST /habits/{id}/slips` | Log a slip of a quit habit |
-| `PUT /moods/{date}` | The day's mood, 1 to 5 |
-| `GET` `POST /tasks`, `PATCH` `DELETE /tasks/{id}` | List (with filters), add, change and delete tasks |
-| `POST /tasks/{id}/complete`, `POST /tasks/{id}/reopen` | Complete or reopen a task |
-| `POST /tasks/quick` | Add a task from one line of plain English |
-| `POST /tasks/bulk` | Add up to 200 tasks, all or none |
-| `GET /lists` | Task lists |
-| `GET` `POST /classes`, `PATCH` `DELETE /classes/{id}` | The timetable: classes per day, and the weekly classes behind them |
-| `POST /classes/{id}/cancel` | Cancel a class for one week, or put it back |
-| `POST /classes/import` | Add up to 100 weekly classes, all or none |
-| `GET` `POST` `DELETE /timetable-link`, `POST /timetable-link/refresh` | The calendar link the timetable follows |
-| `GET` `POST /timetable-link/changes` | What the link changed, and which versions to keep |
-| `GET /events`, `GET` `POST /calendars`, `PATCH` `DELETE /calendars/{id}` | Events from connected calendars, and the calendars |
-| `GET` `PUT /top3` | A day's Top 3 |
-| `GET` `POST /journal` | The three-line journal |
-| `GET /templates`, `POST /templates/{id}/apply` | Task templates, and adding one's tasks from a start date |
-
 Errors look like `{"error": {"code": "not_found", "message": "Unknown task."}}`.
-
-The MCP server is at `/mcp` (Streamable HTTP, stateless).
-
-**Claude (web, desktop, phone):** add a custom connector with the URL `https://your-host/mcp`, sign in and choose read only, or read and write.
-
-**Claude Code** takes one of the tokens above:
-
-```bash
-claude mcp add --transport http habit https://your-host/mcp --header "Authorization: Bearer $HABIT_TOKEN"
-```
-
-Signing in is OAuth 2.1 for the one account: the app is its own authorisation server, with PKCE (S256), client ID metadata documents or dynamic registration, access tokens that last an hour and refresh tokens that work once and last 30 days. Only apps on the hosts in `OAUTH_REDIRECT_HOSTS` (Claude's by default) can connect, and the tokens only work on `/mcp`. Connected apps are listed in Settings → Integrations, where you can cut them off.
-
-Read-only tokens only see the tools that read. Nothing can be permanently deleted through the API or MCP, and every change is listed in Settings → Activity.
 
 ## Timetable
 
@@ -141,8 +124,8 @@ Import it under Classes → Import, with a preview first, or give it to Claude a
 
 ```csv
 module_code,title,kind,room,weekday,start,end,valid_from,valid_until,weeks,excluded_dates
-CMPU2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all,2027-02-01
-CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
+COMP2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all,2027-02-01
+COMP2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
 ```
 
 **JSON**, which is also the body of `POST /api/v1/classes/import`. Dates next to `classes` apply to every class without its own:
@@ -153,8 +136,8 @@ CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
   "validUntil": "2027-04-30",
   "excludedDates": ["2027-02-01"],
   "classes": [
-    { "moduleCode": "CMPU2007", "title": "Databases", "kind": "lecture", "room": "A-101", "weekday": "monday", "start": "09:00", "end": "11:00" },
-    { "moduleCode": "CMPU2007", "title": "Databases", "kind": "lab", "room": "B-204", "weekday": "wednesday", "start": "14:00", "end": "16:00", "weeks": [1, 2, 3, 4, 5, 6, 8] }
+    { "moduleCode": "COMP2007", "title": "Databases", "kind": "lecture", "room": "A-101", "weekday": "monday", "start": "09:00", "end": "11:00" },
+    { "moduleCode": "COMP2007", "title": "Databases", "kind": "lab", "room": "B-204", "weekday": "wednesday", "start": "14:00", "end": "16:00", "weeks": [1, 2, 3, 4, 5, 6, 8] }
   ]
 }
 ```
@@ -172,7 +155,7 @@ CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13",
 
 ### From a calendar link
 
-Under Classes → Import, paste the timetable's iCal link. Its dated events become weekly classes: what repeats at the same time and in the same room is one class, and a stray week becomes a one-week change. The lecturer comes from a `Staff:` or `Lecturer:` line in the description. Module, type and room are read from texts such as `CMPU 2007(10001C)/Databases/Lec/Sem1`, `CMPU2007 Databases - Lecture` or `Databases (Lab)`. If events carry a `Week Range: 4-16`, the app counts weeks the same way.
+Under Classes → Import, paste the timetable's iCal link. Its dated events become weekly classes: what repeats at the same time and in the same room is one class, and a stray week becomes a one-week change. The lecturer comes from a `Staff:` or `Lecturer:` line in the description. Module, type and room are read from texts such as `COMP 2007(10001C)/Databases/Lec/Sem1`, `COMP2007 Databases - Lecture` or `Databases (Lab)`. If events carry a `Week Range: 4-16`, the app counts weeks the same way.
 
 The link is read every half hour. Only classes still to come are compared, and each update is a three-way comparison for every week: what the link said, what it says now, and what the timetable has.
 
@@ -222,6 +205,13 @@ npm run dev
 
 Open http://localhost:3000.
 
+To look around with made-up data instead, seed a separate database and open the demo's way in, without a password:
+
+```bash
+DATABASE_PATH=./data/demo.db npm run seed:demo
+DATABASE_PATH=./data/demo.db DEMO_MODE=1 npm run dev
+```
+
 ## Tests
 
 ```bash
@@ -235,7 +225,7 @@ npm run test:e2e
 
 Pushing to `main` runs the tests, builds the Docker image and deploys it to the VM. See `.github/workflows/deploy.yml` and the `deploy/` folder.
 
-The workflow needs GitHub Actions secrets for the SSH host, user, private key and known hosts. The VM keeps its runtime settings in a `.env` file next to the Compose file.
+The workflow also copies `deploy/docker-compose.yml` and `deploy/Caddyfile` to the VM, after checking them. It needs GitHub Actions secrets for the SSH host, user, private key and known hosts. The VM keeps its runtime settings in a `.env` file next to the Compose file.
 
 Error reports are optional: set the secrets `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN`, and the image is built with the DSN and uploads its source maps. Without them nothing is sent anywhere.
 

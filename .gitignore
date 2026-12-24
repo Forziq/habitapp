@@ -6,7 +6,7 @@ coverage/
 playwright-report/
 playwright-report-ui/
 test-results/
-screenshots/
+/screenshots/
 .lighthouseci/
 *.tsbuildinfo
 
