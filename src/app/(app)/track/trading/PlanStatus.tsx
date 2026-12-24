@@ -110,7 +110,7 @@ export function PlanStatusButtons({ plan, lists, ask = false, onDone }: { plan: 
     start(async () => {
       const result = await action();
       if (!result.ok) return void toast(result.error, { tone: "error" });
-      toast(done);
+      toast(done, { action: { label: "Undo", onClick: async () => { const undone = await updatePlan({ id: plan.id, status: plan.status, day: plan.day }); if (!undone.ok) toast(undone.error, { tone: "error" }); } } });
       onDone?.();
     });
   }
@@ -126,11 +126,11 @@ export function PlanStatusButtons({ plan, lists, ask = false, onDone }: { plan: 
   return (
     <div>
       {ask ? (
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="flex flex-wrap gap-1.5 desk:grid desk:grid-cols-2 desk:gap-2">
           {(["filled", "not_filled", "skipped"] as const).map((status) => (
-            <Button key={status} variant="quiet" size="small" disabled={pending} onClick={() => choose(status)}>{PLAN_STATUS_LABELS[status]}</Button>
+            <Button key={status} variant="quiet" size="small" disabled={pending} onClick={() => choose(status)} className="flex-auto px-2! text-[0.8125rem]!">{PLAN_STATUS_LABELS[status]}</Button>
           ))}
-          <Button variant="ghost" size="small" disabled={pending} onClick={() => run(() => keepWaiting(plan.id), "Moved to today")} className="col-span-3">Still waiting</Button>
+          <Button variant="quiet" size="small" disabled={pending} onClick={() => run(() => keepWaiting(plan.id), "Marked: Still waiting")} className="flex-auto px-2! text-[0.8125rem]!">Still waiting</Button>
         </div>
       ) : (
         <div role="group" aria-label="Status" className="flex flex-wrap gap-2">

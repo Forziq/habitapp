@@ -14,7 +14,7 @@ export default async function TradingPage({ searchParams }: { searchParams: Sear
         {...await getJournalView({
           backtests: kind === "backtest",
           month: isMonth(month) ? month : undefined,
-          range: STATS_RANGES.find((value) => value === days) ?? "90",
+          range: STATS_RANGES.find((value) => value === days) ?? "month",
           source: LOGGED_SOURCES.find((value) => value === source),
           tag: tag || undefined,
           currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : undefined,

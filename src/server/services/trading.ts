@@ -79,6 +79,7 @@ import {
   name,
   noonOf,
   reviewState,
+  reviewStates,
   screenshotCounts,
   screenshotsOf,
   setupById,
@@ -91,6 +92,7 @@ import {
   type Comment,
   type Named,
   type NewImage,
+  type ReviewState,
   type Screenshot,
 } from "./trading-shared";
 import { currentTradingMode } from "./settings";
@@ -235,6 +237,7 @@ export type TradeView = {
   /** A review from before the coach, still readable. */
   claude: { notes: string | null; flags: string[]; addition: string | null; reviewedAt: string } | null;
   reviewQueued: boolean;
+  reviewQueuedAt: string | null;
   /** Its review was taken back by Egor, or closed by Claude with a reason. */
   reviewStopped: StoppedReview | null;
   /** High and medium news that came out while it was open. */
@@ -496,6 +499,38 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
       };
     }),
   };
+}
+
+/** Whether one side has ever had a trade of this kind. */
+export function hasTrades(side: TradingSide, kind?: TradeKind): boolean {
+  return !!getDb().select({ id: trades.id }).from(trades).where(and(isNull(trades.deletedAt), onSide(side), kind ? eq(trades.kind, kind) : undefined)).limit(1).get();
+}
+
+/** Trades the stats leave out until they have their details, newest first. */
+export function tradesNeedingDetails({ from, to, side, kind }: { from: string; to: string; side: TradingSide; kind?: TradeKind }): { id: number; name: string; day: string; missing: NeededDetail[] }[] {
+  const { start, end } = dayBounds(from, to);
+  return getDb()
+    .select()
+    .from(trades)
+    .where(and(isNull(trades.deletedAt), onSide(side), kind ? eq(trades.kind, kind) : undefined, gte(trades.entryAt, start), lt(trades.entryAt, end), sql`not (${isComplete})`))
+    .orderBy(desc(trades.entryAt), desc(trades.id))
+    .all()
+    .map((row) => ({ id: row.id, name: tradeName(row, "Trade"), day: tradingDay(row.entryAt), missing: missingDetails(row) }));
+}
+
+export type TradeReview = { tradeId: number; name: string; day: string; time: string | null; coach: CoachReview | null } & ReviewState;
+
+/** The reviews of the latest day with trades, oldest trade first, for the coach on the journal's page. */
+export function latestReviews(side: TradingSide, kind?: TradeKind): TradeReview[] {
+  const db = getDb();
+  const mine = and(isNull(trades.deletedAt), onSide(side), kind ? eq(trades.kind, kind) : undefined);
+  const latest = db.select({ entryAt: trades.entryAt }).from(trades).where(mine).orderBy(desc(trades.entryAt)).limit(1).get();
+  if (!latest) return [];
+  const day = tradingDay(latest.entryAt);
+  const { start, end } = dayBounds(day, day);
+  const rows = db.select().from(trades).where(and(mine, gte(trades.entryAt, start), lt(trades.entryAt, end))).orderBy(asc(trades.entryAt), asc(trades.id)).all();
+  const stateOf = reviewStates("review_trade", rows.map((row) => row.id));
+  return rows.map((row) => ({ tradeId: row.id, name: tradeName(row, "Trade"), day, time: row.entryTimeKnown ? hhmm(row.entryAt) : null, coach: row.coach, ...stateOf(row.id) }));
 }
 
 /** Trades a plan could have become, e.g. from an import: around its day or later, and not linked yet. */

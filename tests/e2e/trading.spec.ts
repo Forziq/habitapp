@@ -23,15 +23,14 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await expect(session.getByRole("img", { name: "Screenshot 1 to add" })).toBeVisible();
   await session.getByRole("button", { name: "Start the session" }).click();
   await expect(session).toBeHidden();
-  const today = page.getByRole("region", { name: "Today's session" });
-  await expect(today).toContainText("4 of 5");
+  const today = page.getByRole("region", { name: "Today’s session" });
+  await expect(today).toContainText("mood 4 of 5");
   // Its picture is on the card, and opens larger.
-  await expect(today.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
-  await today.getByRole("button", { name: "Screenshot 1" }).click();
+  await today.getByRole("button", { name: "Open the chart" }).click();
   await expect(page.getByRole("dialog", { name: "Screenshot" }).getByRole("img", { name: "Screenshot, larger" })).toBeVisible();
   await page.getByRole("dialog", { name: "Screenshot" }).getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("region", { name: "Today's session" }).getByRole("button", { name: "Log a trade" }).click();
+  await page.getByRole("region", { name: "Today’s session" }).getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
   // It starts in paper, so that's what a trade is.
   await expect(form.getByRole("radio", { name: "Paper" })).toBeChecked();
@@ -103,15 +102,14 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await sheet.getByRole("button", { name: "Close" }).first().click();
   await expect(page.getByRole("region", { name: "Screenshots" }).getByRole("listitem").getByText("Entry on the third touch.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Trading" }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: "Backtests" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "5 Mar 2024" })).toContainText(/10:00.*Backtest/);
-  await expect(page.getByRole("region", { name: "Stats" })).toContainText("+25.0 pips in forex");
+  await page.getByRole("link", { name: "Back to Backtests" }).filter({ visible: true }).click();
+  await expect(page.getByRole("region", { name: "Backtests" })).toContainText("+25.0 pips in forex");
+  await expect(page.getByRole("list", { name: "5 Mar 2024" })).toContainText("10:00");
 });
 
 test("a planned trade that never fills, on a day without trades", async ({ page }) => {
   await page.goto("/track/trading");
-  const session = page.getByRole("region", { name: "Today's session" });
+  const session = page.getByRole("region", { name: "Today’s session" });
   await session.getByRole("button", { name: "Add plan" }).click();
   const form = page.getByRole("dialog", { name: "Plan a trade" });
   await form.getByRole("button", { name: "Save" }).click();
@@ -128,7 +126,7 @@ test("a planned trade that never fills, on a day without trades", async ({ page 
 
   // Its day is over, so it asks. Still waiting brings it to today, and Today's card shows it.
   const asked = page.getByRole("region", { name: "What happened?" });
-  await expect(asked.getByRole("link", { name: "NQ" })).toBeVisible();
+  await expect(asked.getByRole("link", { name: /NQ/ })).toBeVisible();
   await asked.getByRole("button", { name: "Still waiting" }).click();
   await expect(asked).toBeHidden();
   await page.goto("/");
@@ -143,7 +141,7 @@ test("a planned trade that never fills, on a day without trades", async ({ page 
 
   await page.goto("/track/trading");
   await page.getByRole("button", { name: "Show as a list" }).click();
-  await page.getByRole("region", { name: "Days" }).getByRole("link", { name: /I cancelled it.*Not filled/ }).click();
+  await page.getByRole("region", { name: "Your days" }).getByRole("link", { name: /I cancelled it.*Not filled/ }).click();
   await expect(page).toHaveURL(/\/track\/trading\/plan\/\d+$/);
   await expect(page.getByText("Would have hit target", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Screenshot 1" })).toBeVisible();
@@ -159,7 +157,7 @@ test("a past day with no trades gets a reason and a wrap-up", async ({ page }) =
   const another = page.getByRole("dialog", { name: "Open another day" });
   await another.getByLabel("Day").fill("2026-01-09");
   await another.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Friday" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Friday 9" })).toBeVisible();
   await page.getByRole("button", { name: "No trades this day" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Stayed out on purpose" }).click();
   await expect(page.getByText("No trades: stayed out on purpose")).toBeVisible();
@@ -174,11 +172,8 @@ test("a past day with no trades gets a reason and a wrap-up", async ({ page }) =
   await page.goto("/track/trading?month=2026-01");
   await page.getByRole("button", { name: /^9 Jan 2026.*No trades: stayed out on purpose/ }).click();
   await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("Stayed out on purpose");
-  // Its review is there too, and goes with the day that's picked.
-  const review = page.getByRole("region", { name: "The day’s review" });
-  await expect(review).toContainText("Queued for Claude");
   await page.getByRole("button", { name: /^8 Jan 2026/ }).click();
-  await expect(review).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Thu 8 Jan" })).toContainText("No trades");
 });
 
 test("a trade saved as a screenshot needs details, and a plan fills the trade form", async ({ page }) => {
@@ -246,20 +241,62 @@ test("import a CSV through a preview, save the template, and skip it the second 
 
   await page.goto("/track/trading?days=all&month=2026-01");
   await expect(page.getByRole("button", { name: /^6 Jan 2026.*\+\$45\.00, 1 trade/ })).toBeVisible();
-  const stats = page.getByRole("region", { name: "Stats", exact: true });
-  await expect(stats.getByRole("group", { name: "Group by" })).toBeVisible();
-  await stats.getByRole("button", { name: /^Stats/ }).click();
-  await expect(stats.getByRole("group", { name: "Group by" })).toBeHidden();
+  // Where it comes from, one question at a time.
+  const from = page.getByRole("region", { name: "Where it comes from" });
+  await expect(from.getByRole("img", { name: /^Every trade in R/ }).filter({ visible: true })).toBeVisible();
+  await from.getByText("When", { exact: true }).filter({ visible: true }).click();
+  await expect(from.getByRole("img", { name: /^By weekday: .*Tuesday/ }).filter({ visible: true })).toBeVisible();
+  await expect(from).toContainText("too few to judge");
+  await from.getByRole("button", { name: /^What broken rules cost/ }).click();
+  await expect(page.getByRole("dialog", { name: "What broken rules cost" })).toContainText(/Too few to compare yet|No rules marked yet/);
+  await page.getByRole("dialog", { name: "What broken rules cost" }).getByRole("button", { name: "Close" }).click();
+});
+/** HH:MM in Dublin, some minutes ago, on the date a form takes. */
+function minutesAgo(minutes: number): string {
+  const { date, hour, minute } = dublinParts(new Date(Date.now() - minutes * 60_000));
+  return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
 
-  // It stays as it was left, folded or open.
-  const fold = stats.getByRole("button", { name: /^Stats/ });
-  await expect.poll(async () => (await page.context().cookies()).find((one) => one.name === "habit_stats")?.value).toBe("folded");
-  await page.reload();
-  await expect(fold).toHaveAttribute("aria-expanded", "false");
-  await fold.click();
-  await expect.poll(async () => (await page.context().cookies()).find((one) => one.name === "habit_stats")?.value).toBe("open");
-  await page.reload();
-  await expect(fold).toHaveAttribute("aria-expanded", "true");
+test("log a trade and see it on the clock, then ask for the day's review and take it back", async ({ page }) => {
+  await page.goto("/track/trading");
+  await page.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await form.getByLabel("Instrument").fill("MGC");
+  await form.getByRole("radio", { name: "Long" }).check({ force: true });
+  await form.getByLabel("Contracts").fill("1");
+  await form.getByLabel("Entry time").fill(minutesAgo(12));
+  await form.getByLabel(/^Exit time/).fill(minutesAgo(3));
+  await form.getByLabel("Entry price").fill("4000");
+  await form.getByLabel("Exit price").fill("4015");
+  await form.getByLabel("Stop").fill("3990");
+  await form.getByLabel(/^P&L before fees/).fill("150");
+  await form.getByRole("button", { name: "Save" }).click();
+
+  // He stays where he is, and its bar is on the clock.
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/track\/trading$/);
+  const clock = page.getByRole("img", { name: /^Today by the clock/ }).filter({ visible: true });
+  await expect(clock).toHaveAccessibleName(/MGC \d\d:\d\d to \d\d:\d\d, \+1\.5R/);
+  await expect(clock.getByText("MGC", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Review coach/ }).click();
+  const coach = page.getByRole("dialog", { name: "Review coach" });
+  await expect(coach).toContainText("Queued for Claude");
+  await coach.getByText("Today", { exact: true }).click();
+  await expect(coach).toContainText("Not queued yet");
+  await coach.getByRole("button", { name: "Ask Claude to review" }).click();
+  await expect(coach).toContainText("Queued for Claude");
+  await coach.getByRole("button", { name: "Cancel" }).click();
+  await expect(coach).toContainText("You cancelled this one.");
+  await expect(coach.getByText("Cancelled", { exact: true })).toBeVisible();
+  // Asked for or not, the day isn't wrapped up.
+  await coach.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: /^Wrap up the day/ })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Review coach/ }).click();
+  await coach.getByText("Today", { exact: true }).click();
+  await coach.getByRole("button", { name: "Queue it again" }).click();
+  await expect(coach).toContainText("Queued for Claude");
 });
 
 test("paper and live are the same page over different trades", async ({ page }) => {
@@ -267,13 +304,13 @@ test("paper and live are the same page over different trades", async ({ page }) 
   const traded = page.getByRole("button", { name: /^6 Jan 2026.*1 trade/ });
   await expect(traded).toBeVisible();
   await page.getByText("Live", { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByText("Real money")).toBeVisible();
+  await expect(page.getByText("Paper money")).toBeHidden();
   await expect(traded).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Stats", exact: true })).not.toContainText("$");
+  await expect(page.getByRole("region", { name: "Net P&L" })).toHaveCount(0);
 
   // It stays that way, and new trades follow.
   await page.reload();
-  await expect(page.getByText("Real money")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Live" })).toBeChecked();
   await page.getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
   await expect(form.getByRole("radio", { name: "Live" })).toBeChecked();
@@ -284,10 +321,13 @@ test("paper and live are the same page over different trades", async ({ page }) 
 });
 
 test("the news goes by a filter that stays, and opens on the view he picked", async ({ page }) => {
-  const news = page.getByRole("region", { name: "News" });
+  const card = page.getByRole("region", { name: "News" });
+  const news = page.getByRole("dialog", { name: "News", exact: true });
+  const openAll = () => card.getByRole("button", { name: "All news" }).click();
   // It comes in by itself a few seconds after the server starts.
   await expect(async () => {
     await page.goto("/track/trading");
+    await openAll();
     await expect(news).toContainText("Core PCE Price Index", { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
   await expect(news).toContainText("forecast 0.2%");
@@ -310,6 +350,7 @@ test("the news goes by a filter that stays, and opens on the view he picked", as
   await expect(news).toContainText("GDP m/m");
   await expect(news).not.toContainText("Bank Holiday");
   await page.reload();
+  await openAll();
   await expect(news).toContainText("GDP m/m");
   await expect(news).not.toContainText("Core PCE");
 });
@@ -425,7 +466,7 @@ test("a size from the Trading page becomes a plan, and the next plan starts empt
   await page.getByRole("button", { name: "Position size" }).click();
   const sheet = page.getByRole("dialog", { name: "Position size" });
   const field = (name: string) => sheet.getByRole("textbox", { name, exact: true });
-  const start = sheet.getByRole("button", { name: "Plan this trade" });
+  const start = sheet.getByRole("button", { name: /^Use (these|0\.20) lots$/ });
   await expect(start).toBeDisabled();
   await field("Instrument").fill("GBPUSD");
   await field("Entry price").fill("1.2700");
@@ -446,7 +487,7 @@ test("a size from the Trading page becomes a plan, and the next plan starts empt
   await plan.getByRole("button", { name: "Save" }).click();
   await expect(plan).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.body.style.position)).toBe("");
-  await expect(page.getByRole("region", { name: "Days" }).getByText(/GBPUSD/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your days" }).getByText(/GBPUSD/).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Add plan" }).click();
   await expect(plan.getByLabel("Instrument")).toHaveValue("");
@@ -477,8 +518,7 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
 
   await left.getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
-  const { date, hour, minute } = dublinParts(new Date());
-  const now = `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  const now = minutesAgo(0);
   await form.getByLabel("Instrument").fill("MES");
   await form.getByLabel("Entry time").fill(now);
   await form.getByLabel(/^Exit time/).fill(now);
@@ -488,9 +528,9 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
 
   await page.goto("/track/trading");
-  await page.getByRole("region", { name: "Prop firm" }).getByRole("link", { name: /^Eval 50K/ }).click();
+  await page.getByRole("region", { name: "Room and news" }).getByRole("link", { name: /^Eval 50K/ }).click();
   await expect(left).toContainText("$640");
-  await expect(left).toContainText("−$360.00");
+  await expect(left).toContainText("−$360");
 
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Remove the rules" }).click();

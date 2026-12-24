@@ -1,11 +1,12 @@
 "use client";
 
-import { NotebookPen } from "lucide-react";
+import { Coffee, NotebookPen, type LucideIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { chipClass } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
+import { ListRow } from "@/components/ListGroup";
 import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
@@ -16,46 +17,32 @@ import { saveTradingDay } from "@/server/actions/trading";
 import type { DayView } from "@/server/services/trading-days";
 import { PickedShots, useNewShots } from "./NewShots";
 import { ShotGrid } from "./Screenshots";
-import { DayNet } from "./SessionCard";
+import { DayNet } from "./shared";
 
 const FORM_ID = "wrap-up-form";
 
-/** The end of a day: a comment and screenshots for the whole of it, or a quick reason for no trades. */
-export function WrapUpCard({ day, isToday }: { day: DayView; isToday: boolean }) {
+type Asked = "write" | "none" | null;
+
+/** The two ways to end a day: a few lines about it, or a quick reason for no trades. */
+export function WrapUpSheets({ day, isToday, asked, onClose }: { day: DayView; isToday: boolean; asked: Asked; onClose: () => void }) {
   const toast = useToast();
-  const [writing, setWriting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const { wrapUp, date, side } = day;
-  const written = !!wrapUp && (!!wrapUp.comment || wrapUp.screenshots.length > 0);
-  const noTrades = isToday ? "No trades today" : "No trades this day";
 
   function pick(noTradesReason: NoTradeReason) {
     if (pending) return;
     start(async () => {
       const result = await saveTradingDay({ date, side, noTradesReason }, []);
       if (!result.ok) return void toast(result.error, { tone: "error" });
-      setAsking(false);
+      onClose();
       toast("Day saved, queued for Claude's review");
     });
   }
 
   return (
-    <Section label="Wrap-up">
-      <Card className="flex flex-col gap-4 p-5">
-        {wrapUp?.noTradesReason && <p className="font-medium">No trades: {NO_TRADE_LABELS[wrapUp.noTradesReason].toLowerCase()}</p>}
-        {wrapUp?.comment && <p className="whitespace-pre-line wrap-anywhere">{wrapUp.comment}</p>}
-        {wrapUp && <ShotGrid shots={wrapUp.screenshots} />}
-        <div className="flex flex-wrap gap-3">
-          <Button variant="quiet" onClick={() => setWriting(true)} className="flex-1">
-            <NotebookPen aria-hidden strokeWidth={1.8} className="size-4.5" />
-            {written ? "Edit wrap-up" : "Wrap up the day"}
-          </Button>
-          {day.session.trades === 0 && <Button variant="quiet" onClick={() => setAsking(true)} className="flex-1">{wrapUp?.noTradesReason ? "Change the reason" : noTrades}</Button>}
-        </div>
-      </Card>
-      <Sheet open={asking} onClose={() => setAsking(false)} title={noTrades} intro={`Sitting out counts. ${longDate(date)}`}>
+    <>
+      <Sheet open={asked === "none"} onClose={onClose} title={isToday ? "No trades today" : "No trades this day"} intro={`Sitting out counts. ${longDate(date)}`}>
         <div role="group" aria-label="Why?" className="grid grid-cols-2 gap-3">
           {NO_TRADE_REASONS.map((reason) => (
             <button key={reason} type="button" aria-pressed={wrapUp?.noTradesReason === reason} disabled={pending} onClick={() => pick(reason)} className={`${chipClass(wrapUp?.noTradesReason === reason)} min-h-18! justify-start! whitespace-normal! text-left text-base!`}>
@@ -64,15 +51,72 @@ export function WrapUpCard({ day, isToday }: { day: DayView; isToday: boolean })
           ))}
         </div>
       </Sheet>
-      <Sheet open={writing} onClose={() => setWriting(false)} locked={saving} title="Wrap up the day" heading="How did the day go?" intro={longDate(date)} primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}>
-        {writing && (
+      <Sheet open={asked === "write"} onClose={onClose} locked={saving} title="Wrap up the day" heading="How did the day go?" intro={longDate(date)} primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}>
+        {asked === "write" && (
           <div className="flex flex-col gap-4">
             <DayNet trades={day.trades} />
-            <WrapUpForm day={day} saving={saving} setSaving={setSaving} onClose={() => setWriting(false)} />
+            <WrapUpForm day={day} saving={saving} setSaving={setSaving} onClose={onClose} />
           </div>
         )}
       </Sheet>
+    </>
+  );
+}
+
+const isWritten = ({ wrapUp }: DayView) => !!wrapUp && (!!wrapUp.comment || wrapUp.screenshots.length > 0);
+
+/** The end of a day on its own page: what he wrote about it, or why there were no trades. */
+export function WrapUpCard({ day, isToday }: { day: DayView; isToday: boolean }) {
+  const [asked, setAsked] = useState<Asked>(null);
+  const { wrapUp } = day;
+  const written = isWritten(day);
+  return (
+    <Section label="Wrap-up" aside={written && <Button variant="ghost" size="small" onClick={() => setAsked("write")} className="-my-3 -mr-3">Edit</Button>}>
+      <Card className="flex flex-col gap-4 p-5">
+        {wrapUp?.noTradesReason && <p className="font-medium">No trades: {NO_TRADE_LABELS[wrapUp.noTradesReason].toLowerCase()}</p>}
+        {wrapUp?.comment && <p className="whitespace-pre-line wrap-anywhere">{wrapUp.comment}</p>}
+        {wrapUp && <ShotGrid shots={wrapUp.screenshots} />}
+        {(!written || day.session.trades === 0) && (
+          <div className="flex flex-wrap gap-3">
+            {!written && (
+              <Button variant="quiet" onClick={() => setAsked("write")} className="flex-1">
+                <NotebookPen aria-hidden strokeWidth={1.8} className="size-4.5" />Wrap up the day
+              </Button>
+            )}
+            {day.session.trades === 0 && <Button variant="quiet" onClick={() => setAsked("none")} className="flex-1">{wrapUp?.noTradesReason ? "Change the reason" : isToday ? "No trades today" : "No trades this day"}</Button>}
+          </div>
+        )}
+      </Card>
+      <WrapUpSheets day={day} isToday={isToday} asked={asked} onClose={() => setAsked(null)} />
     </Section>
+  );
+}
+
+function Mark({ Icon }: { Icon: LucideIcon }) {
+  return <span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-4.5" /></span>;
+}
+
+/** How today ends, as rows under its trades. */
+export function WrapUpRows({ day }: { day: DayView }) {
+  const [asked, setAsked] = useState<Asked>(null);
+  const { wrapUp } = day;
+  const written = isWritten(day);
+  return (
+    <>
+      <ul aria-label="How today ends" className="border-t border-line first:border-t-0">
+        {day.session.trades === 0 && (
+          <ListRow leading={<Mark Icon={Coffee} />} onClick={() => setAsked("none")} disclosure title="No trades today" subtitle={wrapUp?.noTradesReason ? NO_TRADE_LABELS[wrapUp.noTradesReason] : "Say why, in one tap"} />
+        )}
+        <ListRow
+          leading={<Mark Icon={NotebookPen} />}
+          onClick={() => setAsked("write")}
+          disclosure
+          title={written ? "Edit wrap-up" : "Wrap up the day"}
+          subtitle={written ? <span className="line-clamp-2">{wrapUp!.comment ?? "Screenshots"}</span> : "A few lines, then Claude reviews it"}
+        />
+      </ul>
+      <WrapUpSheets day={day} isToday asked={asked} onClose={() => setAsked(null)} />
+    </>
   );
 }
 

@@ -34,7 +34,7 @@ type Props = {
   trade?: TradeView;
   /** The account a new trade starts in. */
   account?: { id: number; source: (typeof LOGGED_SOURCES)[number] };
-  onCreated?: (id: number) => void;
+  onCreated?: (id: number, onClock: boolean) => void;
 };
 
 /** Logs a trade, or changes one. Tags, rules, comments and screenshots of a saved trade are on its page. */
@@ -151,7 +151,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
         const result = await createTrade({ ...fields, tags, emotions, ...(comment && { comment }), ...(plan && { planId: plan.id }) }, uploaded.images);
         if (!result.ok) return setError(result.error);
         toast("Trade logged, queued for Claude's review");
-        onCreated?.(result.data.id);
+        onCreated?.(result.data.id, result.data.onClock);
       }
       pressField();
       onClose();

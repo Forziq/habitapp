@@ -12,7 +12,7 @@ export default async function SolanaTradingPage({ searchParams }: { searchParams
       <SolanaJournal
         {...await getSolanaJournal({
           month: isMonth(month) ? month : undefined,
-          range: STATS_RANGES.find((value) => value === days) ?? "90",
+          range: STATS_RANGES.find((value) => value === days) ?? "month",
           tag: tag || undefined,
         })}
       />

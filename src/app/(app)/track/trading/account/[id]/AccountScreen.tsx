@@ -1,29 +1,26 @@
 "use client";
 
-import { ChartCandlestick, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { ChartCandlestick, CircleAlert, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
-import { LineChart } from "@/components/LineChart";
 import { ListGroup } from "@/components/ListGroup";
 import { Menu } from "@/components/Menu";
-import { Meter } from "@/components/Meter";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
-import { StatTile } from "@/components/StatTile";
 import { useToast } from "@/components/Toast";
 import { dayMonth, shortDate } from "@/lib/dates";
-import { currencySymbol } from "@/lib/money";
-import { roomToday, RULE_LABELS, shortMoney, STAGE_LABELS, type DrawdownKind, type PropDay } from "@/lib/prop-firm";
-import { formatPnl, SOURCE_LABELS } from "@/lib/trading";
+import { roomToday, RULE_LABELS, shortMoney, STAGE_LABELS, type DrawdownKind } from "@/lib/prop-firm";
+import { formatPnl, SIDE_LABELS, SOURCE_LABELS } from "@/lib/trading";
 import { removeFirmRules } from "@/server/actions/trading";
 import type { AccountViewData } from "@/server/queries";
 import type { PropAccount } from "@/server/services/prop-firms";
-import { StateBadge } from "../../PropAccounts";
+import { Ladder, LevelBar, ProfitAndFloor } from "../../charts/Account";
+import { StateBadge } from "../../News";
 import { TradeListRow } from "../../rows";
+import { LeftOut, Rates } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
 import { RulesSheet } from "./RulesSheet";
 
@@ -60,13 +57,12 @@ export function AccountScreen({ today, mode, account, trades, lists }: AccountVi
       )}
     </Section>
   );
-  const logButton = <Button onClick={() => setLogging(true)}><Plus aria-hidden strokeWidth={2} className="size-4.5" />Log a trade</Button>;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5.5 desk:gap-6">
       <PageHeader
         title={account.name}
-        back={{ href: "/track/trading", label: "Trading" }}
+        back={{ href: "/track/trading", label: SIDE_LABELS.futures_forex }}
         subtitle={prop ? `${prop.firm} · ${STAGE_LABELS[prop.stage].toLowerCase()}` : `${SOURCE_LABELS[account.source]} · ${account.currency}`}
         actions={
           prop && (
@@ -81,19 +77,16 @@ export function AccountScreen({ today, mode, account, trades, lists }: AccountVi
         }
       />
       {prop ? (
-        <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
-          <div className="flex min-w-0 flex-col gap-3">
-            <Hero prop={prop}>{logButton}</Hero>
-            <div className="grid grid-cols-3 gap-3">
-              <StatTile label="Balance"><span className="text-base desk:text-2xl">{shortMoney(Math.round(prop.status.balance / 100) * 100, prop.currency)}</span></StatTile>
-              <StatTile label="Days"><span className="text-base desk:text-2xl">{prop.status.daysTraded}</span></StatTile>
-              <StatTile label="Payout"><span className="text-base desk:text-2xl">{prop.nextPayout ? dayMonth(prop.nextPayout) : "–"}</span></StatTile>
+        <>
+          <Hero prop={prop} onLog={() => setLogging(true)} onEdit={() => setEditing(true)} />
+          <div className="flex flex-col gap-5.5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
+            <Rules prop={prop} />
+            <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
+              {prop.status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor prop={prop} days={prop.status.days} /></div></Section>}
+              {latest}
             </div>
           </div>
-          <Rules prop={prop} />
-          {prop.status.days.length > 1 && <BalanceChart prop={prop} days={prop.status.days} />}
-          {latest}
-        </div>
+        </>
       ) : (
         <>
           <EmptyState icon={ShieldCheck} title="How much can you still lose today?" message="Add your prop firm’s rules to see it here." className="py-8">
@@ -108,31 +101,40 @@ export function AccountScreen({ today, mode, account, trades, lists }: AccountVi
   );
 }
 
-/** The one big thing: what can still be lost before a rule breaks. */
-function Hero({ prop, children }: { prop: PropAccount; children: ReactNode }) {
-  const { status, rules, currency, today, unfinished } = prop;
+/** The one big thing: what can still be lost before a rule breaks, on the ladder from the target down to the floor. */
+function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; onEdit: () => void }) {
+  const { status, currency, today, unfinished, nextPayout } = prop;
   const { left, rule } = roomToday(status);
-  const whole = rule === "daily_loss" ? status.daily!.limit : rules.drawdownMinor;
   const money = (minor: number) => shortMoney(minor, currency);
   const figure = money(left);
+  const over = status.broken !== null || status.reached;
   return (
-    <Card as="section" hero aria-label="Left to lose today" className="flex flex-col gap-4 p-5 desk:p-7">
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
-        <h2 className="eyebrow">Left to lose today</h2>
-        <StateBadge status={status} />
+    <section aria-label="Left to lose today" className="glass side-wash overflow-hidden rounded-hero desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)] desk:items-center">
+      <div className="flex flex-col gap-3.5 p-5 pb-3 desk:self-start desk:p-6 desk:pb-0">
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+          <h2 className="eyebrow">Left to lose today</h2>
+          {over ? <StateBadge status={status} /> : <Badge tone="good">On track</Badge>}
+        </div>
+        <div>
+          <p className={`mono whitespace-nowrap font-medium leading-none tracking-[-0.04em] ${figure.length > 8 ? "text-[2.75rem]" : "text-[3.75rem]"} ${left === 0 ? "text-danger" : ""}`}>{figure}</p>
+          <p className="mt-2 text-sm text-ink-2">to the {rule === "drawdown" ? "drawdown floor" : "daily limit"} · today <span className="mono">{formatPnl(status.today, currency).replace(/\.00$/, "")}</span></p>
+        </div>
+        {status.broken && <p className="flex items-center gap-2 text-sm text-danger"><CircleAlert aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />The {RULE_LABELS[status.broken.rule]} was broken {status.broken.day === today ? "today" : `on ${shortDate(status.broken.day)}`}.</p>}
       </div>
-      <div>
-        <p className={`mono whitespace-nowrap font-medium leading-tight tracking-[-0.03em] ${figure.length > 8 ? "text-[2.5rem]" : "text-[3.25rem]"} desk:text-[3.75rem] ${left === 0 ? "text-danger" : ""}`}>{figure}</p>
-        <p className="mt-1 text-sm text-ink-2">
-          to the {RULE_LABELS[rule]}{rule === "drawdown" && <> at <span className="mono">{money(status.drawdown.floor)}</span></>}
-          {" · "}today <span className="mono">{formatPnl(status.today, currency)}</span>
-        </p>
+      <div className="desk:col-start-2 desk:row-span-2 desk:row-start-1"><Ladder prop={prop} /></div>
+      <div className="flex flex-col gap-3.5 p-5 pt-0 desk:self-end desk:p-6 desk:pt-3.5">
+        <Rates
+          rates={[
+            { label: "Balance", figure: money(Math.round(status.balance / 100) * 100) },
+            { label: "Days", note: "traded", figure: status.daysTraded },
+            { label: "Payout", note: nextPayout ? "next" : undefined, figure: nextPayout ? dayMonth(nextPayout) : "–" },
+          ]}
+        />
+        {unfinished > 0 && <LeftOut><span className="mono">{unfinished}</span> {unfinished === 1 ? "trade" : "trades"} without a result, not counted</LeftOut>}
+        {/* Broken or made, there's nothing more to trade here: what may change now is the rules. */}
+        {over ? <Button variant="quiet" onClick={onEdit}>Edit the rules</Button> : <Button onClick={onLog}>Log a trade</Button>}
       </div>
-      <Meter part={left / whole} label={`${figure} left of ${money(whole)}`} />
-      {status.broken && <p className="text-sm text-danger">The {RULE_LABELS[status.broken.rule]} was broken {status.broken.day === today ? "today" : `on ${shortDate(status.broken.day)}`}.</p>}
-      {unfinished > 0 && <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2"><Badge tone="warn">Not counted</Badge>{unfinished} {unfinished === 1 ? "trade" : "trades"} without a result</p>}
-      {children}
-    </Card>
+    </section>
   );
 }
 
@@ -158,57 +160,29 @@ function Rules({ prop: { status, rules, currency } }: { prop: PropAccount }) {
     <Section label="Rules">
       <ul aria-label="Rules" className="glass divide-y divide-line overflow-hidden rounded-panel">
         {target && (
-          <RuleRow name="Profit target" figure={`${money(profit)} of ${money(target.goal)}`} meter={<Meter part={target.part} label={`${Math.floor(target.part * 100)}% of the profit target`} />}>
+          <RuleRow name="Profit target" figure={`${money(profit)} of ${money(target.goal)}`} meter={<LevelBar part={target.part} label={`${Math.floor(target.part * 100)}% of the profit target`} />}>
             {target.left > 0 ? <>{mono(target.left)} to go</> : "Reached"}
           </RuleRow>
         )}
         {daily && (
-          <RuleRow name="Daily loss limit" figure={`${money(daily.left)} left`} meter={<Meter part={daily.left / daily.limit} label={`${money(daily.left)} left of ${money(daily.limit)}`} />}>
+          <RuleRow name="Daily loss limit" figure={`${money(daily.left)} left`} meter={<LevelBar part={daily.left / daily.limit} label={`${money(daily.left)} left of ${money(daily.limit)}`} />}>
             {mono(daily.limit)} a day
           </RuleRow>
         )}
-        <RuleRow name="Drawdown" figure={`${money(drawdown.left)} left`} meter={<Meter part={drawdown.left / rules.drawdownMinor} label={`${money(drawdown.left)} left to the floor`} />}>
+        <RuleRow name="Drawdown" figure={`${money(drawdown.left)} left`} meter={<LevelBar part={drawdown.left / rules.drawdownMinor} label={`${money(drawdown.left)} left to the floor`} />}>
           Floor at {mono(drawdown.floor)}, {FLOOR_WORDS[rules.drawdownKind]}
         </RuleRow>
         {consistency && (
           <RuleRow
             name="Best day"
             figure={consistency.share === null ? "–" : `${consistency.share}%`}
-            meter={<Meter part={(consistency.share ?? 0) / 100} mark={consistency.limit / 100} label={`Best day ${consistency.share ?? 0}% of the profit, ${consistency.limit}% at most`} />}
+            meter={<LevelBar part={(consistency.share ?? 0) / 100} mark={consistency.limit / 100} label={`Best day ${consistency.share ?? 0}% of the profit, ${consistency.limit}% at most`} />}
           >
             <span className="mono">{consistency.limit}%</span> of the profit at most.{" "}
             {consistency.best && !consistency.kept && consistency.profitNeeded !== null && <>{shortDate(consistency.best.day)} made {mono(consistency.best.net)}: evens out at {mono(consistency.profitNeeded)} profit.</>}
           </RuleRow>
         )}
       </ul>
-    </Section>
-  );
-}
-
-/** The profit day by day, with the floor under it. */
-function BalanceChart({ prop: { rules, currency, status }, days }: { prop: PropAccount; days: PropDay[] }) {
-  const units = (minor: number) => (minor - rules.sizeMinor) / 100;
-  const chart = (width: number, height: number, className: string) => (
-    <LineChart
-      width={width}
-      height={height}
-      className={className}
-      label={`Profit over ${days.length} days, now ${shortMoney(status.profit, currency)}, with the floor ${shortMoney(status.drawdown.left, currency)} below`}
-      from={dayMonth(days[0].day)}
-      to={dayMonth(days[days.length - 1].day)}
-      format={(value) => (Math.abs(value) >= 1000 ? `${value < 0 ? "−" : ""}${currencySymbol(currency)}${Math.abs(value) / 1000}k` : shortMoney(value * 100, currency))}
-      lines={[
-        { points: [[0, 0], ...days.map((day, i): [number, number] => [i + 1, units(day.balance)])], tips: days.map((day) => `${shortDate(day.day)}: ${formatPnl(day.net, currency)}`) },
-        { points: [[0, units(rules.sizeMinor - rules.drawdownMinor)], ...days.map((day, i): [number, number] => [i + 1, units(day.floor)])], dashed: true, name: "floor" },
-      ]}
-    />
-  );
-  return (
-    <Section label="Profit and floor">
-      <Card className="p-5">
-        {chart(320, 180, "desk:hidden")}
-        {chart(520, 260, "max-desk:hidden")}
-      </Card>
     </Section>
   );
 }

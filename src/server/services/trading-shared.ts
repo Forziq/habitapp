@@ -10,7 +10,7 @@ import { forexPnl } from "@/lib/forex";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
 import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide } from "@/lib/trading";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
-import { requeueJobRow, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
+import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
 import { heldNewsOf } from "./news";
 import { calendarDate } from "./validation";
@@ -229,11 +229,17 @@ export function coachReview({ couldntRead, headline, ...parts }: CoachInput, ori
 }
 
 /** Where a review stands in Claude's queue: waiting, or how it was stopped. Both empty: neither. */
-export type ReviewState = { reviewQueued: boolean; reviewStopped: StoppedReview | null };
+export type ReviewState = { reviewQueued: boolean; /** ISO. */ reviewQueuedAt: string | null; reviewStopped: StoppedReview | null };
+
+export function reviewStates(type: "review_trade" | "review_plan" | "review_day", ids: number[]): (id: number) => ReviewState {
+  const table = TARGET_OF[type];
+  const queued = queuedJobs(type, table, ids);
+  const stopped = stoppedJobs(type, table, ids);
+  return (id) => ({ reviewQueued: queued.has(id), reviewQueuedAt: queued.get(id)?.toISOString() ?? null, reviewStopped: stopped.get(id) ?? null });
+}
 
 export function reviewState(type: "review_trade" | "review_plan" | "review_day", targetId: number): ReviewState {
-  const table = TARGET_OF[type];
-  return { reviewQueued: targetsWithOpenJob(type, table, [targetId]).has(targetId), reviewStopped: stoppedJobs(type, table, [targetId]).get(targetId) ?? null };
+  return reviewStates(type, [targetId])(targetId);
 }
 
 /** The day has something new. Its review is queued again if Egor has wrapped the day up already. */

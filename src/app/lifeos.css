@@ -287,23 +287,22 @@ dialog, .solid {
   .field-stop { transition: stop-color var(--glide) var(--ease-calm); }
   :is(.field-calm, .field-levels, .field-curves, .field-blob, .field-bands, .field-pools) { transition: opacity var(--glide) var(--ease-calm); }
   :is(.field-levels, .field-curves, .field-bands, .field-pools) { opacity: 0; }
-  :is(.field-bands, .field-pools) { position: absolute; inset: 0; background-repeat: repeat-y; background-size: 100% 920px; }
+  :is(.field-bands, .field-pools) { position: absolute; inset: 0; }
   .field-bands {
     --a: light-dark(rgb(84 98 190 / 0.26), rgb(72 86 190 / 0.34));
     --b: light-dark(rgb(82 108 150 / 0.26), rgb(70 96 140 / 0.32));
     --c: light-dark(rgb(120 150 205 / 0.26), rgb(60 88 150 / 0.24));
-    background-image: radial-gradient(380px 90px at 15% 96px, var(--a), transparent), radial-gradient(330px 110px at 94% 268px, var(--c), transparent), radial-gradient(420px 120px at 22% 500px, var(--b), transparent), radial-gradient(400px 110px at 82% 734px, var(--a), transparent);
+    background-image: radial-gradient(380px 90px at 15% 10%, var(--a), transparent), radial-gradient(330px 110px at 94% 29%, var(--c), transparent), radial-gradient(420px 120px at 22% 54%, var(--b), transparent), radial-gradient(400px 110px at 82% 80%, var(--a), transparent);
   }
   .field-pools {
     --a: light-dark(rgb(124 77 214 / 0.27), rgb(118 70 214 / 0.36));
     --b: light-dark(rgb(14 150 176 / 0.28), rgb(12 130 156 / 0.3));
     --c: light-dark(rgb(186 120 235 / 0.22), rgb(150 80 210 / 0.2));
-    background-image: radial-gradient(190px 190px at 17% 100px, var(--a), transparent), radial-gradient(170px 170px at 92% 170px, var(--b), transparent), radial-gradient(210px 210px at 10% 480px, var(--b), transparent), radial-gradient(220px 220px at 92% 560px, var(--a), transparent), radial-gradient(170px 170px at 30% 800px, var(--c), transparent);
+    background-image: radial-gradient(190px 190px at 17% 11%, var(--a), transparent), radial-gradient(170px 170px at 92% 18%, var(--b), transparent), radial-gradient(210px 210px at 10% 52%, var(--b), transparent), radial-gradient(220px 220px at 92% 61%, var(--a), transparent), radial-gradient(170px 170px at 30% 87%, var(--c), transparent);
   }
   @media (min-width: 1024px) {
-    :is(.field-bands, .field-pools) { background-size: 100% 1000px; }
-    .field-bands { background-image: radial-gradient(900px 130px at 29% 60px, var(--a), transparent), radial-gradient(760px 150px at 86% 300px, var(--c), transparent), radial-gradient(900px 150px at 39% 560px, var(--b), transparent), radial-gradient(800px 140px at 81% 820px, var(--a), transparent); }
-    .field-pools { background-image: radial-gradient(380px 340px at 29% 90px, var(--a), transparent), radial-gradient(360px 330px at 92% 130px, var(--b), transparent), radial-gradient(420px 380px at 23% 620px, var(--b), transparent), radial-gradient(420px 380px at 82% 700px, var(--a), transparent), radial-gradient(320px 300px at 53% 420px, var(--c), transparent); }
+    .field-bands { background-image: radial-gradient(900px 130px at 29% 6%, var(--a), transparent), radial-gradient(760px 150px at 86% 30%, var(--c), transparent), radial-gradient(900px 150px at 39% 56%, var(--b), transparent), radial-gradient(800px 140px at 81% 82%, var(--a), transparent); }
+    .field-pools { background-image: radial-gradient(380px 340px at 29% 9%, var(--a), transparent), radial-gradient(360px 330px at 92% 13%, var(--b), transparent), radial-gradient(420px 380px at 23% 62%, var(--b), transparent), radial-gradient(420px 380px at 82% 70%, var(--a), transparent), radial-gradient(320px 300px at 53% 42%, var(--c), transparent); }
   }
   .lifeos:has([data-side]) :is(.field-calm, .field-blob, .page-spine) { opacity: 0; }
   .lifeos:has([data-side="futures_forex"]) :is(.field-levels, .field-bands) { opacity: 1; }

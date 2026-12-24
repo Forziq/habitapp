@@ -1,42 +1,36 @@
 "use client";
 
 import { CalendarOff, ExternalLink, SlidersHorizontal } from "lucide-react";
-import { useOptimistic, useState, useTransition } from "react";
+import Link from "next/link";
+import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { Card } from "@/components/Card";
 import { Chip } from "@/components/Chip";
-import { ListGroup, ListRow } from "@/components/ListGroup";
+import { IconButton } from "@/components/IconButton";
+import { ListRow } from "@/components/ListGroup";
 import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
-import { useNow } from "@/components/useClock";
 import { useToast } from "@/components/Toast";
 import { hoursAndMinutes, instantParts, relativeDay, timeAgo } from "@/lib/dates";
 import type { WeekStart } from "@/lib/day";
 import { everything, inView, NEWS_CURRENCIES, NEWS_IMPACT_LABELS, NEWS_IMPACTS, NEWS_TYPE_LABELS, NEWS_TYPES, NEWS_VIEW_LABELS, NEWS_VIEWS, passes, type NewsEvent, type NewsFilter, type NewsImpact, type NewsView } from "@/lib/news";
+import { RULE_LABELS, roomToday, shortMoney, STAGE_LABELS } from "@/lib/prop-firm";
+import type { ClockEvent } from "@/lib/trade-charts";
 import { updateSettings } from "@/server/actions/settings";
 import type { News as StoredNews } from "@/server/services/news";
+import type { PropAccount } from "@/server/services/prop-firms";
+import { LevelBar } from "./charts/Account";
+import { ImpactMark } from "./charts/marks";
 
 const MINUTE_MS = 60_000;
 /** Longer ahead than this, the time alone says enough. */
 const SOON_MINUTES = 12 * 60;
+/** How many events the page itself shows on desktop. */
+const ON_PAGE = 3;
 
-const BARS: Record<Exclude<NewsImpact, "holiday">, { filled: number; colour: string }> = {
-  high: { filled: 3, colour: "fill-danger" },
-  medium: { filled: 2, colour: "fill-warn" },
-  low: { filled: 1, colour: "fill-ink-2" },
-};
-
-/** How much an event tends to move the market: one to three bars, so it doesn't rest on the colour. */
-function ImpactIcon({ impact, className = "size-5" }: { impact: NewsImpact; className?: string }) {
-  if (impact === "holiday") return <CalendarOff aria-hidden strokeWidth={1.8} className={`text-ink-2 ${className}`} />;
-  const { filled, colour } = BARS[impact];
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden className={className}>
-      {[0, 1, 2].map((bar) => <rect key={bar} x={2 + bar * 6} y={12 - bar * 5} width={4} height={6 + bar * 5} rx={1.5} className={bar < filled ? colour : "fill-track"} />)}
-    </svg>
-  );
+function ImpactIcon({ impact, className = "size-4.5" }: { impact: NewsImpact; className?: string }) {
+  return impact === "holiday" ? <CalendarOff aria-hidden strokeWidth={1.8} className={`text-ink-2 ${className}`} /> : <ImpactMark impact={impact} className={className} />;
 }
 
 const forexFactory = (date: string) => {
@@ -44,24 +38,25 @@ const forexFactory = (date: string) => {
   return `https://www.forexfactory.com/calendar?day=${month}${day}.${date.slice(0, 4)}`;
 };
 
-/** What can move the market, through Egor's filter: the day first, tomorrow or the week a press away. */
-export function News({ news, filter: saved, weekStart, now: serverNow }: { news: StoredNews; filter: NewsFilter; weekStart: WeekStart; now: number }) {
+/** The events the clock can place: those with a set time that Egor's filter lets through. */
+export function clockEvents(news: StoredNews, filter: NewsFilter): ClockEvent[] {
+  return news.events.flatMap((event) => (event.time !== null && event.impact !== "holiday" && passes(event, filter) ? [{ title: event.title, at: Date.parse(event.at), impact: event.impact }] : []));
+}
+
+/** What is next, and how much room each prop firm account has left. The whole calendar is a press away. */
+export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { news: StoredNews; filter: NewsFilter; weekStart: WeekStart; now: number; accounts: PropAccount[] }) {
   const toast = useToast();
-  const now = useNow(serverNow);
   const [, start] = useTransition();
   const [filter, showFilter] = useOptimistic(saved);
-  const [picked, setPicked] = useState<NewsView | null>(null);
-  const [filtering, setFiltering] = useState(false);
-  const view = picked ?? filter.view;
+  const [open, setOpen] = useState(false);
   const today = instantParts(new Date(now).toISOString()).date;
   const wanted = news.events.filter((event) => passes(event, filter));
-  const shown = wanted.filter((event) => inView(event, view, today, weekStart));
   const next = wanted.find((event) => event.time !== null && Date.parse(event.at) > now);
-  const days = [...new Set(shown.map((event) => event.date))];
+  const out = wanted.filter((event) => event.time !== null && event.date === today && Date.parse(event.at) <= now).reverse();
+  const nextToday = next?.date === today ? next : undefined;
+  const listed = [...(nextToday ? [nextToday] : []), ...out].slice(0, ON_PAGE);
 
   function apply(chosen: NewsFilter) {
-    setFiltering(false);
-    setPicked(null);
     start(async () => {
       showFilter(chosen);
       const result = await updateSettings({ newsFilter: chosen });
@@ -69,62 +64,124 @@ export function News({ news, filter: saved, weekStart, now: serverNow }: { news:
     });
   }
 
+  const name = accounts.length > 0 ? "Room and news" : "News";
   return (
-    <Section
-      label="News"
-      aside={
-        <Button variant="ghost" size="small" onClick={() => setFiltering(true)} className="-my-3 -mr-3">
-          <SlidersHorizontal aria-hidden strokeWidth={1.8} className="size-4.5" />Filter
-        </Button>
-      }
-    >
-      <SegmentedControl name="news-view" legend="Which news" hideLegend options={NEWS_VIEWS.map((value) => ({ value, label: NEWS_VIEW_LABELS[value] }))} value={view} onChange={setPicked} />
-      {shown.length === 0 ? (
-        <Card className="p-5">
-          <p className="font-medium">{news.fetchedAt === null ? "The calendar hasn’t come in yet" : `Nothing ${view === "week" ? "this week" : view}`}</p>
-          {news.fetchedAt !== null && (
-            <p className="text-small mt-0.5 text-ink-2">{next ? <>Next: {next.title}, {relativeDay(next.date, today)} <span className="mono">{next.time}</span></> : "Your filter leaves nothing else this week."}</p>
-          )}
-        </Card>
-      ) : (
-        days.map((date) => (
-          <div key={date} className="flex flex-col gap-1.5">
-            {view === "week" && <h3 className="text-small px-1 font-medium text-ink-2">{relativeDay(date, today)}</h3>}
-            <ListGroup label={`News ${relativeDay(date, today)}`}>
-              {shown.filter((event) => event.date === date).map((event) => <NewsRow key={`${event.at} ${event.currency} ${event.title}`} event={event} now={now} next={event === next} />)}
-            </ListGroup>
-          </div>
-        ))
-      )}
-      <p className="text-small flex flex-wrap items-center justify-between gap-x-3 px-1 text-ink-2">
-        <a href={forexFactory(days[0] ?? today)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent">
-          Results on Forex Factory<ExternalLink aria-hidden strokeWidth={1.8} className="size-4" />
-        </a>
-        {news.fetchedAt && <span>Updated {timeAgo(news.fetchedAt, now)}</span>}
-      </p>
-      <FilterSheet open={filtering} filter={filter} onApply={apply} onClose={() => setFiltering(false)} />
+    <Section label={name} node="filled" aside={<Button variant="ghost" size="small" onClick={() => setOpen(true)} className="on-field -my-3 -mr-3">All news</Button>}>
+      <ul aria-label={name} className="glass overflow-hidden rounded-panel py-1">
+        {accounts.map((account) => <RoomRow key={account.id} account={account} />)}
+        {listed.map((event, i) => <NewsRow key={`${event.at} ${event.title}`} event={event} now={now} next={event === next} className={i > 0 ? "max-desk:hidden" : ""} />)}
+        {listed.length === 0 && (
+          <li className="border-t border-line px-(--row-x) py-3 first:border-t-0">
+            <p className="font-medium">{news.fetchedAt === null ? "The calendar hasn’t come in yet" : "No news today"}</p>
+            {news.fetchedAt !== null && <NextLine next={next} today={today} />}
+          </li>
+        )}
+      </ul>
+      <NewsSheet open={open} onClose={() => setOpen(false)} news={news} wanted={wanted} filter={filter} onApply={apply} weekStart={weekStart} now={now} today={today} next={next} />
     </Section>
   );
 }
 
-function NewsRow({ event, now, next }: { event: NewsEvent; now: number; next: boolean }) {
+function NextLine({ next, today }: { next: NewsEvent | undefined; today: string }) {
+  return <p className="text-small mt-0.5 text-ink-2">{next ? <>Next: {next.title}, {relativeDay(next.date, today)} <span className="mono">{next.time}</span></> : "Your filter leaves nothing else this week."}</p>;
+}
+
+/** What a prop firm account can still lose today, as a bar down to its limit. */
+function RoomRow({ account: { id, name, currency, stage, status, rules } }: { account: PropAccount }) {
+  const { left, rule } = roomToday(status);
+  const whole = rule === "daily_loss" ? status.daily!.limit : rules.drawdownMinor;
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <Link href={`/track/trading/account/${id}`} className="flex flex-col gap-2 px-(--row-x) py-3 -outline-offset-2 hover:bg-row">
+        <span className="flex items-start justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block font-medium wrap-anywhere">{name}</span>
+            <span className="text-small block text-ink-2">{status.target ? <><span className="mono">{Math.floor(status.target.part * 100)}%</span> of the target</> : STAGE_LABELS[stage]}</span>
+            <span className="mt-1 block empty:hidden"><StateBadge status={status} /></span>
+          </span>
+          <span className="shrink-0 text-right">
+            <span className={`mono block font-medium ${left === 0 ? "text-danger" : ""}`}>{shortMoney(left, currency)}</span>
+            <span className="text-small block text-ink-2">to the {rule === "drawdown" ? "floor" : "daily limit"}</span>
+          </span>
+        </span>
+        <span aria-hidden className="block"><LevelBar part={left / whole} label="" /></span>
+      </Link>
+    </li>
+  );
+}
+
+/** A broken rule, or the target made. Nothing in between. */
+export function StateBadge({ status }: { status: PropAccount["status"] }) {
+  if (status.broken) return <Badge tone="danger">{RULE_LABELS[status.broken.rule].replace(/^./, (letter) => letter.toUpperCase())} broken</Badge>;
+  return status.reached ? <Badge tone="good">Target reached</Badge> : null;
+}
+
+type SheetProps = { open: boolean; onClose: () => void; news: StoredNews; wanted: NewsEvent[]; filter: NewsFilter; onApply: (filter: NewsFilter) => void; weekStart: WeekStart; now: number; today: string; next: NewsEvent | undefined };
+
+/** The whole calendar through Egor's filter: a day, or the week with today first and then back through it. */
+function NewsSheet({ open, onClose, news, wanted, filter, onApply, weekStart, now, today, next }: SheetProps) {
+  const [picked, setPicked] = useState<NewsView | null>(null);
+  const [filtering, setFiltering] = useState(false);
+  const view = picked ?? filter.view;
+  const shown = wanted.filter((event) => inView(event, view, today, weekStart));
+  const days = [...new Set(shown.map((event) => event.date))];
+  const ordered = [...days.filter((date) => date >= today), ...days.filter((date) => date < today).reverse()];
+  return (
+    <Sheet open={open} onClose={onClose} title="News">
+      <div className="flex flex-col gap-4">
+        <div className="flex gap-2">
+          <div className="min-w-0 flex-1">
+            <SegmentedControl small name="news-view" legend="Which news" hideLegend options={NEWS_VIEWS.map((value) => ({ value, label: NEWS_VIEW_LABELS[value] }))} value={view} onChange={setPicked} />
+          </div>
+          <IconButton label="Filter" onClick={() => setFiltering(true)} icon={<SlidersHorizontal aria-hidden strokeWidth={1.8} className="size-5" />} />
+        </div>
+        {shown.length === 0 ? (
+          <div className="rounded-row bg-fill px-4 py-3.5">
+            <p className="font-medium">{news.fetchedAt === null ? "The calendar hasn’t come in yet" : `Nothing ${view === "week" ? "this week" : view}`}</p>
+            {news.fetchedAt !== null && <NextLine next={next} today={today} />}
+          </div>
+        ) : (
+          ordered.map((date) => (
+            <div key={date} className="flex flex-col gap-1.5">
+              {view === "week" && <h3 className="text-small font-medium text-ink-2">{relativeDay(date, today)}</h3>}
+              <ul aria-label={`News ${relativeDay(date, today)}`} className="overflow-hidden rounded-row bg-fill [--row-x:12px]">
+                {shown.filter((event) => event.date === date).map((event) => <NewsRow key={`${event.at} ${event.currency} ${event.title}`} event={event} now={now} next={event === next} />)}
+              </ul>
+            </div>
+          ))
+        )}
+        <p className="text-small flex flex-wrap items-center justify-between gap-x-3 text-ink-2">
+          <a href={forexFactory(ordered[0] ?? today)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent">
+            Results on Forex Factory<ExternalLink aria-hidden strokeWidth={1.8} className="size-4" />
+          </a>
+          {news.fetchedAt && <span>Updated {timeAgo(news.fetchedAt, now)}</span>}
+        </p>
+      </div>
+      <FilterSheet open={filtering} filter={filter} onApply={(chosen) => { setFiltering(false); setPicked(null); onApply(chosen); }} onClose={() => setFiltering(false)} />
+    </Sheet>
+  );
+}
+
+function NewsRow({ event, now, next, className }: { event: NewsEvent; now: number; next: boolean; className?: string }) {
   const minutes = Math.ceil((Date.parse(event.at) - now) / MINUTE_MS);
   const past = event.time !== null && minutes <= 0;
-  const figures = [event.forecast && ["forecast", event.forecast], event.previous && ["last", event.previous]].filter((one) => !!one);
+  const figures: [string, string][] = [...(event.forecast ? [["forecast", event.forecast] as [string, string]] : []), ...(event.previous ? [["last", event.previous] as [string, string]] : [])];
+  const line: ReactNode = (
+    <>
+      <span className="font-medium text-ink">{event.currency}</span>
+      {figures.map(([name, value]) => <span key={name}> · {name} <span className="mono">{value}</span></span>)}
+    </>
+  );
   return (
     <ListRow
+      className={className}
       leading={<span className="grid size-10 place-items-center rounded-field bg-row"><ImpactIcon impact={event.impact} /></span>}
       title={<><span className="sr-only">{event.impact === "holiday" ? "Holiday" : `${NEWS_IMPACT_LABELS[event.impact]} impact`}: </span><span className={past ? "font-normal text-ink-2" : ""}>{event.title}</span></>}
-      subtitle={
-        <>
-          <span className="font-medium text-ink">{event.currency}</span>
-          {figures.map(([name, value]) => <span key={name}> · {name} <span className="mono">{value}</span></span>)}
-        </>
-      }
+      subtitle={line}
       after={
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className={event.time ? "mono font-medium" : "text-small text-ink-2"}>{event.time ?? (event.tentative ? "Tentative" : "All day")}</span>
-          {next && minutes <= SOON_MINUTES ? <Badge tone="accent">in {hoursAndMinutes(minutes)}</Badge> : past && <span className="text-small text-ink-2">out</span>}
+          {next && minutes <= SOON_MINUTES ? <Badge tone="accent" figure>in {hoursAndMinutes(minutes)}</Badge> : past && <span className="text-small text-ink-2">out</span>}
         </span>
       }
     />
@@ -153,7 +210,7 @@ function FilterSheet({ open, filter, onApply, onClose }: { open: boolean; filter
           options={NEWS_IMPACTS}
           chosen={chosen.impacts}
           onChange={(impacts) => setChosen({ ...chosen, impacts })}
-          label={(impact) => <><ImpactIcon impact={impact} className="size-4.5" />{NEWS_IMPACT_LABELS[impact]}</>}
+          label={(impact) => <><ImpactIcon impact={impact} className="size-4" />{NEWS_IMPACT_LABELS[impact]}</>}
         />
         <Choices legend="Event types" options={NEWS_TYPES} chosen={chosen.types} onChange={(types) => setChosen({ ...chosen, types })} label={(type) => NEWS_TYPE_LABELS[type]} />
         <Choices legend="Currencies" options={NEWS_CURRENCIES} chosen={chosen.currencies} onChange={(currencies) => setChosen({ ...chosen, currencies })} label={(currency) => currency} />

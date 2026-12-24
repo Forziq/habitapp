@@ -21,17 +21,7 @@ type UploadLink = () => Promise<ActionResult<{ url: string }>>;
 
 /** Saved screenshots. Tapping one shows it larger, with its comment and a delete button. lead: the first one gets the width on desktop. */
 export function ShotGrid({ shots, lead }: { shots: Shot[]; lead?: boolean }) {
-  const toast = useToast();
   const [openId, setOpenId] = useState<number | null>(null);
-  const at = shots.findIndex((shot) => shot.id === openId);
-  const shown = shots[at];
-
-  async function remove(id: number) {
-    setOpenId(null);
-    const result = await removeScreenshot(id);
-    if (!result.ok) toast(result.error, { tone: "error" });
-  }
-
   return (
     <>
       {shots.length > 0 && (
@@ -48,6 +38,39 @@ export function ShotGrid({ shots, lead }: { shots: Shot[]; lead?: boolean }) {
           ))}
         </ul>
       )}
+      <ShotViewer shots={shots} openId={openId} onOpen={setOpenId} />
+    </>
+  );
+}
+
+/** A day's charts as a small pile that opens them. */
+export function ShotStack({ shots }: { shots: Shot[] }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  if (shots.length === 0) return null;
+  return (
+    <>
+      <button type="button" aria-label={`Open ${shots.length === 1 ? "the chart" : `${shots.length} charts`}`} onClick={() => setOpenId(shots[0].id)} className="relative h-12.5 w-16.5 shrink-0">
+        {shots.length > 1 && <span aria-hidden className="absolute right-0 top-0 h-10.5 w-14 rounded-[9px] bg-track" />}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={shots[0].thumb} alt="" className="absolute bottom-0 left-0 h-11 w-14.5 rounded-[9px] border border-line bg-surface object-cover" />
+      </button>
+      <ShotViewer shots={shots} openId={openId} onOpen={setOpenId} />
+    </>
+  );
+}
+
+function ShotViewer({ shots, openId, onOpen: setOpenId }: { shots: Shot[]; openId: number | null; onOpen: (id: number | null) => void }) {
+  const toast = useToast();
+  const at = shots.findIndex((shot) => shot.id === openId);
+  const shown = shots[at];
+
+  async function remove(id: number) {
+    setOpenId(null);
+    const result = await removeScreenshot(id);
+    if (!result.ok) toast(result.error, { tone: "error" });
+  }
+
+  return (
       <Sheet open={shown !== undefined} onClose={() => setOpenId(null)} title="Screenshot" heading={shown?.after ? "After" : "Screenshot"} intro={shots.length > 1 ? `${at + 1} of ${shots.length}` : undefined} wide>
         {shown && (
           <div className="flex flex-col gap-4">
@@ -65,7 +88,6 @@ export function ShotGrid({ shots, lead }: { shots: Shot[]; lead?: boolean }) {
           </div>
         )}
       </Sheet>
-    </>
   );
 }
 

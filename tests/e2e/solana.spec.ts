@@ -44,7 +44,7 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   // They have a side of the journal to themselves. The other one is in paper and shows none of them.
   await page.goto("/track/trading?days=all&month=2026-01");
   await expect(page.getByText("Paper money")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Days" }).getByRole("link", { name: /^T/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Your days" }).getByRole("link", { name: /^T/ })).toHaveCount(0);
   await openSide(page, "Solana");
   await expect(page).toHaveURL(/\/track\/trading\/solana$/);
   await expect(page.getByText("Paper money")).toHaveCount(0);
@@ -56,10 +56,10 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
 
   // Trades from January.
   await page.goto("/track/trading/solana?days=all&month=2026-01");
-  const days = page.getByRole("region", { name: "Days" });
+  const days = page.getByRole("region", { name: "Your days" });
   await page.getByRole("button", { name: "Show as a list" }).click();
   await expect(days.getByRole("link", { name: /^T/ })).toHaveCount(2);
-  await days.getByRole("link", { name: /\+0\.0079 SOL/ }).click();
+  await days.getByRole("link", { name: /\+0\.008 SOL/ }).click();
   await expect(page.getByRole("region", { name: "Result" })).toContainText("+€1.19");
   await expect(page.getByRole("region", { name: "Buys and sells" }).getByRole("listitem")).toHaveCount(2);
 
@@ -88,7 +88,7 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await expect(page.getByText("Sold into strength")).toBeVisible();
 
   await page.goto("/track/trading/solana?days=all");
-  await expect(page.getByRole("region", { name: "Net P&L" })).toContainText("+0.0079 SOL");
+  await expect(page.getByRole("region", { name: "Net P&L" })).toContainText("+0.008SOL");
 });
 
 test("Solana has its own plan, wrap-up and rules", async ({ page }) => {
@@ -98,10 +98,10 @@ test("Solana has its own plan, wrap-up and rules", async ({ page }) => {
   await expect(session.getByText("Bias")).toHaveCount(0);
   await session.getByLabel("Plan for the session").fill("Two tokens at most");
   await session.getByRole("button", { name: "Start the session" }).click();
-  await expect(page.getByRole("region", { name: "Today's session" })).toContainText("Two tokens at most");
-  await page.getByRole("button", { name: "No trades today" }).click();
+  await expect(page.getByRole("region", { name: "Today’s session" })).toContainText("Two tokens at most");
+  await page.getByRole("button", { name: /^No trades today/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "No setup" }).click();
-  await expect(page.getByRole("region", { name: "Wrap-up" })).toContainText("No trades: no setup");
+  await expect(page.getByRole("button", { name: /^No trades today/ })).toContainText("No setup");
 
   await page.goto("/track/trading/lists?side=solana");
   await page.getByRole("button", { name: "Add a rule" }).filter({ visible: true }).first().click();
@@ -113,7 +113,7 @@ test("Solana has its own plan, wrap-up and rules", async ({ page }) => {
 
   await openSide(page, "Futures & forex", "/track/trading/solana");
   await expect(page.getByText("Two tokens at most")).toHaveCount(0);
-  await expect(page.getByText("No trades: no setup")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^No trades today.*No setup/ })).toHaveCount(0);
   await page.goto("/track/trading/lists");
   await page.getByRole("button", { name: "Rules", exact: true }).click();
   await expect(rule).toHaveCount(0);

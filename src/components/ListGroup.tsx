@@ -52,6 +52,8 @@ type RowProps = {
   /** Table-like columns inside the pressable area, before and after the title. */
   before?: ReactNode;
   after?: ReactNode;
+  /** A line under the whole row, e.g. a mark that needs the width. */
+  footer?: ReactNode;
   /** Navigates; shows a chevron. */
   href?: string;
   /** Loads the page behind href in full ahead of the tap, so it opens at once. */
@@ -85,7 +87,7 @@ const ACTION_WIDTH = 78;
 const FULL_SWIPE = 0.6;
 const DIRECTION_LOCK = 8;
 
-export function ListRow({ title, subtitle, leading, trailing, before, after, href, prefetch, onClick, swipeActions, as = "li", disclosure = false, chevron = true, selected, tall, className = "" }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, before, after, footer, href, prefetch, onClick, swipeActions, as = "li", disclosure = false, chevron = true, selected, tall, className = "" }: RowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ x: number; y: number; width: number; locked: boolean } | null>(null);
@@ -135,11 +137,14 @@ export function ListRow({ title, subtitle, leading, trailing, before, after, hre
     <div className={mainClass}>{main}</div>
   );
   const inner = (
-    <div className={`flex items-center gap-3 px-(--row-x) transition-colors duration-fast ${selected ? "bg-accent-soft" : href || onClick ? "hover:bg-row" : ""}`}>
-      {leading && <span className="shrink-0">{leading}</span>}
-      {body}
-      {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
-    </div>
+    <>
+      <div className={`flex items-center gap-3 px-(--row-x) transition-colors duration-fast ${selected ? "bg-accent-soft" : href || onClick ? "hover:bg-row" : ""}`}>
+        {leading && <span className="shrink-0">{leading}</span>}
+        {body}
+        {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
+      </div>
+      {footer && <div className="px-(--row-x) pb-3">{footer}</div>}
+    </>
   );
 
   const actionButton = (action: SwipeAction) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdownColumns, clockChart, dayThread, fewNote, fitsColumns, hourGroups, isUnmarked, plainGroups, rBars, shortHold, shortInstrument, spread, stepLine, tradeThread, weekdayGroups, type ClockTrade, type DayTrade, type ThreadPoint } from "@/lib/trade-charts";
+import { breakdownColumns, clockChart, dayThread, fewNote, fillsThread, fitsColumns, hourGroups, isUnmarked, ladder, plainGroups, priceLevels, rBars, shortHold, shortInstrument, spread, stepLine, stepPair, tradeThread, weekdayGroups, type ClockTrade, type DayTrade, type ThreadPoint } from "@/lib/trade-charts";
 import type { StatGroup } from "@/lib/trading";
 
 // Winter: Dublin is on UTC.
@@ -172,8 +172,9 @@ describe("today's thread", () => {
   it("says where the maximum was passed", () => {
     const { over, limit, beads } = dayThread({ trades: held(12), maxTrades: 10, width: 282 });
     expect(over).toBe(2);
-    expect(limit).toBeGreaterThan(beads[9].x);
-    expect(limit).toBeLessThan(beads[10].x);
+    expect(limit!.from).toBeGreaterThan(beads[9].x);
+    expect(limit!.from).toBeLessThan(beads[10].x);
+    expect(limit!.to).toBeLessThanOrEqual(282);
     expect(dayThread({ trades: held(2), maxTrades: 1, width: 282 }).over).toBe(1);
   });
 
@@ -259,5 +260,67 @@ describe("the net and every trade in R", () => {
     expect(bars[1].y + bars[1].height).toBeCloseTo(stop);
     expect(bars[0].y + bars[0].height).toBeCloseTo(zero);
     expect(bars.every((bar) => bar.x + bar.width < 362 - 40)).toBe(true);
+  });
+});
+
+describe("one trade", () => {
+  const prices = (entry: string | null, stop: string | null, target: string | null) => ({ entry, stop, target });
+
+  it("puts profit up on a short too, planned and real on the same prices", () => {
+    const chart = priceLevels({ direction: "short", trade: prices("1.17420", "1.17540", "1.17180"), plan: null, exit: "1.17332", height: 220 })!;
+    expect(chart.lines.map((line) => line.name)).toEqual(["Target", "Exit", "Entry", "Stop"]);
+    expect(chart.planned).toMatchObject({ rr: 2 });
+    expect(chart.planned!.target).toBeLessThan(chart.planned!.entry);
+    expect(chart.planned!.stop).toBeGreaterThan(chart.planned!.entry);
+    expect(chart.real!.won).toBe(true);
+    expect(chart.real!.bottom).toBeCloseTo(chart.planned!.entry);
+    chart.lines.slice(1).forEach((line, i) => expect(line.labelY - chart.lines[i].labelY).toBeGreaterThanOrEqual(13));
+  });
+
+  it("keeps the plan's own prices apart from the trade's", () => {
+    const chart = priceLevels({ direction: "long", trade: prices("6012.25", "6007", null), plan: prices("6012", "6007", "6030"), exit: "6004", height: 220 })!;
+    expect(chart.real).toMatchObject({ won: false });
+    expect(chart.lines.map((line) => line.name)).toEqual(["Target", "Entry", "Stop", "Exit"]);
+    expect(chart.planned!.entry).not.toBe(chart.real!.top);
+  });
+
+  it("has nothing to draw without a second price, a direction or an entry", () => {
+    expect(priceLevels({ direction: "long", trade: prices("100", null, null), plan: null, exit: null, height: 220 })).toBeNull();
+    expect(priceLevels({ direction: null, trade: prices("100", "90", null), plan: null, exit: null, height: 220 })).toBeNull();
+    expect(priceLevels({ direction: "long", trade: prices(null, "90", "120"), plan: null, exit: null, height: 220 })).toBeNull();
+    expect(priceLevels({ direction: "long", trade: prices("100", "90", null), plan: null, exit: null, height: 220 })).toMatchObject({ real: null, planned: { target: null, rr: null } });
+  });
+
+  it("hangs buys under the thread and stands sells on it, never on top of each other", () => {
+    const chart = fillsThread({ fills: [{ at: 0, kind: "buy", sol: 0.2 }, { at: 65_000, kind: "sell", sol: 0.155 }, { at: 66_000, kind: "sell", sol: 0.126 }], open: false, width: 362, height: 210 });
+    const [buy, first, second] = chart.marks;
+    expect(buy.y).toBeGreaterThan(chart.line);
+    expect(first.y).toBeLessThan(chart.line);
+    expect(second.x - first.x).toBeGreaterThanOrEqual(20);
+    expect([first.words, second.words]).toEqual([true, false]);
+    expect(chart.now).toBeNull();
+    expect(fillsThread({ fills: [{ at: 5, kind: "buy", sol: 0.3 }], open: true, width: 362, height: 210 })).toMatchObject({ now: 322, end: 42 });
+    expect(fillsThread({ fills: [], open: true, width: 362, height: 210 }).marks).toEqual([]);
+  });
+});
+
+describe("a prop firm account", () => {
+  it("puts its levels in order and moves words that would touch", () => {
+    const rungs = ladder([{ name: "Drawdown floor", value: 49_500 }, { name: "Daily limit", value: 50_500 }, { name: "Now", value: 51_140 }, { name: "Target", value: 53_000 }], 216);
+    expect(rungs.map((rung) => rung.name)).toEqual(["Target", "Now", "Daily limit", "Drawdown floor"]);
+    expect(rungs.every((rung) => rung.labelY < rung.y)).toBe(true);
+    const close = ladder([{ name: "Target", value: 53_000 }, { name: "Now", value: 53_030 }, { name: "Drawdown floor", value: 49_500 }], 216);
+    expect(close[1]).toMatchObject({ name: "Target" });
+    expect(close[1].labelY).toBeGreaterThan(close[1].y);
+    close.slice(1).forEach((rung, i) => expect(rung.labelY - close[i].labelY).toBeGreaterThanOrEqual(15));
+  });
+
+  it("draws profit and floor on one scale", () => {
+    const chart = stepPair({ upper: [0, 300, 250], lower: [-2000, -1700, -1700], width: 362, height: 210 });
+    expect(chart.upper.match(/H/g)).toHaveLength(2);
+    expect(chart.end.x).toBe(300);
+    expect(chart.area.endsWith("Z")).toBe(true);
+    expect(chart.ticks.map((tick) => tick.value)).toContain(0);
+    expect(chart.area).not.toContain("NaN");
   });
 });

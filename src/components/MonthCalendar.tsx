@@ -73,7 +73,7 @@ export function MonthCalendar({ month, today, weekStart, title, note, cell, sele
                   aria-hidden
                   className={`mono flex size-full flex-col items-center justify-center rounded-[10px] border-[1.5px] text-xs leading-[1.2] transition-[scale] duration-fast group-active:scale-[0.96] desk:text-[0.8125rem] ${
                     tone === undefined ? (date > today ? "text-ink-3" : "text-ink-2") : typeof tone === "number" ? "" : "text-ink-2"
-                  } ${tone === undefined ? "" : TONES[tone]} ${date === today ? "border-accent" : "border-transparent"} ${chosen ? "outline-2 outline-offset-1 outline-accent" : ""}`}
+                  } ${tone === undefined ? "" : TONES[tone]} ${date === today ? "border-accent" : "border-transparent"} ${chosen ? "outline-2 -outline-offset-1 outline-accent" : ""}`}
                 >
                   {Number(date.slice(8))}
                   <span className={`flex min-h-3.5 items-center font-medium tracking-[-0.04em] ${tone === "up" ? "text-ok-text" : tone === "down" ? "text-danger" : ""}`}>{mark}</span>

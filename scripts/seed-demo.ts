@@ -678,7 +678,7 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     setup: setups[1],
     comment: "London open, second touch of the level.",
   });
-  const reviewed = trading.listTrades().trades.find((trade) => trade.instrument === "MES")!;
+  const reviewed = trading.listTrades().trades.find((trade) => trade.instrument === "MES" && trade.day < today)!;
   trading.updateTrade({ id: reviewed.id, comment: "Took it at the break, held to the target.", lesson: "Waiting for the close paid." });
   trading.setCoach(reviewed.id, {
     wentWrong: "No target was written down, so the exit was decided on the move.",

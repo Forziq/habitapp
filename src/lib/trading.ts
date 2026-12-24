@@ -244,6 +244,31 @@ export function formatPnl(minor: number, currency: string): string {
   return `${minor > 0 ? "+" : "−"}${amount}`;
 }
 
+/** The figure of an amount in SOL without the word: "+1.454", "−0.0004". */
+export function solFigure(minor: number): string {
+  const sol = Math.abs(minor) / minorPerUnit(SOL_CURRENCY);
+  const digits = sol === 0 || sol >= 0.0005 ? 3 : 5;
+  return `${minor > 0 ? "+" : minor < 0 ? "−" : ""}${sol.toFixed(digits)}`;
+}
+
+/** As short as an amount can be, for a day or a bar: whole units, or SOL to three decimals (".046"), since a day often moves less than a hundredth. */
+export function shortPnl(minor: number, currency: string): string {
+  const sign = minor > 0 ? "+" : minor < 0 ? "−" : "";
+  if (currency === SOL_CURRENCY) {
+    const sol = Math.abs(minor) / minorPerUnit(currency);
+    const text = sol >= 1 ? sol.toFixed(sol >= 100 ? 0 : 1) : sol.toFixed(3).replace(/^0/, "");
+    return text === ".000" ? "0" : `${sign}${text}`;
+  }
+  const whole = Math.round(Math.abs(minor) / 100);
+  return `${whole === 0 ? "" : sign}${whole >= 10_000 ? `${Math.round(whole / 1000)}k` : whole}`;
+}
+
+/** "+1.9R": one decimal is all a chart or a row can use. */
+export function shortR(r: number): string {
+  const text = Math.abs(r).toFixed(1);
+  return `${text === "0.0" ? "" : r > 0 ? "+" : "−"}${text}R`;
+}
+
 export function formatR(r: number): string {
   return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(2)}R`;
 }

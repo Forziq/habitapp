@@ -1,13 +1,15 @@
-import { ArrowDownRight, ArrowUpRight, Crosshair } from "lucide-react";
+import { CircleDashed, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/Badge";
-import { formatPnl, formatR } from "@/lib/trading";
-import type { TradeRow } from "@/server/services/trading";
+import { Ring } from "@/components/Ring";
+import { BIAS_LABELS, formatPnl, formatR, shortR, SOL_CURRENCY, solFigure } from "@/lib/trading";
+import type { SessionView, TradeRow } from "@/server/services/trading";
 
 /** Signed money, green or red as well as signed. A closed trade can have no P&L, e.g. a backtest. */
-export function Pnl({ minor, currency, open = true, className = "" }: { minor: number | null; currency: string; open?: boolean; className?: string }) {
+export function Pnl({ minor, currency, open = true, short, className = "" }: { minor: number | null; currency: string; open?: boolean; /** Where the page says it is in SOL: three decimals and no word. */ short?: boolean; className?: string }) {
   if (minor === null) return <span className={`text-ink-2 ${className}`}>{open ? "Open" : "No P&L"}</span>;
-  return <span className={`mono whitespace-nowrap font-medium ${minor < 0 ? "text-danger" : minor > 0 ? "text-ok-text" : "text-ink-2"} ${className}`}>{formatPnl(minor, currency)}</span>;
+  const text = short && currency === SOL_CURRENCY ? <>{solFigure(minor)}<span className="sr-only"> SOL</span></> : formatPnl(minor, currency);
+  return <span className={`mono whitespace-nowrap font-medium ${minor < 0 ? "text-danger" : minor > 0 ? "text-ok-text" : "text-ink-2"} ${className}`}>{text}</span>;
 }
 
 export function RValue({ r }: { r: number | null }) {
@@ -52,12 +54,81 @@ export function Fact({ label, read, className = "", children }: { label: string;
   );
 }
 
-/** Which way a trade went, in a small tile. A plan has a dashed one, so it never looks like a trade. */
-export function DirectionTile({ direction, plan }: { direction: "long" | "short" | null; plan?: boolean }) {
-  const Icon = plan ? Crosshair : direction === "short" ? ArrowDownRight : ArrowUpRight;
+/** What a day came to, big, with its R and the trades won. */
+export function DayNet({ trades, children }: { trades: Netted[]; children?: ReactNode }) {
+  const { sums, r, won, paper } = netOf(trades);
+  if (sums.length === 0) return null;
+  const [main, ...others] = sums;
   return (
-    <span className={`grid size-10 place-items-center rounded-field ${plan ? "border border-dashed border-ink-3 text-ink-2" : "bg-track"}`}>
-      <Icon aria-hidden strokeWidth={1.8} className="size-4.5" />
-    </span>
+    <div>
+      <NetFigure {...main} />
+      <p className="mt-1 text-sm text-ink-2">
+        {others.map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
+        {paper ? "paper" : "net after fees"}
+        {r !== null && <> · <span className="mono">{shortR(r)}</span></>}
+        {children ?? <> · {won} won</>}
+      </p>
+    </div>
+  );
+}
+
+/** "Long · mood 4 of 5" */
+export function sessionLine(session: SessionView): string {
+  return [session.bias && `Bias ${BIAS_LABELS[session.bias].toLowerCase()}`, session.mood && `mood ${session.mood} of 5`].filter(Boolean).join(" · ");
+}
+
+/** Something was saved before trading: words, a mood, a bias or a chart. */
+export const isPlanned = ({ plan, mood, bias, screenshots }: SessionView) => plan !== null || mood !== null || bias !== null || screenshots.length > 0;
+
+/** "2 of 3 trades", or how far past the maximum. */
+export function TradeCount({ trades, maxTrades }: Pick<SessionView, "trades" | "maxTrades">) {
+  const n = (value: number) => <span className="mono">{value}</span>;
+  if (maxTrades === null) return <>{n(trades)} {trades === 1 ? "trade" : "trades"}</>;
+  return trades > maxTrades ? <>{n(trades)} trades, maximum {n(maxTrades)}</> : <>{n(trades)} of {n(maxTrades)} trades</>;
+}
+
+export function OverBadge({ trades, maxTrades }: Pick<SessionView, "trades" | "maxTrades">) {
+  if (maxTrades === null || trades <= maxTrades) return null;
+  return <Badge tone="warn"><TriangleAlert aria-hidden strokeWidth={2} className="size-3.5" />{trades - maxTrades} over</Badge>;
+}
+
+/** A small line for what stays out of the figures or the chart. */
+export function LeftOut({ children, onClick }: { children: ReactNode; onClick?: () => void }) {
+  const inside = <><CircleDashed aria-hidden strokeWidth={1.8} className="size-4 shrink-0" /><span>{children}</span></>;
+  return onClick ? <button type="button" aria-haspopup="dialog" onClick={onClick} className="text-small -my-2.5 flex min-h-11 items-center gap-2 text-left">{inside}</button> : <p className="text-small flex items-center gap-2 text-ink-2">{inside}</p>;
+}
+
+/** Three figures side by side under a line. */
+export function Rates({ rates }: { rates: { label: string; note?: string; figure: ReactNode }[] }) {
+  return (
+    <dl className="grid grid-cols-3 border-t border-line pt-3">
+      {rates.map((rate) => (
+        <div key={rate.label} className="flex min-w-0 flex-col gap-0.5 border-l border-line pl-3 first:border-l-0 first:pl-0">
+          <dt className="text-xs text-ink-2">{rate.label}</dt>
+          <dd className="mono text-lg font-medium leading-6">{rate.figure}</dd>
+          {rate.note && <dd className="mono text-[0.71875rem] leading-4 text-ink-2">{rate.note}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Under this many trades a rate says more about luck than about trading. */
+export const ENOUGH = 10;
+
+export const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
+
+/** In place of rates, until there are enough trades for them. */
+export function TooFew({ trades }: { trades: number }) {
+  return (
+    <div className="flex items-center gap-4">
+      <Ring node part={trades / ENOUGH} label={`${trades} of ${ENOUGH} trades`} className="size-16">
+        <span className="mono text-[0.9375rem] font-medium">{trades}/{ENOUGH}</span>
+      </Ring>
+      <div>
+        <h3 className="font-semibold">Not enough trades yet</h3>
+        <p className="text-small text-ink-2">Rates start at <span className="mono">{ENOUGH}</span></p>
+      </div>
+    </div>
   );
 }

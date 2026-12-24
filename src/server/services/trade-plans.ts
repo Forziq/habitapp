@@ -109,12 +109,13 @@ export type PlanView = {
   coach: CoachReview | null;
   /** A filled plan is reviewed with its trade, so this is about the plan's own review. */
   reviewQueued: boolean;
+  reviewQueuedAt: string | null;
   reviewStopped: StoppedReview | null;
   createdAt: string;
 };
 
 /** A plan in a list, with enough to change its status or start its trade. */
-export type PlanRow = Omit<PlanView, "belief" | "cancelIf" | "comments" | "screenshots" | "fromScreenshot" | "coach" | "reviewStopped" | "createdAt"> & { screenshots: number; reviewed: boolean };
+export type PlanRow = Omit<PlanView, "belief" | "cancelIf" | "comments" | "screenshots" | "fromScreenshot" | "coach" | "reviewQueuedAt" | "reviewStopped" | "createdAt"> & { screenshots: number; reviewed: boolean };
 
 function requirePlan(planId: number): TradePlan {
   const row = getDb()

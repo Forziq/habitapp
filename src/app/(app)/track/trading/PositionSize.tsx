@@ -24,8 +24,6 @@ type Props = {
   onClose: () => void;
   from?: From;
   onUse: (sized: SizedTrade) => void;
-  /** There's no trade yet: using the lots starts a plan with them. */
-  startsPlan?: boolean;
 };
 
 const money = (amount: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount);
@@ -36,7 +34,7 @@ export function PositionSizeSheet(props: Props) {
   return <Calculator key={useOpenKey(props.open)} {...props} />;
 }
 
-function Calculator({ open, onClose, from, onUse, startsPlan }: Props) {
+function Calculator({ open, onClose, from, onUse }: Props) {
   const toast = useToast();
   const [start, setStart] = useState<SizingStart | null>(null);
   const loading = useRef<Promise<SizingStart | null>>(null);
@@ -133,7 +131,7 @@ function Calculator({ open, onClose, from, onUse, startsPlan }: Props) {
       open={open}
       onClose={close}
       title="Position size"
-      primaryAction={{ label: startsPlan ? "Plan this trade" : lots ? `Use ${lots} lots` : "Use these lots", disabled: !lots, onClick: () => lots && fillIn(lots) }}
+      primaryAction={{ label: lots ? `Use ${lots} lots` : "Use these lots", disabled: !lots, onClick: () => lots && fillIn(lots) }}
     >
       <div className="flex flex-col gap-4 [&_:is(input,select)]:scroll-mt-40">
         {/* Stays in sight above the keyboard while the fields scroll. */}

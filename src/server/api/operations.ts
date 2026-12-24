@@ -426,6 +426,7 @@ const coachOutput = z
   })
   .nullable()
   .describe("The review, kept apart from Egor's words. By Claude, unless model says otherwise.") satisfies z.ZodType<CoachReview | null>;
+const reviewQueuedAt = z.string().nullable();
 const reviewStopped = z
   .union([z.object({ by: z.literal("egor") }), z.object({ by: z.literal("claude"), reason: z.string() })])
   .nullable()
@@ -465,6 +466,7 @@ const planOutput = planRow.omit({ reviewed: true }).extend({
   screenshots: screenshotOutput,
   fromScreenshot,
   coach: coachOutput,
+  reviewQueuedAt,
   reviewStopped,
   createdAt: z.string(),
 }) satisfies z.ZodType<plans.PlanView>;
@@ -545,6 +547,7 @@ const tradeOutput = z.object({
     .nullable()
     .describe("An older review by Claude, from before coach replaced it."),
   reviewQueued: z.boolean(),
+  reviewQueuedAt,
   reviewStopped,
   heldNews: heldNewsOutput,
   importId: id.nullable(),
@@ -622,7 +625,7 @@ const dayOutput = z.object({
     .nullable()
     .describe("null when the day hasn't been wrapped up."),
   review: z
-    .object({ id, coach: coachOutput, reviewQueued: z.boolean(), reviewStopped })
+    .object({ id, coach: coachOutput, reviewQueued: z.boolean(), reviewQueuedAt, reviewStopped })
     .nullable()
     .describe("Claude's review of the day. Egor can ask for one before he wraps up, so it can be there without a wrapUp."),
 }) satisfies z.ZodType<tradingDays.DayView>;

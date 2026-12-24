@@ -24,7 +24,7 @@ async function goToHabitDetail(page: Page, name = /^Drink water/) {
 }
 
 /** A trade's row in the journal, not a plan's. */
-const tradeRow = (page: Page, name: RegExp) => page.getByRole("region", { name: "Days" }).locator('a[href^="/track/trading/"]:not([href*="/plan/"])').filter({ hasText: name }).first();
+const tradeRow = (page: Page, name: RegExp) => page.getByRole("region", { name: /^(Your days|Days)$/ }).locator('a[href^="/track/trading/"]:not([href*="/plan/"])').filter({ hasText: name }).first();
 
 /** Lists the month's days, and goes back a month or two if the row is in an earlier one. */
 async function listUntil(page: Page, row: Locator) {
@@ -62,6 +62,21 @@ async function goToGaps(page: Page) {
   await page.getByText("Needs details").waitFor();
 }
 
+const openNews = (page: Page) => openDialog(page, "News", click(page, "button", "All news"));
+
+async function showNewsWeek(page: Page) {
+  await openNews(page);
+  await page.getByRole("dialog", { name: "News", exact: true }).getByText("This week", { exact: true }).click();
+}
+
+const openBrokenRules = (page: Page) => openDialog(page, "What broken rules cost", click(page, "button", /^What broken rules cost/));
+
+/** One of the ways to look at where the result comes from. */
+const breakdown = (name: string) => async (page: Page) => {
+  const region = page.getByRole("region", { name: "Where it comes from" });
+  await region.getByText(name, { exact: true }).filter({ visible: true }).click();
+};
+
 async function openAccount(page: Page, name: string) {
   await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
   await page.waitForURL(/\/track\/trading\/account\/\d+$/);
@@ -97,7 +112,7 @@ async function goToBacktest(page: Page) {
 
 /** A limit order that never filled, reviewed. */
 async function goToPlan(page: Page) {
-  const plan = page.getByRole("region", { name: "Days" }).getByRole("link", { name: /Price never got there.*Not filled/ });
+  const plan = page.getByRole("region", { name: "Your days" }).getByRole("link", { name: /Price never got there.*Not filled/ });
   await listUntil(page, plan);
   await plan.click();
   await page.waitForURL(/\/track\/trading\/plan\/\d+$/);
@@ -292,7 +307,11 @@ export const screens: ScreenEntry[] = [
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
   { id: "trading-list", path: "/track/trading", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
-  { id: "trading-news-week", path: "/track/trading", signedIn: true, open: (page) => page.getByRole("region", { name: "News" }).getByText("This week", { exact: true }).click() },
+  { id: "trading-news-week", path: "/track/trading", signedIn: true, open: showNewsWeek },
+  { id: "trading-setups", path: "/track/trading?days=90", signedIn: true, open: breakdown("Setup") },
+  { id: "trading-when", path: "/track/trading?days=90", signedIn: true, open: breakdown("When") },
+  { id: "trading-solana-all", path: "/track/trading/solana?days=all", signedIn: true, open: breakdown("When") },
+  { id: "trading-solana-you", path: "/track/trading/solana", signedIn: true, open: breakdown("You") },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
@@ -386,7 +405,9 @@ export const openStates: ScreenEntry[] = [
   { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
   { id: "money-reorder", path: "/track/money/lists", signedIn: true, open: (page) => click(page, "button", "Reorder")() },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
-  { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Filter the news", click(page, "button", "Filter")) },
+  { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: async (page) => { await openNews(page); await openDialog(page, "Filter the news", click(page, "button", "Filter")); } },
+  { id: "trading-coach", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Review coach", click(page, "button", /^Review coach/)) },
+  { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
@@ -753,10 +774,15 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-plan", path: "/track/trading", signedIn: true, open: goToPlan },
   { id: "trading-day", path: `/track/trading/day/${addDays(dayFor(new Date(), 4), -16)}`, signedIn: true },
   { id: "trading-list", path: "/track/trading", signedIn: true, open: (page) => click(page, "button", "Show as a list")() },
-  { id: "trading-news-week", path: "/track/trading", signedIn: true, open: (page) => page.getByRole("region", { name: "News" }).getByText("This week", { exact: true }).click() },
+  { id: "trading-news-week", path: "/track/trading", signedIn: true, open: showNewsWeek },
+  { id: "trading-setups", path: "/track/trading?days=90", signedIn: true, open: breakdown("Setup") },
+  { id: "trading-when", path: "/track/trading?days=90", signedIn: true, open: breakdown("When") },
+  { id: "trading-solana-all", path: "/track/trading/solana?days=all", signedIn: true, open: breakdown("When") },
+  { id: "trading-solana-you", path: "/track/trading/solana", signedIn: true, open: breakdown("You") },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
+  { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },

@@ -1,39 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { pressField } from "@/components/shell/press";
 import { timeAgo } from "@/lib/dates";
-import { syncWallet } from "@/server/actions/solana";
 import type { SolanaStatus } from "@/server/services/solana-sync";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
-import { useToast } from "./Toast";
-
-const ASK_AGAIN_MS = 2_000;
+import { useWalletSync } from "./useWalletSync";
 
 /** When the wallet was synced, how far a sync is, and the button for one. */
 export function SolanaSync({ status, now, primary }: { status: SolanaStatus; now: number; primary?: boolean }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [starting, setStarting] = useState(false);
-  const running = status.progress !== null;
-
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => router.refresh(), ASK_AGAIN_MS);
-    return () => clearInterval(timer);
-  }, [running, router]);
-
-  async function sync() {
-    setStarting(true);
-    const result = await syncWallet();
-    setStarting(false);
-    if (!result.ok) return toast(result.error, { tone: "error" });
-    pressField();
-  }
-
-  const percent = Math.round((status.progress ?? 0) * 100);
+  const { busy, percent, sync } = useWalletSync(status);
+  const running = percent !== null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -51,8 +27,8 @@ export function SolanaSync({ status, now, primary }: { status: SolanaStatus; now
           )}
         </p>
         {status.ready && (
-          <Button variant={primary ? "primary" : "quiet"} size={primary ? "large" : "small"} working={running || starting} onClick={sync}>
-            {running || starting ? "Syncing…" : "Sync now"}
+          <Button variant={primary ? "primary" : "quiet"} size={primary ? "large" : "small"} working={busy} onClick={sync}>
+            {busy ? "Syncing…" : "Sync now"}
           </Button>
         )}
       </div>

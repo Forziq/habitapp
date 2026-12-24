@@ -18,6 +18,17 @@ export function targetsWithOpenJob(type: AiJobType, table: AiJobTarget, ids: num
   return new Set(rows.map((row) => row.targetId));
 }
 
+/** When each target's open job of this type was queued. */
+export function queuedJobs(type: AiJobType, table: AiJobTarget, ids: number[]): Map<number, Date> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb()
+    .select({ targetId: aiJobs.targetId, createdAt: aiJobs.createdAt })
+    .from(aiJobs)
+    .where(and(isOpen, eq(aiJobs.type, type), eq(aiJobs.targetTable, table), inArray(aiJobs.targetId, ids)))
+    .all();
+  return new Map(rows.map((row) => [row.targetId, row.createdAt]));
+}
+
 /** A review that won't come: Egor took it back, or Claude closed it and said why. */
 export type StoppedReview = { by: "egor" } | { by: "claude"; reason: string };
 

@@ -30,7 +30,7 @@ export function ModeSwitch({ mode }: { mode: TradingMode }) {
       options={TRADING_MODES.map((value) => ({ value, label: KIND_LABELS[value] }))}
       value={shown}
       onChange={change}
-      className="w-31"
+      className="w-31 max-[379px]:w-26"
     />
   );
 }

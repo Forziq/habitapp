@@ -21,7 +21,8 @@ import { updateSettings } from "@/server/actions/settings";
 import { commitImport, deleteTemplate, previewImport, saveTemplate } from "@/server/actions/trading";
 import type { ImportItem, ImportPreview, ImportReport, TemplateView } from "@/server/services/trade-import";
 import type { TradingLists } from "@/server/services/trading";
-import { DirectionTile, Fact, Pnl } from "../shared";
+import { LevelTile } from "../charts/marks";
+import { Fact, Pnl } from "../shared";
 
 type Props = { /** The one the Trading tab is in. */ mode: TradingMode; templates: TemplateView[]; accounts: TradingLists["accounts"]; imports: ImportItem[] };
 type File_ = { name: string; csv: string };
@@ -186,7 +187,7 @@ export function ImportView({ mode, templates, accounts, imports }: Props) {
                       return (
                         <ListRow
                           key={row}
-                          leading={<DirectionTile direction={trade!.direction === "short" ? "short" : "long"} />}
+                          leading={<LevelTile direction={trade!.direction === "short" ? "short" : "long"} />}
                           title={<>{trade!.instrument} <span className="font-normal text-ink-2">{trade!.direction}</span></>}
                           subtitle={`${shortDate(at.date)} ${at.time} · size ${trade!.size} · fees ${trade!.fees}`}
                           after={pnl !== null ? <Pnl minor={pnl} currency={currency} /> : <span className="text-ink-2">{trade!.exitAt ? "–" : "Open"}</span>}

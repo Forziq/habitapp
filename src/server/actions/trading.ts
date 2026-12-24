@@ -5,7 +5,6 @@ import type { TradingSide } from "@/lib/trading";
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
-import { keepStatsOpen } from "@/server/stats-fold";
 import { sizingStart, type SizingStart } from "@/server/services/position-size";
 import { removePropRules, savePropRules, type PropInput } from "@/server/services/prop-firms";
 import * as tradeImport from "@/server/services/trade-import";
@@ -16,18 +15,17 @@ import type { NewImage } from "@/server/services/trading-shared";
 import * as aiQueue from "@/server/services/ai-queue";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
-/** Leaves the stats open or folded on this device. */
-export async function rememberStats(open: boolean): Promise<void> {
-  await askService(() => keepStatsOpen(open === true));
-}
-
 /** What the position size calculator remembers, and the day's exchange rates. */
 export async function startSizing(): Promise<ActionResult<SizingStart>> {
   return askService(sizingStart);
 }
 
-export async function createTrade(input: trading.TradeInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {
-  return runServiceFor(() => ({ id: trading.createTrade(input, images).id }));
+/** onClock: it's one of today's and has its details, so the journal's page shows it where he is. */
+export async function createTrade(input: trading.TradeInput, images: NewImage[]): Promise<ActionResult<{ id: number; onClock: boolean }>> {
+  return runServiceFor(() => {
+    const { id, day, missing, kind } = trading.createTrade(input, images);
+    return { id, onClock: kind !== "backtest" && missing.length === 0 && day === trading.tradingDay(new Date()) };
+  });
 }
 
 export async function updateTrade(input: trading.TradeUpdate): Promise<ActionResult> {

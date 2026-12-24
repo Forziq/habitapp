@@ -88,7 +88,7 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
           <ScreenshotsCard shots={screenshots} link={() => planScreenshotUploadUrl(plan.id, false)} afterLink={() => planScreenshotUploadUrl(plan.id, true)} className="max-desk:order-3" />
           {plan.tradeId === null && (
             <div className="max-desk:order-4">
-              <CoachSection job={{ type: "review_plan", targetId: plan.id }} coach={plan.coach} queued={plan.reviewQueued} waiting={isMissedPlan(plan.status) ? "No review yet." : "Queued once the plan is Not filled or Skipped. A filled one is reviewed with its trade."} />
+              <CoachSection job={{ type: "review_plan", targetId: plan.id }} review={plan} waiting={isMissedPlan(plan.status) ? "No review yet." : "Queued once the plan is Not filled or Skipped. A filled one is reviewed with its trade."} />
             </div>
           )}
           <div className="max-desk:order-5"><CommentsCard comments={plan.comments} onAdd={(body) => addPlanComment(plan.id, body)} /></div>

@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Chip, chipClass } from "@/components/Chip";
+import { Chip } from "@/components/Chip";
 import { Sheet } from "@/components/Sheet";
 
 export type FilterGroup = {
@@ -18,12 +18,14 @@ export type FilterGroup = {
 
 type Choice = Record<string, string>;
 
-/** What is on show, as chips. Any of them opens one sheet with every filter. The address holds the choice. */
-export function FilterBar({ path, groups, keep = {} }: { path: string; groups: FilterGroup[]; /** What else the address holds. */ keep?: Choice }) {
+/** The button beside the dates, which opens one sheet with every filter. It is marked while one is on. The address holds the choice. */
+export function FilterButton({ path, groups, keep = {} }: { path: string; groups: FilterGroup[]; /** What else the address holds. */ keep?: Choice }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const current = Object.fromEntries(groups.map(({ key, value }) => [key, value]));
   const [chosen, setChosen] = useState<Choice>(current);
+
+  const on = groups.flatMap(({ none, options, value }) => (none && value !== "" ? [options.find((option) => option.value === value)?.label ?? value] : []));
 
   function show() {
     setChosen(current);
@@ -46,14 +48,15 @@ export function FilterBar({ path, groups, keep = {} }: { path: string; groups: F
 
   return (
     <>
-      <div role="group" aria-label="Filters" className="flex flex-wrap gap-2">
-        {groups.map(({ key, options, value, none }) => (
-          <button key={key} type="button" aria-haspopup="dialog" onClick={show} className={chipClass(value !== "")}>
-            {value === "" ? none : (options.find((option) => option.value === value)?.label ?? value)}
-            <ChevronDown aria-hidden strokeWidth={1.8} className="size-4" />
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={on.length > 0 ? `Filter, on: ${on.join(", ")}` : `Filter by ${groups.map(({ legend }) => legend.toLowerCase()).join(", ")}`}
+        onClick={show}
+        className={`${on.length > 0 ? "border border-accent bg-accent-soft" : "row hover:border-accent"} grid size-11 shrink-0 place-items-center rounded-button transition-[border-color,scale] duration-fast active:scale-[0.97]`}
+      >
+        <SlidersHorizontal aria-hidden strokeWidth={1.8} className="size-5" />
+      </button>
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
@@ -75,5 +78,18 @@ export function FilterBar({ path, groups, keep = {} }: { path: string; groups: F
         </div>
       </Sheet>
     </>
+  );
+}
+
+/** What the filter leaves, in words, and the way back to everything. */
+export function FilterLine({ path, groups, keep = {} }: { path: string; groups: FilterGroup[]; keep?: Choice }) {
+  const router = useRouter();
+  const on = groups.flatMap(({ none, options, value }) => (none && value !== "" ? [options.find((option) => option.value === value)?.label ?? value] : []));
+  if (on.length === 0) return null;
+  return (
+    <p className="text-small -my-2 flex items-center justify-between gap-3 text-ink-2">
+      <span className="min-w-0 wrap-anywhere">Only {on.join(" · ")}</span>
+      <button type="button" onClick={() => router.replace(`${path}?${new URLSearchParams(keep)}`, { scroll: false })} className="-mr-2 min-h-11 px-2 font-medium text-accent">Show all</button>
+    </p>
   );
 }

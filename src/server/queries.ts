@@ -33,7 +33,6 @@ import type { ReadingPrompt } from "@/lib/media";
 import { listBooks, openBooks } from "@/server/services/books";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
-import { statsOpen } from "@/server/stats-fold";
 import { storedNews } from "@/server/services/news";
 import { categoryItems } from "@/server/services/money-categories";
 import { moneyCharts } from "@/server/services/money-charts";
@@ -53,7 +52,7 @@ import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
-import { getTrade, getTradingStats, listTrades, linkableTrades, tradingLists, tradingToday } from "@/server/services/trading";
+import { getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays } from "@/server/services/trading-days";
 
 /** Before any trade: the "All" range. */
@@ -237,6 +236,7 @@ export async function getJournalView({ backtests, month: asked, range, source, t
   const end = to < today ? to : today;
   const day = getTradingDay(today);
   const trades = day.trades.filter((trade) => trade.kind === kind);
+  const dates = statsDates(backtests ? "all" : range, { from, end }, today);
   return {
     today,
     mode,
@@ -251,13 +251,16 @@ export async function getJournalView({ backtests, month: asked, range, source, t
     whole: day,
     current: { ...day, trades, session: { ...day.session, trades: trades.length } },
     unanswered: backtests ? [] : openPlans().filter((plan) => plan.overdue && plan.kind === mode),
-    stats: getTradingStats({ ...statsDates(backtests ? "all" : range, { from, end }, today), side: "futures_forex", source, kind, tag, currency }),
+    stats: getTradingStats({ ...dates, side: "futures_forex", source, kind, tag, currency }),
     lists: tradingLists(false, "futures_forex"),
     sources: LOGGED_SOURCES,
     propAccounts: backtests ? [] : listPropAccounts(),
     news: storedNews(),
     newsFilter: s.newsFilter,
-    statsOpen: await statsOpen(),
+    reviews: latestReviews("futures_forex", kind),
+    gaps: tradesNeedingDetails({ ...dates, side: "futures_forex", kind }),
+    /** Nothing was ever logged in this mode. */
+    empty: !hasTrades("futures_forex", kind),
     now: Date.now(),
   };
 }
@@ -282,6 +285,7 @@ export async function getSolanaJournal({ month: asked, range, tag }: Pick<Journa
     stats: getTradingStats({ ...statsDates(range, { from, end }, today), side, tag }),
     lists: tradingLists(false, side),
     wallet: solanaStatus(),
+    reviews: latestReviews(side),
     now: Date.now(),
   };
 }
@@ -290,7 +294,7 @@ export type SolanaJournalData = Awaited<ReturnType<typeof getSolanaJournal>>;
 export async function getTradingDayView(date: string, side: TradingSide) {
   const { settings: s, today } = await getAppContext();
   if (!isValidDate(date) || date > today) return null;
-  return { today, mode: s.tradingMode, day: getTradingDay(date, side), lists: tradingLists(false, side) };
+  return { today, now: Date.now(), mode: s.tradingMode, day: getTradingDay(date, side), lists: tradingLists(false, side), news: storedNews(), newsFilter: s.newsFilter };
 }
 
 export async function getPlanDetail(id: number) {
@@ -308,7 +312,7 @@ export async function getTradeView(id: number) {
   const { today } = await getAppContext();
   try {
     const trade = getTrade(id);
-    return { today, trade, lists: tradingLists(false, sideOf(trade.source)) };
+    return { today, now: Date.now(), trade, lists: tradingLists(false, sideOf(trade.source)) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;

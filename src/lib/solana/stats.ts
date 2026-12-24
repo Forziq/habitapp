@@ -30,6 +30,10 @@ const AGES: Bucket[] = [
   { below: Infinity, label: "Over a day old" },
 ];
 
+/** Each range with what fits under a column of a chart. */
+export const HOLD_NAMES = [["Under 1 min", "<1 min"], ["1–5 min", "1–5"], ["5–15 min", "5–15"], ["15–60 min", "15–60"], ["1–4 h", "1–4 h"], ["Over 4 h", ">4 h"]] as const;
+export const AGE_NAMES = [["Under 5 min old", "<5 min"], ["5–30 min old", "5–30"], ["30 min–2 h old", "30m–2h"], ["2–24 h old", "2–24 h"], ["Over a day old", ">1 day"]] as const;
+
 function bucketed(buckets: Bucket[], seconds: number | null) {
   if (seconds === null) return { key: "", label: "Not known" };
   const { label } = buckets.find(({ below }) => seconds < below)!;

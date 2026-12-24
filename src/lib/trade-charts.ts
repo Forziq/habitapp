@@ -164,12 +164,14 @@ export function clockChart({ trades, news, maxTrades, now, width, height, withRe
     const text = shape === "open" ? `${name} open` : shape === "diamond" ? `${name} ${trade.amount}` : withResults && !short ? `${name} ${trade.r! > 0 ? "+" : trade.r! < 0 ? "−" : ""}${Math.abs(trade.r!).toFixed(1)}R` : name;
     const half = (text.length * LETTER) / 2;
     const middle = clamp(x + size / 2, half + 2, width - half - 2);
-    let y = up ? top - 7 : bottom + 16;
+    // Past the maximum there is a frame around it.
+    const over = maxTrades !== null && i >= maxTrades;
+    let y = up ? top - (over ? 13 : 7) : bottom + (over ? 22 : 16);
     const collides = () => taken.some((one) => one.from < middle + half && one.to > middle - half && Math.abs(one.y - y) < LINE);
     for (let tries = 0; tries < 3 && collides(); tries++) y += up ? -LINE : LINE;
     y = clamp(y, 11, floor - 2);
     taken.push({ up, from: middle - half, to: middle + half, y });
-    return { id: trade.id, x, width: size, y: top, height: bottom - top, shape, won, over: maxTrades !== null && i >= maxTrades, label: { text, x: middle, y } };
+    return { id: trade.id, x, width: size, y: top, height: bottom - top, shape, won, over, label: { text, x: middle, y } };
   });
 
   const remaining = maxTrades === null || nowX === null ? 0 : maxTrades - trades.length;
@@ -324,14 +326,16 @@ export type DayThread = {
   beads: (Bead & { id: number; name: string; held: string; heldY: number })[];
   left: { x: number; y: number; r: number }[];
   /** Where the maximum was passed. */
-  limit: number | null;
+  limit: { from: number; to: number } | null;
   over: number;
   height: number;
   /** Too many trades for words under each. */
   crowded: boolean;
 };
 
-const DAY = { left: 16, right: 16, widest: 40, largest: 9.8 };
+const DAY = { edge: 16, namedEdge: 34, largest: 9.8 };
+/** The furthest two beads stand apart, so three trades don't stretch over the whole panel. */
+const WIDEST = { plain: 56, open: 40, named: 110 };
 
 /** "42s", "7m", "3h", "2d": how long, in as little room as it takes. */
 export function shortHold(seconds: number | null): string {
@@ -345,13 +349,14 @@ export function shortHold(seconds: number | null): string {
 /** One day's trades in a row, up and down along a thread, with the ones that are left up to the maximum. */
 export function dayThread({ trades, maxTrades, width, names = false }: { trades: DayTrade[]; maxTrades: number | null; width: number; /** Each bead has its name under it. */ names?: boolean }): DayThread {
   const slots = Math.max(trades.length, maxTrades ?? 0);
-  const step = Math.min((width - DAY.left - DAY.right) / Math.max(slots - 1, 1), maxTrades === null ? (names ? 90 : DAY.widest) : Infinity);
+  const edge = names ? DAY.namedEdge : DAY.edge;
+  const step = Math.min((width - 2 * edge) / Math.max(slots - 1, 1), names ? WIDEST.named : maxTrades === null ? WIDEST.open : WIDEST.plain);
   const label = names ? 62 : 27;
   const twoRows = step < label;
   const crowded = step * 2 < label;
   const [high, low] = twoRows ? [18, 32] : [24, 38];
   const largest = Math.min(DAY.largest, step * 0.375);
-  const place = (i: number) => ({ x: at(DAY.left + i * step), y: i % 2 === 0 ? high : low });
+  const place = (i: number) => ({ x: at(edge + i * step), y: i % 2 === 0 ? high : low });
   const wave = (from: number, to: number) => {
     if (to <= from) return "";
     let path = `M${place(from).x} ${place(from).y}`;
@@ -380,7 +385,7 @@ export function dayThread({ trades, maxTrades, width, names = false }: { trades:
       heldY: twoRows ? lines[i % 2 === 0 ? 1 : 0] : lines[names ? 0 : 1],
     })),
     left: Array.from({ length: slots - trades.length }, (_, i) => ({ ...place(trades.length + i), r: at(Math.min(7, step * 0.42)) })),
-    limit: over > 0 ? at(DAY.left + (maxTrades! - 0.5) * step) : null,
+    limit: over > 0 ? { from: at(edge + (maxTrades! - 0.5) * step), to: at(Math.min(width, edge + (trades.length - 1) * step + edge)) } : null,
     over,
     height: crowded ? 56 : names ? (twoRows ? 110 : 84) : 82,
     crowded,
@@ -412,6 +417,12 @@ export function hourGroups(groups: StatGroup[]): BreakGroup[] {
     const label = `${String(i * 4).padStart(2, "0")}–${String(i * 4 + 4).padStart(2, "0")}`;
     return merged(label, label, groups.filter((one) => Math.floor(Number(one.key) / 4) === i));
   });
+}
+
+/** Every group of a fixed list, with or without trades, then any that isn't on it. names: each label with what fits under its column. */
+export function listedGroups(groups: StatGroup[], names: readonly (readonly [label: string, short: string])[]): BreakGroup[] {
+  const listed = names.map(([label, short]) => ({ ...merged(label, label, groups.filter((one) => one.label === label)), short }));
+  return [...listed, ...plainGroups(groups.filter((one) => !names.some(([label]) => label === one.label)))];
 }
 
 /** Groups as they come. shorten: what fits under a column. */
@@ -492,4 +503,116 @@ export function rBars({ results, width, height }: { results: number[]; width: nu
   const zero = down(0);
   const bars = results.map((r, i): RBar => ({ x: left + slot * i, y: Math.min(zero, down(r)), width: slot * 0.66, height: Math.max(2, Math.abs(down(r) - zero)), won: r > 0, past: r < PAST_STOP, r }));
   return { bars, zero, two: down(2), stop: down(-1), past: bars.filter((one) => one.past).length };
+}
+
+// One trade ----------------------------------------------------------------------------------------------------
+
+type Prices = { entry: number | null; stop: number | null; target: number | null };
+export type LevelName = "Target" | "Exit" | "Entry" | "Stop";
+export type LevelsChart = {
+  /** Each price once, best for the trade at the top. labelY keeps their words apart. */
+  lines: { name: LevelName; price: string; y: number; labelY: number }[];
+  /** Entry to target above, entry to stop below. */
+  planned: { entry: number; target: number | null; stop: number | null; rr: number | null } | null;
+  /** Entry to exit. */
+  real: { top: number; bottom: number; won: boolean } | null;
+};
+
+/**
+ * What was planned and what came of it on the same prices, with profit always up, on a short too.
+ * Null when there's nothing to compare: no entry, or no other price.
+ */
+export function priceLevels({ direction, trade, plan, exit, height }: {
+  direction: "long" | "short" | null;
+  trade: { [K in keyof Prices]: string | null };
+  /** Its plan's own prices, where there is one. */
+  plan: { [K in keyof Prices]: string | null } | null;
+  exit: string | null;
+  height: number;
+}): LevelsChart | null {
+  const number = (text: string | null | undefined) => (text ? Number(text) : null);
+  const entry = number(trade.entry);
+  if (entry === null || direction === null) return null;
+  const stopText = trade.stop ?? plan?.stop ?? null;
+  const targetText = trade.target ?? plan?.target ?? null;
+  const aim: Prices = { entry: number(plan?.entry) ?? entry, stop: number(plan?.stop) ?? number(stopText), target: number(plan?.target) ?? number(targetText) };
+  const out = number(exit);
+  const values = [entry, out, aim.entry, aim.stop, aim.target, number(stopText), number(targetText)].filter((value): value is number => value !== null);
+  if (new Set(values).size < 2) return null;
+  const sign = direction === "long" ? 1 : -1;
+  const best = Math.max(...values.map((value) => value * sign));
+  const worst = Math.min(...values.map((value) => value * sign));
+  const [top, bottom] = [30, height - 34];
+  const down = (value: number) => top + ((best - value * sign) / (best - worst)) * (bottom - top);
+
+  const named: [LevelName, string | null][] = [["Target", targetText], ["Exit", exit], ["Entry", trade.entry], ["Stop", stopText]];
+  const lines = named.flatMap(([name, price]) => (price === null ? [] : [{ name, price, y: down(Number(price)), labelY: 0 }])).sort((a, b) => a.y - b.y);
+  spread(lines.map((line) => ({ x: line.y - 13, width: 13 })), 3, 6, height - 6).forEach((place, i) => (lines[i].labelY = place.x + place.width - 3));
+  const [risk, reward] = [aim.stop === null ? null : Math.abs(aim.entry! - aim.stop), aim.target === null ? null : Math.abs(aim.target - aim.entry!)];
+  return {
+    lines,
+    planned: aim.stop === null && aim.target === null ? null : { entry: down(aim.entry!), target: aim.target === null ? null : down(aim.target), stop: aim.stop === null ? null : down(aim.stop), rr: risk && reward !== null ? Math.round((reward / risk) * 10) / 10 : null },
+    real: out === null ? null : { top: Math.min(down(entry), down(out)), bottom: Math.max(down(entry), down(out)), won: (out - entry) * sign > 0 },
+  };
+}
+
+export type FillPoint = { at: number; kind: "buy" | "sell" | "received" | "sent"; sol: number | null };
+export type FillsChart = { line: number; end: number; now: number | null; marks: (FillPoint & { x: number; y: number; r: number; /** There's room for its words. */ words: boolean })[] };
+
+/** Every buy hangs under the thread and every sell stands on it, each at its time and as big as its SOL. */
+export function fillsThread({ fills, open, width, height }: { fills: FillPoint[]; open: boolean; width: number; height: number }): FillsChart {
+  const [left, right] = [42, width - (open ? 74 : 46)];
+  const line = height * 0.5;
+  const first = fills[0]?.at ?? 0;
+  const last = fills[fills.length - 1]?.at ?? first;
+  const most = Math.max(...fills.map((fill) => fill.sol ?? 0), 1e-9);
+  const size = (sol: number | null) => (sol === null ? 4 : 5 + 7 * Math.sqrt(sol / most));
+  const places = spread(fills.map((fill) => ({ x: (last === first ? left : left + ((fill.at - first) / (last - first)) * (right - left)) - 9, width: 18 })), 6, left - 9, right + 9);
+  const ends: Record<"up" | "down", number> = { up: -Infinity, down: -Infinity };
+  const marks = fills.map((fill, i) => {
+    const x = places[i].x + places[i].width / 2;
+    const buys = fill.kind === "buy" || fill.kind === "received";
+    const r = Math.min(size(fill.sol), places[i].width / 2 + 4);
+    const stem = fill.sol === null ? 16 : 26 + 20 * (fill.sol / most);
+    const side = buys ? "down" : "up";
+    const words = x - ends[side] >= 58;
+    if (words) ends[side] = x;
+    return { ...fill, x, y: buys ? line + stem : line - stem, r, words };
+  });
+  return { line, end: marks[marks.length - 1]?.x ?? left, now: open ? width - 40 : null, marks };
+}
+
+// A prop firm account --------------------------------------------------------------------------------------------
+
+export type LadderRung = { name: "Target" | "Now" | "Daily limit" | "Drawdown floor"; value: number };
+
+/** The levels that matter to an account from the top down. Words that would touch go to the other side of their line, and the balance's stay put. */
+export function ladder(rungs: LadderRung[], height: number): (LadderRung & { y: number; labelY: number })[] {
+  const values = rungs.map((rung) => rung.value);
+  const [high, low] = [Math.max(...values), Math.min(...values)];
+  const [top, bottom] = [24, height - 28];
+  const placed = rungs
+    .map((rung) => ({ ...rung, y: high === low ? (top + bottom) / 2 : top + ((high - rung.value) / (high - low)) * (bottom - top) }))
+    .sort((a, b) => a.y - b.y || Number(b.name === "Now") - Number(a.name === "Now"))
+    .map((rung) => ({ ...rung, labelY: rung.y - 6 }));
+  let last = -Infinity;
+  for (const rung of placed) {
+    if (rung.labelY - last < 15) rung.labelY = Math.max(rung.y + 16, last + 15);
+    last = rung.labelY;
+  }
+  return placed;
+}
+
+/** Two totals day by day as steps, the lower one the level the upper must stay above. Both start from their first value. */
+export function stepPair({ upper, lower, width, height }: { upper: number[]; lower: number[]; width: number; height: number }) {
+  const all = [...upper, ...lower];
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const [top, bottom, left, right] = [20, height - 32, 16, width - 62];
+  const down = (value: number) => at(high === low ? bottom : top + ((high - value) / (high - low)) * (bottom - top));
+  const step = (right - left) / Math.max(upper.length - 1, 1);
+  const path = (values: number[]) => `M${left} ${down(values[0])}${values.slice(1).map((value, i) => `H${at(left + step * (i + 1))}V${down(value)}`).join("")}`;
+  const back = lower.map((value, i) => ({ x: at(left + step * i), y: down(value) })).reverse();
+  const area = `${path(upper)}V${back[0].y}${back.slice(1).map(({ x }, i) => `V${back[i].y}H${x}`).join("")}V${back[back.length - 1].y}Z`;
+  const middle = Math.floor((upper.length - 1) / 2);
+  return { upper: path(upper), lower: path(lower), area, ticks: lines(low, high).map((value) => ({ value, y: down(value) })), start: left, end: { x: right, y: down(upper[upper.length - 1]) }, names: { x: at(left + step * middle), upper: down(upper[middle]) - 8, lower: down(lower[middle]) + 18 } };
 }
