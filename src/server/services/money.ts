@@ -324,6 +324,29 @@ export function moneyMonth(month: string, listId?: number) {
   };
 }
 
+export type ListSum = { list: MoneyListItem; expense: number; income: number };
+
+/** What each list brought and cost between two days, the busiest first, in the currency used most. null: no entries. */
+export function moneyByList(range: { from: string; to: string }): { currency: string; total: Sum; others: Sum[]; entries: EntryItem[]; lists: ListSum[] } | null {
+  const all = entriesBetween(range);
+  const sums = sumEntries(all);
+  // By how often it's used, not by amount: they can't be compared.
+  const used = (currency: string) => all.filter((entry) => entry.currency === currency).length;
+  const [total] = [...sums].sort((a, b) => used(b.currency) - used(a.currency));
+  if (!total) return null;
+  const entries = all.filter((entry) => entry.currency === total.currency);
+  return {
+    currency: total.currency,
+    total,
+    others: sums.filter((sum) => sum !== total),
+    entries,
+    lists: moneyListItems(true)
+      .map((list) => ({ list, sum: sumEntries(entries.filter((entry) => entry.listId === list.id))[0] }))
+      .flatMap(({ list, sum }) => (sum ? [{ list, expense: sum.expense, income: sum.income }] : []))
+      .sort((a, b) => b.expense + b.income - (a.expense + a.income)),
+  };
+}
+
 /** The day of the first entry there is. null: Money isn't used yet. */
 export function firstEntryDate(): string | null {
   return getDb().select({ date: sql<string | null>`min(${moneyEntries.date})` }).from(moneyEntries).where(isLive).get()?.date ?? null;

@@ -85,6 +85,7 @@ import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
 import { daySide, type Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
+import { getWrapped } from "@/server/services/wrapped";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
 type LogEntry = Pick<Activity, "action" | "entity" | "entityId" | "summary">;
@@ -2197,6 +2198,83 @@ export const operations: Operation[] = [
         energy: on("tasks", energy),
         stuck: on("tasks", stuck.length === 0 ? null : stuck.map(({ type, reasons }) => ({ tasks: type, ...reasons }))),
         media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
+      };
+    },
+  }),
+  operation({
+    name: "get_wrapped",
+    title: "Get Wrapped",
+    description:
+      "The highlights of a year, or of one month: ticks and tasks, the best month for habits, the longest streak, workouts, goals reached, trading with the best setup, money by list, the best rated films, shows, books and games, and lessons written. A year opens in December. A part is null when there is nothing in it or it's switched off for Claude. Live and paper trades, and currencies, are never added together.",
+    method: "GET",
+    path: "/wrapped",
+    input: z.strictObject({
+      year: z.string().regex(/^2\d{3}$/, "Use a year, like 2026.").optional().describe("Default: the latest one there is, this year from December on."),
+      month: z.string().regex(/^2\d{3}-(0[1-9]|1[0-2])$/, "Use a month, like 2026-12.").optional().describe("One month instead of a year."),
+    }),
+    output: z.object({
+      period: z.string().describe("The year or the month."),
+      from: calendarDate,
+      to: calendarDate,
+      soFar: z.boolean().describe("It isn't over yet."),
+      habits: z
+        .object({
+          ticks: z.number().int(),
+          percent: z.number().int().nullable(),
+          months: z.array(z.object({ month: z.string(), percent: z.number().int().nullable(), done: z.number().int(), due: z.number().int() })),
+          bestMonth: z.string().nullable().describe("null: under two months with enough in them, or a month was asked for."),
+          longestStreak: z.object({ habitId: id, name: z.string(), length: z.number().int(), unit: z.enum(["day", "week"]), from: calendarDate, to: calendarDate }).nullable().describe("It can have begun before."),
+        })
+        .nullable(),
+      workoutDays: z.number().int().nullable(),
+      tasksDone: z.number().int().nullable(),
+      goals: z.array(goalOutput),
+      trading: z
+        .array(z.object({ side: z.enum(TRADING_SIDES), kind: z.enum(TRADE_KINDS), currency: z.string().describe("The one used most."), overall: statLine, bestSetup: statGroup.nullable().describe("null: no setup with 10 trades or more made anything.") }))
+        .nullable(),
+      money: z
+        .object({
+          currency: z.string(),
+          spent: z.string(),
+          cameIn: z.string(),
+          lists: z.array(z.object({ list: z.string(), spent: z.string(), cameIn: z.string() })),
+          otherCurrencies: z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string() })),
+        })
+        .nullable(),
+      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().int().nullable() })).describe("Best rated first."), daysRead: z.number().int() }).nullable(),
+      lessons: z.object({ written: z.number().int(), held: z.object({ id, text: z.string(), stillTrue: z.number().int().describe("How often he said it still holds.") }) }).nullable(),
+      sleep: z.object({ nights: z.number().int(), goodNights: z.number().int(), goodNightMinutes: z.number().int() }).nullable(),
+    }),
+    run: ({ year, month }) => {
+      if (year !== undefined && month !== undefined) throw invalid("Give a year or a month, not both.");
+      const found = getWrapped(month ?? year);
+      const off = claudeModulesOff();
+      const on = <T>(module: ClaudeModule, value: T) => (off.includes(module) ? null : value);
+      const { habits: own, streak, money: spent, media: seen, lessons, sleep: slept } = found;
+      const inOut = ({ expense, income }: { expense: number; income: number }, currency: string) => ({ spent: minorToDecimal(expense, currency), cameIn: minorToDecimal(income, currency) });
+      return {
+        period: found.period,
+        from: found.from,
+        to: found.to,
+        soFar: found.to >= found.today,
+        habits: on(
+          "habits",
+          own && {
+            ticks: own.ticks,
+            percent: own.percent,
+            months: own.months,
+            bestMonth: found.bestMonth?.month ?? null,
+            longestStreak: streak,
+          },
+        ),
+        workoutDays: on("habits", found.workouts.days),
+        tasksDone: on("tasks", found.tasksDone),
+        goals: off.includes("goals") ? [] : found.goals.all.filter(mayShowGoal()).map(toGoal),
+        trading: on("trading", found.trading.length === 0 ? null : found.trading.map(({ side, kind, currency, stats, bestSetup }) => ({ side, kind, currency, overall: apiLine(stats.overall, currency), bestSetup: bestSetup && apiGroups([bestSetup], currency)[0] }))),
+        money: on("money", spent && { currency: spent.currency, ...inOut(spent.total, spent.currency), lists: spent.lists.map(({ list, ...sum }) => ({ list: list.name, ...inOut(sum, spent.currency) })), otherCurrencies: spent.others.map((sum) => ({ currency: sum.currency, ...inOut(sum, sum.currency) })) }),
+        media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
+        lessons: on("brain", lessons && { written: lessons.count, held: { id: lessons.held.id, text: lessons.held.text, stillTrue: lessons.held.stillTrueCount } }),
+        sleep: on("sleep", slept && { nights: slept.nights, goodNights: slept.good, goodNightMinutes: slept.target }),
       };
     },
   }),

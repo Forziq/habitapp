@@ -35,7 +35,7 @@ import { listGoals, type GoalView } from "./goals";
 import { habitPatternDays, habitPeriod, type HabitPeriod } from "./habit-stats";
 import { habitsWithLogs, type HabitData } from "./habits";
 import { mediaStats, type MediaStats } from "./media-items";
-import { entriesBetween, moneyListItems, sumEntries, type MoneyListItem, type Sum } from "./money";
+import { moneyByList, type ListSum, type Sum } from "./money";
 import { moneyCharts, type CategoryShare } from "./money-charts";
 import { currentDay, currentDayEndHour, currentReviewDay, currentTradingMode, currentWeekStart } from "./settings";
 import { carriedOver, overdueAt, timesPutOff, type TaskRef } from "./task-moves";
@@ -106,7 +106,7 @@ function habitsPart(entries: HabitData[], range: Range, before: Range, now: Now)
 export type TradingPart = { side: TradingSide; name: string; kind: TradeKind; currency: string; currencies: string[]; stats: TradingStats };
 
 /** Each side with closed trades: live ones, or paper ones if the journal is in Paper mode. Its most used currency. */
-function tradingParts({ from, to }: Range): TradingPart[] {
+export function tradingParts({ from, to }: Range): TradingPart[] {
   return TRADING_SIDES.flatMap((side) => {
     const kind: TradeKind = side === "solana" ? "live" : currentTradingMode();
     const { stats, currency, currencies } = getTradingStats({ from, to, side, kind });
@@ -220,7 +220,7 @@ export type MonthReview = Range & {
   };
   habits: HabitsPart | null;
   /** The currency most used. null: no entries. */
-  money: { currency: string; total: Sum; others: Sum[]; weeks: { from: string; expense: number; income: number }[]; lists: { list: MoneyListItem; expense: number; income: number }[]; categories: CategoryShare[] } | null;
+  money: { currency: string; total: Sum; others: Sum[]; weeks: { from: string; expense: number; income: number }[]; lists: ListSum[]; categories: CategoryShare[] } | null;
   trading: TradingPart[];
   goals: GoalView[];
   sleep: { average: number; /** Minutes of a good night. */ target: number; good: number; nights: { date: string; minutes: number }[] } | null;
@@ -231,27 +231,17 @@ export type MonthReview = Range & {
 };
 
 function moneyPart(month: string, now: Now): MonthReview["money"] {
-  const entries = entriesBetween(monthRange(month));
-  const sums = sumEntries(entries);
-  // By how often it's used, not by amount: they can't be compared.
-  const used = (currency: string) => entries.filter((entry) => entry.currency === currency).length;
-  const [total] = [...sums].sort((a, b) => used(b.currency) - used(a.currency));
-  if (!total) return null;
-  const own = entries.filter((entry) => entry.currency === total.currency);
+  const found = moneyByList(monthRange(month));
+  if (!found) return null;
+  const { entries, ...sums } = found;
   return {
-    currency: total.currency,
-    total,
-    others: sums.filter((sum) => sum !== total),
-    weeks: moneyWeeks(own, month, now.weekStart),
-    lists: moneyListItems(true)
-      .map((list) => ({ list, sum: sumEntries(own.filter((entry) => entry.listId === list.id))[0] }))
-      .flatMap(({ list, sum }) => (sum ? [{ list, expense: sum.expense, income: sum.income }] : []))
-      .sort((a, b) => b.expense + b.income - (a.expense + a.income)),
-    categories: moneyCharts({ month, today: now.today, currency: total.currency }).categories,
+    ...sums,
+    weeks: moneyWeeks(entries, month, now.weekStart),
+    categories: moneyCharts({ month, today: now.today, currency: found.currency }).categories,
   };
 }
 
-function sleepPart({ from, to }: Range): MonthReview["sleep"] {
+export function sleepPart({ from, to }: Range): MonthReview["sleep"] {
   const nights = getDb().select({ date: healthDays.date, minutes: healthDays.sleepMinutes }).from(healthDays).where(between(healthDays.date, from, to)).orderBy(asc(healthDays.date)).all().flatMap(({ date, minutes }) => (minutes === null ? [] : [{ date, minutes }]));
   if (nights.length === 0) return null;
   const target = GOOD_NIGHT_CYCLES * CYCLE_MINUTES;

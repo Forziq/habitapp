@@ -7,6 +7,7 @@ import { brainItems, inboxItems, stuckLogs, type BrainItem } from "@/db/schema";
 import { BRAIN_KINDS, BRAIN_NOTE_MAX, BRAIN_SOURCES, BRAIN_TEXT_MAX, lessonToShow, LINK_REASON_MAX, RECORD_TYPES, splitNote, type BrainKind, type BrainSource, type DraftSource, type Expansion, type Writer } from "@/lib/brain";
 import { dayFor } from "@/lib/day";
 import { STUCK_LABELS } from "@/lib/stuck";
+import { lessonThatHeld } from "@/lib/wrapped";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { findItems, indexItem, type FoundItem } from "./brain-index";
@@ -201,6 +202,24 @@ export function lessonOfTheDay(today = currentDay()): (BrainRow & { stillTrue: b
   if (!lesson) return null;
   if (lesson.lastShownOn !== today) getDb().update(brainItems).set({ lastShownOn: today }).where(eq(brainItems.id, lesson.id)).run();
   return { ...toRow(lesson), stillTrue: lesson.stillTrueOn === today };
+}
+
+export type LessonsWritten = { count: number; /** The one that held. */ held: { id: number; text: string; stillTrueCount: number } };
+
+/** The lessons added between two days, for Wrapped. null: none was. */
+export function lessonsWritten(from: string, to: string): LessonsWritten | null {
+  const own = getDb()
+    .select()
+    .from(brainItems)
+    .where(and(isKept, eq(brainItems.kind, "lesson")))
+    .orderBy(desc(brainItems.createdAt), desc(brainItems.id))
+    .all()
+    .filter((row) => {
+      const day = dayFor(row.createdAt, currentDayEndHour());
+      return from <= day && day <= to;
+    });
+  const held = lessonThatHeld(own);
+  return held && { count: own.length, held: { id: held.id, text: held.text, stillTrueCount: held.stillTrueCount } };
 }
 
 /** Egor says a lesson still holds, once a day: it then stays away for longer. */
