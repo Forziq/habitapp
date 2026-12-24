@@ -6,8 +6,9 @@ import type { Activity, ApiToken } from "@/db/schema";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { addDays, startOfWeek } from "@/lib/day";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
+import { BRAIN_KINDS, BRAIN_SOURCES, BRAIN_WORDS, CLAUDE, RECORD_TYPES, type RecordType } from "@/lib/brain";
 import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
-import type { ClaudeModule } from "@/lib/claude-access";
+import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
@@ -21,6 +22,9 @@ import * as sleep from "@/server/services/sleep";
 import { logStuck, stuckInput } from "@/server/services/stuck";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
+import * as brain from "@/server/services/brain";
+import { linkRecords, type LinkView } from "@/server/services/links";
+import { RECORD_MODULES } from "@/server/services/records";
 import type { StoppedReview } from "@/server/services/ai-queue-rows";
 import { aiStatus } from "@/server/services/ai-spend";
 import * as inbox from "@/server/services/inbox";
@@ -60,7 +64,7 @@ import { bandOf, formatPercent } from "@/lib/grades";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
-import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS, type Pattern } from "@/lib/reviews";
+import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
 import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import * as lists from "@/server/services/lists";
 import * as people from "@/server/services/people";
@@ -886,6 +890,56 @@ function inboxLog({ item }: { item: inbox.InboxItemView }): LogEntry {
   return { action: to ? "sort" : "create", entity: "inbox", entityId: item.id, summary: to ? `Sorted ${note} to ${to}` : `Captured ${note}` };
 }
 
+const brainCandidate = z.object({ type: z.enum(RECORD_TYPES), id, title: z.string(), detail: z.string().describe("What it is.") });
+const brainForJob = z.object({ id, kind: z.enum(BRAIN_KINDS), text: z.string(), note: z.string(), source: z.string().nullable().describe("What it came from."), linked: z.array(brainCandidate) }) satisfies z.ZodType<aiQueue.BrainForJob>;
+const linkedRecord = brainCandidate.extend({ suggested: z.boolean().describe("Egor hasn't kept it yet."), reason: z.string().nullable() });
+const oneBrainItem = z.object({
+  item: z.object({
+    id,
+    kind: z.enum(BRAIN_KINDS),
+    text: z.string(),
+    note: z.string(),
+    date: calendarDate.describe("The day it was added."),
+    writtenBy: z.string().nullable().describe("null: Egor. Otherwise claude or an OpenRouter model."),
+    draft: z.boolean().describe("A suggested lesson he hasn't kept yet."),
+    source: z.object({ type: z.enum(BRAIN_SOURCES), title: z.string() }).nullable(),
+    linked: z.array(linkedRecord),
+    nextSteps: z.array(z.string()),
+    suggestedTasks: z.array(z.object({ title: z.string(), state: z.enum(["suggested", "added", "dropped"]), taskId: id.nullable() })),
+  }),
+});
+const RECORD_NAMES: Record<RecordType, string> = { brain: "Brain item", task: "task", habit: "habit", goal: "goal", trade: "trade", plan: "planned trade", review: "review", person: "person", media: "title" };
+const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name === "Brain item" ? name : name.toLowerCase()}`;
+
+function requireRecordAccess(type: RecordType | undefined): void {
+  const owner = type && RECORD_MODULES[type];
+  if (owner) requireClaudeAccess(owner);
+}
+
+const toLinked = ({ record: { type, id: recordId, title, detail }, suggested, reason }: LinkView): z.output<typeof linkedRecord> => ({ type, id: recordId, title, detail, suggested, reason });
+
+/** Records of a module that is off for Claude are left out, and so is what something came from there. */
+function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, source, links, expansion }: brain.BrainView): z.output<typeof oneBrainItem>["item"] {
+  const off = claudeModulesOff();
+  const hidden = (type: RecordType) => {
+    const owner = RECORD_MODULES[type];
+    return owner !== null && off.includes(owner);
+  };
+  return {
+    id: itemId,
+    kind,
+    text,
+    note,
+    date,
+    writtenBy,
+    draft,
+    source: links.some((link) => link.id === null && hidden(link.record.type)) ? null : source,
+    linked: links.filter((link) => !hidden(link.record.type)).map(toLinked),
+    nextSteps: expansion?.steps ?? [],
+    suggestedTasks: expansion?.tasks ?? [],
+  };
+}
+
 const jobModule = ({ id: jobId }: { id: number }) => aiQueue.jobModule(jobId);
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -1227,8 +1281,6 @@ const reviewTrading = z
   .nullable();
 const reviewPatterns = z.array(z.object({ kind: z.enum(PATTERN_KINDS), title: z.string(), detail: z.string() })).describe("Found by plain rules, never by AI.");
 const savedReview = z.object({ savedAt: z.string(), change: z.string(), plan: z.array(z.object({ taskId: id, date: calendarDate })) });
-/** The switches that a pattern's figures fall under. */
-const PATTERN_MODULES: Record<Pattern["kind"], ClaudeModule[]> = { weekday: ["habits"], most_days: ["habits"], after_skip: ["habits"], pushed_back: ["tasks"], short_nights: ["habits", "sleep"], low_mood: ["trading"], spending: ["money"], stuck: ["tasks"] };
 
 const toReviewTask = ({ id: taskId, title, listName, dueDate }: TaskRef) => ({ id: taskId, title, list: listName, dueDate });
 const toSavedReview = (saved: reviews.SavedReview | null) => saved && { savedAt: saved.savedAt, change: saved.change, plan: saved.plan };
@@ -2159,8 +2211,8 @@ export const operations: Operation[] = [
     input: reviews.reviewPlanInput,
     output: z.object({ review: savedReview.extend({ kind: z.enum(REVIEW_KINDS), period: z.string().describe("The week's first day, or the month.") }) }),
     run: (input) => {
-      const { kind, period, ...saved } = reviews.saveReview(input);
-      return { review: { kind, period, ...saved } };
+      const saved = reviews.saveReview(input);
+      return { review: { kind: saved.kind, period: saved.period, ...toSavedReview(saved)! } };
     },
     guard: ({ tasks: placed }) => {
       if (placed) requireClaudeAccess("tasks");
@@ -2379,6 +2431,58 @@ export const operations: Operation[] = [
     module: "people",
   }),
   operation({
+    name: "search_brain",
+    title: "Search Brain",
+    description:
+      "Find what Egor keeps in Brain: his ideas, the lessons he learned and what he wants to remember, by any word in them. Send several short queries at once, one per way of saying it, since it matches words, not meaning. Word endings and typos are taken care of. The best 5 of each search, with a score from 0 to 100 and the lines that matched. Someone he knows is found with search_people.",
+    method: "POST",
+    path: "/brain/search",
+    input: z.strictObject({ queries: people.searchQueries }),
+    output: z.object({ items: z.array(z.object({ id, kind: z.enum(BRAIN_KINDS), text: z.string(), date: calendarDate, score: z.number().int(), matched: z.array(z.string()).describe("Lines of the note, or what it came from.") })) }),
+    run: ({ queries }) => ({
+      items: brain.searchBrain(queries).map(({ id: itemId, kind, text, date, score, matches }) => ({ id: itemId, kind, text, date, score, matched: matches.filter(({ field }) => field === "note" || field === "source").map((match) => oneLineOf(match.text)) })),
+    }),
+    module: "brain",
+  }),
+  operation({
+    name: "get_brain_item",
+    title: "Get an idea, a lesson or a memory",
+    description: "One thing from Brain with its note, where it came from, what it is linked to and, for an idea, the next steps and tasks that were suggested. writtenBy says when the words aren't Egor's own.",
+    method: "GET",
+    path: "/brain/{id}",
+    input: byId,
+    output: oneBrainItem,
+    run: ({ id: itemId }) => ({ item: toBrainItem(brain.getBrainItem(itemId)) }),
+    module: "brain",
+  }),
+  operation({
+    name: "add_brain_item",
+    title: "Add an idea, a lesson or a memory",
+    description: "Keep something in Brain when Egor asks for it, in his words: an idea, a lesson (something he learned, as the rule he'd tell himself) or a memory. text is one sentence, the rest goes in note. source says which trade, planned trade, review or task it came from.",
+    method: "POST",
+    path: "/brain",
+    input: brain.brainCreate.extend({ source: z.strictObject({ type: z.enum(["trade", "plan", "review", "task"]), id }).optional() }),
+    output: oneBrainItem,
+    run: (input) => ({ item: toBrainItem(brain.addBrainItem(input)) }),
+    log: ({ item }) => ({ action: "create", entity: "brain", entityId: item.id, summary: `Added ${withArticle(BRAIN_WORDS[item.kind].one)} to Brain` }),
+    module: "brain",
+    guard: ({ source }) => requireRecordAccess(source?.type),
+  }),
+  operation({
+    name: "link_records",
+    title: "Link two records",
+    description: "Link any two things that belong together, both ways: something from Brain, a task, a habit, a goal, a trade, a planned trade (plan), a saved review, a person, or a film, show, book or game (media). Only when Egor asks for it: for ideas of your own there is the find_connections job. Doing it twice is fine.",
+    method: "POST",
+    path: "/links",
+    idempotent: true,
+    input: z.strictObject({ from: brain.recordRef, to: brain.recordRef }),
+    output: z.object({ from: brain.recordRef, to: linkedRecord }),
+    run: ({ from, to }) => ({ from, to: toLinked(linkRecords(from, to, CLAUDE)) }),
+    log: ({ from, to }) => ({ action: "create", entity: "link", entityId: null, summary: `Linked ${withArticle(RECORD_NAMES[from.type])} and ${withArticle(RECORD_NAMES[to.type])}` }),
+    module: "brain",
+    guard: ({ from, to }) => [from, to].forEach(({ type }) => requireRecordAccess(type)),
+  }),
+  operation({
     name: "list_events",
     title: "List calendar events",
     description: `Events from the connected calendars, one entry for each day an event is on. Known from a week back to about three months ahead. ${EVENTS_NOTE}`,
@@ -2467,14 +2571,14 @@ export const operations: Operation[] = [
     name: "sort_inbox_item",
     title: "Sort an inbox item",
     description:
-      "Move a note out of the Inbox: to a task (made from the note; give task fields to set the title, list or date), trade_note (kept for the trading journal), brain (an idea or something to remember), person (something about someone Egor knows: give personId, from search_people; one line becomes a fact, a longer note goes under their notes) or deleted. If a sort is queued for it, use complete_ai_job instead.",
+      "Move a note out of the Inbox: to a task (made from the note; give task fields to set the title, list or date), trade_note (kept for the trading journal), brain (with brainKind: an idea, a lesson he learned or a memory), person (something about someone Egor knows: give personId, from search_people; one line becomes a fact, a longer note goes under their notes) or deleted. If a sort is queued for it, use complete_ai_job instead.",
     method: "POST",
     path: "/inbox/{id}/sort",
-    input: z.strictObject({ id, destination: inbox.inboxDestination, task: inbox.taskFromItem.optional(), personId: id.optional().describe("With destination person.") }),
+    input: z.strictObject({ id, destination: inbox.inboxDestination, task: inbox.taskFromItem.optional(), personId: id.optional().describe("With destination person."), brainKind: brain.brainKind.optional().describe("With destination brain. Left out, it's an idea.") }),
     output: z.object({ item: inboxItemOutput, task: taskOutput.nullable() }),
-    run: ({ id: itemId, destination, task, personId }) => inbox.sortInboxItem(itemId, destination, task, "hand", personId),
+    run: ({ id: itemId, destination, task, personId, brainKind }) => inbox.sortInboxItem(itemId, destination, task, "hand", personId, brainKind),
     log: inboxLog,
-    module: ({ destination }) => (destination === "person" ? "people" : null),
+    module: ({ destination }) => (destination === "person" ? "people" : destination === "brain" ? "brain" : null),
   }),
   operation({
     name: "list_ai_queue",
@@ -2491,7 +2595,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, or the money screenshot to read, with what is written down already). Screenshots and photos come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, or something from Brain). Screenshots and photos come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -2506,6 +2610,10 @@ export const operations: Operation[] = [
       day: dayOutput.nullable(),
       practice: z.array(practiceMoment).describe("Reviews of paper trades in a practice account: where it stood before and after, in minor units."),
       shot: moneyShotOutput.nullable(),
+      review: z.object({ kind: z.enum(REVIEW_KINDS), period: z.string(), change: z.string().describe("The one thing he set out to change. Empty: nothing."), patterns: reviewPatterns }).nullable().describe("draft_lesson from a review."),
+      lessons: z.array(z.string()).describe("draft_lesson: the lessons he took from the same record already."),
+      brain: brainForJob.nullable().describe("expand_idea and find_connections."),
+      candidates: z.array(brainCandidate).describe("find_connections: what it's most likely to belong with."),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
     images: aiQueue.jobImages,
@@ -2515,15 +2623,18 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task and personId when it is about a person. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
-    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), skipped: z.array(z.string()) }),
+    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), brain: brainForJob.nullable(), skipped: z.array(z.string()) }),
     run: (input) => aiQueue.completeParsedJob(input),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,
-    guard: ({ destination }) => destination === "person" && requireClaudeAccess("people"),
+    guard: ({ destination }) => {
+      if (destination === "person") requireClaudeAccess("people");
+      if (destination === "brain") requireClaudeAccess("brain");
+    },
   }),
   operation({
     name: "dismiss_ai_job",
@@ -2640,7 +2751,10 @@ export const operations: Operation[] = [
     path: "/tasks/{taskId}/stuck",
     input: stuckInput,
     output: z.object({ task: taskOutput, reason: z.enum(STUCK_REASONS), offers: z.object({ split: z.boolean(), lowEnergy: z.boolean() }) }),
-    run: (input) => logStuck(input),
+    run: (input) => {
+      const { task, reason, offers } = logStuck(input);
+      return { task, reason, offers };
+    },
     log: ({ task, reason }) => ({ action: "stuck", entity: "task", entityId: task.id, summary: `Stuck on “${task.title}”: ${STUCK_LABELS[reason].toLowerCase()}` }),
     module: "tasks",
   }),

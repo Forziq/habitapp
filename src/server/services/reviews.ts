@@ -30,7 +30,7 @@ import { CYCLE_MINUTES, GOOD_NIGHT_CYCLES } from "@/lib/sleep";
 import { SIDE_LABELS, TRADING_SIDES, type TradeKind, type TradingSide, type TradingStats } from "@/lib/trading";
 import { workoutDays } from "./body";
 import { classesBetween } from "./classes";
-import { invalid, parseInput } from "./errors";
+import { invalid, notFound, parseInput } from "./errors";
 import { listGoals, type GoalView } from "./goals";
 import { habitPatternDays, habitPeriod, type HabitPeriod } from "./habit-stats";
 import { habitsWithLogs, type HabitData } from "./habits";
@@ -50,9 +50,9 @@ const PLAN_TASKS = 500;
 
 // What was saved ------------------------------------------------------------------------------
 
-export type SavedReview = { kind: ReviewKind; period: string; change: string; plan: PlannedTask[]; savedAt: string };
+export type SavedReview = { id: number; kind: ReviewKind; period: string; change: string; plan: PlannedTask[]; savedAt: string };
 
-const toSaved = ({ kind, period, change, plan, updatedAt }: Review): SavedReview => ({ kind, period, change, plan, savedAt: updatedAt.toISOString() });
+const toSaved = ({ id: reviewId, kind, period, change, plan, updatedAt }: Review): SavedReview => ({ id: reviewId, kind, period, change, plan, savedAt: updatedAt.toISOString() });
 
 /** By any day in it, so a week saved before the first day of the week was changed is still found. */
 function savedRow(kind: ReviewKind, period: string): Review | undefined {
@@ -328,6 +328,16 @@ export function monthReview(asked?: string): MonthReview {
     stuck: stuckPart(start, end),
   };
   return { ...review, patterns: monthPatterns(review, entries, start, end, now) };
+}
+
+/** A saved review as a lesson can be drawn from it: what he set out to change, and what kept happening. */
+export type ReviewNotes = { kind: ReviewKind; period: string; change: string; patterns: Pick<Pattern, "kind" | "title" | "detail">[] };
+
+export function reviewNotes(reviewId: number): ReviewNotes {
+  const row = getDb().select().from(reviews).where(eq(reviews.id, reviewId)).get();
+  if (!row) throw notFound("Unknown review.");
+  const { patterns } = row.kind === "week" ? weekReview(row.period) : monthReview(row.period);
+  return { kind: row.kind, period: row.period, change: row.change, patterns: patterns.map(({ kind, title, detail }) => ({ kind, title, detail })) };
 }
 
 // Saving -------------------------------------------------------------------------------------------

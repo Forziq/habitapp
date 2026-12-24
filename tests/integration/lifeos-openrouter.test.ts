@@ -200,7 +200,7 @@ describe("running a queued job", () => {
     createList("College");
     const note = addCapture("essay for marketing friday, it's urgent");
     enqueueJob("sort_inbox", note.id);
-    fake.reply({ json: { destination: "task", title: "Marketing essay", list: "college", dueDate: "2026-12-25", dueTime: "25:99", priority: "high" } });
+    fake.reply({ json: { destination: "task", title: "Marketing essay", list: "college", dueDate: "2026-12-25", dueTime: "25:99", priority: "high", brainKind: null } });
     await expect(runJob({ type: "sort_inbox", targetId: note.id })).resolves.toMatchObject({ message: "Added task “Marketing essay”", deletedItem: null });
     expect(listTasks()[0]).toMatchObject({ title: "Marketing essay", listName: "College", dueDate: "2026-12-25", dueTime: null, priority: 3 });
     expect(listInbox()).toEqual([]);

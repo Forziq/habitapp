@@ -21,6 +21,10 @@ export function notFound(message: string): ServiceError {
   return new ServiceError("not_found", message);
 }
 
+export function conflict(message: string): ServiceError {
+  return new ServiceError("conflict", message);
+}
+
 export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw invalid(parsed.error.issues[0].message);

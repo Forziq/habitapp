@@ -24,7 +24,10 @@ const NO_FIELDS = { instrument: null, direction: null, entryPrice: null, stopPri
 export const ANSWERS: Record<string, object> = {
   steps: { steps: ["Open the document", "Write down three headings", "Fill in the first one"] },
   energy: { energy: "low" },
-  place: { destination: "task", title: "Sort this note", list: null, dueDate: null, dueTime: null, priority: "none" },
+  place: { destination: "task", title: "Sort this note", list: null, dueDate: null, dueTime: null, priority: "none", brainKind: null },
+  lesson: { text: "Wait for the candle to close before you enter.", note: "This entry came two minutes early." },
+  idea: { steps: ["Start with one page", "Show it to someone"], tasks: ["Sketch the first page", "Write down who it is for"] },
+  links: { links: [] },
   review: {
     wentWrong: "The entry came before the candle closed.",
     didWell: "The stop was where the idea was wrong.",

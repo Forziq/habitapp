@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { JobRef } from "@/lib/ai";
 import { AI_JOB_TYPES } from "@/lib/ai-queue";
+import { BRAIN_KINDS, BRAIN_NOTE_MAX, BRAIN_TEXT_MAX, LINK_REASON_MAX, RECORD_TYPES } from "@/lib/brain";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import { weekdayName } from "@/lib/dates";
 import { dublinParts, isValidDate } from "@/lib/day";
@@ -12,8 +13,9 @@ import { categoryNamed } from "./money-categories";
 import { DIRECTIONS, PRICE_AFTER } from "@/lib/trading";
 import { readImages } from "@/server/media";
 import { modelInfo } from "@/server/openrouter";
-import { completeJob, getJob, jobImages, MAX_SPLIT_STEPS, peekJob, releaseJob, requireOpenJob, type CompleteInput, type JobDetail } from "./ai-queue";
+import { completeJob, getJob, jobImages, MAX_SPLIT_STEPS, peekJob, releaseJob, requireOpenJob, type BrainForJob, type CompleteInput, type JobDetail } from "./ai-queue";
 import { ask, requireReady } from "./ai-spend";
+import { MOST_LINKS, MOST_STEPS } from "./brain";
 import { parseInput, ServiceError } from "./errors";
 import type { ListItem } from "./lists";
 import { currentDay } from "./settings";
@@ -46,7 +48,11 @@ const sortAnswer = z.object({
   dueDate: words.describe("YYYY-MM-DD, or null."),
   dueTime: words.describe("HH:MM, or null."),
   priority: priorityName,
+  brainKind: z.enum(BRAIN_KINDS).nullable().describe("With destination brain, else null."),
 });
+const lessonAnswer = z.object({ text: words.describe(`One sentence, ${BRAIN_TEXT_MAX} characters at most. null if there is nothing worth a lesson.`), note: words });
+const ideaAnswer = z.object({ steps: z.array(z.string()), tasks: z.array(z.string()) });
+const linksAnswer = z.object({ links: z.array(z.object({ type: z.enum(RECORD_TYPES), id: z.number(), reason: z.string() })) });
 const coachAnswer = z.object({ wentWrong: z.string(), didWell: z.string(), nextTime: z.string(), headline: words.describe(`One line, ${HEADLINE_MAX} characters at most.`), couldntRead: words });
 const facts = { instrument: words, direction: z.enum(DIRECTIONS).nullable(), entryPrice: words, stopPrice: words, targetPrice: words, size: words, setup: words };
 const tradeAnswer = coachAnswer.extend({ tradeFields: z.object({ ...facts, entryAt: words, exitAt: words, exitPrice: words, pnl: words }).nullable() });
@@ -104,6 +110,9 @@ function usable<T extends z.ZodObject>(shape: T, given: Record<string, string | 
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
+/** Who Egor knows is never sent. */
+const withoutPeople = (item: BrainForJob): BrainForJob => ({ ...item, linked: item.linked.filter(({ type }) => type !== "person") });
+
 const stepsFrom = (steps: string[]) => steps.map((step) => clip(step, MAX_TITLE)).filter(Boolean).slice(0, MAX_SPLIT_STEPS);
 
 async function proposeSteps(job: JobDetail): Promise<RunResult> {
@@ -148,7 +157,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
     const title = clip(answer.title ?? "", MAX_TITLE);
     const task = destination === "task" && title ? { title, listId: listNamed(lists, answer.list), dueDate, dueTime, priority: priorityValue(answer.priority) } : undefined;
     const say = { task: task ? `Added task “${title}”` : "Made a task", trade_note: "Kept as trade note", brain: "Kept for Brain", deleted: "Deleted" }[destination];
-    return { input: { destination, task }, say, textOnly, model };
+    return { input: { destination, task, brainKind: destination === "brain" ? (answer.brainKind ?? undefined) : undefined }, say, textOnly, model };
   }
 
   if (type === "read_money") {
@@ -165,6 +174,27 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
       textOnly,
       model,
     };
+  }
+
+  if (type === "draft_lesson") {
+    const { text, note } = await ask(type, { name: "lesson", schema: lessonAnswer, system: system(job, unseen), user: forModel({ trade: job.trade, plan: job.plan, review: job.review, lessons: job.lessons }), images, maxTokens: SHORT_TOKENS });
+    if (!text?.trim()) throw new ServiceError("conflict", "It found nothing worth a lesson. Leave it for Claude, or write your own.");
+    return { input: { lesson: { text: clip(text, BRAIN_TEXT_MAX), note: clip(note ?? "", BRAIN_NOTE_MAX) } }, say: "Lesson drafted", textOnly, model };
+  }
+
+  if (type === "expand_idea") {
+    const { steps, tasks } = await ask(type, { name: "idea", schema: ideaAnswer, system: system(job), user: forModel({ brain: withoutPeople(job.brain!) }), maxTokens: SHORT_TOKENS });
+    const lines = (given: string[], max: number) => given.map((line) => clip(line, max)).filter(Boolean).slice(0, MOST_STEPS);
+    if (lines(steps, BRAIN_TEXT_MAX).length === 0) throw new ServiceError("conflict", "It had nothing to add. Try again, or leave it for Claude.");
+    return { input: { expansion: { steps: lines(steps, BRAIN_TEXT_MAX), tasks: lines(tasks, MAX_TITLE) } }, say: "Idea expanded", textOnly, model };
+  }
+
+  if (type === "find_connections") {
+    const { candidates } = job;
+    const { links } = await ask(type, { name: "links", schema: linksAnswer, system: system(job, "Only choose from candidates."), user: forModel({ brain: withoutPeople(job.brain!), candidates }), maxTokens: SHORT_TOKENS });
+    // One it made up isn't among the candidates.
+    const real = links.filter((link) => link.reason.trim() && candidates.some((one) => one.type === link.type && one.id === link.id)).slice(0, MOST_LINKS);
+    return { input: { links: real.map((link) => ({ ...link, reason: clip(link.reason, LINK_REASON_MAX) })) }, say: real.length === 0 ? "Found nothing to link" : real.length === 1 ? "1 link to look at" : `${real.length} links to look at`, textOnly, model };
   }
 
   const about = job.trade ?? job.plan ?? job.day;

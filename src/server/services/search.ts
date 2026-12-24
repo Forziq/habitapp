@@ -1,6 +1,8 @@
 import { and, asc, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { habits } from "@/db/schema";
+import type { BrainKind } from "@/lib/brain";
+import { searchBrain } from "./brain";
 import { listLists } from "./lists";
 import { searchMedia, type MediaView } from "./media-items";
 import { searchPeople } from "./people";
@@ -19,12 +21,14 @@ export type SearchResults = {
   reading: ReadingMatch[];
   /** detail: the line about them that matched, or who they are. */
   people: { id: number; name: string; detail: string }[];
+  /** score: how well it fits, 0 to 100. */
+  brain: { id: number; kind: BrainKind; text: string; score: number }[];
 };
 
-/** Active habits, open tasks (title and notes), lists, films, shows, games, books and what was written about them, containing the text, whatever its case. People are found by any word about them. */
+/** Active habits, open tasks (title and notes), lists, films, shows, games, books and what was written about them, containing the text, whatever its case. People and what is in Brain are found by any word about them. */
 export function search(text: string): SearchResults {
   const query = text.trim();
-  if (query === "") return { habits: [], tasks: [], lists: [], books: [], media: [], reading: [], people: [] };
+  if (query === "") return { habits: [], tasks: [], lists: [], books: [], media: [], reading: [], people: [], brain: [] };
   return {
     habits: getDb()
       .select({ id: habits.id, name: habits.name })
@@ -45,5 +49,6 @@ export function search(text: string): SearchResults {
       name,
       detail: matches.find(({ field }) => field === "fact" || field === "note")?.text ?? [group, description].filter(Boolean).join(" · "),
     })),
+    brain: searchBrain([query], LIMIT).map(({ id, kind, text, score }) => ({ id, kind, text, score })),
   };
 }

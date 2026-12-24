@@ -13,6 +13,7 @@ import {
 import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
+import { BRAIN_KINDS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
 import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
@@ -1720,6 +1721,55 @@ export const reviews = sqliteTable(
   (t) => [uniqueIndex("reviews_period_idx").on(t.kind, t.period)],
 );
 
+/** Ideas, lessons and memories (Brain, §12). Searched through brain_fts and brain_trigrams, which services/brain-index.ts keeps up to date. */
+export const brainItems = sqliteTable(
+  "brain_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: BRAIN_KINDS }).notNull(),
+    /** One sentence. Empty while a draft waits to be written. */
+    text: text("text").notNull(),
+    note: text("note").notNull().default(""),
+    /** Suggested, and not Egor's until he keeps it. It isn't listed, searched or shown on Today. */
+    draft: integer("draft", { mode: "boolean" }).notNull().default(false),
+    /** null: Egor. Otherwise "claude" or the OpenRouter model, until he rewrites it. */
+    writtenBy: text("written_by"),
+    /** Where it came from. The record may be gone later. */
+    sourceType: text("source_type", { enum: BRAIN_SOURCES }),
+    sourceId: integer("source_id"),
+    /** An idea's next steps and suggested tasks, kept apart from Egor's own words. */
+    expansion: text("expansion", { mode: "json" }).$type<Expansion>(),
+    /** Lessons: the last day it was the one on Today, and how often Egor said it still holds. */
+    lastShownOn: text("last_shown_on"),
+    stillTrueOn: text("still_true_on"),
+    stillTrueCount: integer("still_true_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("brain_items_kind_idx").on(t.kind), index("brain_items_source_idx").on(t.sourceType, t.sourceId)],
+);
+
+/** Two records that belong together, whatever they are. The first is the one that sorts first, so a pair is there once. */
+export const recordLinks = sqliteTable(
+  "record_links",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    aType: text("a_type", { enum: RECORD_TYPES }).notNull(),
+    aId: integer("a_id").notNull(),
+    bType: text("b_type", { enum: RECORD_TYPES }).notNull(),
+    bId: integer("b_id").notNull(),
+    /** removed: kept, so the same link isn't suggested again. */
+    status: text("status", { enum: ["kept", "suggested", "removed"] }).notNull(),
+    /** Why, in a line, when it was suggested. */
+    reason: text("reason"),
+    /** null: Egor. */
+    writtenBy: text("written_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("record_links_pair_idx").on(t.aType, t.aId, t.bType, t.bId), index("record_links_b_idx").on(t.bType, t.bId)],
+);
+
 /** What Apple Health sent for a day. A figure that wasn't sent stays null. */
 export const healthDays = sqliteTable("health_days", {
   date: text("date").primaryKey(),
@@ -1741,7 +1791,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1790,3 +1840,5 @@ export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
+export type BrainItem = typeof brainItems.$inferSelect;
+export type RecordLink = typeof recordLinks.$inferSelect;

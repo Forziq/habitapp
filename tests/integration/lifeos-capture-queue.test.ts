@@ -56,7 +56,7 @@ describe("capture and the inbox", () => {
     sortInboxItem(trade.id, "trade_note");
     sortInboxItem(idea.id, "brain");
     sortInboxItem(junk.id, "deleted");
-    expect(listKept().map((item) => item.sortedTo).sort()).toEqual(["brain", "trade_note"]);
+    expect(listKept().map((item) => item.sortedTo).sort()).toEqual(["trade_note"]);
     expect(listInbox()).toEqual([]);
     restoreInboxItem(junk.id);
     expect(listInbox().map((item) => item.id)).toEqual([junk.id]);
@@ -98,7 +98,7 @@ describe("the AI queue", () => {
     queueInboxSort([addCapture("buy stamps\nand envelopes").id]);
     const queue = listQueue();
     expect(queue.total).toBe(2);
-    expect(queue.counts).toEqual({ split_task: 1, tag_energy: 0, sort_inbox: 1, review_trade: 0, review_plan: 0, review_day: 0, read_money: 0 });
+    expect(queue.counts).toEqual({ split_task: 1, tag_energy: 0, sort_inbox: 1, review_trade: 0, review_plan: 0, review_day: 0, read_money: 0, draft_lesson: 0, expand_idea: 0, find_connections: 0 });
     expect(queue.groups.map((g) => [g.type, g.jobs.map((j) => j.summary)])).toEqual([
       ["split_task", ["Write essay"]],
       ["sort_inbox", ["buy stamps"]],

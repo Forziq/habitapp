@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { splitNote } from "@/lib/brain";
 
 const FOLDER = path.resolve("drizzle");
 const files = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".sql")).sort();
@@ -656,6 +657,40 @@ describe("0036_lifeos_people", () => {
     db.exec("INSERT INTO people_fts (rowid, name, facts) VALUES (1, 'Dan', 'Trades gold'); INSERT INTO people_trigrams (rowid, words) VALUES (1, 'Trades gold')");
     expect(db.prepare("SELECT rowid AS id FROM people_fts WHERE people_fts MATCH 'trading'").all()).toEqual([{ id: 1 }]);
     expect(db.prepare("SELECT rowid AS id FROM people_trigrams WHERE people_trigrams MATCH 'gol'").all()).toEqual([{ id: 1 }]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});
+
+describe("0037_lifeos_brain", () => {
+  it("moves what was kept for Brain there as ideas, and leaves the notes themselves alone", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0037").forEach((file) => apply(db, file));
+    const add = db.prepare("INSERT INTO inbox_items (id, text, created_at, sorted_at, sorted_to) VALUES (?, ?, ?, ?, ?)");
+    const long = `${"word ".repeat(80)}end`;
+    add.run(1, "Waiting", 1, null, null);
+    add.run(2, "An app for bus times", 2, 9, "brain");
+    add.run(3, "  Mam likes lilies \r\n\nThe white ones.\nNot roses.\n", 3, 9, "brain");
+    add.run(4, "Wait for the close", 4, 9, "trade_note");
+    add.run(5, `${long}\nmore`, 5, 9, "brain");
+    const read = () => db.prepare("SELECT * FROM inbox_items").all();
+    const before = read();
+
+    apply(db, files.find((file) => file.startsWith("0037"))!);
+
+    expect(read()).toEqual(before);
+    const items = db.prepare("SELECT kind, text, note, draft, source_type, source_id, created_at FROM brain_items ORDER BY id").all() as { text: string; note: string }[];
+    expect(items.slice(0, 2)).toEqual([
+      { kind: "idea", text: "An app for bus times", note: "", draft: 0, source_type: "capture", source_id: 2, created_at: 2 },
+      { kind: "idea", text: "Mam likes lilies", note: "The white ones.\nNot roses.", draft: 0, source_type: "capture", source_id: 3, created_at: 3 },
+    ]);
+    // The app cuts a long one the same way.
+    expect(items[2]).toMatchObject(splitNote(`${long}\nmore`));
+    expect(items).toHaveLength(3);
+    expect(db.prepare("SELECT rowid AS id FROM brain_fts WHERE brain_fts MATCH 'lily'").all()).toEqual([{ id: 2 }]);
+    expect(db.prepare("SELECT rowid AS id FROM brain_trigrams WHERE brain_trigrams MATCH 'ose'").all()).toEqual([{ id: 2 }]);
+    db.exec("INSERT INTO record_links (a_type, a_id, b_type, b_id, status) VALUES ('brain', 1, 'task', 1, 'kept')");
+    expect(() => db.exec("INSERT INTO record_links (a_type, a_id, b_type, b_id, status) VALUES ('brain', 1, 'task', 1, 'removed')")).toThrow("UNIQUE");
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });

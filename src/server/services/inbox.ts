@@ -1,11 +1,13 @@
 // Captured notes (§2). They wait in the Inbox until sorted by hand or by Claude (sort_inbox).
-import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { inboxItems, type InboxItem } from "@/db/schema";
 import { CAPTURE_MAX_LENGTH, INBOX_DESTINATIONS, type InboxDestination } from "@/lib/capture";
+import type { BrainKind } from "@/lib/brain";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
+import { addFromCapture } from "./brain";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { addNoteTo } from "./people";
 import { MAX_TITLE, createTask, quickAddTask, taskFields, type TaskItem } from "./tasks";
@@ -36,9 +38,6 @@ export const inboxDestination = z.enum(INBOX_DESTINATIONS);
 /** What the task should look like when an item becomes one. Left out, it's read from the note. */
 export const taskFromItem = taskFields.pick({ title: true, listId: true, dueDate: true, dueTime: true, priority: true }).partial().strict();
 export type TaskFromItem = z.input<typeof taskFromItem>;
-
-/** Kept for later: sorted to the trading journal or to Brain, which link them up in later phases. */
-const KEPT: InboxDestination[] = ["trade_note", "brain"];
 
 function toViews(rows: InboxItem[]): InboxItemView[] {
   const queued = targetsWithOpenJob("sort_inbox", "inbox_items", rows.map((row) => row.id));
@@ -76,9 +75,9 @@ export function listInbox(limit = 200): InboxItemView[] {
   return toViews(getDb().select().from(inboxItems).where(isNull(inboxItems.sortedAt)).orderBy(desc(inboxItems.id)).limit(limit).all());
 }
 
-/** Sorted to the trading journal or Brain, newest first. */
+/** Sorted to the trading journal, newest first. */
 export function listKept(limit = 50): InboxItemView[] {
-  return toViews(getDb().select().from(inboxItems).where(inArray(inboxItems.sortedTo, KEPT)).orderBy(desc(inboxItems.sortedAt)).limit(limit).all());
+  return toViews(getDb().select().from(inboxItems).where(eq(inboxItems.sortedTo, "trade_note")).orderBy(desc(inboxItems.sortedAt)).limit(limit).all());
 }
 
 export function inboxCount(): number {
@@ -123,20 +122,22 @@ function noteFrom(text: string, title?: string): string | undefined {
 export type SortResult = { item: InboxItemView; task: TaskItem | null };
 
 /**
- * Sorts an item: to a task (made from the note), a trade note or Brain (kept for their phases), a person (a fact or
- * a note about them), or deleted (hidden, can be undone). by: who sorted it, so a queued sort is closed the right way.
+ * Sorts an item: to a task (made from the note), a trade note (kept), Brain (an idea unless brainKind says otherwise),
+ * a person (a fact or a note about them), or deleted (hidden, can be undone). by: who sorted it, so a queued sort is closed the right way.
  */
-export function sortInboxItem(itemId: number, destination: InboxDestination, task: TaskFromItem = {}, by: "hand" | "queue" = "hand", personId?: number): SortResult {
+export function sortInboxItem(itemId: number, destination: InboxDestination, task: TaskFromItem = {}, by: "hand" | "queue" = "hand", personId?: number, brainKind?: BrainKind): SortResult {
   const to = parseInput(inboxDestination, destination);
   const given = parseInput(taskFromItem, task);
   if (to !== "task" && Object.keys(given).length > 0) throw invalid("Task fields only go with destination task.");
   if (to === "person" && personId === undefined) throw invalid("Say who it's about.");
   if (to !== "person" && personId !== undefined) throw invalid("personId only goes with destination person.");
+  if (to !== "brain" && brainKind !== undefined) throw invalid("brainKind only goes with destination brain.");
   return getDb().transaction((tx) => {
     const row = requireItem(itemId);
     if (row.sortedAt) throw new ServiceError("conflict", "That item has been sorted already.");
     const made = to === "task" ? taskFromText(row.text, given) : null;
     if (personId !== undefined && !(row.photoKey && row.text === PHOTO_ONLY)) addNoteTo(personId, row.text);
+    if (to === "brain") addFromCapture(itemId, row.text, brainKind ?? "idea");
     tx.update(inboxItems)
       .set({ sortedAt: new Date(), sortedTo: to, taskId: made?.id ?? null, personId: personId ?? null })
       .where(eq(inboxItems.id, itemId))

@@ -4,17 +4,23 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { aiJobs, inboxItems, tasks, tradePlans, trades, tradingDays, type AiJob } from "@/db/schema";
 import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
+import { BRAIN_WORDS, CLAUDE, type BrainKind, type DraftSource, type RecordRef } from "@/lib/brain";
 import { DESTINATION_LABELS } from "@/lib/capture";
-import type { ClaudeModule } from "@/lib/claude-access";
+import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
 import { KIND_LABELS, PLAN_STATUS_LABELS, SIDE_LABELS, tradeName, type ReviewOrigin, type TradingSide } from "@/lib/trading";
 import { ENERGY_LEVELS } from "@/lib/energy";
 import { queueJobRow } from "./ai-queue-rows";
+import * as brain from "./brain";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
+import { linksOf, suggestLinks } from "./links";
 import { listLists, type ListItem } from "./lists";
 import { practiceAround, practiceOver, type PracticeMoment } from "./practice";
 import { getMoneyShot, isWaitingShot, MAX_SHOT_ENTRIES, readMoneyShot, shotDays, shotEntry, type MoneyShotView } from "./money-shots";
+import { recordsLike, RECORD_MODULES, type RecordView } from "./records";
+import { reviewNotes, type ReviewNotes } from "./reviews";
+import { claudeModulesOff } from "./settings";
 import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView } from "./trade-plans";
 import { fillTrade, getTrade, setCoach, tradeExists, tradeFacts, type TradeView } from "./trading";
 import { getTradingDayById, setDayCoach, type DayView } from "./trading-days";
@@ -59,22 +65,32 @@ export type JobDetail = {
   practice: PracticeMoment[];
   /** For read_money: the screenshot and what is written down already. */
   shot: MoneyShotView | null;
+  /** For draft_lesson: the review it's drafted from (or trade or plan above), and the lessons that came from the same record. */
+  review: ReviewNotes | null;
+  lessons: string[];
+  /** For expand_idea and find_connections. */
+  brain: BrainForJob | null;
+  /** For find_connections: what it's most likely to belong with. People are never here. */
+  candidates: Candidate[];
 };
 
-type JobTarget = Pick<JobDetail, "task" | "item" | "trade" | "plan" | "day" | "shot">;
+export type Candidate = RecordRef & { title: string; detail: string };
+export type BrainForJob = { id: number; kind: BrainKind; text: string; note: string; source: string | null; linked: Candidate[] };
+
+type JobTarget = Pick<JobDetail, "task" | "item" | "trade" | "plan" | "day" | "shot" | "brain">;
 export type JobOutcome = {
   job: AiJobView;
   /** Reviews: fields Claude sent that were left alone, because Egor had filled them in or cleared them. */
   skipped: string[];
 } & JobTarget;
 
-const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null, shot: null };
+const NO_TARGET: JobTarget = { task: null, item: null, trade: null, plan: null, day: null, shot: null, brain: null };
 
 const SUMMARY_MAX = 80;
 export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain" };
 
 export const completeInput = z.object({
   id,
@@ -89,6 +105,10 @@ export const completeInput = z.object({
   destination: inboxDestination.optional().describe("sort_inbox: where the item goes. task makes a task from it."),
   task: taskFromItem.optional().describe("sort_inbox with destination task: the task's title, list and date. Left out, they're read from the note."),
   personId: id.optional().describe("sort_inbox with destination person: who the note is about, from search_people."),
+  brainKind: brain.brainKind.optional().describe("sort_inbox with destination brain. Left out, it's an idea."),
+  lesson: brain.lessonDraft.optional().describe("draft_lesson: the lesson in one sentence, and what it rests on."),
+  expansion: brain.ideaExpansion.optional().describe("expand_idea: the next steps, and tasks Egor can add one by one."),
+  links: brain.suggestedLinks.optional().describe("find_connections: what it belongs with and why. [] when nothing fits."),
   ...coachInput.partial().shape,
   tradeFields: tradeFacts.optional().describe("review_trade: empty fields of the trade that a screenshot clearly shows. Anything Egor filled in is left alone."),
   planFields: planFacts.optional().describe("review_plan, or the plan in review_trade: empty fields that a screenshot clearly shows."),
@@ -138,6 +158,9 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   if (TARGET_OF[type] === "trade_plans" && !planExists(targetId)) throw notFound("Unknown planned trade.");
   if (TARGET_OF[type] === "trading_days") getTradingDayById(targetId);
   if (TARGET_OF[type] === "money_shots" && !isWaitingShot(targetId)) throw notFound("Unknown screenshot, or it's been read.");
+  if (type === "draft_lesson" && !brain.isWaitingDraft(targetId)) throw notFound("Unknown draft, or it's written.");
+  if (type === "expand_idea" && !brain.canExpand(targetId)) throw notFound("Unknown idea.");
+  if (type === "find_connections" && !brain.isInBrain(targetId)) throw notFound("That isn't in Brain.");
   const existing = openJob(type, targetId);
   if (existing) return toView(existing);
   return toView(getDb().insert(aiJobs).values({ type, targetTable: TARGET_OF[type], targetId }).returning().get());
@@ -149,6 +172,18 @@ export function queueInboxSort(itemIds: number[]): AiJobView[] {
   return getDb().transaction(() => itemIds.map((itemId) => enqueueJob("sort_inbox", itemId)));
 }
 
+/** "Draft a lesson" on a trade, a planned trade or a review: an empty draft for Claude to write. */
+export function queueLesson(source: DraftSource): AiJobView {
+  return getDb().transaction(() => enqueueJob("draft_lesson", brain.startDraft(source)));
+}
+
+export function cancelLesson(source: DraftSource): void {
+  const draft = brain.lessonDraftOf(source);
+  if (!draft) return;
+  cancelJob("draft_lesson", draft.id);
+  brain.dropDraft(source);
+}
+
 /** Egor takes back a queued job, e.g. Queued · Cancel on a task or a review. It can be queued again. */
 export function cancelJob(type: AiJobType, targetId: number): void {
   const job = openJob(type, targetId);
@@ -157,8 +192,14 @@ export function cancelJob(type: AiJobType, targetId: number): void {
 }
 
 export function jobModule(jobId: number): ClaudeModule | null {
-  const row = getDb().select({ type: aiJobs.type }).from(aiJobs).where(eq(aiJobs.id, jobId)).get();
-  return row ? MODULE_OF[row.type] : null;
+  const row = getDb().select().from(aiJobs).where(eq(aiJobs.id, jobId)).get();
+  return row ? moduleOf(row, claudeModulesOff()) : null;
+}
+
+/** A lesson drafted from a trade needs both switches, so the one that is off answers for it. */
+function moduleOf({ type, targetId }: Pick<AiJob, "type" | "targetId">, off: readonly ClaudeModule[]): ClaudeModule | null {
+  const source = type === "draft_lesson" && off.includes("trading") ? brain.draftSource(targetId)?.type : undefined;
+  return source === "trade" || source === "plan" ? "trading" : MODULE_OF[type];
 }
 
 /**
@@ -193,7 +234,10 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
     return owner === null || !modulesOff.includes(owner);
   });
   const db = getDb();
-  const rows = types.length === 0 ? [] : db.select().from(aiJobs).where(and(isOpen, inArray(aiJobs.type, types))).orderBy(asc(aiJobs.id)).all();
+  const rows = types.length === 0 ? [] : db.select().from(aiJobs).where(and(isOpen, inArray(aiJobs.type, types))).orderBy(asc(aiJobs.id)).all().filter((row) => {
+    const owner = moduleOf(row, modulesOff);
+    return owner === null || !modulesOff.includes(owner);
+  });
   const titles = new Map(
     db
       .select({ id: tasks.id, title: tasks.title })
@@ -235,7 +279,7 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .map((row) => [row.id, `${longDate(row.date)}${row.side === "solana" ? ` · ${SIDE_LABELS.solana}` : ""}`]),
   );
   const shotNames = new Map([...shotDays(rows.filter((r) => r.targetTable === "money_shots").map((r) => r.targetId))].map(([shotId, day]) => [shotId, `From ${longDate(day)}`]));
-  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames };
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames, brain_items: brain.brainNames(rows.filter((r) => r.targetTable === "brain_items").map((r) => r.targetId)) };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
@@ -280,22 +324,64 @@ export function releaseJob({ id: jobId, status, claimedAt }: Pick<AiJobView, "id
 export function peekJob(jobId: number): JobDetail {
   const row = requireJob(jobId);
   const day = row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null;
+  const source = row.type === "draft_lesson" ? brain.draftSource(row.targetId) : null;
+  const tradeId = row.targetTable === "trades" ? row.targetId : source?.type === "trade" ? source.id : null;
+  const planId = row.targetTable === "trade_plans" ? row.targetId : source?.type === "plan" ? source.id : null;
+  const own = row.type === "expand_idea" || row.type === "find_connections" ? brainForJob(row.targetId) : null;
   return {
     job: toView(row),
     instructions: INSTRUCTIONS[row.type],
     task: row.targetTable === "tasks" ? requireTaskItem(row.targetId) : null,
     item: row.targetTable === "inbox_items" ? getInboxItem(row.targetId) : null,
     lists: row.type === "sort_inbox" ? listLists() : null,
-    trade: row.targetTable === "trades" ? getTrade(row.targetId) : null,
-    plan: row.targetTable === "trade_plans" ? getPlan(row.targetId) : null,
+    trade: tradeId === null ? null : getTrade(tradeId),
+    plan: planId === null ? null : getPlan(planId),
     day,
     practice: row.targetTable === "trades" ? [practiceAround(row.targetId)].filter((one) => one !== null) : day ? practiceOver(day.trades.map((trade) => trade.id)) : [],
     shot: row.targetTable === "money_shots" ? getMoneyShot(row.targetId) : null,
+    review: source?.type === "review" ? withoutOff(reviewNotes(source.id)) : null,
+    lessons: source && source.type !== "capture" && source.type !== "stall" ? linksOf({ type: source.type, id: source.id }).filter(({ record, suggested }) => record.type === "brain" && !suggested).map(({ record }) => record.title) : [],
+    brain: own,
+    candidates: own && row.type === "find_connections" ? candidatesFor(own) : [],
   };
 }
 
+/** Whether Claude may see a record of this type. */
+const mayShow = (type: RecordRef["type"], off: readonly ClaudeModule[]) => {
+  const owner = RECORD_MODULES[type];
+  return owner === null || !off.includes(owner);
+};
+const toCandidate = ({ type, id: recordId, title, detail }: RecordView): Candidate => ({ type, id: recordId, title, detail });
+
+function withoutOff({ patterns, ...review }: ReviewNotes): ReviewNotes {
+  const off = claudeModulesOff();
+  return { ...review, patterns: patterns.filter(({ kind }) => !PATTERN_MODULES[kind].some((module) => off.includes(module))) };
+}
+
+/** An item as a job shows it, without what is switched off for Claude. */
+function brainForJob(itemId: number): BrainForJob {
+  const { kind, text, note, source, links } = brain.getBrainItem(itemId);
+  const off = claudeModulesOff();
+  const linked = links.filter(({ record, suggested }) => !suggested && mayShow(record.type, off));
+  // What it came from is only named when its record may be.
+  const hidden = source !== null && links.some(({ id: linkId, record }) => linkId === null && !mayShow(record.type, off));
+  return { id: itemId, kind, text, note, source: hidden ? null : source?.title || null, linked: linked.map(({ record }) => toCandidate(record)) };
+}
+
+const CLOSEST = 12;
+const LATEST = 8;
+
+/** The closest of Brain by its words, then the latest goals, habits, trades, reviews and titles. */
+function candidatesFor({ id: itemId, text, note, linked }: BrainForJob): Candidate[] {
+  const off = claudeModulesOff();
+  const taken = new Set([`brain:${itemId}`, ...linked.map((one) => `${one.type}:${one.id}`)]);
+  const close = brain.searchBrain([text, ...(note ? [note.slice(0, 200)] : [])], CLOSEST).map((row) => ({ type: "brain" as const, id: row.id, title: row.text, detail: BRAIN_WORDS[row.kind].one }));
+  const latest = recordsLike((["brain", "goal", "habit", "task", "trade", "review", "media"] as const).filter((type) => mayShow(type, off)), "", LATEST).map(toCandidate);
+  return [...close, ...latest].filter((one, index, all) => !taken.has(`${one.type}:${one.id}`) && all.findIndex((other) => other.type === one.type && other.id === one.id) === index);
+}
+
 /** The photo or screenshots that go with a job, in the order the instructions give. */
-export function jobImages({ item, trade, plan, day, shot }: JobTarget): string[] {
+export function jobImages({ item, trade, plan, day, shot }: Omit<JobTarget, "brain">): string[] {
   const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.session.screenshots, day?.wrapUp?.screenshots];
   return [...(item?.photo ? [item.photo.key] : []), ...(shot?.photo ? [shot.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
 }
@@ -328,7 +414,7 @@ export function completeJob(input: CompleteInput, origin?: ReviewOrigin): JobOut
  * For callers that have parsed the input already: a review's fields hold dates and minor units by then.
  * origin: OpenRouter did it in place of Claude, which a review says.
  */
-export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, personId, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
+export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, personId, brainKind, lesson, expansion, links, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -345,9 +431,25 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
       }
       case "sort_inbox": {
         if (!destination) throw invalid("A sort_inbox job needs a destination.");
-        const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue", personId);
+        const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue", personId, brainKind);
         const where = sorted.task ? `task “${sorted.task.title}”` : DESTINATION_LABELS[destination].toLowerCase();
         return { ...NO_TARGET, job: finish(jobId, summary ?? `Sorted to ${where}.`), skipped: [], task: sorted.task, item: sorted.item };
+      }
+      case "draft_lesson": {
+        if (!lesson) throw invalid("A draft_lesson job needs lesson.");
+        brain.writeDraft(job.targetId, lesson, origin?.model ?? CLAUDE);
+        return { ...NO_TARGET, job: finish(jobId, summary ?? "Drafted a lesson."), skipped: [] };
+      }
+      case "expand_idea": {
+        if (!expansion) throw invalid("An expand_idea job needs expansion.");
+        brain.setExpansion(job.targetId, expansion, origin?.model ?? CLAUDE);
+        return { ...NO_TARGET, job: finish(jobId, summary ?? "Expanded the idea."), skipped: [], brain: brainForJob(job.targetId) };
+      }
+      case "find_connections": {
+        if (!links) throw invalid("A find_connections job needs links: [] when nothing fits.");
+        const added = suggestLinks({ type: "brain", id: job.targetId }, links, origin?.model ?? CLAUDE);
+        const count = added === 0 ? "Found nothing new to link." : `Suggested ${added === 1 ? "1 link" : `${added} links`}.`;
+        return { ...NO_TARGET, job: finish(jobId, summary ?? count), skipped: [], brain: brainForJob(job.targetId) };
       }
       case "read_money": {
         if (!entries) throw invalid("A read_money job needs entries: [] when the screenshot shows nothing new.");

@@ -13,6 +13,7 @@ export const stuckInput = z.strictObject({
 });
 
 export type StuckResult = {
+  id: number;
   task: TaskItem;
   reason: StuckReason;
   /** What the app offers next: "Ask Claude to split" and "Set energy to Low". */
@@ -23,6 +24,6 @@ export type StuckResult = {
 export function logStuck(input: z.input<typeof stuckInput>, now = new Date()): StuckResult {
   const { taskId, reason } = parseInput(stuckInput, input);
   const task = requireTaskItem(taskId);
-  getDb().insert(stuckLogs).values({ taskId, reason, at: now }).run();
-  return { task, reason, offers: stuckOffers(reason) };
+  const { id: stuckId } = getDb().insert(stuckLogs).values({ taskId, reason, at: now }).returning().get();
+  return { id: stuckId, task, reason, offers: stuckOffers(reason) };
 }

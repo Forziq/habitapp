@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { doerStem, editDistance, inDays, initials, isBirthday, markWords, nextBirthday, searchWords, typosAllowed, typoTrigrams } from "@/lib/people";
+import { inDays, initials, isBirthday, nextBirthday } from "@/lib/people";
+import { doerStem, editDistance, markWords, searchWords, typosAllowed, typoTrigrams } from "@/lib/words";
 
 describe("birthdays", () => {
   it("can leave the year out", () => {
