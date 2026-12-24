@@ -1,5 +1,5 @@
 // Read-only figures worked out from the habit logs, for the screens and the API.
-import { addDays, startOfWeek, type WeekStart } from "@/lib/day";
+import { addDays, dayFor, startOfWeek, type WeekStart } from "@/lib/day";
 import {
   completion,
   dailyAverage,
@@ -7,12 +7,15 @@ import {
   historyWeeks,
   isDone,
   percent,
+  quitRuns,
   slipsPerWeek,
+  streaks,
   sumCompletion,
   weeklyCompletion,
   type Completion,
   type HabitDay,
 } from "@/lib/habits";
+import type { HabitFigure, PatternHabit } from "@/lib/reviews";
 import { daysOff, habitsWithLogs, sinceOf, slipItem, summarise, type HabitData, type HabitSummary, type SlipItem } from "./habits";
 
 const HISTORY_WEEKS = 12;
@@ -100,6 +103,68 @@ export function habitOverview(today: string, weekStart: WeekStart): HabitOvervie
     },
     last30: total((h) => h.done.month),
   };
+}
+
+export type HabitPeriod = {
+  /** What was due and done, over the habits that were still there at its end. */
+  total: Rate;
+  /** The same habits the time before, in percent. */
+  before: number | null;
+  days: (Completion & { date: string })[];
+  habits: (HabitFigure & { type: HabitData["row"]["type"]; schedule: HabitData["row"]["schedule"]; /** At the end of the period. */ streak: number; streakUnit: "day" | "week" })[];
+  quit: { id: number; name: string; /** Days since the last slip, at the end of the period. */ current: number; best: number; slips: number }[];
+};
+
+/** The habits that count for a time that ended on `to`: added by then, and not archived before it was over. */
+function countedBy(entries: HabitData[], to: string, dayEndHour: number): HabitData[] {
+  return entries.filter((entry) => sinceOf(entry) <= to && (entry.row.archivedAt === null || dayFor(entry.row.archivedAt, dayEndHour) > to));
+}
+
+/** How the habits went between two days, both included, against the time before. For the reviews. */
+export function habitPeriod(entries: HabitData[], range: { from: string; to: string }, before: { from: string; to: string }, now: { today: string; weekStart: WeekStart; dayEndHour: number }): HabitPeriod {
+  const { today, weekStart } = now;
+  const over = range.to < today;
+  const until = over ? range.to : today;
+  /** The streak at the end: what came later doesn't count, and a last day that was missed does. */
+  const streakThen = (entry: HabitData) => {
+    const logs = over ? new Map([...entry.logs].filter(([date]) => date <= range.to)) : entry.logs;
+    return streaks(entry.row, logs, over ? addDays(range.to, 1) : today, daysOff(entry, weekStart), sinceOf(entry)).current;
+  };
+  const counted = countedBy(entries, range.to, now.dayEndHour);
+  const ticked = counted.filter(({ row }) => row.type !== "quit").map((entry) => {
+    const days = daysOf(entry, range.from, range.to, today, weekStart);
+    const own = completionOf(entry, days, today, weekStart);
+    const { id, name, type, schedule } = entry.row;
+    const last = completionOf(entry, daysOf(entry, before.from, before.to, today, weekStart), today, weekStart);
+    return {
+      days,
+      own,
+      last,
+      figure: { id, name, type, schedule, ...own, percent: percent(own), before: percent(last), streak: streakThen(entry), streakUnit: schedule === "weekly" ? ("week" as const) : ("day" as const) },
+    };
+  });
+  const days: HabitPeriod["days"] = [];
+  for (let date = range.from, i = 0; date <= range.to; date = addDays(date, 1), i++) {
+    const due = ticked.map((habit) => habit.days[i]).filter((day) => day.scheduled && (date < today || day.state === "done"));
+    days.push({ date, done: due.filter((day) => day.state === "done").length, due: due.length });
+  }
+  return {
+    total: rate(sumCompletion(ticked.map(({ own }) => own))),
+    before: percent(sumCompletion(ticked.map(({ last }) => last))),
+    days,
+    habits: ticked.map(({ figure }) => figure),
+    quit: counted.filter(({ row }) => row.type === "quit").map((entry) => {
+      const slips = entry.slips.map((slip) => slip.date);
+      return { id: entry.row.id, name: entry.row.name, ...quitRuns(slips, sinceOf(entry), until), slips: slips.filter((date) => range.from <= date && date <= range.to).length };
+    }),
+  };
+}
+
+/** Every day of the habits with set days, from the first one to `to`, for spotting patterns. */
+export function habitPatternDays(entries: HabitData[], to: string, { today, weekStart, dayEndHour }: { today: string; weekStart: WeekStart; dayEndHour: number }): PatternHabit[] {
+  return countedBy(entries, to, dayEndHour)
+    .filter(({ row }) => row.type !== "quit" && row.schedule !== "weekly" && row.archivedAt === null)
+    .map((entry) => ({ id: entry.row.id, name: entry.row.name, days: daysOf(entry, sinceOf(entry), to, today, weekStart) }));
 }
 
 export type HabitHistory = {

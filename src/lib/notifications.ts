@@ -1,6 +1,7 @@
 import { shortDate } from "./dates";
-import { addDays, appDayInstant, dayFor, dublinInstant } from "./day";
+import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
 import { formatMoney } from "./money";
+import { reviewHref, WEEKDAY_NAMES } from "./reviews";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
 export const CATCH_UP_MS = 15 * 60_000;
@@ -30,6 +31,10 @@ export type NotificationSettings = {
   windDownTime: string;
   /** The last app day whose wind-down was finished. */
   windDownDoneOn: string | null;
+  reviewOn: boolean;
+  /** 0 = Monday … 6 = Sunday. */
+  reviewDay: number;
+  reviewTime: string;
 };
 
 export type ReminderHabit = {
@@ -80,6 +85,8 @@ type Input = {
   habits: ReminderHabit[];
   tasks: ReminderTask[];
   renewals?: ReminderRenewal[];
+  /** The first day of the week whose review is due. null: it has been done. */
+  weekToReview?: string | null;
 };
 
 function isDueNow(at: Date, now: Date): boolean {
@@ -105,7 +112,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks, renewals = [] }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -173,6 +180,17 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [] }
       body: `Your ${settings.windDownTime} reminder. ${open}`,
       url: "/wind-down",
       // Egor asked for this one at this time.
+      essential: true,
+    });
+  }
+
+  if (settings.reviewOn && weekToReview !== null && weekdayIndex(today) === settings.reviewDay && isDueNow(at(settings.reviewTime), now)) {
+    out.push({
+      key: `review:${weekToReview}`,
+      title: "Your weekly review",
+      body: `Your ${WEEKDAY_NAMES[settings.reviewDay]} ${settings.reviewTime} reminder. How the week went, then a day for next week's tasks.`,
+      url: `${reviewHref("week", weekToReview)}/go`,
+      // Once a week, at a time Egor picks: dropped by the cap it would be gone for the week.
       essential: true,
     });
   }

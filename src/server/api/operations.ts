@@ -58,11 +58,14 @@ import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent } from "@/lib/grades";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
-import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
+import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
-import { MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
+import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS, type Pattern } from "@/lib/reviews";
+import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import * as lists from "@/server/services/lists";
 import * as reading from "@/server/services/reading";
+import * as reviews from "@/server/services/reviews";
+import type { TaskRef } from "@/server/services/task-moves";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, requireClaudeAccess, settingsFields, settingsInput } from "@/server/services/settings";
 import type { SolanaDetail } from "@/server/services/solana-positions";
@@ -1181,6 +1184,62 @@ const bodySummaryOutput = z.object({
 });
 const toBodySummary = ({ sleep, steps, workouts }: ReturnType<typeof bodyWeek>["summary"]) => ({ sleepMinutes: sleep, steps, workoutDays: workouts });
 
+// Reviews: a part is null when there is nothing in it, or when Egor switched its module off for Claude.
+const reviewHabit = z.object({ id, name: z.string(), percent: z.number().int().nullable(), before: z.number().int().nullable().describe("The week or month before."), done: z.number().int(), due: z.number().int(), streak: z.number().int(), streakUnit: z.enum(["day", "week"]) });
+const reviewHabits = z
+  .object({
+    percent: z.number().int().nullable(),
+    change: z.number().int().nullable().describe("Points up or down on the week or month before."),
+    habits: z.array(reviewHabit),
+    best: z.array(z.string()),
+    slipping: z.array(z.string()).describe("At least 20 points down."),
+    quit: z.array(z.object({ name: z.string(), daysSinceSlip: z.number().int(), longest: z.number().int(), slips: z.number().int() })),
+  })
+  .nullable();
+const reviewTask = z.object({ id, title: z.string(), list: z.string(), dueDate: calendarDate.nullable() });
+const reviewTrading = z
+  .array(
+    z.object({
+      side: z.enum(TRADING_SIDES),
+      kind: z.enum(TRADE_KINDS),
+      currency: z.string().describe("The one used most. get_trading_stats has the others."),
+      overall: statLine,
+      byRules: z.array(statGroup),
+      brokenRules: z.array(z.object({ name: z.string(), trades: z.number().int() })),
+      moodBefore: z.array(z.object({ mood: z.number().int(), marked: z.number().int(), broken: z.number().int() })).describe("By the mood before the session (1 to 5): trades with a rule marked, and those that broke one."),
+    }),
+  )
+  .nullable();
+const reviewPatterns = z.array(z.object({ kind: z.enum(PATTERN_KINDS), title: z.string(), detail: z.string() })).describe("Found by plain rules, never by AI.");
+const savedReview = z.object({ savedAt: z.string(), change: z.string(), plan: z.array(z.object({ taskId: id, date: calendarDate })) });
+/** The switches that a pattern's figures fall under. */
+const PATTERN_MODULES: Record<Pattern["kind"], ClaudeModule[]> = { weekday: ["habits"], most_days: ["habits"], after_skip: ["habits"], pushed_back: ["tasks"], short_nights: ["habits", "sleep"], low_mood: ["trading"], spending: ["money"], stuck: ["tasks"] };
+
+const toReviewTask = ({ id: taskId, title, listName, dueDate }: TaskRef) => ({ id: taskId, title, list: listName, dueDate });
+const toSavedReview = (saved: reviews.SavedReview | null) => saved && { savedAt: saved.savedAt, change: saved.change, plan: saved.plan };
+
+/** The parts both reviews have, without those switched off. */
+function toReview({ habits: own, trading: sides, patterns }: Pick<reviews.WeekReview, "habits" | "trading" | "patterns">) {
+  const off = claudeModulesOff();
+  return {
+    habits: off.includes("habits")
+      ? null
+      : own && {
+          percent: own.percent,
+          change: own.change,
+          habits: own.habits.map(({ id: habitId, name, percent, before, done, due, streak, streakUnit }) => ({ id: habitId, name, percent, before, done, due, streak, streakUnit })),
+          best: own.best.map(({ name }) => name),
+          slipping: own.slipping.map(({ name }) => name),
+          quit: own.quit.map(({ name, current, best, slips }) => ({ name, daysSinceSlip: current, longest: best, slips })),
+        },
+    trading:
+      off.includes("trading") || sides.length === 0
+        ? null
+        : sides.map(({ side, kind, currency, stats }) => ({ side, kind, currency, overall: apiLine(stats.overall, currency), byRules: apiGroups(stats.byRules, currency), brokenRules: stats.brokenRules, moodBefore: stats.moodRules })),
+    patterns: patterns.filter(({ kind }) => !PATTERN_MODULES[kind].some((module) => off.includes(module))).map(({ kind, title, detail }) => ({ kind, title, detail })),
+  };
+}
+
 export const operations: Operation[] = [
   operation({
     name: "get_today",
@@ -1961,6 +2020,137 @@ export const operations: Operation[] = [
     guard: ({ id: goalId, source }) => requireGoalAccess(goalId, source?.type),
     log: goalLog("update", "Changed"),
     module: "goals",
+  }),
+  operation({
+    name: "get_weekly_review",
+    title: "Get a weekly review",
+    description:
+      "One week: habits against the week before, tasks done, overdue and carried over, trading, patterns, and the week after it to plan: its classes, what is due and the open tasks still to place. A part is null when it's empty or switched off for Claude. Talk it through with Egor, then keep the plan with save_review_plan.",
+    method: "GET",
+    path: "/reviews/week",
+    input: z.strictObject({ week: calendarDate.optional().describe("Any day of the week. Default: the latest one there is to review.") }),
+    output: z.object({
+      from: calendarDate,
+      to: calendarDate,
+      saved: savedReview.nullable().describe("null: Egor hasn't done this review yet."),
+      habits: reviewHabits,
+      tasks: z
+        .object({ done: z.number().int(), overdue: z.array(reviewTask), carriedOver: z.array(reviewTask), planned: z.object({ done: z.number().int(), total: z.number().int() }).nullable().describe("What the review before had planned for this week.") })
+        .nullable(),
+      trading: reviewTrading,
+      patterns: reviewPatterns,
+      nextWeek: z.object({
+        from: calendarDate,
+        to: calendarDate,
+        days: z.array(z.object({ date: calendarDate, classes: z.array(z.object({ title: z.string(), start: z.string() })), tasks: z.array(reviewTask) })),
+        toPlace: z.array(reviewTask).describe("Overdue or without a date."),
+      }),
+    }),
+    run: ({ week }) => {
+      const review = reviews.weekReview(week);
+      const tasksOff = claudeModulesOff().includes("tasks");
+      const { done, overdue, carriedOver, planned } = review.tasks;
+      return {
+        from: review.from,
+        to: review.to,
+        saved: toSavedReview(review.saved),
+        ...toReview(review),
+        tasks: tasksOff ? null : { done, overdue: overdue.map(toReviewTask), carriedOver: carriedOver.map(toReviewTask), planned },
+        nextWeek: {
+          from: review.next.from,
+          to: review.next.to,
+          days: review.next.days.map((day) => ({ ...day, tasks: tasksOff ? [] : day.tasks.map(toReviewTask) })),
+          toPlace: tasksOff ? [] : review.next.toPlace.map(toReviewTask),
+        },
+      };
+    },
+  }),
+  operation({
+    name: "get_monthly_review",
+    title: "Get a monthly review",
+    description:
+      "One month: highlights, habits, money in and out by list, trading with the mood before a session against broken rules, goals, sleep, energy by time of day, why he got stuck by kind of task, what he finished and read, and patterns. A part is null when it's empty or switched off for Claude. Groups under 10 trades prove nothing: say so.",
+    method: "GET",
+    path: "/reviews/month",
+    input: z.strictObject({ month: z.string().regex(/^2\d{3}-(0[1-9]|1[0-2])$/, "Use a month, like 2026-12.").optional().describe("Default: the latest one there is to review.") }),
+    output: z.object({
+      month: z.string(),
+      saved: savedReview.nullable().describe("null: Egor hasn't done this review yet."),
+      aim: z.string().describe("The one thing he set out to change this month. Empty: nothing."),
+      highlights: z.object({ longestStreak: z.string().nullable(), tasksDone: z.number().int().nullable(), workoutDays: z.number().int().nullable(), goalsDone: z.number().int().nullable() }),
+      habits: reviewHabits,
+      money: z
+        .object({
+          currency: z.string(),
+          spent: z.string(),
+          cameIn: z.string(),
+          lists: z.array(z.object({ list: z.string(), spent: z.string(), cameIn: z.string() })),
+          categories: z.array(z.object({ category: z.string(), spent: z.string(), monthBefore: z.string().nullable() })),
+          otherCurrencies: z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string() })),
+        })
+        .nullable(),
+      trading: reviewTrading,
+      goals: z.array(goalOutput),
+      sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int().describe("Nights of at least goodNightMinutes."), goodNightMinutes: z.number().int() }).nullable(),
+      energy: z.array(z.object({ part: z.enum(DAY_PARTS.map(({ key }) => key)), level: z.number().nullable().describe("Average, 1 low to 3 high."), times: z.number().int() })).nullable(),
+      stuck: z.array(z.object({ tasks: z.string().describe("Assignments, or the list they're in."), bored: z.number().int(), overwhelmed: z.number().int(), unclear: z.number().int(), tired: z.number().int() })).nullable(),
+      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().int().nullable() })), daysRead: z.number().int() }).nullable(),
+      patterns: reviewPatterns,
+    }),
+    run: ({ month }) => {
+      const review = reviews.monthReview(month);
+      const off = claudeModulesOff();
+      const on = <T>(module: ClaudeModule, value: T) => (off.includes(module) ? null : value);
+      const { highlights, money: spent, sleep: slept, stuck, energy } = review;
+      const { streak, media: seen } = highlights;
+      const inOut = ({ expense, income }: { expense: number; income: number }, currency: string) => ({ spent: minorToDecimal(expense, currency), cameIn: minorToDecimal(income, currency) });
+      return {
+        month: review.month,
+        saved: toSavedReview(review.saved),
+        aim: review.aim,
+        highlights: {
+          longestStreak: on("habits", streak && `${streak.name}: ${streakText(streak.length, streak.unit)}`),
+          tasksDone: on("tasks", highlights.tasksDone),
+          workoutDays: on("habits", highlights.workouts),
+          goalsDone: on("goals", highlights.goalsDone),
+        },
+        ...toReview(review),
+        money: on(
+          "money",
+          spent && {
+            currency: spent.currency,
+            ...inOut(spent.total, spent.currency),
+            lists: spent.lists.map(({ list, ...sum }) => ({ list: list.name, ...inOut(sum, spent.currency) })),
+            categories: spent.categories.map(({ category, minor, before }) => ({ category: category?.name ?? "Not sorted yet", spent: minorToDecimal(minor, spent.currency), monthBefore: before === null ? null : minorToDecimal(before, spent.currency) })),
+            otherCurrencies: spent.others.map((sum) => ({ currency: sum.currency, ...inOut(sum, sum.currency) })),
+          },
+        ),
+        goals: off.includes("goals") ? [] : review.goals.filter(mayShowGoal()).map(toGoal),
+        sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, goodNights: slept.good, goodNightMinutes: slept.target }),
+        energy: on("tasks", energy),
+        stuck: on("tasks", stuck.length === 0 ? null : stuck.map(({ type, reasons }) => ({ tasks: type, ...reasons }))),
+        media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
+      };
+    },
+  }),
+  operation({
+    name: "save_review_plan",
+    title: "Save a review's plan",
+    description:
+      "Finish a review Egor went through with you. For a week: the open tasks he chose and the day of the next week each moves to, which changes their due dates. For a month: the one thing he wants to change next month, in his words. This marks the review as done, so only call it once he has agreed.",
+    method: "POST",
+    path: "/reviews/plan",
+    idempotent: true,
+    input: reviews.reviewPlanInput,
+    output: z.object({ review: savedReview.extend({ kind: z.enum(REVIEW_KINDS), period: z.string().describe("The week's first day, or the month.") }) }),
+    run: (input) => {
+      const { kind, period, ...saved } = reviews.saveReview(input);
+      return { review: { kind, period, ...saved } };
+    },
+    guard: ({ tasks: placed }) => {
+      if (placed) requireClaudeAccess("tasks");
+    },
+    log: ({ review }, { tasks: placed }) => ({ action: "update", entity: "review", entityId: null, summary: `Saved the review of ${review.kind === "week" ? "the week of " : ""}${review.period}${placed?.length ? `, ${placed.length} ${placed.length === 1 ? "task" : "tasks"} planned` : ""}` }),
   }),
   operation({
     name: "get_body_week",

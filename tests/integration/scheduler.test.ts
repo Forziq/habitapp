@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { settings, users } from "@/db/schema";
 import * as habits from "@/server/services/habits";
+import { saveReview } from "@/server/services/reviews";
 import { createTask } from "@/server/services/tasks";
 import { freshDb } from "./helpers";
 
@@ -60,6 +61,25 @@ describe("scheduler", () => {
     at("2026-12-17T22:15:00Z");
     await runTick();
     expect(sent).toHaveLength(1);
+  });
+
+  it("sends the weekly review once on its day, even past the soft cap, unless it's saved", async () => {
+    for (const name of ["A", "B", "C"]) habits.createHabit({ name, reminderTime: "18:00" });
+    at("2026-12-20T18:00:00Z");
+    await runTick();
+    at("2026-12-20T19:00:00Z");
+    await runTick();
+    await runTick();
+    expect(sent).toHaveLength(4);
+    expect(sent[3]).toMatchObject({ tag: "review:2026-12-14", title: "Your weekly review", url: "/grow/reviews/week/2026-12-14/go", body: "Your Sunday 19:00 reminder. How the week went, then a day for next week's tasks." });
+    at("2026-12-27T19:00:00Z");
+    saveReview({ week: "2026-12-21" });
+    await runTick();
+    expect(sent).toHaveLength(4);
+    getDb().update(settings).set({ reviewOn: false }).run();
+    at("2027-01-03T19:00:00Z");
+    await runTick();
+    expect(sent).toHaveLength(4);
   });
 
   it("sends at most three a day, but always a deadline today", async () => {

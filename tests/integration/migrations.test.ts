@@ -609,3 +609,28 @@ describe("0034_lifeos_practice", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0035_lifeos_reviews", () => {
+  it("only adds: tasks and settings stay as they are, with the weekly review on Sunday at 19:00", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0035").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x');
+      INSERT INTO settings (user_id, accent, evening_time) VALUES (1, '#0369a1', '20:30');
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title, due_date) VALUES (1, 1, 'Call', '2026-12-20');
+    `);
+    const read = () => ["settings", "tasks", "lists"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [settings, tasks, lists] = read();
+
+    apply(db, files.find((file) => file.startsWith("0035"))!);
+
+    expect(read()).toEqual([settings.map((row) => ({ ...row, review_on: 1, review_day: 6, review_time: "19:00" })), tasks, lists]);
+    db.exec("INSERT INTO task_moves (task_id, from_date, to_date, at) VALUES (1, '2026-12-20', '2026-12-22', 1); DELETE FROM tasks");
+    expect(db.prepare("SELECT count(*) AS n FROM task_moves").get()).toEqual({ n: 0 });
+    db.exec("INSERT INTO reviews (kind, period, updated_at) VALUES ('week', '2026-12-21', 1)");
+    expect(() => db.exec("INSERT INTO reviews (kind, period, updated_at) VALUES ('week', '2026-12-21', 1)")).toThrow("UNIQUE");
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

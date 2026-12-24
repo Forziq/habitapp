@@ -13,6 +13,7 @@ import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
+const DEFAULT_REVIEW_DAY = 6;
 
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, `Use a colour like ${DEFAULT_ACCENT}.`);
 
@@ -36,6 +37,9 @@ export const settingsFields = z.object({
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
   windDownOn: z.boolean().describe("Send one notification to start the wind-down. Always sent, unless the day's wind-down is finished already."),
   windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
+  reviewOn: z.boolean().describe("Send one notification a week that opens the weekly review. Not sent once that week's review is saved."),
+  reviewDay: z.number().int().min(0).max(6).describe("The day the weekly review's notification is sent: 0 Monday to 6 Sunday. From Friday on in the week it looks back on that week, before that on the week before."),
+  reviewTime: timeOfDay.describe("When it is sent, HH:MM in Dublin time."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
   tradingSide: z.enum(TRADING_SIDES).describe("Which half of the trading journal the app opens on: futures_forex or solana. It follows the switch on the Trading page."),
@@ -134,6 +138,11 @@ export function currentPositionSizing(): PositionSizing {
 /** The first day of the week, for figures that go by week. */
 export function currentWeekStart(): Settings["weekStart"] {
   return getDb().select({ weekStart: settings.weekStart }).from(settings).get()?.weekStart ?? "monday";
+}
+
+/** The day of the weekly review: 0 = Monday … 6 = Sunday. */
+export function currentReviewDay(): number {
+  return getDb().select({ day: settings.reviewDay }).from(settings).get()?.day ?? DEFAULT_REVIEW_DAY;
 }
 
 /** Modules whose tools Claude may not use (Settings → Integrations). */

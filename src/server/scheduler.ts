@@ -10,6 +10,7 @@ import { listHabits } from "@/server/services/habits";
 import { removeClosedShots } from "@/server/services/money-shots";
 import { refreshDueRates } from "@/server/services/fx-rates";
 import { refreshDueNews } from "@/server/services/news";
+import { dueWeek } from "@/server/services/reviews";
 import { tidyConnections } from "@/server/services/oauth";
 import { startDailySync } from "@/server/services/solana-sync";
 import { listSubscriptions, recordRenewals } from "@/server/services/subscriptions";
@@ -29,6 +30,9 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   windDownOn: false,
   windDownTime: "22:00",
   windDownDoneOn: null,
+  reviewOn: true,
+  reviewDay: 6,
+  reviewTime: "19:00",
 };
 
 /** One pass: work out what is due, record it in notification_log, send what is new. */
@@ -60,6 +64,7 @@ export async function runTick(now = new Date()): Promise<void> {
     habits: listHabits(today, row?.weekStart ?? "monday"),
     tasks: openTasks,
     renewals: listSubscriptions().filter((one) => one.remind),
+    weekToReview: dueWeek(now),
   });
 
   // New ones only, then the daily soft cap over what's left.

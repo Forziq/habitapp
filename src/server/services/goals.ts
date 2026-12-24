@@ -15,7 +15,7 @@ import { habitsWithLogs, type HabitData } from "./habits";
 import { listLists, requireList } from "./lists";
 import { entriesBetween, moneyListItems, moneyListNamed, requireMoneyList } from "./money";
 import { currentDay, currentDayEndHour, currentTradingMode, currentWeekStart } from "./settings";
-import { completionTimes, finishedInList, listTasks, tasksByIds, type TaskItem } from "./tasks";
+import { completionTimes, finishedTasks, listTasks, tasksByIds, type TaskItem } from "./tasks";
 import { closedTrades, tradingCurrencies } from "./trading";
 import { defined, id } from "./validation";
 
@@ -237,7 +237,7 @@ function factsOf(source: GoalSource, period: string, read: ReturnType<typeof rea
       const list = listLists().find((one) => one.id === source.listId);
       if (!list) return { filledBy: null, steps: [], feeds: [] };
       const href = listHref(list.id);
-      const finished = finishedInList(list.id, appDayRange(from, hour).start, appDayRange(to, hour).end);
+      const finished = finishedTasks(appDayRange(from, hour).start, appDayRange(to, hour).end, list.id);
       return {
         filledBy: `the ${list.name} list`,
         steps: finished.map((task) => ({ date: dayFor(task.completedAt, hour), amount: 1, label: task.title, href })),

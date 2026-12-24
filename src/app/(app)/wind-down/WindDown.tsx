@@ -16,7 +16,7 @@ import type { InboxDestination } from "@/lib/capture";
 import { relativeDay, timeAgo } from "@/lib/dates";
 import { countStep, weekText } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
-import { CYCLE_MINUTES, formatSleep } from "@/lib/sleep";
+import { CYCLE_MINUTES, formatSleep, GOOD_NIGHT_CYCLES } from "@/lib/sleep";
 import { TOP_MAX } from "@/lib/top-three";
 import { sleepBy } from "@/lib/your-day";
 import { finishWindDown, saveJournal, setTopThree } from "@/server/actions/cockpit";
@@ -30,8 +30,6 @@ import { NotePhoto, PLACES } from "../inbox/InboxView";
 import { useSorting } from "../inbox/useSorting";
 
 const LINE_MAX = 280;
-/** What a good night is worked out for. */
-const CYCLES = 5;
 /** The steps by name, and what each asks. */
 const STEPS = [
   { name: "Habits", title: "Anything left to tick?" },
@@ -123,7 +121,7 @@ export function WindDown({ today, tomorrow, now, habits, journal, inbox, top, ca
       <div className="py-3 text-center">
         <p className="mono text-[5.25rem] font-medium leading-tight">{wake.wake ?? "--:--"}</p>
         <p className="mt-2 text-sm text-ink-2">
-          {wake.wake ? <>{CYCLES} cycles · {formatSleep(CYCLES * CYCLE_MINUTES)} if you sleep by <span className="mono">{sleepBy(wake.wake, fallAsleepMin, CYCLES)}</span></> : "No time set yet"}
+          {wake.wake ? <>{GOOD_NIGHT_CYCLES} cycles · {formatSleep(GOOD_NIGHT_CYCLES * CYCLE_MINUTES)} if you sleep by <span className="mono">{sleepBy(wake.wake, fallAsleepMin, GOOD_NIGHT_CYCLES)}</span></> : "No time set yet"}
         </p>
       </div>
       <ListGroup label="Alarm">

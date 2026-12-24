@@ -48,6 +48,7 @@ import { DRAWDOWN_KINDS, PROP_STAGES } from "@/lib/prop-firm";
 import type { PracticeRules } from "@/lib/practice-rules";
 import type { StageStatus } from "@/lib/prop-engine";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
+import { REVIEW_KINDS, type PlannedTask } from "@/lib/reviews";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
@@ -131,6 +132,11 @@ export const settings = sqliteTable("settings", {
   windDownTime: text("wind_down_time").notNull().default("22:00"),
   /** The last app day whose wind-down was finished. */
   windDownDoneOn: text("wind_down_done_on"),
+  /** One push a week that opens the weekly review. */
+  reviewOn: integer("review_on", { mode: "boolean" }).notNull().default(true),
+  /** 0 = Monday … 6 = Sunday. */
+  reviewDay: integer("review_day").notNull().default(6),
+  reviewTime: text("review_time").notNull().default("19:00"),
   /** When the session Egor trades (New York) usually opens, in Dublin time. newYorkOpen() gives a day's own time. */
   tradingOpenTime: text("trading_open_time").notNull().default("14:30"),
   /** Which trades the Trading tab shows, and what a new one starts as. */
@@ -327,6 +333,21 @@ export const tasks = sqliteTable(
     uniqueIndex("tasks_dav_name_idx").on(t.davName),
     index("tasks_dav_uid_idx").on(t.davUid),
   ],
+);
+
+/** Each time a task that was due, or overdue, got a later date. The reviews see what was carried over and what keeps being put off. */
+export const taskMoves = sqliteTable(
+  "task_moves",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    fromDate: text("from_date").notNull(),
+    toDate: text("to_date").notNull(),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("task_moves_task_idx").on(t.taskId), index("task_moves_at_idx").on(t.at)],
 );
 
 /** What Egor read, in his words. One for each day of a habit and one for each task; a removed one keeps its place, so that day isn't asked again. */
@@ -1622,6 +1643,24 @@ export const goals = sqliteTable(
   (t) => [index("goals_period_idx").on(t.period)],
 );
 
+/** A weekly or monthly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
+export const reviews = sqliteTable(
+  "reviews",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: REVIEW_KINDS }).notNull(),
+    /** The week's first day, or "2026-12". */
+    period: text("period").notNull(),
+    /** Monthly: the one thing to change next month. */
+    change: text("change").notNull().default(""),
+    /** Weekly: the tasks he put on a day of the next week. */
+    plan: text("plan", { mode: "json" }).$type<PlannedTask[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("reviews_period_idx").on(t.kind, t.period)],
+);
+
 /** What Apple Health sent for a day. A figure that wasn't sent stays null. */
 export const healthDays = sqliteTable("health_days", {
   date: text("date").primaryKey(),
@@ -1643,7 +1682,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1690,3 +1729,4 @@ export type PracticePayout = typeof practicePayouts.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;
+export type Review = typeof reviews.$inferSelect;

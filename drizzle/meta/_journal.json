@@ -246,6 +246,13 @@
       "when": 1798118592851,
       "tag": "0034_lifeos_practice",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798125552529,
+      "tag": "0035_lifeos_reviews",
+      "breakpoints": true
     }
   ]
 }

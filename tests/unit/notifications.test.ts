@@ -21,6 +21,9 @@ const settings: NotificationSettings = {
   windDownOn: false,
   windDownTime: "22:00",
   windDownDoneOn: null,
+  reviewOn: false,
+  reviewDay: 6,
+  reviewTime: "19:00",
 };
 
 const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({

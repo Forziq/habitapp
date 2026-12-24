@@ -2,6 +2,8 @@
 import { addDays, dayFor, dublinInstant, dublinParts } from "./day";
 
 export const CYCLE_MINUTES = 90;
+/** What a good night is worked out for. */
+export const GOOD_NIGHT_CYCLES = 5;
 
 export const SLEEP_DEFAULTS = { wake: "09:00", fallAsleepMin: 15, allowanceMin: 10 } as const;
 

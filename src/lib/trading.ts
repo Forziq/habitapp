@@ -375,6 +375,8 @@ export type TradingStats = {
   byMood: StatGroup[];
   /** Two groups at most: kept, then broken. Trades without a marked rule are in neither. */
   byRules: StatGroup[];
+  /** By the mood before the session: trades with a rule marked, and those that broke one. */
+  moodRules: { mood: number; marked: number; broken: number }[];
   /** How often each rule was broken, the most first. */
   brokenRules: { name: string; trades: number }[];
   /** The trades that had a stop, oldest first. */
@@ -451,6 +453,13 @@ function brokenRules(closed: StatTrade[]): TradingStats["brokenRules"] {
   return [...counts].map(([name, trades]) => ({ name, trades })).sort((a, b) => b.trades - a.trades || a.name.localeCompare(b.name));
 }
 
+function moodRules(closed: StatTrade[]): TradingStats["moodRules"] {
+  return MOODS.flatMap((mood) => {
+    const own = closed.filter((t) => t.mood === mood && t.broken != null);
+    return own.length === 0 ? [] : [{ mood, marked: own.length, broken: own.filter((t) => t.broken!.length > 0).length }];
+  });
+}
+
 /** Win rate, average R, expectancy and P&L by setup, weekday, hour (Dublin, at entry), emotion and mood. */
 export function tradingStats(all: StatTrade[]): TradingStats {
   const closed = all.filter((t) => t.net !== null);
@@ -483,6 +492,7 @@ export function tradingStats(all: StatTrade[]): TradingStats {
       ["1", "2", "3", "4", "5", ""],
     ),
     byRules: group(closed, (t) => (t.broken ? [t.broken.length > 0 ? { key: "broken", label: "A rule broken" } : { key: "kept", label: "Rules kept" }] : []), ["kept", "broken"]),
+    moodRules: moodRules(closed),
     brokenRules: brokenRules(closed),
     results: closed
       .flatMap((t) => (t.r === null ? [] : [{ at: t.entryAt.getTime(), name: t.name ?? "Trade", r: t.r }]))

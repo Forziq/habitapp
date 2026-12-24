@@ -12,6 +12,7 @@ import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-row
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
+import { noteMove } from "./task-moves";
 import { REMINDER_OFFSETS, calendarDate, defined, id, idList, timeOfDay } from "./validation";
 
 /** Deleted tasks stay in the database this long before they are removed for good. */
@@ -366,12 +367,12 @@ export function completionTimes(ids: number[]): Map<number, Date> {
 
 export type FinishedTask = { id: number; title: string; completedAt: Date };
 
-/** A list's tasks ticked off between two moments, oldest first. */
-export function finishedInList(listId: number, start: Date, end: Date): FinishedTask[] {
+/** Tasks ticked off between two moments, of every list or one, oldest first. */
+export function finishedTasks(start: Date, end: Date, listId?: number): FinishedTask[] {
   return getDb()
     .select({ id: tasks.id, title: tasks.title, completedAt: tasks.completedAt })
     .from(tasks)
-    .where(and(notDeleted, eq(tasks.listId, listId), gte(tasks.completedAt, start), lt(tasks.completedAt, end)))
+    .where(and(notDeleted, listId === undefined ? undefined : eq(tasks.listId, listId), gte(tasks.completedAt, start), lt(tasks.completedAt, end)))
     .orderBy(asc(tasks.completedAt), asc(tasks.id))
     .all()
     .map((task) => ({ ...task, completedAt: task.completedAt! }));
@@ -497,6 +498,7 @@ export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope):
       .set({ ...values, ...own, updatedAt: new Date() })
       .where(eq(tasks.id, taskId))
       .run();
+    if (!task.completedAt) noteMove(taskId, task.dueDate, values.dueDate, currentDay());
     if (steps) saveSubtasks(taskId, steps);
     // Cleared by hand: Claude may tag it again. Set by hand: Claude needn't.
     if (energy !== undefined && energy !== task.energy && !task.completedAt) queueEnergyTag(taskId, energy);
@@ -554,11 +556,14 @@ export function reopenTask(taskId: number): TaskItem {
 
 /** Moves the task to tomorrow (the app day after today), keeping its time and reminder. */
 export function snoozeTask(taskId: number): void {
-  getDb()
-    .update(tasks)
-    .set({ dueDate: addDays(currentDay(), 1), updatedAt: new Date() })
-    .where(and(eq(tasks.id, taskId), isOpen))
-    .run();
+  getDb().transaction((tx) => {
+    const task = tx.select({ dueDate: tasks.dueDate }).from(tasks).where(and(eq(tasks.id, taskId), isOpen)).get();
+    if (!task) return;
+    const today = currentDay();
+    const dueDate = addDays(today, 1);
+    tx.update(tasks).set({ dueDate, updatedAt: new Date() }).where(eq(tasks.id, taskId)).run();
+    noteMove(taskId, task.dueDate, dueDate, today);
+  });
 }
 
 /** ids: the list's open tasks in their new order. Tasks from other lists are ignored. */
