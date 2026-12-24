@@ -12,8 +12,10 @@ type Props = {
   eyebrow?: string;
   back?: { href: string; label: string };
   subtitle?: ReactNode;
-  /** Right of the title, e.g. a switch between two halves of the page. Where there is no room it goes under it. */
+  /** Right of the title, e.g. a small switch. On the phone at the far end of its line; where there is no room it goes under it. */
   beside?: ReactNode;
+  /** The sidebar says where the page hangs, so on desktop the title can do without the link back. */
+  backOnPhoneOnly?: boolean;
   /** Icon buttons on the phone: one action, then the menu. They stay in reach while the page scrolls. */
   actions?: ReactNode;
   /** Defaults to the phone's actions. */
@@ -26,7 +28,7 @@ const BACK = "-ml-2 inline-flex h-11 items-center gap-0.5 rounded-field pl-1 pr-
  * The page's title, its parent above it and what can be done beside it. On phones the back link and the actions
  * stay put: once the title has scrolled away, a bar of glass with the small title fades in behind them.
  */
-export function PageHeader({ title, phoneTitle = title, eyebrow, back, subtitle, beside, actions, desktopActions = actions }: Props) {
+export function PageHeader({ title, phoneTitle = title, eyebrow, back, backOnPhoneOnly, subtitle, beside, actions, desktopActions = actions }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [compact, setCompact] = useState(false);
 
@@ -54,7 +56,8 @@ export function PageHeader({ title, phoneTitle = title, eyebrow, back, subtitle,
       </div>
       {(back || actions) && (
         <div
-          className={`pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 flex justify-between pl-6 pr-4 transition-transform duration-base desk:hidden ${
+          data-compact={compact ? "" : undefined}
+          className={`group pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 flex justify-between pl-6 pr-4 transition-transform duration-base desk:hidden ${
             compact ? "translate-y-2" : "translate-y-5"
           }`}
         >
@@ -64,7 +67,7 @@ export function PageHeader({ title, phoneTitle = title, eyebrow, back, subtitle,
       )}
 
       <div className="flex min-h-11 items-center desk:min-h-0">
-        {back ? (
+        {back && !backOnPhoneOnly ? (
           <span className="max-desk:hidden"><BackLink {...back} /></span>
         ) : (
           eyebrow && <p className="eyebrow text-ink-2!">{eyebrow}</p>
@@ -72,7 +75,7 @@ export function PageHeader({ title, phoneTitle = title, eyebrow, back, subtitle,
       </div>
       <div className="mt-1 flex items-end justify-between gap-4 desk:mt-0.5">
         <div className="min-w-0 max-desk:flex-1">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 desk:gap-x-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 desk:justify-start desk:gap-x-5">
             <h1 ref={heading} className="text-display wrap-anywhere">
               {phoneTitle === title ? (
                 title

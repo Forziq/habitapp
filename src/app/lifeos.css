@@ -128,6 +128,42 @@ dialog, .solid {
 }
 :is(dialog, .solid, .glass) .spine-node { display: none; }
 
+/*
+ * The two sides of Trading: the session (futures and forex) and the chain (Solana). A page says which with SideLook,
+ * and the field behind it follows. These tints are decoration only: never on a button, a link, a badge or an amount.
+ * True black uses the dark values: only its ground differs.
+ */
+.lifeos:has([data-side="futures_forex"]) {
+  --side: light-dark(#55639a, #9aa8dc);
+  --side-2: light-dark(#64789a, #8fa5c4);
+  --edge: light-dark(rgb(58 74 134 / 0.34), rgb(154 168 220 / 0.18));
+  --node: light-dark(rgb(58 74 134 / 0.6), rgb(170 184 232 / 0.62));
+  --glow: light-dark(rgb(84 98 190 / 0.28), rgb(120 138 224 / 0.34));
+}
+.lifeos:has([data-side="solana"]) {
+  --side: light-dark(#7650c4, #b79bf2);
+  /* Leans blue, so it can't be read as profit. */
+  --side-2: light-dark(#13839a, #5cc3d6);
+  --edge: light-dark(rgb(104 72 180 / 0.26), rgb(183 155 242 / 0.2));
+  --node: light-dark(rgb(96 62 176 / 0.62), rgb(196 172 248 / 0.66));
+  --glow: light-dark(rgb(124 77 214 / 0.32), rgb(160 120 244 / 0.36));
+}
+/* A small picture of the other side, in the door to it. */
+[data-door="futures_forex"] { --door: light-dark(#55639a, #9aa8dc); --door-2: light-dark(#64789a, #8fa5c4); }
+[data-door="solana"] { --door: light-dark(#7650c4, #b79bf2); --door-2: light-dark(#13839a, #5cc3d6); }
+
+/* What is straight on these fields: a soft halo keeps the lines out of the words, and links and tags are a little darker. */
+[data-side] :is(h1, .eyebrow, .on-field, header a, header p) { text-shadow: 0 0 5px var(--ground), 0 0 5px var(--ground), 0 0 2px var(--ground); }
+[data-side] :is(.glass, .row, dialog) :is(.eyebrow, .on-field, a, p), [data-side] a.row { text-shadow: none; }
+[data-side] .text-accent { color: light-dark(color-mix(in srgb, var(--accent-light) 84%, black), var(--accent-dark)); }
+[data-side] .text-ok-text.bg-ok-soft { color: light-dark(color-mix(in srgb, #0f6a31 88%, black), #43d68a); }
+[data-side] .text-danger.bg-danger-soft { color: light-dark(color-mix(in srgb, #b42318 88%, black), #ff8a7a); }
+[data-side] .eyebrow { color: var(--ink-2); }
+/* On the spine: a short dash for a level, a small ring for a bead. */
+[data-side="futures_forex"] .spine-node:not(.bg-accent) { width: 11px; height: 2px; left: -21px; border: 0; border-radius: 1px; background: var(--node); margin-top: 2.5px; }
+[data-side="futures_forex"] .spine-node.bg-accent { width: 11px; height: 2px; left: -21px; border-radius: 1px; margin-top: 2.5px; }
+[data-side="solana"] .spine-node:not(.bg-accent) { border-color: var(--side); }
+
 /* A small piece of the app in one appearance, whichever is showing around it. */
 .look-light, .look-dark, .look-black { background: var(--ground); color: var(--ink); }
 .look-light { --ground: #edf0f6; --surface: #ffffff; --ink: #0b1222; --line: rgb(20 32 70 / 0.08); }
@@ -174,6 +210,8 @@ dialog, .solid {
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-tone: var(--tone);
+  --color-side: var(--side);
+  --color-side-2: var(--side-2);
   --color-node: var(--node);
   --color-edge: var(--edge);
   --shadow-toast: var(--shadow-toast);
@@ -203,6 +241,9 @@ dialog, .solid {
   box-shadow: 0 0 0 1px var(--outline);
 }
 @utility glass-strong { background: var(--glass-strong); }
+/* The big panel of a trading page, washed in its side's tint from the top. */
+@utility side-wash { background: linear-gradient(180deg, color-mix(in srgb, var(--side) 13%, transparent), transparent 62%), var(--glass-strong); }
+@utility side-tint { background: color-mix(in srgb, var(--side) 14%, transparent); }
 /* The phone's bar: lists scroll under it, so it lets less through. */
 @utility glass-bar { background: color-mix(in srgb, var(--ground) 80%, transparent); }
 /* The bar above it, where tasks are typed. */
@@ -240,6 +281,35 @@ dialog, .solid {
   .field-net { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); animation: field-drift 50s ease-in-out infinite alternate; }
   .field-glow { animation: node-breathe 7s ease-in-out infinite alternate; }
   .field-node { transform-box: fill-box; transform-origin: center; }
+
+  /* Between the sides of Trading, and to them: nodes glide, lines and threads cross over, colours follow. Panels never fade. */
+  .field-place { transition: translate var(--glide) var(--ease-calm); }
+  .field-stop { transition: stop-color var(--glide) var(--ease-calm); }
+  :is(.field-calm, .field-levels, .field-curves, .field-blob, .field-bands, .field-pools) { transition: opacity var(--glide) var(--ease-calm); }
+  :is(.field-levels, .field-curves, .field-bands, .field-pools) { opacity: 0; }
+  :is(.field-bands, .field-pools) { position: absolute; inset: 0; background-repeat: repeat-y; background-size: 100% 920px; }
+  .field-bands {
+    --a: light-dark(rgb(84 98 190 / 0.26), rgb(72 86 190 / 0.34));
+    --b: light-dark(rgb(82 108 150 / 0.26), rgb(70 96 140 / 0.32));
+    --c: light-dark(rgb(120 150 205 / 0.26), rgb(60 88 150 / 0.24));
+    background-image: radial-gradient(380px 90px at 15% 96px, var(--a), transparent), radial-gradient(330px 110px at 94% 268px, var(--c), transparent), radial-gradient(420px 120px at 22% 500px, var(--b), transparent), radial-gradient(400px 110px at 82% 734px, var(--a), transparent);
+  }
+  .field-pools {
+    --a: light-dark(rgb(124 77 214 / 0.27), rgb(118 70 214 / 0.36));
+    --b: light-dark(rgb(14 150 176 / 0.28), rgb(12 130 156 / 0.3));
+    --c: light-dark(rgb(186 120 235 / 0.22), rgb(150 80 210 / 0.2));
+    background-image: radial-gradient(190px 190px at 17% 100px, var(--a), transparent), radial-gradient(170px 170px at 92% 170px, var(--b), transparent), radial-gradient(210px 210px at 10% 480px, var(--b), transparent), radial-gradient(220px 220px at 92% 560px, var(--a), transparent), radial-gradient(170px 170px at 30% 800px, var(--c), transparent);
+  }
+  @media (min-width: 1024px) {
+    :is(.field-bands, .field-pools) { background-size: 100% 1000px; }
+    .field-bands { background-image: radial-gradient(900px 130px at 29% 60px, var(--a), transparent), radial-gradient(760px 150px at 86% 300px, var(--c), transparent), radial-gradient(900px 150px at 39% 560px, var(--b), transparent), radial-gradient(800px 140px at 81% 820px, var(--a), transparent); }
+    .field-pools { background-image: radial-gradient(380px 340px at 29% 90px, var(--a), transparent), radial-gradient(360px 330px at 92% 130px, var(--b), transparent), radial-gradient(420px 380px at 23% 620px, var(--b), transparent), radial-gradient(420px 380px at 82% 700px, var(--a), transparent), radial-gradient(320px 300px at 53% 420px, var(--c), transparent); }
+  }
+  .lifeos:has([data-side]) :is(.field-calm, .field-blob, .page-spine) { opacity: 0; }
+  .lifeos:has([data-side="futures_forex"]) :is(.field-levels, .field-bands) { opacity: 1; }
+  .lifeos:has([data-side="futures_forex"]) .field-place { translate: var(--level); }
+  .lifeos:has([data-side="solana"]) :is(.field-curves, .field-pools) { opacity: 1; }
+  .lifeos:has([data-side="solana"]) .field-place { translate: var(--curve); }
   [data-press="a"] .field-thread { animation: thread-a var(--settle) var(--ease-soft); }
   [data-press="b"] .field-thread { animation: thread-b var(--settle) var(--ease-soft); }
   [data-press="a"] .field-node { animation: swell-a var(--settle) var(--ease-soft); }
@@ -269,6 +339,8 @@ dialog, .solid {
 
 @media (prefers-reduced-motion: reduce) {
   :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob) { animation: none !important; }
+  .field-place { transition: none !important; }
+  :is(.field-stop, .field-calm, .field-levels, .field-curves, .field-blob, .field-bands, .field-pools) { transition-duration: var(--fast) !important; }
 }
 
 /* The cockpit's desktop grid. Cockpit.tsx sets the areas, so a part that isn't there leaves no gap. */

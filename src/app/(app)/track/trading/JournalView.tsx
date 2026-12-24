@@ -9,7 +9,7 @@ import { Card } from "@/components/Card";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { monthName, shortDate } from "@/lib/dates";
-import { journalPath, PLAN_STATUS_LABELS, SOURCE_LABELS, tradeName } from "@/lib/trading";
+import { journalPath, PLAN_STATUS_LABELS, SIDE_LABELS, SOURCE_LABELS, tradeName } from "@/lib/trading";
 import type { JournalViewData } from "@/server/queries";
 import { DayList, Days, OpenDaySheet } from "./Days";
 import { FilterBar, type FilterGroup } from "./FilterBar";
@@ -20,7 +20,7 @@ import { PlanStatusButtons } from "./PlanStatus";
 import { PropAccounts } from "./PropAccounts";
 import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
 import { SessionCard } from "./SessionCard";
-import { SideSwitch } from "./SideSwitch";
+import { SideDoor } from "./SideDoor";
 import { Stats } from "./Stats";
 import { TradeSheet } from "./TradeForm";
 import { WrapUpCard } from "./WrapUp";
@@ -107,18 +107,12 @@ export function JournalView(props: JournalViewData) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Trading"
+        title={SIDE_LABELS.futures_forex}
         back={{ href: "/track", label: "Track" }}
-        beside={<SideSwitch side="futures_forex" />}
-        actions={<Menu label="More" items={[importCsv, ...rest]} />}
-        desktopActions={
-          <>
-            <ModeSwitch name="mode-desktop" mode={mode} className="w-52" />
-            <Menu label="More" items={[importCsv, ...rest]} />
-          </>
-        }
+        backOnPhoneOnly
+        beside={<ModeSwitch mode={mode} />}
+        actions={<><SideDoor to="solana" /><Menu label="More" items={[importCsv, ...rest]} /></>}
       />
-      <ModeSwitch name="mode-phone" mode={mode} className="-mt-2 w-52 desk:hidden" />
       {statsSection}
 
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] desk:items-start">

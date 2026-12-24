@@ -49,7 +49,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
         }`}
       >
         {/* The spine: Today draws its own, which its ticks travel along. */}
-        {!isToday(pathname) && !windDown && <span aria-hidden className="absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
+        {!isToday(pathname) && !windDown && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
         <div className="desk:max-w-280">{children}</div>
       </div>
     </div>

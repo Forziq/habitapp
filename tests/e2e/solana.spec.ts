@@ -10,11 +10,11 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).waitFor();
 });
 
-/** The switch between the two sides, from the page that's open or from `path`. */
+/** Through the door to the other side, from the page that's open or from `path`. */
 async function openSide(page: Page, side: string, path?: string) {
   if (path) await page.goto(path);
-  await page.getByRole("navigation", { name: "Journal" }).getByRole("link", { name: side }).filter({ visible: true }).click();
-  await expect(page.getByRole("navigation", { name: "Journal" }).filter({ visible: true }).getByRole("link", { name: side })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: `Go to ${side}` }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: side })).toBeVisible();
 }
 
 test("a wallet from its address to a trade with notes that outlive a rebuild", async ({ page }) => {

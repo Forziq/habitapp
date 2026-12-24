@@ -9,12 +9,12 @@ import { EmptyState } from "@/components/EmptyState";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { monthName } from "@/lib/dates";
-import { journalPath } from "@/lib/trading";
+import { journalPath, SIDE_LABELS } from "@/lib/trading";
 import type { SolanaJournalData } from "@/server/queries";
 import { Days, OpenDaySheet } from "../Days";
 import { FilterBar } from "../FilterBar";
 import { SessionCard } from "../SessionCard";
-import { SideSwitch } from "../SideSwitch";
+import { SideDoor } from "../SideDoor";
 import { WrapUpCard } from "../WrapUp";
 import { OpenPositions } from "./OpenPositions";
 import { SolanaBreakdown, SolanaHero } from "./SolanaStats";
@@ -42,7 +42,7 @@ export function SolanaJournal(props: SolanaJournalData) {
     { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) },
     { label: "Wallet settings", icon: Wallet, onSelect: () => router.push(WALLET_PAGE) },
   ];
-  const header = <PageHeader title="Trading" back={{ href: "/track", label: "Track" }} beside={<SideSwitch side="solana" />} actions={<Menu label="More" items={more} />} />;
+  const header = <PageHeader title={SIDE_LABELS.solana} back={{ href: "/track", label: "Track" }} backOnPhoneOnly actions={<><SideDoor to="futures_forex" /><Menu label="More" items={more} /></>} />;
 
   if (!wallet.wallet) {
     return (

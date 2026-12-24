@@ -366,7 +366,7 @@ test("the journal is reachable from the desktop sidebar", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   await nav.getByRole("link", { name: "Track" }).click();
   await page.getByRole("main").getByRole("link", { name: /^Trading/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Trading" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Futures & forex" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Track" })).toHaveAttribute("aria-current", "page");
 });
 

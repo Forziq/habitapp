@@ -8,7 +8,7 @@ import { KIND_LABELS, TRADING_MODES, type TradingMode } from "@/lib/trading";
 import { updateSettings } from "@/server/actions/settings";
 
 /** Paper or live: the same page over other trades. It stays as it was left, on every device. */
-export function ModeSwitch({ name, mode, className }: { name: string; mode: TradingMode; className?: string }) {
+export function ModeSwitch({ mode }: { mode: TradingMode }) {
   const toast = useToast();
   const [shown, show] = useOptimistic(mode);
 
@@ -23,21 +23,14 @@ export function ModeSwitch({ name, mode, className }: { name: string; mode: Trad
 
   return (
     <SegmentedControl
-      name={name}
+      small
+      name="trading-mode"
       legend="Account"
       hideLegend
-      options={TRADING_MODES.map((value) => ({
-        value,
-        label: (
-          <span className="flex items-center gap-2">
-            <span aria-hidden className={`size-2 rounded-full ${value === "paper" ? "border-[1.5px] border-dashed border-current" : "bg-current"}`} />
-            {KIND_LABELS[value]}
-          </span>
-        ),
-      }))}
+      options={TRADING_MODES.map((value) => ({ value, label: KIND_LABELS[value] }))}
       value={shown}
       onChange={change}
-      className={className}
+      className="w-31"
     />
   );
 }
