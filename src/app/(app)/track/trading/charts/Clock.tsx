@@ -67,12 +67,12 @@ function Drawing({ trades, news, maxTrades, now, width, height, withResults, cla
 
   useLayoutEffect(() => {
     const id = logged;
-    const bar = id === null ? null : svg.current?.querySelector<SVGGElement>(`[data-trade="${id}"]`);
+    // A trade is drawn in two layers: its bar, then its name above every bar.
+    const [bar, label] = id === null ? [] : (svg.current?.querySelectorAll<SVGGElement>(`[data-trade="${id}"]`) ?? []);
     if (!bar || !svg.current || getComputedStyle(svg.current).display === "none") return;
     logged = null;
     if (motionLevel() === "reduced") return;
-    const [shape, label] = [bar.querySelector("[data-bar]"), bar.querySelector("text")];
-    shape?.animate([{ transform: "scaleY(0)" }, { transform: "none" }], { duration: duration("glide"), easing: EASE.calm });
+    bar.querySelector("[data-bar]")?.animate([{ transform: "scaleY(0)" }, { transform: "none" }], { duration: duration("glide"), easing: EASE.calm });
     label?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("base"), delay: 480, fill: "backwards" });
     if (motionLevel() === "full") svg.current.querySelector("[data-now]")?.animate([{ transform: "scale(1)" }, { transform: "scale(1.8)", offset: 0.4 }, { transform: "scale(1)" }], { duration: 1200, easing: EASE.soft });
   }, [trades]);
