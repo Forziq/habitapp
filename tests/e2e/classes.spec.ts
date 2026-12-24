@@ -92,6 +92,8 @@ test("a calendar link that can't be used is explained, and nothing is added", as
 test("add marks to a module and see what the exam needs", async ({ page }) => {
   await page.goto("/track/grades");
   await page.getByRole("link", { name: /Algebra/ }).click();
+  // Both pages have an "Add a mark", so the next one has to be there first.
+  await page.waitForURL(/\/grades\/module/);
   const add = page.getByRole("dialog", { name: "Add a mark" });
   const give = async (name: string, weight: string, mark?: string) => {
     await page.getByRole("button", { name: "Add a mark" }).click();
@@ -114,6 +116,7 @@ test("add marks to a module and see what the exam needs", async ({ page }) => {
 
   // From the overview, the exam that's waiting is one tap away.
   await page.getByRole("link", { name: "Back to Grades" }).filter({ visible: true }).click();
+  await page.waitForURL("**/track/grades");
   await page.getByRole("button", { name: "Add a mark" }).click();
   await add.getByRole("button", { name: "Exam" }).click();
   await add.getByLabel(/^Mark/).fill("70");
