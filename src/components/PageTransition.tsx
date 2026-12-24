@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { isFullScreen } from "./shell/places";
 import { useEffect, useState, type ReactNode } from "react";
 import { isToday } from "./shell/AppShell";
 
@@ -22,8 +23,8 @@ function pageKey(pathname: string): string {
  */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname()!;
-  // The wind-down has no tab bar and no spine.
-  const windDown = pathname === "/wind-down";
+  // These have no tab bar and no spine.
+  const fullScreen = isFullScreen(pathname);
   const key = pageKey(pathname);
   const [page, setPage] = useState({ key, first: true });
   if (page.key !== key) setPage({ key, first: !seen.has(key) });
@@ -45,11 +46,11 @@ export function PageTransition({ children }: { children: ReactNode }) {
       <div
         data-first={page.first ? "" : undefined}
         className={`relative pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8 ${
-          windDown ? "pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))]"
+          fullScreen ? "pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))]"
         }`}
       >
         {/* The spine: Today draws its own, which its ticks travel along. */}
-        {!isToday(pathname) && !windDown && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
+        {!isToday(pathname) && !fullScreen && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
         <div className="desk:max-w-280">{children}</div>
       </div>
     </div>

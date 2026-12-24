@@ -1,4 +1,4 @@
-import { Award, ChartCandlestick, GraduationCap, HeartPulse, Inbox, ListChecks, Moon, Repeat, Wallet, type LucideIcon } from "lucide-react";
+import { Award, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, ListChecks, Moon, Repeat, Target, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
@@ -15,6 +15,17 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "trading", href: "/track/trading", label: "Trading", root: "/track/trading", Icon: ChartCandlestick },
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
 ];
+
+/** The places inside Grow. Goals are on its first page. */
+export const GROW_PLACES: { href: string; label: string; Icon: LucideIcon }[] = [
+  { href: "/grow", label: "Goals", Icon: Target },
+  { href: "/grow/reviews", label: "Reviews", Icon: CalendarCheck },
+];
+
+/** Pages with the whole screen to themselves: their own buttons stand where the tabs would. */
+export function isFullScreen(pathname: string): boolean {
+  return pathname === "/wind-down" || /^\/grow\/reviews\/.+\/go$/.test(pathname);
+}
 
 /** Where a place opens. Trading has two pages, and opens on the one that was open last. */
 export function placeHref({ name, href }: { name: string; href: string }, tradingSide: TradingSide): string {

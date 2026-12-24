@@ -10,7 +10,7 @@ import { updateSettings } from "@/server/actions/settings";
 import type { TradingSide } from "@/lib/trading";
 import type { ListItem } from "@/server/services/lists";
 import { BrainIcon, GrowIcon, LayersMark, TodayIcon, TrackIcon } from "./icons";
-import { placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
+import { GROW_PLACES, placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
 import { pressField } from "./press";
 
 type Props = {
@@ -72,6 +72,13 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
         )}
         <Space href="/brain" label="Brain" current={space === "brain"} Icon={BrainIcon} />
         <Space href="/grow" label="Grow" current={space === "grow"} Icon={GrowIcon} />
+        {space === "grow" && (
+          <div className="ml-6.5 mt-0.5 flex flex-col gap-0.5 border-l border-edge pl-3 max-wide:hidden">
+            {GROW_PLACES.map(({ href, label, Icon }) => (
+              <Place key={href} href={href} label={label} current={pathname.startsWith("/grow/reviews") === (href === "/grow/reviews")} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
+            ))}
+          </div>
+        )}
       </nav>
       <div className="mt-auto flex flex-col gap-1">
         <button type="button" onClick={openSearch} className={`${FOOT} text-ink-2 hover:bg-row max-wide:row`}>

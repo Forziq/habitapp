@@ -35,6 +35,7 @@ import { mediaShelf, openBooks } from "@/server/services/books";
 import { listMedia } from "@/server/services/media-items";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
+import { changeFor, listReviews, monthReview, reviewsDue, weekReview } from "@/server/services/reviews";
 import { storedNews } from "@/server/services/news";
 import { categoryItems } from "@/server/services/money-categories";
 import { moneyCharts } from "@/server/services/money-charts";
@@ -181,10 +182,35 @@ export async function getBodyView(date?: string) {
 
 export type BodyViewData = Awaited<ReturnType<typeof getBodyView>>;
 
-/** Every goal, and what a new one can be filled from. */
+/** Every goal, what a new one can be filled from, and which review is waiting. */
 export async function getGoalsView() {
   const { today } = await getAppContext();
-  return { today, goals: listGoals(), choices: goalChoices() };
+  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)) };
+}
+
+export async function getReviewsView() {
+  const { settings: s, today } = await getAppContext();
+  return { today, due: reviewsDue(), reviewDay: s.reviewDay, reviews: listReviews() };
+}
+
+/** null: there is no such week or month, or it hasn't come yet. */
+export async function getWeekReview(date: string) {
+  await requireUser();
+  return orNull(() => weekReview(date));
+}
+
+export async function getMonthReview(month: string) {
+  await requireUser();
+  return orNull(() => monthReview(month));
+}
+
+function orNull<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
 }
 
 export async function getGoalView(id: number) {

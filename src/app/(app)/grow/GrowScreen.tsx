@@ -1,18 +1,20 @@
 "use client";
 
-import { ChevronRight, Plus } from "lucide-react";
+import { CalendarCheck, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
-import { ListGroup } from "@/components/ListGroup";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
+import { dayMonth, monthName } from "@/lib/dates";
 import { goalAmount, goalFigure, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
+import type { ReviewsDue } from "@/server/services/reviews";
 import { GrowIcon } from "@/components/shell/icons";
 import { GoalSheet } from "./GoalSheet";
 import { GoalMeter, goalHref, GoalRow } from "./parts";
@@ -20,7 +22,7 @@ import { GoalMeter, goalHref, GoalRow } from "./parts";
 const EARLIER_SHOWN = 5;
 
 /** Grow: this month's goal big, then the year's, then what is to come and what is over. */
-export function GrowScreen({ today, goals, choices }: { today: string; goals: GoalView[]; choices: GoalChoices }) {
+export function GrowScreen({ today, goals, choices, due, aim }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string }) {
   const [adding, setAdding] = useState<string | null>(null);
   const [allEarlier, setAllEarlier] = useState(false);
   const sheetKey = useOpenKey(adding !== null);
@@ -44,9 +46,12 @@ export function GrowScreen({ today, goals, choices }: { today: string; goals: Go
         desktopActions={goals.length > 0 && <Button variant={first ? "primary" : "quiet"} onClick={() => setAdding(month)}>{plus}Add a goal</Button>}
       />
       {goals.length === 0 ? (
-        <EmptyState ring icon={GrowIcon} title="No goals yet" message="They fill themselves from your habits, tasks, trades, money and workouts.">
-          <Button onClick={() => setAdding(month)}>{plus}Add a goal</Button>
-        </EmptyState>
+        <>
+          <EmptyState ring icon={GrowIcon} title="No goals yet" message="They fill themselves from your habits, tasks, trades, money and workouts.">
+            <Button onClick={() => setAdding(month)}>{plus}Add a goal</Button>
+          </EmptyState>
+          <ReviewsDoor due={due} aim={aim} today={today} />
+        </>
       ) : (
         <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
           <div className="flex min-w-0 flex-col gap-6">
@@ -62,6 +67,7 @@ export function GrowScreen({ today, goals, choices }: { today: string; goals: Go
             {others.length > 0 && <Goals label={`Also in ${monthTitle}`} goals={others} today={today} />}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
+            <ReviewsDoor due={due} aim={aim} today={today} />
             {yearly.length > 0 && <Goals label={year} goals={yearly} today={today} />}
             {later.length > 0 && <Goals label="Coming up" goals={later} today={today} named />}
             {earlier.length > 0 && (
@@ -75,6 +81,25 @@ export function GrowScreen({ today, goals, choices }: { today: string; goals: Go
       )}
       <GoalSheet key={sheetKey} open={adding !== null} onClose={() => setAdding(null)} today={today} choices={choices} yearGoals={goals.filter((goal) => !isMonthPeriod(goal.period))} draft={{ period: adding ?? month }} />
     </div>
+  );
+}
+
+/** The way to the reviews: which one is waiting, and what the last one set out to change. */
+function ReviewsDoor({ due: { week, month }, aim, today }: { due: ReviewsDue; aim: string; today: string }) {
+  const waiting = [!week.saved && `${dayMonth(week.from)} to ${dayMonth(week.to)}`, !month.saved && monthName(month.month, today)].filter((one) => one !== false);
+  return (
+    <Section label="Reviews">
+      <ListGroup label="Reviews">
+        <ListRow
+          tall
+          href="/grow/reviews"
+          leading={<span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><CalendarCheck aria-hidden strokeWidth={1.8} className="size-5" /></span>}
+          title="Weekly and monthly"
+          subtitle={waiting.length === 0 ? "All done" : `Waiting: ${waiting.join(", ")}`}
+        />
+        {aim && <ListRow title={aim} subtitle={`One thing to change in ${monthName(today.slice(0, 7), today)}`} />}
+      </ListGroup>
+    </Section>
   );
 }
 

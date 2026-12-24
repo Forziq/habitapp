@@ -18,15 +18,17 @@ export type Bar = {
 const STUB = 3;
 
 /** Upright bars in ink, the current one in the accent. `label` says what they show, for screen readers. */
-export function Bars({ bars, label, height, target, className = "gap-2" }: {
+export function Bars({ bars, label, height, target, most = 1, className = "gap-2" }: {
   bars: Bar[];
   label: string;
   height: number;
   /** Drawn as a dashed line. */
   target?: number;
+  /** The value a full bar stands for, when that isn't the highest one. */
+  most?: number;
   className?: string;
 }) {
-  const top = Math.max(1, ...bars.flatMap((bar) => [bar.value, bar.before ?? 0]), target ?? 0);
+  const top = Math.max(most, ...bars.flatMap((bar) => [bar.value, bar.before ?? 0]), target ?? 0);
   const tall = (value: number) => (value > 0 ? Math.max(STUB, (value / top) * height) : STUB);
   const ticked = bars.some((bar) => bar.tick !== undefined);
   return (

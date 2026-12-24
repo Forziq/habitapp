@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { longDate } from "../../src/lib/dates";
 import { addDays, dayFor, dublinInstant } from "../../src/lib/day";
+import { monthToReview, reviewHref, weekToReview } from "../../src/lib/reviews";
 import { swipeRow } from "./gestures";
 
 export type ScreenEntry = {
@@ -67,6 +68,23 @@ const openNews = (page: Page) => openDialog(page, "News", click(page, "button", 
 async function showNewsWeek(page: Page) {
   await openNews(page);
   await page.getByRole("dialog", { name: "News", exact: true }).getByText("This week", { exact: true }).click();
+}
+
+/** As the demo has it: weeks from Monday, reviewed on Sunday. */
+const reviewedDay = dayFor(new Date(), 4);
+const WEEK_REVIEW = reviewHref("week", weekToReview(reviewedDay, "monday", 6));
+const MONTH_REVIEW = reviewHref("month", monthToReview(reviewedDay));
+
+/** On to the review's step with this name, or its last one. */
+async function reviewStep(page: Page, heading?: RegExp) {
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  while (await next.isVisible()) {
+    const title = page.getByRole("heading", { level: 1 });
+    const before = (await title.textContent()) ?? "";
+    if (heading?.test(before)) return;
+    await next.click();
+    await expect(title).not.toHaveText(before);
+  }
 }
 
 const openBrokenRules = (page: Page) => openDialog(page, "What broken rules cost", click(page, "button", /^What broken rules cost/));
@@ -329,6 +347,15 @@ export const screens: ScreenEntry[] = [
   { id: "book-read", path: "/brain?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
   { id: "book-new", path: "/brain?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
   { id: "grow", path: "/grow", signedIn: true },
+  { id: "reviews", path: "/grow/reviews", signedIn: true },
+  { id: "review-week", path: WEEK_REVIEW, signedIn: true },
+  { id: "review-week-old", path: "/grow/reviews/week/2020-01-06", signedIn: true },
+  { id: "review-week-go", path: `${WEEK_REVIEW}/go`, signedIn: true },
+  { id: "review-week-habits", path: `${WEEK_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page, /of your habits/) },
+  { id: "review-week-plan", path: `${WEEK_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  { id: "review-month", path: MONTH_REVIEW, signedIn: true },
+  { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
+  { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
@@ -826,6 +853,15 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "book-read", path: "/brain?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
   { id: "book-new", path: "/brain?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
   { id: "grow", path: "/grow", signedIn: true },
+  { id: "reviews", path: "/grow/reviews", signedIn: true },
+  { id: "review-week", path: WEEK_REVIEW, signedIn: true },
+  { id: "review-week-old", path: "/grow/reviews/week/2020-01-06", signedIn: true },
+  { id: "review-week-go", path: `${WEEK_REVIEW}/go`, signedIn: true },
+  { id: "review-week-habits", path: `${WEEK_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page, /of your habits/) },
+  { id: "review-week-plan", path: `${WEEK_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  { id: "review-month", path: MONTH_REVIEW, signedIn: true },
+  { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
+  { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },

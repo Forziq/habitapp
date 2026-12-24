@@ -10,6 +10,7 @@ import { ListRow } from "@/components/ListGroup";
 import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts } from "@/lib/dates";
+import { WEEKDAY_NAMES } from "@/lib/reviews";
 import { removePushSubscription, savePushSubscription, sendTestNotification } from "@/server/actions/push";
 import { updateSettings } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";
@@ -197,6 +198,15 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
         <SummaryRow label="Evening summary" note="What’s still open" on={summaries.eveningOn} time={summaries.eveningTime} onToggle={(eveningOn) => save({ eveningOn })} onTime={(eveningTime) => save({ eveningTime })} />
         <SummaryRow label="Streak at risk" note="Only if one would break" on={summaries.streakAlertOn} time={summaries.streakAlertTime} onToggle={(streakAlertOn) => save({ streakAlertOn })} onTime={(streakAlertTime) => save({ streakAlertTime })} />
         <SummaryRow label="Wind-down" note="Skipped once you’ve finished it" on={summaries.windDownOn} time={summaries.windDownTime} onToggle={(windDownOn) => save({ windDownOn })} onTime={(windDownTime) => save({ windDownTime })} />
+        <SummaryRow label="Weekly review" note="How it went, then next week’s tasks" on={summaries.reviewOn} time={summaries.reviewTime} onToggle={(reviewOn) => save({ reviewOn })} onTime={(reviewTime) => save({ reviewTime })} />
+        {summaries.reviewOn && (
+          <Row>
+            <RowLabel title="Review day" htmlFor="review-day" />
+            <select id="review-day" value={summaries.reviewDay} onChange={(event) => save({ reviewDay: Number(event.target.value) })} className={`${timeClass} font-sans!`}>
+              {WEEKDAY_NAMES.map((name, day) => <option key={name} value={day}>{name}</option>)}
+            </select>
+          </Row>
+        )}
       </Section>
 
       {others.length > 0 && (

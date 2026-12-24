@@ -223,6 +223,7 @@ async function main() {
   await seedNews();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
   await seedMedia(read.id);
+  await seedReviews(taskIds.get("Reply to Sam")!);
 
   db.insert(templates)
     .values([
@@ -538,6 +539,30 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
 }
 
 /** One book being read with a habit that asks about it, one beside it, some to read and some read. Then films, shows and games. */
+/** Four weeks and a month that were reviewed, a task that keeps being put off, and what the month's review draws. */
+async function seedReviews(putOff: number) {
+  const { saveReview, reviewsDue } = await import("../src/server/services/reviews");
+  const { getDb } = await import("../src/db/client");
+  const { energyLog, reviews, stuckLogs, taskMoves, tasks } = await import("../src/db/schema");
+  const db = getDb();
+  const due = reviewsDue();
+  for (let back = 1; back <= 4; back++) saveReview({ week: addDays(due.week.from, -7 * back) });
+  const month = addDays(`${due.month.month}-01`, -1).slice(0, 7);
+  saveReview({ month, change: "Phone stays out of the bedroom, charger and all" });
+  saveReview({ month: due.month.month, change: "Two trades a day at most, then the platform is closed" });
+  // The latest month is there to go through again; the one before keeps its place in the list.
+  db.update(reviews).set({ plan: [{ taskId: putOff, date: addDays(due.week.from, 1) }] }).where(eq(reviews.period, addDays(due.week.from, -7))).run();
+  for (const daysAgo of [18, 12, 5]) db.insert(taskMoves).values({ taskId: putOff, fromDate: ago(daysAgo), toDate: ago(daysAgo - 4), at: dublinInstant(ago(daysAgo), "18:00") }).run();
+  const open = db.select({ id: tasks.id }).from(tasks).limit(6).all();
+  const reasons = ["unclear", "unclear", "overwhelmed", "unclear", "tired", "bored"] as const;
+  const levels = [["09:10", "high"], ["14:20", "okay"], ["20:40", "low"], ["10:05", "okay"], ["15:30", "okay"], ["22:00", "low"]] as const;
+  for (let daysAgo = 1; daysAgo <= 66; daysAgo += 3) {
+    const [time, level] = levels[daysAgo % levels.length];
+    db.insert(energyLog).values({ at: dublinInstant(ago(daysAgo), time), level }).run();
+    if (daysAgo % 2 === 0) db.insert(stuckLogs).values({ taskId: open[daysAgo % open.length].id, reason: reasons[daysAgo % reasons.length], at: dublinInstant(ago(daysAgo), "16:00") }).run();
+  }
+}
+
 async function seedMedia(readHabit: number) {
   const { addMedia, setCover, updateMedia } = await import("../src/server/services/media-items");
   const { logReading } = await import("../src/server/services/reading");

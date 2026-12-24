@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCapture } from "@/components/Capture";
 import { BrainIcon, GrowIcon, TodayIcon, TrackIcon } from "./icons";
-import { spaceOf } from "./places";
+import { isFullScreen, spaceOf } from "./places";
 import { pressField } from "./press";
 
 /** Phone: the spaces, with Capture raised in the middle. */
@@ -15,8 +15,7 @@ export function TabBar() {
   const space = spaceOf(pathname);
   const tab = (current: boolean) =>
     `flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors duration-fast [-webkit-touch-callout:none] ${current ? "text-accent" : "text-ink-3"}`;
-  // The wind-down has the whole screen: its own buttons stand where the tabs would.
-  if (pathname === "/wind-down") return null;
+  if (isFullScreen(pathname)) return null;
   return (
     <nav
       aria-label="Main"
