@@ -35,6 +35,7 @@ import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/s
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
 import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
+import * as media from "@/server/services/media-items";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
@@ -59,7 +60,7 @@ import { bandOf, formatPercent } from "@/lib/grades";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
-import { MEDIA_STATUSES, WAITING_DAYS, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import * as lists from "@/server/services/lists";
 import * as reading from "@/server/services/reading";
 import { search } from "@/server/services/search";
@@ -225,20 +226,42 @@ const taskOutput = z.object({
   book: bookRef.describe("The book it's about: completing the task asks what he read."),
 }) satisfies z.ZodType<tasks.TaskItem>;
 
-const bookOutput = z.object({
+const titleShape = {
   id,
   title: z.string(),
-  author: z.string(),
   year: z.number().int().nullable(),
-  status: z.enum(MEDIA_STATUSES).describe("backlog: to read. in_progress: reading it. done: read."),
+  status: z.enum(MEDIA_STATUSES).describe("backlog: still to watch, read or play. in_progress: under way. done: finished."),
   rating: z.number().int().nullable(),
   take: z.string().describe("Egor's one line about it."),
   startedOn: calendarDate.nullable(),
   finishedOn: calendarDate.nullable(),
+};
+/** A film, show or game. */
+const titleOutput = z.object({
+  ...titleShape,
+  kind: media.mediaKind,
+  creator: z.string().describe("A film's director, a show's channel or service, a game's studio."),
+});
+const bookOutput = z.object({
+  ...titleShape,
+  author: z.string(),
   daysRead: z.number().int().describe("Days with a summary."),
   lastRead: calendarDate.nullable(),
   position: z.string().describe("The last place he noted, e.g. Chapter 7."),
 });
+
+const toBook = ({ creator, ...book }: books.BookItem) => ({ ...book, author: creator });
+/** One title the way the media tools answer: a book under `book`, anything else under `item`. */
+const oneTitle = z.object({
+  book: bookOutput.nullable().describe("Set when it's a book."),
+  item: titleOutput.nullable().describe("Set when it's a film, show or game."),
+});
+const toTitle = (view: media.MediaView): z.input<typeof oneTitle> =>
+  view.kind === "book" ? { book: toBook(books.bookItem(view.id)), item: null } : { book: null, item: view };
+const titleLog = ({ book, item }: z.output<typeof oneTitle>) => ({ entity: "media" as const, entityId: (book ?? item)!.id, name: media.named(item ?? { kind: "book", title: book!.title }) });
+/** Books had their author before the other kinds came, so both names are taken. */
+const titleInput = media.mediaFields.partial().extend({ author: media.mediaFields.shape.creator.optional().describe("A book's author, the same as creator.") });
+const withCreator = <T extends { author?: string; creator?: string }>({ author, ...input }: T) => ({ ...input, creator: input.creator ?? author });
 
 const readingOutput = z.object({
   id,
@@ -1961,32 +1984,36 @@ export const operations: Operation[] = [
   }),
   operation({
     name: "list_media",
-    title: "List books",
-    description: "Egor's books: being read, to read and read, with how many days he wrote about each and where he got to. His summaries are in get_media and get_reading_log.",
+    title: "List films, shows, books and games",
+    description: "What Egor watches, reads and plays: under way, in the backlog and done, with his rating and one line. Books also say how many days he wrote about each and where he got to; his summaries are in get_media and get_reading_log.",
     method: "GET",
     path: "/media",
-    input: z.strictObject({ status: z.enum(MEDIA_STATUSES).optional() }),
-    output: z.object({ books: z.array(bookOutput) }),
-    run: ({ status }) => ({ books: books.listBooks(status) }),
+    input: z.strictObject({ kind: media.mediaKind.optional().describe("Only these. All four if left out."), status: z.enum(MEDIA_STATUSES).optional() }),
+    output: z.object({ books: z.array(bookOutput), films: z.array(titleOutput), shows: z.array(titleOutput), games: z.array(titleOutput) }),
+    run: ({ kind, status }) => {
+      const of = (one: MediaKind) => (kind === undefined || kind === one ? media.listMedia({ kind: one, status }) : []);
+      return { books: kind === undefined || kind === "book" ? books.listBooks(status).map(toBook) : [], films: of("film"), shows: of("show"), games: of("game") };
+    },
     module: "brain",
   }),
   operation({
     name: "get_media",
-    title: "Get a book",
-    description: `One book with everything Egor wrote while reading it, newest first, the habits and tasks that are about it, and the last ${WAITING_DAYS} days' ticks he hasn't written about yet (waiting).`,
+    title: "Get a film, show, book or game",
+    description: `One title. A book comes with everything Egor wrote while reading it, newest first, the habits and tasks that are about it, and the last ${WAITING_DAYS} days' ticks he hasn't written about yet (waiting); for the others those lists are empty.`,
     method: "GET",
     path: "/media/{id}",
     input: byId,
-    output: z.object({
-      book: bookOutput,
+    output: oneTitle.extend({
       log: z.array(readingOutput),
       waiting: z.array(readingAsk.unwrap()),
       habits: z.array(z.object({ id, name: z.string() })),
       tasks: z.array(z.object({ id, title: z.string(), repeats: z.boolean() })),
     }),
-    run: ({ id: bookId }) => {
-      const { log, waiting, sources, ...book } = reading.getBook(bookId);
-      return { book, log, waiting, habits: sources.habits, tasks: sources.tasks };
+    run: ({ id: mediaId }) => {
+      const item = media.mediaItem(mediaId);
+      if (item.kind !== "book") return { ...toTitle(item), log: [], waiting: [], habits: [], tasks: [] };
+      const { log, waiting, sources, ...book } = reading.getBook(mediaId);
+      return { book: toBook(book), item: null, log, waiting, habits: sources.habits, tasks: sources.tasks };
     },
     module: "brain",
   }),
@@ -2003,27 +2030,33 @@ export const operations: Operation[] = [
   }),
   operation({
     name: "add_media",
-    title: "Add a book",
-    description: "Add a book to read, one he is reading or one he has read. To have a habit or task ask about it, give the book's id to update_habit or update_task as bookId.",
+    title: "Add a film, show, book or game",
+    description: "Add a title to the backlog, one that is under way or one he has finished. Say its kind; without one it's a book. To have a habit or task ask about a book, give its id to update_habit or update_task as bookId.",
     method: "POST",
     path: "/media",
-    input: z.strictObject(books.bookCreateInput.shape),
-    output: z.object({ book: bookOutput }),
-    run: (input) => ({ book: books.addBook(input) }),
-    log: ({ book }) => ({ action: "create", entity: "media", entityId: book.id, summary: `Added the book “${book.title}”` }),
+    input: z.strictObject({ ...titleInput.shape, title: media.mediaFields.shape.title, kind: media.mediaKind.default("book") }),
+    output: oneTitle,
+    run: (input) => toTitle(media.addMedia(withCreator(input))),
+    log: (output) => {
+      const { name, ...at } = titleLog(output);
+      return { action: "create", ...at, summary: `Added ${name}` };
+    },
     module: "brain",
   }),
   operation({
     name: "update_media",
-    title: "Update a book",
-    description: "Change a book's details, its status, its rating or his one line about it. Fields left out stay as they are. A book marked done stops being asked about.",
+    title: "Update a film, show, book or game",
+    description: "Change a title's details, its status, its rating or his one line about it. Fields left out stay as they are. A book marked done stops being asked about.",
     method: "PATCH",
     path: "/media/{id}",
     idempotent: true,
-    input: z.strictObject({ id, ...books.bookUpdateInput.shape }),
-    output: z.object({ book: bookOutput }),
-    run: ({ id: bookId, ...patch }) => ({ book: books.updateBook(bookId, patch) }),
-    log: ({ book }) => ({ action: "update", entity: "media", entityId: book.id, summary: `Changed the book “${book.title}”` }),
+    input: z.strictObject({ id, ...titleInput.shape }),
+    output: oneTitle,
+    run: ({ id: mediaId, ...patch }) => toTitle(media.updateMedia(mediaId, withCreator(patch))),
+    log: (output) => {
+      const { name, ...at } = titleLog(output);
+      return { action: "update", ...at, summary: `Changed ${name}` };
+    },
     module: "brain",
   }),
   operation({

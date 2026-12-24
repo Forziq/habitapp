@@ -60,6 +60,8 @@ export default defineConfig({
       NEWS_FEED_URL: "http://localhost:3203/ff_calendar_thisweek.json",
       FX_RATES_URL: "http://localhost:3203/fx",
       BOOKS_URL: "http://localhost:3203/books",
+      TVMAZE_URL: "http://localhost:3203/tvmaze",
+      WIKIPEDIA_URL: "http://localhost:3203/wikipedia",
     },
   }],
 });

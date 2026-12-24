@@ -1,11 +1,41 @@
-// What Egor reads (Brain). Films, shows and games join with the rest of the Media phase.
+// What Egor watches, reads and plays (Brain).
 
 export const MEDIA_KINDS = ["film", "show", "book", "game"] as const;
 export const MEDIA_STATUSES = ["backlog", "in_progress", "done"] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 
-/** As a book's status reads. */
-export const BOOK_STATUS_LABELS: Record<MediaStatus, string> = { backlog: "To read", in_progress: "Reading", done: "Read" };
+type Words = {
+  one: string;
+  many: string;
+  /** Who or what is named beside the title. */
+  creator: string;
+  status: Record<MediaStatus, string>;
+  start: string;
+};
+
+/** How each kind is spoken about. */
+export const MEDIA_WORDS: Record<MediaKind, Words> = {
+  film: { one: "film", many: "Films", creator: "Director", status: { backlog: "To watch", in_progress: "Watching", done: "Watched" }, start: "Start watching" },
+  show: { one: "show", many: "Shows", creator: "Channel or service", status: { backlog: "To watch", in_progress: "Watching", done: "Watched" }, start: "Start watching" },
+  book: { one: "book", many: "Books", creator: "Author", status: { backlog: "To read", in_progress: "Reading", done: "Read" }, start: "Start reading" },
+  game: { one: "game", many: "Games", creator: "Studio", status: { backlog: "To play", in_progress: "Playing", done: "Played" }, start: "Start playing" },
+};
+/** A kind by itself, as a tag or a choice. */
+export const MEDIA_KIND_NAMES: Record<MediaKind, string> = { film: "Film", show: "Show", book: "Book", game: "Game" };
+/** For all kinds together. */
+export const MEDIA_STATUS_LABELS: Record<MediaStatus, string> = { backlog: "Backlog", in_progress: "In progress", done: "Done" };
+
+/** A book's page has its reading log, so it has an address of its own. */
+export const mediaHref = ({ id, kind }: { id: number; kind: MediaKind }) => (kind === "book" ? `/brain/books/${id}` : `/brain/media/${id}`);
+
+/** The public page a title's details came from. */
+export function mediaSource(externalId: string | null): { name: string; href: string } | null {
+  const [, source, key] = externalId?.match(/^(tvmaze|wikipedia):(\d+)$/) ?? [];
+  if (source === "tvmaze") return { name: "TVmaze", href: `https://www.tvmaze.com/shows/${key}` };
+  if (source === "wikipedia") return { name: "Wikipedia", href: `https://en.wikipedia.org/?curid=${key}` };
+  return externalId ? { name: "Open Library", href: `https://openlibrary.org${externalId}` } : null;
+}
 
 export const RATINGS = [1, 2, 3, 4, 5] as const;
 export const SUMMARY_MAX = 5000;

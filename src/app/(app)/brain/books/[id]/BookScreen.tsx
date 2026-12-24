@@ -1,8 +1,7 @@
 "use client";
 
 import { CircleCheck, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { IconButton } from "@/components/IconButton";
@@ -12,56 +11,38 @@ import { PageHeader } from "@/components/PageHeader";
 import { useReading } from "@/components/Reading";
 import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
-import { BOOK_STATUS_LABELS, type MediaStatus } from "@/lib/media";
-import { deleteBook, deleteReading, restoreBook, restoreReading, updateBook } from "@/server/actions/books";
+import { MEDIA_STATUSES, MEDIA_WORDS } from "@/lib/media";
+import { deleteReading, restoreReading } from "@/server/actions/books";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
-import { BookSheet, STATUS_OPTIONS } from "../../BookSheet";
-import { Cover, Rating } from "../../parts";
-import { FinishSheet, LinkSheet } from "./sheets";
+import { MediaSheet } from "../../MediaSheet";
+import { Cover } from "../../parts";
+import { useTitle } from "../../useTitle";
+import { FinishSheet, Verdict } from "../../Verdict";
+import { LinkSheet } from "./LinkSheet";
 
 const LOG_SHOWN = 20;
 /** Longer than this, an entry folds. */
 const LONG_ENTRY = 420;
+const WORDS = MEDIA_WORDS.book.status;
+const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
 type Props = { today: string; book: BookDetail; possible: ReturnType<typeof possibleSources> };
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
 export function BookScreen({ today, book, possible }: Props) {
-  const router = useRouter();
   const toast = useToast();
   const { ask } = useReading();
-  const [status, showStatus] = useOptimistic(book.status);
+  const { status, move, remove, finishing, setFinishing } = useTitle(book);
   const [editing, setEditing] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allShown, setAllShown] = useState(false);
   const editKey = useOpenKey(editing);
   const finishKey = useOpenKey(finishing);
   const done = status === "done";
   const { habits, tasks } = book.sources;
-
-  function move(next: MediaStatus) {
-    pressField();
-    startTransition(async () => {
-      showStatus(next);
-      const result = await updateBook(book.id, { status: next });
-      if (!result.ok) return toast(result.error, { tone: "error" });
-      if (next === "done") setFinishing(true);
-    });
-  }
-
-  function remove() {
-    startTransition(async () => {
-      const result = await deleteBook(book.id);
-      if (!result.ok) return toast(result.error, { tone: "error" });
-      router.push("/brain");
-      toast(`${book.title} deleted`, { action: { label: "Undo", onClick: () => void restoreBook(book.id).then((undone) => !undone.ok && toast(undone.error, { tone: "error" })) } });
-    });
-  }
 
   function removeEntry(entry: ReadingEntry) {
     startTransition(async () => {
@@ -77,8 +58,8 @@ export function BookScreen({ today, book, possible }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={book.title}
-        back={{ href: "/brain", label: "Books" }}
-        subtitle={[book.author, book.year].filter(Boolean).join(" · ") || undefined}
+        back={{ href: "/brain?kind=book", label: "Media" }}
+        subtitle={[book.creator, book.year].filter(Boolean).join(" · ") || undefined}
         actions={
           <>
             <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
@@ -90,7 +71,7 @@ export function BookScreen({ today, book, possible }: Props) {
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
           <Card as="section" hero aria-label="Where you are" className="flex flex-col gap-5 p-5 desk:p-7">
             <div className="flex gap-5">
-              <Cover large cover={book.cover} className="w-28" />
+              <Cover large kind="book" cover={book.cover} className="w-28" />
               <div className="flex min-w-0 flex-1 flex-col justify-end">
                 {book.daysRead > 0 ? (
                   <>
@@ -99,17 +80,14 @@ export function BookScreen({ today, book, possible }: Props) {
                     {book.position && <p className="mt-3 font-medium wrap-anywhere">{book.position}</p>}
                   </>
                 ) : (
-                  <p className="text-title">{BOOK_STATUS_LABELS[status]}</p>
+                  <p className="text-title">{WORDS[status]}</p>
                 )}
                 {dates && <p className="text-small text-ink-2">{dates}</p>}
               </div>
             </div>
             <SegmentedControl name="book-now" legend="Status" hideLegend options={STATUS_OPTIONS} value={status} onChange={move} />
             {done ? (
-              <button type="button" onClick={() => setFinishing(true)} className="row flex min-h-14 items-center gap-3 rounded-row px-4 py-2.5 text-left">
-                <span className="min-w-0 flex-1 font-medium wrap-anywhere">{book.take || (book.rating === null ? "Rate it" : "Add a line about it")}</span>
-                {book.rating !== null && <Rating value={book.rating} />}
-              </button>
+              <Verdict item={book} onWrite={() => setFinishing(true)} />
             ) : (
               <Button onClick={() => ask({ book, date: today, entry: null, anyDay: true })}><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add what you read</Button>
             )}
@@ -146,8 +124,8 @@ export function BookScreen({ today, book, possible }: Props) {
           </Section>
         </div>
       </div>
-      <BookSheet key={`edit-${editKey}`} open={editing} book={book} onClose={() => setEditing(false)} />
-      <FinishSheet key={`finish-${finishKey}`} open={finishing} book={book} onClose={() => setFinishing(false)} />
+      <MediaSheet key={`edit-${editKey}`} open={editing} item={book} onClose={() => setEditing(false)} />
+      <FinishSheet key={`finish-${finishKey}`} open={finishing} item={book} onClose={() => setFinishing(false)} />
       <LinkSheet open={linking} bookId={book.id} possible={possible} onClose={() => setLinking(false)} />
     </div>
   );

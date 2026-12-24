@@ -150,14 +150,14 @@ export const settings = sqliteTable("settings", {
   aiCapCents: integer("ai_cap_cents").notNull().default(500),
 });
 
-/** What Egor reads; films, shows and games will be here too. */
+/** Films, shows, books and games. Books also have a reading log. */
 export const mediaItems = sqliteTable(
   "media_items",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     kind: text("kind", { enum: MEDIA_KINDS }).notNull(),
     title: text("title").notNull(),
-    /** A book's author. */
+    /** A book's author, a film's director, a show's channel or service, a game's studio. */
     creator: text("creator").notNull().default(""),
     year: integer("year"),
     status: text("status", { enum: MEDIA_STATUSES }).notNull().default("backlog"),

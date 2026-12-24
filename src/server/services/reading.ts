@@ -264,11 +264,11 @@ export function possibleSources(): { habits: (BookSources["habits"][number] & { 
 export type ReadingMatch = { id: number; bookId: number; bookTitle: string; date: string; text: string };
 
 /** For the app's search: books by title or author, and summaries by their words. */
-export function searchReading(query: string, limit: number): { books: { id: number; title: string; author: string }[]; reading: ReadingMatch[] } {
+export function searchReading(query: string, limit: number): { books: { id: number; title: string; creator: string }[]; reading: ReadingMatch[] } {
   const wanted = query.toLowerCase();
   const matches = entries(or(sql`instr(lower(${readingLogs.summary}), lower(${query})) > 0`, sql`instr(lower(${readingLogs.position}), lower(${query})) > 0`), limit);
   return {
-    books: listBooks().filter(({ title, author }) => `${title}\n${author}`.toLowerCase().includes(wanted)).slice(0, limit).map(({ id: bookId, title, author }) => ({ id: bookId, title, author })),
+    books: listBooks().filter(({ title, creator }) => `${title}\n${creator}`.toLowerCase().includes(wanted)).slice(0, limit).map(({ id: bookId, title, creator }) => ({ id: bookId, title, creator })),
     reading: matches.map(({ id: entryId, bookId, bookTitle, date, summary: text, position: place }) => ({ id: entryId, bookId, bookTitle, date, text: text.toLowerCase().includes(wanted) ? excerpt(text, query) : place })),
   };
 }

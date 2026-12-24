@@ -222,7 +222,7 @@ async function main() {
   await seedMoney(ago, ahead);
   await seedNews();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
-  await seedBooks(read.id);
+  await seedMedia(read.id);
 
   db.insert(templates)
     .values([
@@ -537,9 +537,9 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
   getDb().update(goalTable).set({ period: lastMonth }).where(eq(goalTable.id, over.id)).run();
 }
 
-/** One book being read with a habit that asks about it, one beside it, some to read and some read. */
-async function seedBooks(readHabit: number) {
-  const { addBook, setCover, updateBook } = await import("../src/server/services/books");
+/** One book being read with a habit that asks about it, one beside it, some to read and some read. Then films, shows and games. */
+async function seedMedia(readHabit: number) {
+  const { addMedia, setCover, updateMedia } = await import("../src/server/services/media-items");
   const { logReading } = await import("../src/server/services/reading");
   const { getDb } = await import("../src/db/client");
   const { habits, mediaItems } = await import("../src/db/schema");
@@ -548,7 +548,7 @@ async function seedBooks(readHabit: number) {
   const cover = async (ground: string, band: string) =>
     (await storeImage("cover", await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer())).key;
 
-  const habitsBook = addBook({ title: "Atomic Habits", author: "James Clear", year: 2018, status: "in_progress" }).id;
+  const habitsBook = addMedia({ kind: "book", title: "Atomic Habits", creator: "James Clear", year: 2018, status: "in_progress" }).id;
   setCover(habitsBook, await cover("#f4ecd8", "#b45309"));
   getDb().update(habits).set({ mediaId: habitsBook, mediaSince: ago(9) }).where(eq(habits.id, readHabit)).run();
   const chapters: [daysAgo: number, position: string, summary: string][] = [
@@ -560,7 +560,7 @@ async function seedBooks(readHabit: number) {
   ];
   for (const [daysAgo, position, summary] of chapters) logReading({ bookId: habitsBook, habitId: readHabit, date: ago(daysAgo), position, summary });
 
-  const second = addBook({ title: "The Hitchhiker’s Guide to the Galaxy", author: "Douglas Adams", year: 1979, status: "in_progress" }).id;
+  const second = addMedia({ kind: "book", title: "The Hitchhiker’s Guide to the Galaxy", creator: "Douglas Adams", year: 1979, status: "in_progress" }).id;
   logReading({ bookId: second, date: ago(12), summary: "The Earth is gone by page thirty, to make room for a bypass." });
   getDb().update(mediaItems).set({ startedOn: ago(9) }).where(eq(mediaItems.id, habitsBook)).run();
 
@@ -569,17 +569,43 @@ async function seedBooks(readHabit: number) {
     ["Zen and the Art of Motorcycle Maintenance: An Inquiry into Values", "Robert M. Pirsig"],
     ["Trading in the Zone", "Mark Douglas"],
     ["Dune", ""],
-  ]) addBook({ title, author });
+  ]) addMedia({ kind: "book", title, creator: author });
   const read: [title: string, author: string, rating: number | null, take: string, daysAgo: number][] = [
     ["The Psychology of Money", "Morgan Housel", 5, "Getting rich and staying rich are two different skills.", 20],
     ["Project Hail Mary", "Andy Weir", 4, "", 48],
     ["Why We Sleep", "Matthew Walker", null, "", 80],
   ];
   for (const [title, author, rating, take, daysAgo] of read) {
-    const { id } = addBook({ title, author, rating, take });
-    updateBook(id, { status: "done" });
+    const { id } = addMedia({ kind: "book", title, creator: author, rating, take });
+    updateMedia(id, { status: "done" });
     getDb().update(mediaItems).set({ startedOn: ago(daysAgo + 14), finishedOn: ago(daysAgo) }).where(eq(mediaItems.id, id)).run();
     if (rating === 5) setCover(id, await cover("#0f3d3e", "#e2dcc8"));
+  }
+
+  // Started before the books were last written about, so the book being read stays the big one.
+  const others: { kind: "film" | "show" | "game"; title: string; creator?: string; year?: number; colours?: [string, string]; externalId?: string; startedAgo?: number; finishedAgo?: number; rating?: number; take?: string }[] = [
+    { kind: "film", title: "Arrival", creator: "Denis Villeneuve", year: 2016, colours: ["#33424f", "#c9d6df"], externalId: "wikipedia:43991244" },
+    { kind: "film", title: "Everything Everywhere All at Once", creator: "Daniel Kwan and Daniel Scheinert", year: 2022 },
+    { kind: "film", title: "The Grand Budapest Hotel", creator: "Wes Anderson", year: 2014, colours: ["#d98aa3", "#5b2333"] },
+    { kind: "film", title: "Spirited Away", creator: "Hayao Miyazaki", year: 2001, colours: ["#7a1f2b", "#f2c14e"], externalId: "wikipedia:113414", finishedAgo: 6, rating: 5, take: "The train over the water, with nobody saying a word." },
+    { kind: "film", title: "The Bear", finishedAgo: 30 },
+    { kind: "show", title: "Severance", creator: "Apple TV", year: 2022, colours: ["#0d5c63", "#f7fff7"], externalId: "tvmaze:44933", startedAgo: 16 },
+    { kind: "show", title: "Chernobyl", creator: "HBO", year: 2019, finishedAgo: 60, rating: 4 },
+    { kind: "show", title: "Blue Eye Samurai", creator: "Netflix", year: 2023 },
+    { kind: "game", title: "Hollow Knight", creator: "Team Cherry", year: 2017, colours: ["#14213d", "#e5e5e5"] },
+    { kind: "game", title: "Portal 2", creator: "Valve", year: 2011, finishedAgo: 90, rating: 5, take: "Still funny the second time." },
+  ];
+  for (const { colours, startedAgo, finishedAgo, ...details } of others) {
+    const { id } = addMedia(details);
+    if (colours) setCover(id, await cover(...colours));
+    if (startedAgo !== undefined) {
+      updateMedia(id, { status: "in_progress" });
+      getDb().update(mediaItems).set({ startedOn: ago(startedAgo) }).where(eq(mediaItems.id, id)).run();
+    }
+    if (finishedAgo !== undefined) {
+      updateMedia(id, { status: "done" });
+      getDb().update(mediaItems).set({ finishedOn: ago(finishedAgo) }).where(eq(mediaItems.id, id)).run();
+    }
   }
 }
 

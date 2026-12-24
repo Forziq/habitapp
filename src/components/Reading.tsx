@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { relativeDay } from "@/lib/dates";
-import { BOOK_STATUS_LABELS, POSITION_MAX, SUMMARY_MAX, type BookRef, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_WORDS, POSITION_MAX, SUMMARY_MAX, type BookRef, type ReadingPrompt } from "@/lib/media";
 import { logReading, updateReading } from "@/server/actions/books";
 import { Field, FieldError } from "./Field";
 import { Sheet } from "./Sheet";
@@ -134,7 +134,7 @@ export function BookField({ id, value, linked, note, onChange }: { id: string; v
     <div>
       <Field as="select" id={id} label="Book" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}>
         <option value="">No book</option>
-        {options.map((book) => <option key={book.id} value={book.id}>{book.title}{book.status === "done" ? ` (${BOOK_STATUS_LABELS.done.toLowerCase()})` : ""}</option>)}
+        {options.map((book) => <option key={book.id} value={book.id}>{book.title}{book.status === "done" ? ` (${MEDIA_WORDS.book.status.done.toLowerCase()})` : ""}</option>)}
       </Field>
       {value !== null && <p className="text-small mt-1.5 text-ink-2">{note}</p>}
     </div>

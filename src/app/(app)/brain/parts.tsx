@@ -1,16 +1,23 @@
-import { BookOpen, Star } from "lucide-react";
-import { RATINGS } from "@/lib/media";
+import { Star } from "lucide-react";
+import { MEDIA_ICONS } from "@/components/media-icons";
+import { relativeDay } from "@/lib/dates";
+import { RATINGS, type MediaKind } from "@/lib/media";
 import type { ImageLinks } from "@/server/media-links";
 
-export const bookHref = (bookId: number) => `/brain/books/${bookId}`;
+/** "Started today", "Started Tue 8 Dec". */
+export function startedText(date: string, today: string): string {
+  const day = relativeDay(date, today);
+  return `Started ${/\d/.test(day) ? day : day.toLowerCase()}`;
+}
 
-/** A 2:3 cover, or its place with a book on it. The title is always beside it, so it says nothing itself. */
-export function Cover({ cover, large = false, className = "" }: { cover: ImageLinks | null; large?: boolean; className?: string }) {
+/** A 2:3 cover, or its place with the kind's icon. The title is always beside it, so it says nothing itself. */
+export function Cover({ kind, cover, large = false, className = "" }: { kind: MediaKind; cover: ImageLinks | null; large?: boolean; className?: string }) {
   const box = `block aspect-2/3 shrink-0 overflow-hidden rounded-field ${className}`;
   if (!cover) {
+    const Icon = MEDIA_ICONS[kind];
     return (
       <span aria-hidden className={`${box} grid! place-items-center bg-linear-to-br from-(--blob-lilac) to-(--blob-teal) text-ink-2 inset-ring inset-ring-line`}>
-        <BookOpen strokeWidth={1.8} className="size-6" />
+        <Icon strokeWidth={1.8} className="size-6" />
       </span>
     );
   }

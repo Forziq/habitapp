@@ -83,16 +83,16 @@ async function openAccount(page: Page, name: string) {
   await page.getByRole("heading", { level: 1, name }).waitFor();
 }
 
-async function findBook(page: Page) {
-  await openDialog(page, "Add a book", () => page.getByRole("button", { name: "Add a book" }).filter({ visible: true }).first().click());
-  await page.getByLabel("Find it").fill("atomic");
+async function findTitle(page: Page, kind: "book" | "film", query: string) {
+  await openDialog(page, `Add a ${kind}`, () => page.getByRole("button", { name: `Add a ${kind}` }).filter({ visible: true }).first().click());
+  await page.getByLabel("Find it").fill(query);
   await page.getByRole("list", { name: "Found" }).waitFor();
 }
 
-/** From Brain, by the book's title. */
-async function openBook(page: Page, title: string) {
+/** From Brain, by the title of what's on the open shelf. */
+async function openTitle(page: Page, title: string) {
   await page.getByRole("link", { name: new RegExp(title) }).filter({ visible: true }).first().click();
-  await page.waitForURL(/\/brain\/books\/\d+$/);
+  await page.waitForURL(/\/brain\/(books|media)\/\d+$/);
   await page.getByRole("heading", { level: 1, name: new RegExp(title) }).waitFor();
 }
 
@@ -319,10 +319,15 @@ export const screens: ScreenEntry[] = [
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
   { id: "body", path: "/track/body", signedIn: true },
   { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },
-  { id: "books", path: "/brain", signedIn: true },
-  { id: "book", path: "/brain", signedIn: true, open: (page) => openBook(page, "Atomic Habits") },
-  { id: "book-read", path: "/brain", signedIn: true, open: (page) => openBook(page, "The Psychology of Money") },
-  { id: "book-new", path: "/brain", signedIn: true, open: (page) => openBook(page, "Zen and the Art") },
+  { id: "media", path: "/brain", signedIn: true },
+  { id: "books", path: "/brain?kind=book", signedIn: true },
+  { id: "films", path: "/brain?kind=film", signedIn: true },
+  { id: "shows", path: "/brain?kind=show&status=done", signedIn: true },
+  { id: "film", path: "/brain?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
+  { id: "film-watched", path: "/brain?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
+  { id: "book", path: "/brain?kind=book&status=in_progress", signedIn: true, open: (page) => openTitle(page, "Atomic Habits") },
+  { id: "book-read", path: "/brain?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
+  { id: "book-new", path: "/brain?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
   { id: "grow", path: "/grow", signedIn: true },
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
@@ -445,10 +450,11 @@ export const openStates: ScreenEntry[] = [
       await click(page, "button", "Add a date")();
     },
   },
-  { id: "book-add", path: "/brain", signedIn: true, open: findBook },
-  { id: "book-log", path: "/brain", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
-  { id: "book-link", path: "/brain", signedIn: true, open: async (page) => { await openBook(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
-  { id: "book-finish", path: "/brain", signedIn: true, open: async (page) => { await openBook(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
+  { id: "book-add", path: "/brain?kind=book", signedIn: true, open: (page) => findTitle(page, "book", "atomic") },
+  { id: "film-add", path: "/brain?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
+  { id: "book-log", path: "/brain?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
+  { id: "book-link", path: "/brain?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
+  { id: "book-finish", path: "/brain?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
   { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
   {
     id: "goal-edit-tasks",
@@ -810,20 +816,26 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
   { id: "body", path: "/track/body", signedIn: true },
   { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },
-  { id: "books", path: "/brain", signedIn: true },
-  { id: "book", path: "/brain", signedIn: true, open: (page) => openBook(page, "Atomic Habits") },
-  { id: "book-read", path: "/brain", signedIn: true, open: (page) => openBook(page, "The Psychology of Money") },
-  { id: "book-new", path: "/brain", signedIn: true, open: (page) => openBook(page, "Zen and the Art") },
+  { id: "media", path: "/brain", signedIn: true },
+  { id: "books", path: "/brain?kind=book", signedIn: true },
+  { id: "films", path: "/brain?kind=film", signedIn: true },
+  { id: "shows", path: "/brain?kind=show&status=done", signedIn: true },
+  { id: "film", path: "/brain?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
+  { id: "film-watched", path: "/brain?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
+  { id: "book", path: "/brain?kind=book&status=in_progress", signedIn: true, open: (page) => openTitle(page, "Atomic Habits") },
+  { id: "book-read", path: "/brain?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
+  { id: "book-new", path: "/brain?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
   { id: "grow", path: "/grow", signedIn: true },
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
   { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
   { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
-  { id: "book-add", path: "/brain", signedIn: true, open: findBook },
-  { id: "book-log", path: "/brain", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
-  { id: "book-link", path: "/brain", signedIn: true, open: async (page) => { await openBook(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
-  { id: "book-finish", path: "/brain", signedIn: true, open: async (page) => { await openBook(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
+  { id: "book-add", path: "/brain?kind=book", signedIn: true, open: (page) => findTitle(page, "book", "atomic") },
+  { id: "film-add", path: "/brain?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
+  { id: "book-log", path: "/brain?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
+  { id: "book-link", path: "/brain?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
+  { id: "book-finish", path: "/brain?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
   { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
   { id: "grades", path: "/track/grades", signedIn: true },
   { id: "grades-module", path: "/track/grades/module?name=CMPU2007", signedIn: true },

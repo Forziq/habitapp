@@ -23,7 +23,7 @@ import { useToast } from "@/components/Toast";
 import { fullDate, longDate, relativeDay, shortDate, weekdayName } from "@/lib/dates";
 import { healthGoal } from "@/lib/health";
 import { countStep, dayState, isDone, scheduleLabel, targetLabel, type DayState, type HabitDay } from "@/lib/habits";
-import { BOOK_STATUS_LABELS, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_WORDS, type ReadingPrompt } from "@/lib/media";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
 import type { HabitHistory } from "@/server/services/habit-stats";
@@ -189,7 +189,7 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
           {habit.book && (
             <Section label="Book">
               <ListGroup label="Book">
-                <ListRow leading={<BookOpen aria-hidden strokeWidth={1.8} className="size-5 text-ink-2" />} title={habit.book.title} subtitle={BOOK_STATUS_LABELS[habit.book.status]} href={`/brain/books/${habit.book.id}`} />
+                <ListRow leading={<BookOpen aria-hidden strokeWidth={1.8} className="size-5 text-ink-2" />} title={habit.book.title} subtitle={MEDIA_WORDS.book.status[habit.book.status]} href={`/brain/books/${habit.book.id}`} />
                 {waiting.map((prompt) => <ListRow key={prompt.date} title="Add what you read" subtitle={relativeDay(prompt.date, today)} onClick={() => ask(prompt)} disclosure />)}
                 {habit.book.status === "done" && <ListRow title={<span className="text-accent">Pick the next one</span>} onClick={() => setEditing(true)} />}
               </ListGroup>

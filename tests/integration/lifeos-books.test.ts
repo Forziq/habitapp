@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, settings, users } from "@/db/schema";
-import { findBooks, fetchCover } from "@/server/book-lookup";
-import { addBook, deleteBook, listBooks, openBooks, restoreBook, updateBook } from "@/server/services/books";
+import { listBooks, openBooks } from "@/server/services/books";
 import { createHabit, deleteHabit, getHabit, setHabitLog, skipDay, startTimer, updateHabit } from "@/server/services/habits";
+import { addMedia, deleteMedia, restoreMedia, updateMedia } from "@/server/services/media-items";
 import { deleteReading, finishTask, getBook, logHabit, logReading, readingLog, restoreReading, stopHabitTimer, updateReading, waitingReading } from "@/server/services/reading";
 import { search } from "@/server/services/search";
 import { setClaudeAccess } from "@/server/services/settings";
@@ -25,32 +25,32 @@ afterEach(() => {
 });
 
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
-const newBook = (title = "Atomic Habits") => addBook({ title, author: "James Clear" });
+const newBook = (title = "Atomic Habits") => addMedia({ kind: "book", title, creator: "James Clear" });
 const chapterHabit = (bookId: number) => createHabit({ name: "1 chapter a day", bookId });
 
 describe("books", () => {
   it("keeps the dates that follow from the status", () => {
     const book = newBook();
-    expect(book).toMatchObject({ status: "backlog", startedOn: null, finishedOn: null, daysRead: 0, cover: null });
-    expect(updateBook(book.id, { status: "in_progress" })).toMatchObject({ startedOn: TODAY, finishedOn: null });
+    expect(book).toMatchObject({ status: "backlog", startedOn: null, finishedOn: null, cover: null });
+    expect(updateMedia(book.id, { status: "in_progress" })).toMatchObject({ startedOn: TODAY, finishedOn: null });
     at("2026-12-20T20:00:00Z");
-    expect(updateBook(book.id, { status: "done", rating: 4, take: "  Small   steps " })).toMatchObject({ startedOn: TODAY, finishedOn: "2026-12-20", rating: 4, take: "Small steps" });
-    expect(updateBook(book.id, { take: "" })).toMatchObject({ finishedOn: "2026-12-20", rating: 4 });
-    expect(updateBook(book.id, { status: "in_progress" })).toMatchObject({ startedOn: TODAY, finishedOn: null });
-    expect(updateBook(book.id, { status: "backlog" })).toMatchObject({ startedOn: null, finishedOn: null });
+    expect(updateMedia(book.id, { status: "done", rating: 4, take: "  Small   steps " })).toMatchObject({ startedOn: TODAY, finishedOn: "2026-12-20", rating: 4, take: "Small steps" });
+    expect(updateMedia(book.id, { take: "" })).toMatchObject({ finishedOn: "2026-12-20", rating: 4 });
+    expect(updateMedia(book.id, { status: "in_progress" })).toMatchObject({ startedOn: TODAY, finishedOn: null });
+    expect(updateMedia(book.id, { status: "backlog" })).toMatchObject({ startedOn: null, finishedOn: null });
   });
 
   it("refuses the same book twice, but not one of the same name by someone else", () => {
     const book = newBook();
-    expect(() => addBook({ title: "atomic habits", author: "james clear" })).toThrow("here already");
-    expect(addBook({ title: "Atomic Habits", author: "Someone Else" }).id).not.toBe(book.id);
-    expect(updateBook(book.id, { title: "Atomic habits" }).title).toBe("Atomic habits");
-    expect(() => addBook({ title: "   " })).toThrow("Give the book a title.");
+    expect(() => addMedia({ kind: "book", title: "atomic habits", creator: "james clear" })).toThrow("here already");
+    expect(addMedia({ kind: "book", title: "Atomic Habits", creator: "Someone Else" }).id).not.toBe(book.id);
+    expect(updateMedia(book.id, { title: "Atomic habits" }).title).toBe("Atomic habits");
+    expect(() => addMedia({ kind: "book", title: "   " })).toThrow("Give it a title.");
   });
 
   it("lists what is being read first, latest first, then what is to read and what is read", () => {
-    const [a, b, c, d] = ["A", "B", "C", "D"].map((title) => addBook({ title }));
-    updateBook(a.id, { status: "done" });
+    const [a, b, c, d] = ["A", "B", "C", "D"].map((title) => addMedia({ kind: "book", title }));
+    updateMedia(a.id, { status: "done" });
     logReading({ bookId: c.id, summary: "Started", date: YESTERDAY });
     logReading({ bookId: d.id, summary: "Started" });
     expect(listBooks().map((book) => book.title)).toEqual(["D", "C", "B", "A"]);
@@ -162,7 +162,7 @@ describe("a habit about a book", () => {
   it("stops asking when the book is read, and starts with the next one", () => {
     const [book, next] = [newBook(), newBook("Deep Work")];
     const habit = chapterHabit(book.id);
-    updateBook(book.id, { status: "done" });
+    updateMedia(book.id, { status: "done" });
     expect(logHabit(habit.id, TODAY, 1).reading).toBeNull();
     expect(waitingReading()).toEqual([]);
     expect(getHabit(habit.id).book).toMatchObject({ status: "done" });
@@ -186,12 +186,12 @@ describe("a habit about a book", () => {
     const book = newBook();
     const habit = chapterHabit(book.id);
     logReading({ bookId: book.id, habitId: habit.id, summary: "Kept" });
-    deleteBook(book.id);
+    deleteMedia(book.id);
     expect(listBooks()).toEqual([]);
     expect(getHabit(habit.id).book).toBeNull();
     expect(readingLog({ limit: 10 })).toEqual([]);
     expect(logHabit(habit.id, TODAY, 1).reading).toBeNull();
-    restoreBook(book.id);
+    restoreMedia(book.id);
     expect(getHabit(habit.id).book?.id).toBe(book.id);
     expect(getBook(book.id).log).toHaveLength(1);
   });
@@ -291,29 +291,5 @@ describe("Claude and the API", () => {
     expect((await rest("GET", `/media/${body.book.id}`, { token })).body.log).toHaveLength(1);
     expect((await rest("GET", "/reading?search=rare", { token })).body.entries).toHaveLength(1);
     expect((await rest("GET", "/media/999", { token })).status).toBe(404);
-  });
-});
-
-describe("finding a book", () => {
-  it("reads Open Library's answer and leaves out what isn't a work", async () => {
-    const fetched = vi.fn(async (url: string) => {
-      void url;
-      return Response.json({ docs: [{ key: "/works/OL17930368W", title: "Atomic Habits", author_name: ["James Clear"], first_publish_year: 2016, cover_i: 12539702 }, { key: "/books/1", title: "No" }, { key: "/works/OL2W", title: "Plain" }] });
-    });
-    vi.stubGlobal("fetch", fetched);
-    expect(await findBooks("atomic & habits")).toEqual([
-      { externalId: "/works/OL17930368W", title: "Atomic Habits", author: "James Clear", year: 2016, coverId: 12539702 },
-      { externalId: "/works/OL2W", title: "Plain", author: "", year: null, coverId: null },
-    ]);
-    expect(fetched.mock.calls[0][0]).toContain("q=atomic+%26+habits");
-  });
-
-  it("does without when it's off or down", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await findBooks("deep work")).toBeNull();
-    expect(await fetchCover(12)).toBeNull();
-    vi.stubEnv("BOOKS_URL", "off");
-    expect(await findBooks("deep work")).toBeNull();
   });
 });

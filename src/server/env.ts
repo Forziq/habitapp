@@ -62,6 +62,15 @@ export const env = {
   get bookCoversUrl(): string {
     return process.env.BOOKS_URL?.trim() || "https://covers.openlibrary.org";
   },
+  /** TVmaze, for a show's details and poster, and Wikipedia, for a film's or a game's. "off": they're typed in. */
+  get showsUrl(): string | null {
+    const url = process.env.TVMAZE_URL?.trim() || "https://api.tvmaze.com";
+    return url === "off" ? null : url;
+  },
+  get wikipediaUrl(): string | null {
+    const url = process.env.WIKIPEDIA_URL?.trim() || "https://en.wikipedia.org";
+    return url === "off" ? null : url;
+  },
   /** Daily exchange rates for the position size calculator. Only the tests point this somewhere else. */
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";

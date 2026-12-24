@@ -14,7 +14,8 @@ const asks = (page: Page) => page.getByRole("dialog", { name: "What did you read
 test("a habit about a book asks what was read, and keeps it with the book", async ({ page }) => {
   // The book is found by its name, and its cover comes along.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Brain" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Books" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
+  await page.goto("/brain?kind=book");
   await page.getByRole("button", { name: "Add a book" }).click();
   const add = page.getByRole("dialog", { name: "Add a book" });
   await add.getByLabel("Find it").fill("atomic hab");
@@ -81,13 +82,15 @@ test("a habit about a book asks what was read, and keeps it with the book", asyn
   await finish.getByRole("button", { name: "4 of 5" }).click();
   await finish.getByLabel("One line about it").fill("Small steps add up");
   await finish.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("button", { name: /Small steps add up/ })).toContainText("4 of 5 stars");
+  await expect(finish).toBeHidden();
+  await expect(page.getByRole("button", { name: "Small steps add up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "4 of 5" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: /1 chapter a day/ }).click();
   await expect(page.getByRole("button", { name: "Pick the next one" })).toBeVisible();
 });
 
 test("a task about a book asks once it's done, and links can be made from the book", async ({ page }) => {
-  await page.goto("/brain");
+  await page.goto("/brain?kind=book");
   await page.getByRole("button", { name: "Add a book" }).click();
   const add = page.getByRole("dialog", { name: "Add a book" });
   await add.getByLabel("Title").fill("Deep Work");
@@ -123,7 +126,7 @@ test("a task about a book asks once it's done, and links can be made from the bo
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: /^Delete/ }).click();
   await page.waitForURL("**/habits");
-  await page.goto("/brain");
+  await page.goto("/brain?kind=book&status=done");
   await page.getByRole("link", { name: /Atomic Habits/ }).first().click();
   await expect(page.getByRole("list", { name: "What you wrote" })).toContainText("The four steps of a habit.");
 });

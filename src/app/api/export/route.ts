@@ -1,4 +1,4 @@
-import { isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { classExceptions, classSeries, goals, habitLogs, habits, healthDays, journalEntries, lists, mediaItems, moneyEntries, moneyLists, readingLogs, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
@@ -22,7 +22,8 @@ export async function GET() {
     habitLogs: db.select().from(habitLogs).all(),
     healthDays: db.select().from(healthDays).all(),
     goals: db.select().from(goals).where(isNull(goals.deletedAt)).all(),
-    books: db.select().from(mediaItems).where(isNull(mediaItems.deletedAt)).all(),
+    books: db.select().from(mediaItems).where(and(eq(mediaItems.kind, "book"), isNull(mediaItems.deletedAt))).all(),
+    media: db.select().from(mediaItems).where(and(ne(mediaItems.kind, "book"), isNull(mediaItems.deletedAt))).all(),
     readingLogs: db.select().from(readingLogs).where(isNull(readingLogs.deletedAt)).all(),
     lists: db.select().from(lists).all(),
     tasks: db.select().from(tasks).where(isNull(tasks.deletedAt)).all(),

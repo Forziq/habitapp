@@ -31,7 +31,8 @@ import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/servi
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import type { ReadingPrompt } from "@/lib/media";
-import { listBooks, openBooks } from "@/server/services/books";
+import { mediaShelf, openBooks } from "@/server/services/books";
+import { listMedia } from "@/server/services/media-items";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
 import { storedNews } from "@/server/services/news";
@@ -349,10 +350,16 @@ export async function getAccountView(accountId: number) {
 }
 export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
 
-/** Brain: every book, and the ticks that still want a summary. */
-export async function getBooksView() {
+/** Brain: every film, show, book and game, and the ticks that still want a summary. */
+export async function getMediaView() {
   const { today } = await getAppContext();
-  return { today, books: listBooks(), waiting: waitingReading(today) };
+  return { today, items: mediaShelf(), waiting: waitingReading(today) };
+}
+
+export async function getMediaItem(mediaId: number) {
+  const { today } = await getAppContext();
+  const item = listMedia().find(({ id }) => id === mediaId);
+  return item ? { today, item } : null;
 }
 
 export async function getBookView(bookId: number) {

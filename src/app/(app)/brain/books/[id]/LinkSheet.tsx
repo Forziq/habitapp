@@ -1,42 +1,12 @@
 "use client";
 
-import { startTransition, useOptimistic, useState, type FormEvent } from "react";
-import { Field, FieldError } from "@/components/Field";
+import { startTransition, useOptimistic } from "react";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Sheet } from "@/components/Sheet";
 import { PickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { TAKE_MAX } from "@/lib/media";
-import { linkHabit, linkTask, updateBook } from "@/server/actions/books";
-import type { BookItem } from "@/server/services/books";
+import { linkHabit, linkTask } from "@/server/actions/books";
 import type { possibleSources } from "@/server/services/reading";
-import { RatingField } from "../../parts";
-
-const FINISH_FORM = "finish-form";
-
-/** What he made of a book he has read. Both are optional. */
-export function FinishSheet({ open, book, onClose }: { open: boolean; book: BookItem; onClose: () => void }) {
-  const [rating, setRating] = useState(book.rating);
-  const [take, setTake] = useState(book.take);
-  const [error, setError] = useState<string>();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const result = await updateBook(book.id, { rating, take });
-    if (result.ok) onClose();
-    else setError(result.error);
-  }
-
-  return (
-    <Sheet open={open} onClose={onClose} title="How was it?" intro={book.title} primaryAction={{ label: "Save", form: FINISH_FORM }} secondaryAction={{ label: "Not now", onClick: onClose }}>
-      <form id={FINISH_FORM} onSubmit={submit} className="flex flex-col gap-4">
-        <RatingField value={rating} onChange={setRating} />
-        <Field id="book-take" label="One line about it" maxLength={TAKE_MAX} autoComplete="off" placeholder="Optional" value={take} onChange={(e) => setTake(e.target.value)} />
-        {error && <FieldError>{error}</FieldError>}
-      </form>
-    </Sheet>
-  );
-}
 
 /** Every habit and repeating task, to tick the ones that are about this book. Each change is saved at once. */
 export function LinkSheet({ open, bookId, possible, onClose }: { open: boolean; bookId: number; possible: ReturnType<typeof possibleSources>; onClose: () => void }) {
