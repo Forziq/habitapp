@@ -8,6 +8,7 @@ import { DayBar } from "@/components/DayBar";
 import { Field, FieldError } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
+import { useReading } from "@/components/Reading";
 import { useToast } from "@/components/Toast";
 import { elapsed, useElapsed } from "@/components/useElapsed";
 import { addDays } from "@/lib/day";
@@ -23,6 +24,7 @@ const MINUTE_STEP = 5;
 /** Today's minutes of a timed habit, with a timer that keeps running on the server, and typed minutes. */
 export function TimerCard({ habit, onLog }: { habit: HabitSummary; onLog: (minutes: number) => void }) {
   const toast = useToast();
+  const { ask } = useReading();
   const running = habit.timerStartedAt !== null;
   const time = useElapsed(habit.timerStartedAt);
   const target = habit.target.toLocaleString("en-GB");
@@ -38,7 +40,10 @@ export function TimerCard({ habit, onLog }: { habit: HabitSummary; onLog: (minut
     startTransition(async () => {
       const result = await stopTimer(habit.id, save);
       if (!result.ok) toast(result.error, { tone: "error" });
-      else if (save) toast(result.data > 0 ? `Added ${result.data} min` : "Under a minute, so nothing was added");
+      else if (save) {
+        toast(result.data.minutes > 0 ? `Added ${result.data.minutes} min` : "Under a minute, so nothing was added");
+        ask(result.data.reading);
+      }
     });
   }
 

@@ -172,6 +172,7 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules 
             <AskClaudeSplit task={task} />
           </>
         }
+        book={task.book}
         modules={modules}
       />
       <div className="flex gap-3">

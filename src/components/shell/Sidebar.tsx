@@ -9,7 +9,7 @@ import { useToast } from "@/components/Toast";
 import { updateSettings } from "@/server/actions/settings";
 import type { TradingSide } from "@/lib/trading";
 import type { ListItem } from "@/server/services/lists";
-import { GrowIcon, LayersMark, TodayIcon, TrackIcon } from "./icons";
+import { BrainIcon, GrowIcon, LayersMark, TodayIcon, TrackIcon } from "./icons";
 import { placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
 import { pressField } from "./press";
 
@@ -70,6 +70,7 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
             ))}
           </div>
         )}
+        <Space href="/brain" label="Brain" current={space === "brain"} Icon={BrainIcon} />
         <Space href="/grow" label="Grow" current={space === "grow"} Icon={GrowIcon} />
       </nav>
       <div className="mt-auto flex flex-col gap-1">

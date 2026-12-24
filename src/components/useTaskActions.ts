@@ -6,6 +6,7 @@ import { completeTask, deleteTask, reopenTask, restoreTask, snoozeTask, updateTa
 import type { ActionResult } from "@/server/actions/result";
 import type { TaskItem } from "@/server/services/tasks";
 import { pressField } from "./shell/press";
+import { useReading } from "./Reading";
 import { useToast } from "./Toast";
 
 /** A completed row stays this long, struck through, before it leaves. */
@@ -17,6 +18,7 @@ type Leaving = { task: TaskItem; index: number };
 /** Completing, reopening, moving and deleting tasks, each shown at once and with Undo. */
 export function useTaskActions() {
   const toast = useToast();
+  const { ask } = useReading();
   const [leaving, setLeaving] = useState<Leaving[]>([]);
   const [hidden, hide] = useOptimistic(NONE, (ids, id: number) => new Set(ids).add(id));
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
@@ -60,7 +62,10 @@ export function useTaskActions() {
       run(
         () => completeTask(task.id),
         {
-          ok: ({ data }) => toast(data.nextDate ? `Task done · next ${shortDate(data.nextDate)}` : "Task done", undo(() => reopen(task))),
+          ok: ({ data }) => {
+            toast(data.nextDate ? `Task done · next ${shortDate(data.nextDate)}` : "Task done", undo(() => reopen(task)));
+            ask(data.reading);
+          },
           failed: () => stopShowing(task.id),
         },
         task.id,

@@ -3,12 +3,14 @@
 import { useRef, type ReactNode } from "react";
 import { Chip, chipClass } from "@/components/Chip";
 import { Field } from "@/components/Field";
+import { BookField } from "@/components/Reading";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Toggle } from "@/components/Toggle";
 import { WeekdayPicker } from "@/components/WeekdayPicker";
 import { shortDate } from "@/lib/dates";
 import { addDays, startOfWeek, weekdayIndex } from "@/lib/day";
 import { ENERGY_LABELS, ENERGY_LEVELS, type Energy } from "@/lib/energy";
+import type { BookRef } from "@/lib/media";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, type Recurrence } from "@/lib/recurrence";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskInput, TaskItem, TaskPatch } from "@/server/services/tasks";
@@ -52,6 +54,7 @@ export type TaskDraft = {
   energy: Energy | "";
   isAssignment: boolean;
   classModule: string;
+  bookId: number | null;
 };
 
 export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDraft {
@@ -67,6 +70,7 @@ export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDra
     energy: task.energy ?? "",
     isAssignment: task.isAssignment ?? false,
     classModule: task.classModule ?? "",
+    bookId: task.book?.id ?? null,
   };
 }
 
@@ -114,9 +118,11 @@ type Props = {
   checklist: ReactNode;
   /** Class modules, for an assignment. */
   modules?: ModuleOption[];
+  /** The book it is about now. */
+  book?: BookRef | null;
 };
 
-export function TaskFields({ draft, onChange, lists, today, isNew = false, fixedRule, onTitleBlur, titleNote, checklist, modules = [] }: Props) {
+export function TaskFields({ draft, onChange, lists, today, isNew = false, fixedRule, onTitleBlur, titleNote, checklist, modules = [], book = null }: Props) {
   return (
     <>
       <Field
@@ -156,6 +162,7 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, fixed
         </RepeatFields>
       </div>
       <AssignmentFields draft={draft} modules={modules} onChange={onChange} />
+      <BookField id="task-book" value={draft.bookId} linked={book} note="Completing it asks what you read." onChange={(bookId) => onChange({ bookId })} />
       <Field as="textarea" id="task-notes" label="Notes" rows={2} maxLength={2000} placeholder="Optional" value={draft.notes} onChange={(e) => onChange({ notes: e.target.value })} />
     </>
   );

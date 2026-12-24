@@ -4,6 +4,7 @@ import { startTransition, useOptimistic } from "react";
 import { dayState, isDone } from "@/lib/habits";
 import { setHabitLog, startTimer, stopTimer } from "@/server/actions/habits";
 import type { HabitCard } from "@/server/services/habit-stats";
+import { useReading } from "./Reading";
 import { useToast } from "./Toast";
 
 function withValue(habit: HabitCard, today: string, value: number): HabitCard {
@@ -22,6 +23,7 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
 /** Today's habits, each change shown at once. */
 export function useHabitActions(habits: HabitCard[], today: string) {
   const toast = useToast();
+  const { ask } = useReading();
   const [list, setValue] = useOptimistic(habits, (state, change: { id: number; value: number }) =>
     state.map((h) => (h.id === change.id ? withValue(h, today, change.value) : h)),
   );
@@ -31,6 +33,7 @@ export function useHabitActions(habits: HabitCard[], today: string) {
       setValue({ id: habit.id, value });
       const result = await setHabitLog(habit.id, today, value);
       if (!result.ok) toast(result.error, { tone: "error" });
+      else ask(result.data);
     });
   }
 
@@ -45,7 +48,11 @@ export function useHabitActions(habits: HabitCard[], today: string) {
         }
         const stopped = await stopTimer(habit.id);
         if (!stopped.ok) toast(stopped.error, { tone: "error" });
-        else toast(stopped.data > 0 ? `Added ${stopped.data} min to ${habit.name}` : "Under a minute, so nothing was added");
+        else {
+          const { minutes, reading } = stopped.data;
+          toast(minutes > 0 ? `Added ${minutes} min to ${habit.name}` : "Under a minute, so nothing was added");
+          ask(reading);
+        }
       });
       return;
     }

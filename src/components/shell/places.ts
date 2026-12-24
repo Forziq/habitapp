@@ -22,7 +22,8 @@ export function placeHref({ name, href }: { name: string; href: string }, tradin
 }
 
 /** Which space a page belongs to. On the phone Settings hangs under Track. */
-export function spaceOf(pathname: string): "today" | "track" | "grow" {
+export function spaceOf(pathname: string): "today" | "track" | "brain" | "grow" {
+  if (pathname.startsWith("/brain")) return "brain";
   if (pathname.startsWith("/grow")) return "grow";
   return pathname === "/" || pathname.startsWith("/wind-down") ? "today" : "track";
 }

@@ -222,6 +222,7 @@ async function main() {
   await seedMoney(ago, ahead);
   await seedNews();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
+  await seedBooks(read.id);
 
   db.insert(templates)
     .values([
@@ -484,6 +485,52 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
   // Those of this year and month were added a while ago, so some are behind by now.
   getDb().update(goalTable).set({ createdAt: new Date(Date.now() - 60 * 86_400_000) }).run();
   getDb().update(goalTable).set({ period: lastMonth }).where(eq(goalTable.id, over.id)).run();
+}
+
+/** One book being read with a habit that asks about it, one beside it, some to read and some read. */
+async function seedBooks(readHabit: number) {
+  const { addBook, setCover, updateBook } = await import("../src/server/services/books");
+  const { logReading } = await import("../src/server/services/reading");
+  const { getDb } = await import("../src/db/client");
+  const { habits, mediaItems } = await import("../src/db/schema");
+  const { storeImage } = await import("../src/server/media");
+  const { default: sharp } = await import("sharp");
+  const cover = async (ground: string, band: string) =>
+    (await storeImage("cover", await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer())).key;
+
+  const habitsBook = addBook({ title: "Atomic Habits", author: "James Clear", year: 2018, status: "in_progress" }).id;
+  setCover(habitsBook, await cover("#f4ecd8", "#b45309"));
+  getDb().update(habits).set({ mediaId: habitsBook, mediaSince: ago(9) }).where(eq(habits.id, readHabit)).run();
+  const chapters: [daysAgo: number, position: string, summary: string][] = [
+    [9, "Chapter 1", "Small changes hardly show at first. The ice cube only melts at zero degrees, but every degree before that counted too."],
+    [7, "Chapter 2", "Start with who you want to be, not with what you want to get. Each time you do the habit it's a vote for that person."],
+    [5, "Chapter 3", "Every habit goes cue, craving, response, reward. If one is missing it doesn't stick."],
+    [3, "Chapter 4", "You stop noticing habits once they run by themselves. He writes down everything he does in a day and marks each one as good, bad or neutral.\n\nThe train drivers in Japan point at every signal and say it out loud. It looks silly and it cuts mistakes by a lot, because it forces them to see what they'd do without looking. I could do the same before I place an order: say the stop and the size out loud.\n\nThe point is that you can't change something you don't see happening, so the list comes before any plan."],
+    [2, "Chapter 5", "Say when and where you'll do it. \"I'll read at 22:00 in bed\" beats \"I'll read more\"."],
+  ];
+  for (const [daysAgo, position, summary] of chapters) logReading({ bookId: habitsBook, habitId: readHabit, date: ago(daysAgo), position, summary });
+
+  const second = addBook({ title: "The Hitchhiker’s Guide to the Galaxy", author: "Douglas Adams", year: 1979, status: "in_progress" }).id;
+  logReading({ bookId: second, date: ago(12), summary: "The Earth is gone by page thirty, to make room for a bypass." });
+  getDb().update(mediaItems).set({ startedOn: ago(9) }).where(eq(mediaItems.id, habitsBook)).run();
+
+  for (const [title, author] of [
+    ["Deep Work", "Cal Newport"],
+    ["Zen and the Art of Motorcycle Maintenance: An Inquiry into Values", "Robert M. Pirsig"],
+    ["Trading in the Zone", "Mark Douglas"],
+    ["Dune", ""],
+  ]) addBook({ title, author });
+  const read: [title: string, author: string, rating: number | null, take: string, daysAgo: number][] = [
+    ["The Psychology of Money", "Morgan Housel", 5, "Getting rich and staying rich are two different skills.", 20],
+    ["Project Hail Mary", "Andy Weir", 4, "", 48],
+    ["Why We Sleep", "Matthew Walker", null, "", 80],
+  ];
+  for (const [title, author, rating, take, daysAgo] of read) {
+    const { id } = addBook({ title, author, rating, take });
+    updateBook(id, { status: "done" });
+    getDb().update(mediaItems).set({ startedOn: ago(daysAgo + 14), finishedOn: ago(daysAgo) }).where(eq(mediaItems.id, id)).run();
+    if (rating === 5) setCover(id, await cover("#0f3d3e", "#e2dcc8"));
+  }
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */

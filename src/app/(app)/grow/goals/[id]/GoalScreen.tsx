@@ -16,6 +16,7 @@ import { Ring } from "@/components/Ring";
 import { Section } from "@/components/Section";
 import { playPress, pressField } from "@/components/shell/press";
 import { TickMark } from "@/components/Tick";
+import { useReading } from "@/components/Reading";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { dayMonth, relativeDay } from "@/lib/dates";
@@ -37,6 +38,7 @@ const LOG_SHOWN = 5;
 export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Props) {
   const router = useRouter();
   const toast = useToast();
+  const { ask } = useReading();
   const [draft, setDraft] = useState<GoalDraft | null>(null);
   const [allSteps, setAllSteps] = useState(false);
   const sheetKey = useOpenKey(draft !== null);
@@ -65,7 +67,10 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
     playPress(halo.current);
     startTransition(async () => {
       setTicked(true);
-      if (report(await completeTask(taskId))) toast("Task done", { action: { label: "Undo", onClick: async () => void report(await reopenTask(taskId)) } });
+      const result = await completeTask(taskId);
+      if (!result.ok) return void report(result);
+      toast("Task done", { action: { label: "Undo", onClick: async () => void report(await reopenTask(taskId)) } });
+      ask(result.data.reading);
     });
   }
 

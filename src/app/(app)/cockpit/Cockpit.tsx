@@ -7,6 +7,7 @@ import { useCapture } from "@/components/Capture";
 import { playPress, pressField } from "@/components/shell/press";
 import { NewHabitSheet, type HabitDraft } from "@/components/HabitForm";
 import { Sheet } from "@/components/Sheet";
+import { useReading } from "@/components/Reading";
 import { useToast } from "@/components/Toast";
 import { useClock } from "@/components/useClock";
 import { useHabitActions } from "@/components/useHabitActions";
@@ -52,6 +53,7 @@ function grid(rows: ([areas: string, height: "auto" | "1fr"] | false | null)[]):
 export function Cockpit(props: TodayViewData) {
   const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, allDay, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
   const toast = useToast();
+  const { ask } = useReading();
   const capture = useCapture();
   const clock = useClock(now, dayEndHour, today);
   const { spine, glide } = useSpine();
@@ -107,8 +109,9 @@ export function Cockpit(props: TodayViewData) {
         return;
       }
       const result = await completeTask(task.id);
-      if (!result.ok) toast(result.error, { tone: "error" });
-      else if (result.data.nextDate) toast(`Done · next ${shortDate(result.data.nextDate)}`);
+      if (!result.ok) return toast(result.error, { tone: "error" });
+      if (result.data.nextDate) toast(`Done · next ${shortDate(result.data.nextDate)}`);
+      ask(result.data.reading);
     });
   }
 

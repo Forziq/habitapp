@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Field, FieldError, fieldClass } from "@/components/Field";
+import { BookField } from "@/components/Reading";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { TickMark } from "@/components/Tick";
@@ -17,7 +18,7 @@ import type { HabitInput, HabitSummary } from "@/server/services/habits";
 const HABIT_FORM_ID = "habit-form";
 const DEFAULT_REMINDER = "09:00";
 
-export type HabitDraft = Partial<HabitInput>;
+export type HabitDraft = Partial<HabitInput> & { book?: HabitSummary["book"] };
 
 type Props = {
   initial?: HabitDraft;
@@ -35,6 +36,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [schedule, setSchedule] = useState<HabitRule["schedule"]>(initial?.schedule ?? "daily");
   const [weekdays, setWeekdays] = useState(initial?.schedule === "weekdays" ? (initial.weekdays ?? ALL_WEEKDAYS) : ALL_WEEKDAYS);
   const [perWeek, setPerWeek] = useState(String(initial?.perWeek ?? 3));
+  const [bookId, setBookId] = useState(initial?.book?.id ?? null);
   const [reminderOn, setReminderOn] = useState(Boolean(initial?.reminderTime));
   const [reminder, setReminder] = useState(initial?.reminderTime ?? DEFAULT_REMINDER);
   const [healthOn, setHealthOn] = useState(Boolean(initial?.healthMetric));
@@ -78,6 +80,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
       reminderTime: !isQuit && reminderOn && reminder ? reminder : null,
       healthMetric: !isQuit && healthOn ? metric : null,
       healthThreshold: !isQuit && healthOn ? Number(threshold) : null,
+      bookId: isQuit ? null : bookId,
     });
     setSaving(false);
     if (!result.ok) setError(result.error);
@@ -152,6 +155,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
               {reminderOn && <input id="habit-reminder" type="time" aria-label="Reminder time" required value={reminder} onChange={(e) => setReminder(e.target.value)} className={`${fieldClass} mono w-28! shrink-0 appearance-none text-center`} />}
               <Toggle id="habit-reminder-on" label="Reminder on" checked={reminderOn} onChange={setReminderOn} />
             </SwitchRow>
+            <BookField id="habit-book" value={bookId} linked={initial?.book ?? null} note="Doing it asks what you read." onChange={setBookId} />
           </div>
         </>
       )}

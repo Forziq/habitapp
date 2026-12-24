@@ -37,6 +37,7 @@ export default defineConfig({
       HELIUS_API_KEY: "fake-key",
       NEWS_FEED_URL: "http://localhost:3103/ff_calendar_thisweek.json",
       FX_RATES_URL: "http://localhost:3103/fx",
+      BOOKS_URL: "http://localhost:3103/books",
     },
   }],
 });

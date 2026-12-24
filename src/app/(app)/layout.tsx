@@ -3,6 +3,7 @@ import { AiProvider } from "@/components/Ai";
 import { CaptureProvider } from "@/components/Capture";
 import { ClassChangesProvider } from "@/components/ClassChanges";
 import { PageTransition } from "@/components/PageTransition";
+import { ReadingProvider } from "@/components/Reading";
 import { SearchProvider } from "@/components/Search";
 import { AppShell } from "@/components/shell/AppShell";
 import { Sidebar } from "@/components/shell/Sidebar";
@@ -11,7 +12,7 @@ import { ToastProvider } from "@/components/Toast";
 import { getShell } from "@/server/queries";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { today, classChanges, aiReady, ...sidebar } = await getShell();
+  const { today, classChanges, aiReady, books, ...sidebar } = await getShell();
   return (
     <AppShell>
       <ToastProvider>
@@ -19,11 +20,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <ClassChangesProvider changes={classChanges}>
             <AiProvider ready={aiReady}>
               <CaptureProvider>
-                <Sidebar {...sidebar} />
-                <main className="relative desk:pl-(--sidebar)">
-                  <PageTransition>{children}</PageTransition>
-                </main>
-                <TabBar />
+                <ReadingProvider today={today} books={books}>
+                  <Sidebar {...sidebar} />
+                  <main className="relative desk:pl-(--sidebar)">
+                    <PageTransition>{children}</PageTransition>
+                  </main>
+                  <TabBar />
+                </ReadingProvider>
               </CaptureProvider>
             </AiProvider>
           </ClassChangesProvider>

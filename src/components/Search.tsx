@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Inbox, List, Plus, Repeat, Search as SearchIcon, type LucideIcon } from "lucide-react";
+import { BookOpen, CircleCheck, Inbox, List, Plus, Repeat, Search as SearchIcon, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortDate } from "@/lib/dates";
@@ -116,6 +116,8 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
       run: () => open(`/tasks/${task.listId}?task=${task.id}`),
     })),
     ...(results?.lists ?? []).map((item) => ({ key: `list-${item.id}`, group: "Lists", label: item.name, Icon: List, run: () => open(`/tasks/${item.isInbox ? "inbox" : item.id}`) })),
+    ...(results?.books ?? []).map((book) => ({ key: `book-${book.id}`, group: "Books", label: book.title, detail: book.author || undefined, Icon: BookOpen, run: () => open(`/brain/books/${book.id}`) })),
+    ...(results?.reading ?? []).map((entry) => ({ key: `reading-${entry.id}`, group: "What you read", label: entry.text, detail: `${entry.bookTitle} · ${shortDate(entry.date)}`, Icon: BookOpen, run: () => open(`/brain/books/${entry.bookId}`) })),
     ...(text !== ""
       ? [
           {
@@ -162,7 +164,7 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
           data-autofocus
           type="search"
           role="combobox"
-          aria-label="Search habits, tasks and lists, or add a task"
+          aria-label="Search habits, tasks, lists and books, or add a task"
           aria-expanded={options.length > 0}
           aria-controls={id}
           aria-activedescendant={options.length > 0 ? `${id}-${current}` : undefined}

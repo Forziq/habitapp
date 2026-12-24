@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, CalendarDays, HeartPulse, Minus, Pause, Pencil, Play, Plus, SkipForward, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, CalendarDays, HeartPulse, Minus, Pause, Pencil, Play, Plus, SkipForward, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
@@ -11,16 +11,19 @@ import { DaySquare } from "@/components/DaySquare";
 import { DeleteHabitSheet } from "@/components/DeleteHabitSheet";
 import { EditHabitSheet } from "@/components/HabitForm";
 import { IconButton } from "@/components/IconButton";
+import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { useReading } from "@/components/Reading";
 import { Section } from "@/components/Section";
 import { pressField } from "@/components/shell/press";
 import { StatTile } from "@/components/StatTile";
 import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { fullDate, longDate, shortDate, weekdayName } from "@/lib/dates";
+import { fullDate, longDate, relativeDay, shortDate, weekdayName } from "@/lib/dates";
 import { healthGoal } from "@/lib/health";
 import { countStep, dayState, isDone, scheduleLabel, targetLabel, type DayState, type HabitDay } from "@/lib/habits";
+import { BOOK_STATUS_LABELS, type ReadingPrompt } from "@/lib/media";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
 import type { HabitHistory } from "@/server/services/habit-stats";
@@ -33,7 +36,11 @@ import { QuitDetailView } from "./QuitDetailView";
 
 const PHONE_WEEKS = 6;
 
-type Props = { today: string } & HabitHistory;
+type Props = {
+  today: string;
+  /** Days ticked without a summary of its book. */
+  waiting: ReadingPrompt[];
+} & HabitHistory;
 
 type State = Pick<HabitHistory, "habit" | "days" | "weeks">;
 
@@ -55,9 +62,10 @@ export function HabitDetailView(props: Props) {
 const plural = (n: number, thing: string) => (n === 1 ? thing : `${thing}s`);
 
 /** Today's tick, count or timer is the one big thing; the numbers and the history stand under it, or beside it on desktop. */
-function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays, ...server }: Props) {
+function TrackedHabitView({ today, waiting, since, last30, average, timesDone, loggedDays, ...server }: Props) {
   const router = useRouter();
   const toast = useToast();
+  const { ask } = useReading();
   const [{ habit, days, weeks }, apply] = useOptimistic({ habit: server.habit, days: server.days, weeks: server.weeks }, applyLog);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -75,6 +83,7 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
       apply({ date, value, today });
       const result = await setHabitLog(habit.id, date, value);
       if (!result.ok) toast(result.error, { tone: "error" });
+      else ask(result.data);
     });
   }
 
@@ -96,9 +105,11 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
     startTransition(async () => {
       if (!skipped) apply({ date, value, today });
       // A value also takes back a skip.
-      const result: ActionResult = !skipped ? await setHabitLog(habit.id, date, value) : wasSkipped ? { ok: true } : await skipDay(habit.id, date, true);
+      const logged = skipped ? null : await setHabitLog(habit.id, date, value);
+      const result: ActionResult = logged ?? (wasSkipped ? { ok: true } : await skipDay(habit.id, date, true));
       const noted = result.ok && note !== (before?.note ?? "") ? await setCheckinNote(habit.id, date, note) : result;
       if (!noted.ok) toast(noted.error, { tone: "error" });
+      else if (logged?.ok) ask(logged.data);
     });
   }
 
@@ -175,6 +186,15 @@ function TrackedHabitView({ today, since, last30, average, timesDone, loggedDays
             )}
           </div>
           <NoteField key={habit.noteToday} habit={habit} today={today} />
+          {habit.book && (
+            <Section label="Book">
+              <ListGroup label="Book">
+                <ListRow leading={<BookOpen aria-hidden strokeWidth={1.8} className="size-5 text-ink-2" />} title={habit.book.title} subtitle={BOOK_STATUS_LABELS[habit.book.status]} href={`/brain/books/${habit.book.id}`} />
+                {waiting.map((prompt) => <ListRow key={prompt.date} title="Add what you read" subtitle={relativeDay(prompt.date, today)} onClick={() => ask(prompt)} disclosure />)}
+                {habit.book.status === "done" && <ListRow title={<span className="text-accent">Pick the next one</span>} onClick={() => setEditing(true)} />}
+              </ListGroup>
+            </Section>
+          )}
           <div className="max-desk:order-1">
             <Section label="Details">
               <dl className="glass flex flex-col divide-y divide-line rounded-panel px-5 py-2">

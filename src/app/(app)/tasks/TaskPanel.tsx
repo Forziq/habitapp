@@ -121,6 +121,7 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
         </div>
       )}
       <TaskFields
+        book={task.book}
         draft={draft}
         onChange={change}
         lists={lists}
