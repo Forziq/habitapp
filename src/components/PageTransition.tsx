@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { isFullScreen } from "./shell/places";
+import { isAlone, isFullScreen } from "./shell/places";
 import { useEffect, useState, type ReactNode } from "react";
 import { isToday } from "./shell/AppShell";
 
@@ -51,7 +51,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
       >
         {/* The spine: Today draws its own, which its ticks travel along. */}
         {!isToday(pathname) && !fullScreen && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
-        <div className="desk:max-w-280">{children}</div>
+        <div className={`desk:max-w-280 ${isAlone(pathname) ? "mx-auto" : ""}`}>{children}</div>
       </div>
     </div>
   );

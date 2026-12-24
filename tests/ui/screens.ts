@@ -87,6 +87,27 @@ async function reviewStep(page: Page, heading?: RegExp) {
   }
 }
 
+/** On to a card, once its figure has counted up. */
+async function wrappedCard(page: Page, heading?: RegExp) {
+  await reviewStep(page, heading);
+  await expect(page.locator("[data-counting]")).toHaveCount(0);
+}
+
+/** The cards that each look different, and a year without any. In January the demo's year is a thin one: a card that isn't there leaves the last one open. */
+const wrappedScreens: ScreenEntry[] = [
+  { id: "wrapped", path: "/grow/wrapped", signedIn: true },
+  { id: "wrapped-best-month", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /best month/) },
+  { id: "wrapped-streak", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /longest streak/) },
+  { id: "wrapped-goals", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /aimed for/) },
+  { id: "wrapped-trading", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /trading came to/) },
+  { id: "wrapped-money", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /came in and went out/) },
+  { id: "wrapped-media", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /liked best/) },
+  { id: "wrapped-lessons", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page, /learned/) },
+  { id: "wrapped-rings", path: "/grow/wrapped", signedIn: true, open: (page) => wrappedCard(page) },
+  { id: "wrapped-month", path: `/grow/wrapped/${monthToReview(reviewedDay)}`, signedIn: true },
+  { id: "wrapped-empty", path: "/grow/wrapped/2020", signedIn: true },
+];
+
 const openBrokenRules = (page: Page) => openDialog(page, "What broken rules cost", click(page, "button", /^What broken rules cost/));
 
 /** One of the ways to look at where the result comes from. */
@@ -394,6 +415,7 @@ export const screens: ScreenEntry[] = [
   { id: "review-month", path: MONTH_REVIEW, signedIn: true },
   { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
   { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  ...wrappedScreens,
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
@@ -921,6 +943,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "review-month", path: MONTH_REVIEW, signedIn: true },
   { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
   { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  ...wrappedScreens,
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },

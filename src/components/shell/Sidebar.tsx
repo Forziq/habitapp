@@ -10,7 +10,7 @@ import { updateSettings } from "@/server/actions/settings";
 import type { TradingSide } from "@/lib/trading";
 import type { ListItem } from "@/server/services/lists";
 import { BrainIcon, GrowIcon, LayersMark, TodayIcon, TrackIcon } from "./icons";
-import { BRAIN_PLACES, GROW_PLACES, placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
+import { BRAIN_PLACES, GROW_PLACES, isAlone, placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
 import { pressField } from "./press";
 
 type Props = {
@@ -47,6 +47,7 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
     ...lists.filter((list) => !list.isInbox).map((list) => ({ href: `/tasks/${list.id}`, label: list.name, count: list.openCount })),
   ];
 
+  if (isAlone(pathname)) return null;
   return (
     <div className="glass scroll-quiet fixed inset-y-0 left-0 z-40 hidden w-(--sidebar) flex-col gap-6 border-y-0! border-l-0! px-4 py-7 wide:overflow-y-auto max-wide:px-2.5 desk:flex">
       <p className="flex h-10 shrink-0 items-center gap-2.5 px-3 text-[1.0625rem] font-semibold tracking-[-0.02em] max-wide:justify-center max-wide:px-0">
@@ -82,7 +83,7 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
         {space === "grow" && (
           <div className="ml-6.5 mt-0.5 flex flex-col gap-0.5 border-l border-edge pl-3 max-wide:hidden">
             {GROW_PLACES.map(({ href, label, Icon }) => (
-              <Place key={href} href={href} label={label} current={pathname.startsWith("/grow/reviews") === (href === "/grow/reviews")} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
+              <Place key={href} href={href} label={label} current={href === (pathname.startsWith("/grow/reviews") ? "/grow/reviews" : "/grow")} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
             ))}
           </div>
         )}

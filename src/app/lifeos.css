@@ -104,6 +104,8 @@
 @media (min-width: 1280px) {
   :root { --sidebar: 248px; }
 }
+/* Wrapped has the whole window. */
+.lifeos[data-alone] { --sidebar: 0px; }
 
 .lifeos { position: relative; isolation: isolate; min-height: 100dvh; }
 .lifeos[data-today] { --blob-indigo: light-dark(rgb(99 102 241 / 0.34), rgb(79 70 229 / 0.36)); }

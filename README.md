@@ -32,6 +32,7 @@ Screenshots coming soon.
 - Solana trades in the same journal: give it a wallet's public address and it works out every Pump.fun and PumpSwap position from the chain, with fees, results in SOL and euro, and your notes kept through every rebuild
 - Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts, with the pace to keep and the month's goal on Today
 - Weekly and monthly reviews from what you logged: habits, tasks, trading, money, sleep and energy, patterns found by plain rules, then a day for next week's tasks or one thing to change
+- Wrapped: a year from December on, or any month, as a few full-screen cards with one figure each: best month, longest streak, workouts, goals, trading, money by list, best rated titles and lessons
 - Films, shows, books and games: a backlog, what you're at, and stars and one line for what's done. Details and covers from Wikipedia, TVmaze and Open Library, no keys needed
 - Books with a reading log: a habit or task can be about a book, and each tick then asks what you read and keeps your words with it, where search and Claude can find them
 - People: who someone is, facts, birthdays (on Today three days before) and gift ideas. Search finds them by any word, its other endings, a typo or a group's other names, and Claude can ask several ways at once

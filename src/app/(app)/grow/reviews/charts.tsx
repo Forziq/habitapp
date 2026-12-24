@@ -77,6 +77,20 @@ export function WeekBars({ days, today }: { days: HabitsPart["days"]; today: str
 
 const SHADES = ["", "bg-ink/18 text-ink", "bg-ink/38 text-ink", "bg-ink/64 text-ground", "bg-ink text-ground"];
 
+/** How dark a day is: the more of its habits were done, the darker. */
+export const shadeOf = ({ done, due }: { done: number; due: number }) => SHADES[done === 0 || due === 0 ? 0 : Math.max(1, Math.floor((done / due) * 4))];
+
+export function HeatKey() {
+  return (
+    <p aria-hidden className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-2">
+      None
+      <span className="size-3 rounded-[3px] inset-ring inset-ring-line" />
+      {SHADES.slice(1).map((one) => <span key={one} className={`size-3 rounded-[3px] ${one}`} />)}
+      All
+    </p>
+  );
+}
+
 /** The month as a calendar: the darker a day, the more of its habits were done. */
 export function MonthHeat({ days, today, weekStart }: { days: HabitsPart["days"]; today: string; weekStart: WeekStart }) {
   const known = days.filter((day) => day.due > 0);
@@ -85,7 +99,6 @@ export function MonthHeat({ days, today, weekStart }: { days: HabitsPart["days"]
   const start = startOfWeek(first, weekStart);
   const week = Array.from({ length: 7 }, (_, index) => addDays(start, index));
   const lead = week.filter((date) => date < first).length;
-  const shade = ({ done, due }: { done: number; due: number }) => SHADES[done === 0 || due === 0 ? 0 : Math.max(1, Math.floor((done / due) * 4))];
   return (
     <div>
       <div role="img" aria-label={`Habits by day: all of them on ${full} of ${counted(known.length, "day")}`} className="mx-auto grid max-w-92 grid-cols-7 gap-1.5">
@@ -96,18 +109,13 @@ export function MonthHeat({ days, today, weekStart }: { days: HabitsPart["days"]
             aria-hidden
             title={day.due > 0 ? `${shortDate(day.date)}: ${day.done} of ${day.due}` : undefined}
             style={index === 0 ? ({ gridColumnStart: lead + 1 } as CSSProperties) : undefined}
-            className={`mono grid aspect-square place-items-center rounded-lg text-xs ${day.date > today ? "border border-dashed border-ink-3 text-ink-2" : shade(day) || "text-ink-2 inset-ring inset-ring-line"} ${day.date === today ? "outline-2 outline-accent" : ""}`}
+            className={`mono grid aspect-square place-items-center rounded-lg text-xs ${day.date > today ? "border border-dashed border-ink-3 text-ink-2" : shadeOf(day) || "text-ink-2 inset-ring inset-ring-line"} ${day.date === today ? "outline-2 outline-accent" : ""}`}
           >
             {Number(day.date.slice(8))}
           </span>
         ))}
       </div>
-      <p aria-hidden className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-2">
-        None
-        <span className="size-3 rounded-[3px] inset-ring inset-ring-line" />
-        {SHADES.slice(1).map((one) => <span key={one} className={`size-3 rounded-[3px] ${one}`} />)}
-        All
-      </p>
+      <HeatKey />
     </div>
   );
 }

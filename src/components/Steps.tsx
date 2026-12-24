@@ -66,7 +66,7 @@ export function Steps({ label, closeHref, steps, canSkip = false, finish, save, 
         <p className="eyebrow text-ink-2!">{label} · {step + 1} of {steps.length}</p>
         <IconButton label="Close" href={closeHref} icon={<X aria-hidden strokeWidth={1.8} className="size-5" />} />
       </header>
-      <Thread step={step} names={steps.map(({ name }) => name)} />
+      <Thread step={step} names={steps.map(({ name }) => name)} className="desk:hidden" />
       <div className="flex flex-1 flex-col gap-5 desk:grid desk:grid-cols-[220px_minmax(0,1fr)] desk:content-start desk:gap-8">
         <ol aria-label="Steps" className="flex flex-col max-desk:hidden">
           {steps.map(({ name }, index) => (
@@ -101,10 +101,10 @@ function StepNode({ state }: { state: "done" | "current" | "next" }) {
   return <span aria-hidden className={`relative size-[15px] shrink-0 rounded-full transition-colors duration-base ${look}`} />;
 }
 
-/** Phone: the steps as nodes on one thread, which fills on the way. */
-function Thread({ step, names }: { step: number; names: string[] }) {
+/** The steps as nodes on one thread, which fills on the way. */
+export function Thread({ step, names, className = "" }: { step: number; names: string[]; className?: string }) {
   return (
-    <div aria-hidden className="relative flex h-5 items-center justify-between desk:hidden">
+    <div aria-hidden className={`relative flex h-5 items-center justify-between ${className}`}>
       <span className="absolute inset-x-1 top-1/2 h-px bg-edge" />
       <span className="absolute inset-x-1 top-1/2 h-px origin-left bg-ink transition-transform duration-(--page) ease-calm" style={{ transform: `scaleX(${names.length > 1 ? step / (names.length - 1) : 1})` }} />
       {names.map((name, index) => <StepNode key={name} state={index < step ? "done" : index === step ? "current" : "next"} />)}

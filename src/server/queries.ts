@@ -62,6 +62,7 @@ import { listTemplates as listTradeTemplates, recentImports } from "@/server/ser
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays } from "@/server/services/trading-days";
+import { getWrapped, wrappedYears } from "@/server/services/wrapped";
 
 /** Before any trade: the "All" range. */
 const EVERYTHING_FROM = "2000-01-01";
@@ -190,7 +191,7 @@ export type BodyViewData = Awaited<ReturnType<typeof getBodyView>>;
 /** Every goal, what a new one can be filled from, and which review is waiting. */
 export async function getGoalsView() {
   const { today } = await getAppContext();
-  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)) };
+  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)), years: wrappedYears() };
 }
 
 export async function getReviewsView() {
@@ -207,6 +208,12 @@ export async function getWeekReview(date: string) {
 export async function getMonthReview(month: string) {
   await requireUser();
   return orNull(() => monthReview(month));
+}
+
+/** A year or a month, or the latest year. null: there is no such one, or it hasn't come yet. */
+export async function getWrappedView(period?: string) {
+  await requireUser();
+  return orNull(() => getWrapped(period));
 }
 
 function orNull<T>(read: () => T): T | null {

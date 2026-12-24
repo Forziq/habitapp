@@ -1,4 +1,4 @@
-import { Award, Bookmark, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, Lightbulb, ListChecks, Moon, Repeat, Sparkle, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Award, Bookmark, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, Lightbulb, ListChecks, Moon, Orbit, Repeat, Sparkle, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
@@ -29,11 +29,15 @@ export const BRAIN_PLACES: { href: string; label: string; roots: string[]; Icon:
 export const GROW_PLACES: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/grow", label: "Goals", Icon: Target },
   { href: "/grow/reviews", label: "Reviews", Icon: CalendarCheck },
+  { href: "/grow/wrapped", label: "Wrapped", Icon: Orbit },
 ];
+
+/** Wrapped has the whole window, on desktop too: no sidebar either. */
+export const isAlone = (pathname: string): boolean => pathname.startsWith("/grow/wrapped");
 
 /** Pages with the whole screen to themselves: their own buttons stand where the tabs would. */
 export function isFullScreen(pathname: string): boolean {
-  return pathname === "/wind-down" || /^\/grow\/reviews\/.+\/go$/.test(pathname);
+  return isAlone(pathname) || pathname === "/wind-down" || /^\/grow\/reviews\/.+\/go$/.test(pathname);
 }
 
 /** Where a place opens. Trading has two pages, and opens on the one that was open last. */

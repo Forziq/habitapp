@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, ChevronRight, Plus } from "lucide-react";
+import { CalendarCheck, ChevronRight, Orbit, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
@@ -13,6 +13,7 @@ import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { dayMonth, monthName } from "@/lib/dates";
 import { goalAmount, goalFigure, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
+import { wrappedHref } from "@/lib/wrapped";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
 import type { ReviewsDue } from "@/server/services/reviews";
 import { GrowIcon } from "@/components/shell/icons";
@@ -22,8 +23,8 @@ import { GoalMeter, goalHref, GoalRow } from "./parts";
 const EARLIER_SHOWN = 5;
 
 /** Grow: this month's goal big, then the year's, then what is to come and what is over. */
-export function GrowScreen({ today, goals, choices, due, aim }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string }) {
-  const [adding, setAdding] = useState<string | null>(null);
+export function GrowScreen({ today, goals, choices, due, aim, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
+  const [adding, setAdding] = useState<string | null>(add);
   const [allEarlier, setAllEarlier] = useState(false);
   const sheetKey = useOpenKey(adding !== null);
   const month = today.slice(0, 7);
@@ -51,6 +52,7 @@ export function GrowScreen({ today, goals, choices, due, aim }: { today: string;
             <Button onClick={() => setAdding(month)}>{plus}Add a goal</Button>
           </EmptyState>
           <ReviewsDoor due={due} aim={aim} today={today} />
+          <WrappedDoor years={years} today={today} />
         </>
       ) : (
         <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
@@ -76,6 +78,7 @@ export function GrowScreen({ today, goals, choices, due, aim }: { today: string;
                 {!allEarlier && earlier.length > EARLIER_SHOWN && <Button variant="ghost" size="small" onClick={() => setAllEarlier(true)} className="self-start">Show all <span className="mono">{earlier.length}</span></Button>}
               </Section>
             )}
+            <WrappedDoor years={years} today={today} />
           </div>
         </div>
       )}
@@ -98,6 +101,27 @@ function ReviewsDoor({ due: { week, month }, aim, today }: { due: ReviewsDue; ai
           subtitle={waiting.length === 0 ? "All done" : `Waiting: ${waiting.join(", ")}`}
         />
         {aim && <ListRow title={aim} subtitle={`One thing to change in ${monthName(today.slice(0, 7), today)}`} />}
+      </ListGroup>
+    </Section>
+  );
+}
+
+/** The years to look back on. */
+function WrappedDoor({ years, today }: { years: string[]; today: string }) {
+  if (years.length === 0) return null;
+  return (
+    <Section label="Wrapped">
+      <ListGroup label="Wrapped">
+        {years.map((year) => (
+          <ListRow
+            key={year}
+            tall
+            href={wrappedHref(year)}
+            leading={<span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Orbit aria-hidden strokeWidth={1.8} className="size-5" /></span>}
+            title={<>Your <span className="mono">{year}</span></>}
+            subtitle={today.startsWith(year) ? "The year so far, a card at a time" : "The year, a card at a time"}
+          />
+        ))}
       </ListGroup>
     </Section>
   );

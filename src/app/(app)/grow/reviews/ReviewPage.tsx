@@ -1,4 +1,4 @@
-import { Quote } from "lucide-react";
+import { Orbit, Quote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { monthName } from "@/lib/dates";
 import { reviewHref } from "@/lib/reviews";
+import { wrappedHref } from "@/lib/wrapped";
 import type { HabitsPart, MonthReview, SavedReview, WeekReview } from "@/server/services/reviews";
 import { MakeLesson } from "../../brain/NoteSheet";
 import { RecordLinks } from "../../brain/RecordLinks";
@@ -34,6 +35,7 @@ export function MonthPage({ review }: { review: MonthReview }) {
   const sections = monthSections(review);
   return (
     <ReviewLayout
+      wrappedHref={wrappedHref(month)}
       title={monthName(month, today)}
       goHref={`${reviewHref("month", month)}/go`}
       saved={saved}
@@ -45,8 +47,10 @@ export function MonthPage({ review }: { review: MonthReview }) {
 }
 
 /** The one big figure with the habits under it, then a panel for each other part, in two columns on desktop. */
-function ReviewLayout({ title, goHref, saved, hero, sections, habits }: {
+function ReviewLayout({ title, wrappedHref, goHref, saved, hero, sections, habits }: {
   title: string;
+  /** The month again, in a few cards. */
+  wrappedHref?: string;
   goHref: string;
   saved: SavedReview | null;
   hero: { figure: string; words: string; change?: string };
@@ -75,7 +79,10 @@ function ReviewLayout({ title, goHref, saved, hero, sections, habits }: {
             <p className="figure-xl tracking-[-0.03em]">{hero.figure}</p>
             <p className="mt-1 text-sm text-ink-2">{hero.words}{hero.change && `, ${hero.change.charAt(0).toLowerCase()}${hero.change.slice(1)}`}</p>
           </div>
-          <Button href={goHref} variant={saved ? "quiet" : "primary"} className="self-start">{saved ? "Go through it again" : "Go through it"}</Button>
+          <div className="flex flex-wrap gap-2.5">
+            <Button href={goHref} variant={saved ? "quiet" : "primary"}>{saved ? "Go through it again" : "Go through it"}</Button>
+            {wrappedHref && <Button href={wrappedHref} variant="quiet"><Orbit aria-hidden strokeWidth={1.8} className="size-4.5" />Wrapped</Button>}
+          </div>
           {own?.chart}
         </div>
         {own?.body}
