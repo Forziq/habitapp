@@ -54,6 +54,14 @@ export const env = {
     const url = process.env.NEWS_FEED_URL?.trim() || "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
     return url === "off" ? null : url;
   },
+  /** Open Library, for a book's details and cover. "off": they're typed in. Only the tests point these two somewhere else. */
+  get booksUrl(): string | null {
+    const url = process.env.BOOKS_URL?.trim() || "https://openlibrary.org";
+    return url === "off" ? null : url;
+  },
+  get bookCoversUrl(): string {
+    return process.env.BOOKS_URL?.trim() || "https://covers.openlibrary.org";
+  },
   /** Daily exchange rates for the position size calculator. Only the tests point this somewhere else. */
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";

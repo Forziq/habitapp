@@ -6,6 +6,8 @@ import { addDays, daysBetween } from "@/lib/day";
 import { ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
+import type { BookRef } from "@/lib/media";
+import { bookRefs, requireLinkable } from "./books";
 import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
@@ -44,6 +46,8 @@ export type TaskItem = {
   classModule: string | null;
   /** A split is queued for Claude. */
   splitQueued: boolean;
+  /** The book it's about: completing it asks what was read. */
+  book: BookRef | null;
 };
 
 export type AssignmentItem = { task: TaskItem; daysLeft: number };
@@ -125,6 +129,7 @@ export const taskFields = z.object({
     .max(100)
     .nullable()
     .describe("For an assignment: the class module it's for, its code (as in list_classes) or its title when it has no code."),
+  bookId: id.nullable().describe("The book it's about (from list_media), or null for none. Completing the task then asks what he read, and the answer is kept with the book. The next one of a repeating task takes it over."),
 });
 export const taskCreateInput = taskFields.partial().required({ title: true });
 export const taskUpdateInput = taskFields.partial();
@@ -133,13 +138,13 @@ export const quickAddText = z.string().trim().min(1, "Give the task a title.").m
 
 export type TaskInput = z.input<typeof taskCreateInput>;
 export type TaskPatch = z.input<typeof taskUpdateInput>;
-/** What a task shares with its series. Energy and the assignment fields are the task's own. */
-type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks" | "energy" | "isAssignment" | "classModule">;
-type TaskOwn = { energy: Energy | null; isAssignment: boolean; classModule: string | null };
+/** What a task shares with its series. Energy, the assignment fields and the book are the task's own. */
+type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks" | "energy" | "isAssignment" | "classModule" | "bookId">;
+type TaskOwn = { energy: Energy | null; isAssignment: boolean; classModule: string | null; mediaId: number | null };
 
 /** An assignment's module only means something while it's an assignment. */
-function ownValues({ energy, isAssignment, classModule }: TaskOwn): TaskOwn {
-  return { energy, isAssignment, classModule: isAssignment ? classModule || null : null };
+function ownValues({ energy, isAssignment, classModule, mediaId }: TaskOwn): TaskOwn {
+  return { energy, isAssignment, classModule: isAssignment ? classModule || null : null, mediaId };
 }
 
 /** A task without energy waits for Claude to tag it. */
@@ -185,9 +190,10 @@ const taskColumns = {
   energy: tasks.energy,
   isAssignment: tasks.isAssignment,
   classModule: tasks.classModule,
+  mediaId: tasks.mediaId,
 };
 
-type TaskRow = { completedAt: Date | null } & Omit<TaskItem, "completed" | "subtasks" | "splitQueued">;
+type TaskRow = { completedAt: Date | null; mediaId: number | null } & Omit<TaskItem, "completed" | "subtasks" | "splitQueued" | "book">;
 
 function toItems(rows: TaskRow[]): TaskItem[] {
   if (rows.length === 0) return [];
@@ -202,11 +208,13 @@ function toItems(rows: TaskRow[]): TaskItem[] {
     steps.set(taskId, [...(steps.get(taskId) ?? []), { id: stepId, title, done }]);
   }
   const splitting = targetsWithOpenJob("split_task", "tasks", rows.map((row) => row.id));
-  return rows.map(({ completedAt, ...rest }) => ({
+  const books = bookRefs(rows.map((row) => row.mediaId));
+  return rows.map(({ completedAt, mediaId, ...rest }) => ({
     ...rest,
     completed: completedAt !== null,
     subtasks: steps.get(rest.id) ?? [],
     splitQueued: splitting.has(rest.id),
+    book: (mediaId !== null && books.get(mediaId)) || null,
   }));
 }
 
@@ -392,8 +400,9 @@ export function taskView(view: TaskView, today: string): { title: string; tasks:
 }
 
 export function createTask(input: TaskInput): TaskItem {
-  const { recurrence = null, subtasks: steps = [], energy = null, isAssignment = false, classModule = null, ...given } = defined(parseInput(taskCreateInput, input));
-  const own = ownValues({ energy, isAssignment, classModule });
+  const { recurrence = null, subtasks: steps = [], energy = null, isAssignment = false, classModule = null, bookId = null, ...given } = defined(parseInput(taskCreateInput, input));
+  if (bookId !== null) requireLinkable(bookId);
+  const own = ownValues({ energy, isAssignment, classModule, mediaId: bookId });
   if (recurrence) given.dueDate ??= firstOccurrence(recurrence, currentDay());
   const values = checkDue(
     {
@@ -457,12 +466,13 @@ export function createTasks(inputs: TaskInput[]): TaskItem[] {
  * always this task's own, and the next one starts from it.
  */
 export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope): TaskItem {
-  const { recurrence, subtasks: steps, energy, isAssignment, classModule, ...changes } = defined(parseInput(taskUpdateInput, patch));
-  const ownGiven = energy !== undefined || isAssignment !== undefined || classModule !== undefined;
+  const { recurrence, subtasks: steps, energy, isAssignment, classModule, bookId, ...changes } = defined(parseInput(taskUpdateInput, patch));
+  const ownGiven = energy !== undefined || isAssignment !== undefined || classModule !== undefined || bookId !== undefined;
   if (Object.keys(changes).length === 0 && recurrence === undefined && steps === undefined && !ownGiven) throw invalid("Nothing to change.");
 
   const task = requireTask(taskId);
   const series = task.seriesId === null ? null : getSeries(task.seriesId);
+  if (bookId !== undefined && bookId !== null && bookId !== task.mediaId) requireLinkable(bookId);
   const newRule = recurrence !== undefined && !sameRule(recurrence, series?.rule ?? null) ? recurrence : undefined;
   const forward = series !== null && (scope === "future" || newRule !== undefined);
   if (newRule !== undefined && series && scope === "this") throw invalid("A new repeat rule also changes the ones after this.");
@@ -479,6 +489,7 @@ export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope):
     energy: energy === undefined ? task.energy : energy,
     isAssignment: isAssignment ?? task.isAssignment,
     classModule: classModule === undefined ? task.classModule : classModule,
+    mediaId: bookId === undefined ? task.mediaId : bookId,
   });
 
   return getDb().transaction((tx) => {

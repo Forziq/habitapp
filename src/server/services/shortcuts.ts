@@ -3,7 +3,9 @@ import { relativeDay, shortDate } from "@/lib/dates";
 import { momentOf } from "@/lib/schedule";
 import { invalid, notFound, parseInput } from "./errors";
 import { classesBetween } from "./classes";
-import { listHabits, MAX_LOG_VALUE, logRow, setHabitLog, type HabitSummary } from "./habits";
+import type { ReadingPrompt } from "@/lib/media";
+import { listHabits, MAX_LOG_VALUE, logRow, type HabitSummary } from "./habits";
+import { logHabit } from "./reading";
 import { currentClock } from "./settings";
 import type { TaskItem } from "./tasks";
 import { getToday } from "./today";
@@ -82,7 +84,7 @@ export function findHabitByName(name: string, habits: HabitSummary[]): HabitSumm
   throw notFound(`No habit called “${name.trim()}”.`);
 }
 
-export type NamedLog = { habit: HabitSummary; date: string; value: number; text: string };
+export type NamedLog = { habit: HabitSummary; date: string; value: number; text: string; reading: ReadingPrompt | null };
 
 /**
  * Logs a habit found by name. A tick habit is done; a count habit goes up by amount (1 if left
@@ -96,8 +98,8 @@ export function logHabitByName(name: string, amount: number | undefined, date: s
   let value = 1;
   if (habit.type === "count") value = before + (amount ?? 1);
   else if (habit.type === "duration") value = amount === undefined ? Math.max(before, habit.target) : before + amount;
-  const updated = setHabitLog(habit.id, date, Math.min(value, MAX_LOG_VALUE));
-  return { habit: updated, date, value: Math.min(value, MAX_LOG_VALUE), text: loggedSentence(updated, date, today, habit.type === "check" && before > 0) };
+  const { habit: updated, reading } = logHabit(habit.id, date, Math.min(value, MAX_LOG_VALUE));
+  return { habit: updated, date, value: Math.min(value, MAX_LOG_VALUE), text: loggedSentence(updated, date, today, habit.type === "check" && before > 0), reading };
 }
 
 function loggedSentence(h: HabitSummary, date: string, today: string, alreadyDone: boolean): string {

@@ -9,8 +9,8 @@ export const LINK_SECONDS = 10 * 60;
 export const VARIANTS = ["thumb", "full"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
-const KEY_RE = /^(trade|capture|money)\/[0-9a-f-]{36}$/;
-export type MediaKind = "trade" | "capture" | "money";
+const KEY_RE = /^(trade|capture|money|cover)\/[0-9a-f-]{36}$/;
+export type MediaKind = "trade" | "capture" | "money" | "cover";
 
 export function isMediaKey(key: string): boolean {
   return KEY_RE.test(key);

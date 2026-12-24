@@ -1,6 +1,8 @@
 "use server";
 
+import type { ReadingPrompt } from "@/lib/media";
 import * as habits from "@/server/services/habits";
+import { logHabit, stopHabitTimer } from "@/server/services/reading";
 import { runService, runServiceFor, type ActionResult } from "./result";
 
 /** Returns the new habit's id, so the screen can offer Undo. */
@@ -24,8 +26,9 @@ export async function reorderHabits(ids: number[]): Promise<ActionResult> {
   return runService(() => habits.reorderHabits(ids));
 }
 
-export async function setHabitLog(habitId: number, date: string, value: number): Promise<ActionResult> {
-  return runService(() => habits.setHabitLog(habitId, date, value));
+/** Returns what to ask about its book, when this got the day done. */
+export async function setHabitLog(habitId: number, date: string, value: number): Promise<ActionResult<ReadingPrompt | null>> {
+  return runServiceFor(() => logHabit(habitId, date, value).reading);
 }
 
 export async function skipDay(habitId: number, date: string, skipped: boolean): Promise<ActionResult> {
@@ -44,9 +47,12 @@ export async function startTimer(habitId: number): Promise<ActionResult> {
   return runService(() => habits.startTimer(habitId));
 }
 
-/** Returns the minutes added. */
-export async function stopTimer(habitId: number, save = true): Promise<ActionResult<number>> {
-  return runServiceFor(() => habits.stopTimer(habitId, save).minutes);
+/** Returns the minutes added, and what to ask about its book when they got the day done. */
+export async function stopTimer(habitId: number, save = true): Promise<ActionResult<{ minutes: number; reading: ReadingPrompt | null }>> {
+  return runServiceFor(() => {
+    const { minutes, reading } = stopHabitTimer(habitId, save);
+    return { minutes, reading };
+  });
 }
 
 export async function logSlip(habitId: number, input: { at?: string; note?: string }): Promise<ActionResult> {

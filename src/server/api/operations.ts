@@ -32,6 +32,7 @@ import { bodyWeek } from "@/server/services/body";
 import * as goals from "@/server/services/goals";
 import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
+import * as books from "@/server/services/books";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
@@ -55,7 +56,9 @@ import { bandOf, formatPercent } from "@/lib/grades";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
+import { MEDIA_STATUSES, WAITING_DAYS, type ReadingPrompt } from "@/lib/media";
 import * as lists from "@/server/services/lists";
+import * as reading from "@/server/services/reading";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, requireClaudeAccess, settingsFields, settingsInput } from "@/server/services/settings";
 import type { SolanaDetail } from "@/server/services/solana-positions";
@@ -139,6 +142,21 @@ function describeIssue(issue: z.core.$ZodIssue): string {
   return issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message;
 }
 
+const bookRef = z.object({ id, title: z.string(), status: z.enum(MEDIA_STATUSES) }).nullable();
+
+/** Goes with everything that can get a linked habit or task done. */
+const readingAsk = z
+  .object({
+    book: z.object({ id, title: z.string() }),
+    date: calendarDate,
+    from: z.string(),
+    habitId: id.nullable(),
+    taskId: id.nullable(),
+    entry: z.object({ summary: z.string(), position: z.string() }).nullable().describe("What he wrote for it before."),
+  })
+  .nullable()
+  .describe("Set when this got something done that is about a book. Ask Egor what he read, then save his answer with log_reading: its bookId, date and habitId or taskId.") satisfies z.ZodType<ReadingPrompt | null>;
+
 const habitOutput = z.object({
   id,
   name: z.string(),
@@ -179,6 +197,7 @@ const habitOutput = z.object({
   timerStartedAt: z.string().nullable().describe("When the running timer started (ISO 8601), or null."),
   lastSlipDate: calendarDate.nullable().describe("The day of the latest slip."),
   slips: z.number().int(),
+  book: bookRef.describe("The book it's about: doing the habit asks what he read."),
 }) satisfies z.ZodType<habits.HabitSummary>;
 
 const slipOutput = z.object({ id, at: z.string(), date: calendarDate, note: z.string() }) satisfies z.ZodType<habits.SlipItem>;
@@ -200,7 +219,33 @@ const taskOutput = z.object({
   isAssignment: z.boolean(),
   classModule: z.string().nullable().describe("For an assignment: the class module's code, or its title."),
   splitQueued: z.boolean().describe("Egor asked Claude to split it: see list_ai_queue."),
+  book: bookRef.describe("The book it's about: completing the task asks what he read."),
 }) satisfies z.ZodType<tasks.TaskItem>;
+
+const bookOutput = z.object({
+  id,
+  title: z.string(),
+  author: z.string(),
+  year: z.number().int().nullable(),
+  status: z.enum(MEDIA_STATUSES).describe("backlog: to read. in_progress: reading it. done: read."),
+  rating: z.number().int().nullable(),
+  take: z.string().describe("Egor's one line about it."),
+  startedOn: calendarDate.nullable(),
+  finishedOn: calendarDate.nullable(),
+  daysRead: z.number().int().describe("Days with a summary."),
+  lastRead: calendarDate.nullable(),
+  position: z.string().describe("The last place he noted, e.g. Chapter 7."),
+});
+
+const readingOutput = z.object({
+  id,
+  bookId: id,
+  bookTitle: z.string(),
+  date: calendarDate,
+  summary: z.string().describe("What he read, in his own words."),
+  position: z.string(),
+  from: z.string().nullable().describe("The habit or task that was ticked, or null when it was added by hand."),
+}) satisfies z.ZodType<reading.ReadingEntry>;
 
 const templateOutput = z.object({ id, name: z.string(), tasks: z.array(blueprint) }) satisfies z.ZodType<TemplateItem>;
 
@@ -959,7 +1004,7 @@ export const operations: Operation[] = [
   operation({
     name: "search",
     title: "Search",
-    description: "Find active habits, open tasks (title and notes) and lists that contain some text. At most 8 of each.",
+    description: "Find active habits, open tasks (title and notes) and lists that contain some text. At most 8 of each. For what Egor wrote about his books, use get_reading_log.",
     method: "GET",
     path: "/search",
     input: z.strictObject({ q: z.string().trim().min(1).max(200).describe("Text to look for, upper or lower case.") }),
@@ -968,7 +1013,10 @@ export const operations: Operation[] = [
       tasks: z.array(z.object({ id, title: z.string(), listId: id, listName: z.string(), dueDate: z.string().nullable() })),
       lists: z.array(z.object({ id, name: z.string(), isInbox: z.boolean() })),
     }),
-    run: ({ q }) => search(q),
+    run: ({ q }) => {
+      const { habits, tasks, lists } = search(q);
+      return { habits, tasks, lists };
+    },
   }),
   operation({
     name: "list_habits",
@@ -1065,9 +1113,9 @@ export const operations: Operation[] = [
       date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
       value: habits.habitLogValue,
     }),
-    output: z.object({ habit: habitOutput, date: calendarDate, value: z.number().int() }),
+    output: z.object({ habit: habitOutput, date: calendarDate, value: z.number().int(), reading: readingAsk }),
     run: ({ id: habitId, date = currentDay(), value }) => ({
-      habit: habits.setHabitLog(habitId, date, value),
+      ...reading.logHabit(habitId, date, value),
       date,
       value,
     }),
@@ -1091,7 +1139,7 @@ export const operations: Operation[] = [
       amount: z.number().int().min(1).max(10_000).optional().describe("How much to add to a count or timed habit."),
       date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
     }),
-    output: z.object({ habit: habitOutput, date: calendarDate, value: z.number().int(), text: z.string() }),
+    output: z.object({ habit: habitOutput, date: calendarDate, value: z.number().int(), text: z.string(), reading: readingAsk }),
     run: ({ name, amount, date }) => {
       const today = currentDay();
       return logHabitByName(name, amount, date ?? today, today);
@@ -1212,8 +1260,8 @@ export const operations: Operation[] = [
     method: "POST",
     path: "/habits/{id}/timer/stop",
     input: z.strictObject({ id, save: z.boolean().default(true) }),
-    output: z.object({ habit: habitOutput, minutes: z.number().int(), date: calendarDate }),
-    run: ({ id: habitId, save }) => habits.stopTimer(habitId, save),
+    output: z.object({ habit: habitOutput, minutes: z.number().int(), date: calendarDate, reading: readingAsk }),
+    run: ({ id: habitId, save }) => reading.stopHabitTimer(habitId, save),
     log: ({ habit, minutes, date }) => ({
       action: "timer",
       entity: "habit",
@@ -1351,8 +1399,8 @@ export const operations: Operation[] = [
     path: "/tasks/{id}/complete",
     idempotent: true,
     input: byId,
-    output: oneTask.extend({ next: taskOutput.nullable().describe("The next one of a repeating task.") }),
-    run: ({ id: taskId }) => tasks.completeTask(taskId),
+    output: oneTask.extend({ next: taskOutput.nullable().describe("The next one of a repeating task."), reading: readingAsk }),
+    run: ({ id: taskId }) => reading.finishTask(taskId),
     log: taskLog("complete", "Completed"),
     module: "tasks",
   }),
@@ -1712,6 +1760,98 @@ export const operations: Operation[] = [
       return { from, to, days, summary: toBodySummary(summary), weekBefore: toBodySummary(before.summary) };
     },
     module: "sleep",
+  }),
+  operation({
+    name: "list_media",
+    title: "List books",
+    description: "Egor's books: being read, to read and read, with how many days he wrote about each and where he got to. His summaries are in get_media and get_reading_log.",
+    method: "GET",
+    path: "/media",
+    input: z.strictObject({ status: z.enum(MEDIA_STATUSES).optional() }),
+    output: z.object({ books: z.array(bookOutput) }),
+    run: ({ status }) => ({ books: books.listBooks(status) }),
+    module: "brain",
+  }),
+  operation({
+    name: "get_media",
+    title: "Get a book",
+    description: `One book with everything Egor wrote while reading it, newest first, the habits and tasks that are about it, and the last ${WAITING_DAYS} days' ticks he hasn't written about yet (waiting).`,
+    method: "GET",
+    path: "/media/{id}",
+    input: byId,
+    output: z.object({
+      book: bookOutput,
+      log: z.array(readingOutput),
+      waiting: z.array(readingAsk.unwrap()),
+      habits: z.array(z.object({ id, name: z.string() })),
+      tasks: z.array(z.object({ id, title: z.string(), repeats: z.boolean() })),
+    }),
+    run: ({ id: bookId }) => {
+      const { log, waiting, sources, ...book } = reading.getBook(bookId);
+      return { book, log, waiting, habits: sources.habits, tasks: sources.tasks };
+    },
+    module: "brain",
+  }),
+  operation({
+    name: "get_reading_log",
+    title: "Get the reading log",
+    description: "What Egor wrote about what he read, in his own words, newest first: over all his books or one, between two days, or containing some words. Use it to answer questions about what he has read.",
+    method: "GET",
+    path: "/reading",
+    input: reading.readingFilter,
+    output: z.object({ entries: z.array(readingOutput) }),
+    run: (filter) => ({ entries: reading.readingLog(filter) }),
+    module: "brain",
+  }),
+  operation({
+    name: "add_media",
+    title: "Add a book",
+    description: "Add a book to read, one he is reading or one he has read. To have a habit or task ask about it, give the book's id to update_habit or update_task as bookId.",
+    method: "POST",
+    path: "/media",
+    input: z.strictObject(books.bookCreateInput.shape),
+    output: z.object({ book: bookOutput }),
+    run: (input) => ({ book: books.addBook(input) }),
+    log: ({ book }) => ({ action: "create", entity: "media", entityId: book.id, summary: `Added the book “${book.title}”` }),
+    module: "brain",
+  }),
+  operation({
+    name: "update_media",
+    title: "Update a book",
+    description: "Change a book's details, its status, its rating or his one line about it. Fields left out stay as they are. A book marked done stops being asked about.",
+    method: "PATCH",
+    path: "/media/{id}",
+    idempotent: true,
+    input: z.strictObject({ id, ...books.bookUpdateInput.shape }),
+    output: z.object({ book: bookOutput }),
+    run: ({ id: bookId, ...patch }) => ({ book: books.updateBook(bookId, patch) }),
+    log: ({ book }) => ({ action: "update", entity: "media", entityId: book.id, summary: `Changed the book “${book.title}”` }),
+    module: "brain",
+  }),
+  operation({
+    name: "log_reading",
+    title: "Log reading",
+    description: "Keep what Egor says he read with its book. After a tick, pass on the date and habitId or taskId that came back as reading; a second summary for the same tick replaces the first.",
+    method: "POST",
+    path: "/reading",
+    input: reading.readingInput,
+    output: z.object({ entry: readingOutput }),
+    run: (input) => ({ entry: reading.logReading(input) }),
+    log: ({ entry }) => ({ action: "create", entity: "reading", entityId: entry.id, summary: `Wrote about “${entry.bookTitle}” for ${onDay(entry.date)}` }),
+    module: "brain",
+  }),
+  operation({
+    name: "update_reading_log",
+    title: "Update a reading entry",
+    description: "Change a summary or where he got to, when Egor asks for it. Fields left out stay as they are.",
+    method: "PATCH",
+    path: "/reading/{id}",
+    idempotent: true,
+    input: z.strictObject({ id, ...reading.readingPatch.shape }),
+    output: z.object({ entry: readingOutput }),
+    run: ({ id: entryId, ...patch }) => ({ entry: reading.updateReading(entryId, patch) }),
+    log: ({ entry }) => ({ action: "update", entity: "reading", entityId: entry.id, summary: `Changed what was written about “${entry.bookTitle}” for ${onDay(entry.date)}` }),
+    module: "brain",
   }),
   operation({
     name: "list_events",

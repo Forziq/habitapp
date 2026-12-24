@@ -225,6 +225,13 @@
       "when": 1798068923334,
       "tag": "0031_lifeos_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798070113243,
+      "tag": "0032_lifeos_books",
+      "breakpoints": true
     }
   ]
 }

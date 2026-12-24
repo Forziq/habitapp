@@ -20,9 +20,11 @@ import {
   type WeekStanding,
 } from "@/lib/habits";
 import { HEALTH_INFO, HEALTH_METRICS, type LogSource } from "@/lib/health";
+import type { BookRef } from "@/lib/media";
+import { bookRefs, requireLinkable } from "./books";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay, currentWeekStart } from "./settings";
-import { calendarDate, defined, idList, timeOfDay } from "./validation";
+import { calendarDate, defined, id, idList, timeOfDay } from "./validation";
 
 /** Skip today: at most this many days a week per habit (Egor's choice). */
 export const SKIPS_PER_WEEK = 1;
@@ -67,6 +69,8 @@ export type HabitSummary = {
   timerStartedAt: string | null;
   lastSlipDate: string | null;
   slips: number;
+  /** The book it's about: ticking it asks what was read. */
+  book: BookRef | null;
 };
 
 /** No defaults here, so a partial update never resets a field that was left out. */
@@ -98,6 +102,7 @@ export const habitFields = z.object({
     .max(200_000)
     .nullable()
     .describe("The habit is done for the day once healthMetric reaches this: steps, minutes asleep, workouts or mindful minutes."),
+  bookId: id.nullable().describe("The book it's about (from list_media), or null for none. Doing the habit then asks what he read, and the answer is kept with the book. Not for quit habits."),
 });
 export const habitCreateInput = habitFields.partial().required({ name: true });
 export const habitUpdateInput = habitFields.partial();
@@ -117,6 +122,7 @@ const HABIT_DEFAULTS = {
   reminderTime: null,
   healthMetric: null,
   healthThreshold: null,
+  bookId: null,
 } as const satisfies Omit<HabitValues, "name">;
 
 export const MAX_LOG_VALUE = 100_000;
@@ -129,7 +135,7 @@ export const checkinNote = z
 
 /** Rules that depend on more than one field. */
 function normalise(h: HabitValues): HabitValues {
-  if (h.type === "quit") return { ...h, target: 1, unit: null, schedule: "daily", weekdays: 127, reminderTime: null, healthMetric: null, healthThreshold: null };
+  if (h.type === "quit") return { ...h, target: 1, unit: null, schedule: "daily", weekdays: 127, reminderTime: null, healthMetric: null, healthThreshold: null, bookId: null };
   if (h.healthMetric === null) h = { ...h, healthThreshold: null };
   else if (h.healthThreshold === null) throw invalid("Say how much Health has to show to tick the habit.");
   else if (h.healthThreshold > HEALTH_INFO[h.healthMetric].max) throw invalid(`At most ${HEALTH_INFO[h.healthMetric].max.toLocaleString("en-GB")} ${HEALTH_INFO[h.healthMetric].unit}.`);
@@ -156,6 +162,7 @@ export type HabitData = {
   pauses: Pause[];
   /** Newest first. */
   slips: HabitSlip[];
+  book: BookRef | null;
 };
 
 /** One habit, or every habit (archived ones included) in the user's order, with everything logged for them. */
@@ -166,8 +173,9 @@ export function habitsWithLogs(habitId?: number): HabitData[] {
       ? db.select().from(habits).orderBy(asc(habits.sortOrder), asc(habits.id)).all()
       : [requireHabit(habitId)];
   if (rows.length === 0) return [];
+  const books = bookRefs(rows.map((row) => row.mediaId));
   const data = new Map<number, HabitData>(
-    rows.map((row) => [row.id, { row, logs: new Map(), fromHealth: new Set(), skipped: new Set(), notes: new Map(), pauses: [], slips: [] }]),
+    rows.map((row) => [row.id, { row, logs: new Map(), fromHealth: new Set(), skipped: new Set(), notes: new Map(), pauses: [], slips: [], book: (row.mediaId !== null && books.get(row.mediaId)) || null }]),
   );
   const ids = [...data.keys()];
   for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, ids)).all()) {
@@ -199,7 +207,7 @@ export function sinceOf({ row, logs, slips }: HabitData): string {
 }
 
 export function summarise(entry: HabitData, today: string, weekStart: WeekStart = "monday"): HabitSummary {
-  const { row: h, logs, fromHealth, skipped, notes, pauses, slips } = entry;
+  const { row: h, logs, fromHealth, skipped, notes, pauses, slips, book } = entry;
   const off = daysOff(entry, weekStart);
   const weekFrom = startOfWeek(today, weekStart);
   const quit = h.type === "quit";
@@ -242,7 +250,16 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     timerStartedAt: h.timerStartedAt?.toISOString() ?? null,
     lastSlipDate: slips[0]?.date ?? null,
     slips: slips.length,
+    book,
   };
+}
+
+/** The columns a habit's book goes in. Days before the link aren't asked about. */
+function bookColumns(bookId: number | null, before: Pick<Habit, "mediaId" | "mediaSince"> | null): Pick<Habit, "mediaId" | "mediaSince"> {
+  if (bookId === (before?.mediaId ?? null)) return { mediaId: before?.mediaId ?? null, mediaSince: before?.mediaSince ?? null };
+  if (bookId === null) return { mediaId: null, mediaSince: null };
+  requireLinkable(bookId);
+  return { mediaId: bookId, mediaSince: currentDay() };
 }
 
 /** Every habit, archived ones included, in the user's order. */
@@ -255,12 +272,12 @@ export function getHabit(habitId: number, today = currentDay()): HabitSummary {
 }
 
 export function createHabit(input: HabitInput): HabitSummary {
-  const values = normalise({ ...HABIT_DEFAULTS, ...defined(parseInput(habitCreateInput, input)) });
+  const { bookId, ...values } = normalise({ ...HABIT_DEFAULTS, ...defined(parseInput(habitCreateInput, input)) });
   const db = getDb();
   const last = db.select({ value: max(habits.sortOrder) }).from(habits).get()?.value ?? -1;
   const row = db
     .insert(habits)
-    .values({ ...values, sortOrder: last + 1, createdAt: new Date() })
+    .values({ ...values, ...bookColumns(bookId, null), sortOrder: last + 1, createdAt: new Date() })
     .returning({ id: habits.id })
     .get();
   return getHabit(row.id);
@@ -270,15 +287,16 @@ export function createHabit(input: HabitInput): HabitSummary {
 export function updateHabit(habitId: number, patch: HabitPatch): HabitSummary {
   const changes = defined(parseInput(habitUpdateInput, patch));
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
-  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, timerStartedAt } = requireHabit(habitId);
-  const values = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, ...changes });
+  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, timerStartedAt, mediaId, mediaSince } = requireHabit(habitId);
+  const { bookId, ...values } = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, bookId: mediaId, ...changes });
   getDb()
     .update(habits)
-    .set({ ...values, timerStartedAt: values.type === "duration" ? timerStartedAt : null })
+    .set({ ...values, ...bookColumns(bookId, { mediaId, mediaSince }), timerStartedAt: values.type === "duration" ? timerStartedAt : null })
     .where(eq(habits.id, habitId))
     .run();
   return getHabit(habitId);
 }
+
 export function setHabitArchived(habitId: number, archived: boolean): HabitSummary {
   const { archivedAt } = requireHabit(habitId);
   getDb()

@@ -29,6 +29,9 @@ import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
 import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
+import type { ReadingPrompt } from "@/lib/media";
+import { listBooks, openBooks } from "@/server/services/books";
+import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
 import { statsOpen } from "@/server/stats-fold";
 import { storedNews } from "@/server/services/news";
@@ -92,6 +95,7 @@ export async function getShell() {
     classChanges: listClassChanges(),
     aiReady: aiStatus().ready,
     tradingSide: s.tradingSide,
+    books: openBooks(),
   };
 }
 
@@ -106,10 +110,10 @@ export async function getHabitsView() {
   return { ...stats, today, active: habits.filter((h) => !h.archived), archived: habits.filter((h) => h.archived) };
 }
 
-export async function getHabitDetail(id: number): Promise<({ today: string } & HabitHistory) | null> {
+export async function getHabitDetail(id: number): Promise<({ today: string; waiting: ReadingPrompt[] } & HabitHistory) | null> {
   const { settings: s, today } = await getAppContext();
   try {
-    return { today, ...habitHistory(id, today, s.weekStart) };
+    return { today, waiting: waitingReading(today).filter((prompt) => prompt.habitId === id), ...habitHistory(id, today, s.weekStart) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;
@@ -336,6 +340,22 @@ export async function getAccountView(accountId: number) {
   }
 }
 export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
+
+/** Brain: every book, and the ticks that still want a summary. */
+export async function getBooksView() {
+  const { today } = await getAppContext();
+  return { today, books: listBooks(), waiting: waitingReading(today) };
+}
+
+export async function getBookView(bookId: number) {
+  const { today } = await getAppContext();
+  try {
+    return { today, book: getBook(bookId), possible: possibleSources() };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
+}
 
 export async function getGradesView() {
   await requireUser();

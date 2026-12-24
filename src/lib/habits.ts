@@ -35,7 +35,7 @@ export function isScheduled(habit: HabitRule, date: string): boolean {
   return (habit.weekdays & (1 << weekdayIndex(date))) !== 0;
 }
 
-export function isDone(habit: HabitRule, value: number | undefined): boolean {
+export function isDone(habit: Pick<HabitRule, "type" | "target">, value: number | undefined): boolean {
   if (value === undefined || habit.type === "quit") return false;
   return habit.type === "check" ? value >= 1 : value >= Math.max(1, habit.target);
 }

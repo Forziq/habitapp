@@ -530,3 +530,33 @@ describe("0031_lifeos_goals", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0032_lifeos_books", () => {
+  it("keeps habits, their days and tasks as they are, without a book, and lets go of one that is removed", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0032").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO habits (id, name, reminder_time) VALUES (1, 'Read', '22:00'), (2, 'Run', NULL);
+      INSERT INTO habit_logs (habit_id, date, value, note) VALUES (1, '2026-12-20', 1, 'Late');
+      INSERT INTO tasks (id, list_id, title, due_date) VALUES (1, 1, 'Return the book', '2026-12-24');
+    `);
+    const read = () => ["habits", "habit_logs", "tasks"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [habits, logs, tasks] = read();
+
+    apply(db, files.find((file) => file.startsWith("0032"))!);
+
+    expect(read()).toEqual([habits.map((row) => ({ ...row, media_id: null, media_since: null })), logs, tasks.map((row) => ({ ...row, media_id: null }))]);
+    db.exec(`
+      INSERT INTO media_items (id, kind, title) VALUES (1, 'book', 'Deep Work');
+      UPDATE habits SET media_id = 1 WHERE id = 1;
+      INSERT INTO reading_logs (media_id, date, summary, habit_id) VALUES (1, '2026-12-20', 'Focus', 1);
+    `);
+    expect(() => db.exec("INSERT INTO reading_logs (media_id, date, summary, habit_id) VALUES (1, '2026-12-20', 'Again', 1)")).toThrow("UNIQUE");
+    db.exec("DELETE FROM media_items");
+    expect(db.prepare("SELECT media_id FROM habits WHERE id = 1").get()).toEqual({ media_id: null });
+    expect(db.prepare("SELECT count(*) AS n FROM reading_logs").get()).toEqual({ n: 0 });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

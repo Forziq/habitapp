@@ -1,5 +1,7 @@
 "use server";
 
+import type { ReadingPrompt } from "@/lib/media";
+import { finishTask } from "@/server/services/reading";
 import * as tasks from "@/server/services/tasks";
 import type { TaskItem } from "@/server/services/tasks";
 import { runService, runServiceFor, type ActionResult } from "./result";
@@ -16,9 +18,12 @@ export async function updateTask(taskId: number, input: tasks.TaskPatch, scope?:
   return runServiceFor(() => tasks.updateTask(taskId, input, scope));
 }
 
-/** Returns the date of the next one if the task repeats. */
-export async function completeTask(taskId: number): Promise<ActionResult<{ nextDate: string | null }>> {
-  return runServiceFor(() => ({ nextDate: tasks.completeTask(taskId).next?.dueDate ?? null }));
+/** Returns the date of the next one if the task repeats, and what to ask about its book. */
+export async function completeTask(taskId: number): Promise<ActionResult<{ nextDate: string | null; reading: ReadingPrompt | null }>> {
+  return runServiceFor(() => {
+    const { next, reading } = finishTask(taskId);
+    return { nextDate: next?.dueDate ?? null, reading };
+  });
 }
 
 export async function reopenTask(taskId: number): Promise<ActionResult> {

@@ -52,6 +52,7 @@ import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
+import { MEDIA_KINDS, MEDIA_STATUSES } from "@/lib/media";
 import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
@@ -147,6 +148,33 @@ export const settings = sqliteTable("settings", {
   aiCapCents: integer("ai_cap_cents").notNull().default(500),
 });
 
+/** What Egor reads; films, shows and games will be here too. */
+export const mediaItems = sqliteTable(
+  "media_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: MEDIA_KINDS }).notNull(),
+    title: text("title").notNull(),
+    /** A book's author. */
+    creator: text("creator").notNull().default(""),
+    year: integer("year"),
+    status: text("status", { enum: MEDIA_STATUSES }).notNull().default("backlog"),
+    /** 1 to 5. */
+    rating: integer("rating"),
+    /** One line about it. */
+    take: text("take").notNull().default(""),
+    startedOn: text("started_on"),
+    finishedOn: text("finished_on"),
+    /** Its cover in image storage. */
+    coverKey: text("cover_key"),
+    /** Its key in the public database the details came from. */
+    externalId: text("external_id"),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("media_items_kind_idx").on(t.kind, t.status)],
+);
+
 export const habits = sqliteTable("habits", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -168,6 +196,9 @@ export const habits = sqliteTable("habits", {
   // Ticks itself from Apple Health once the metric reaches the threshold. Both set or both null.
   healthMetric: text("health_metric", { enum: HEALTH_METRICS }),
   healthThreshold: integer("health_threshold"),
+  // The book it's about: ticking it asks what was read. Asked from the day they were linked.
+  mediaId: integer("media_id").references(() => mediaItems.id, { onDelete: "set null" }),
+  mediaSince: text("media_since"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
@@ -280,6 +311,8 @@ export const tasks = sqliteTable(
     isAssignment: integer("is_assignment", { mode: "boolean" }).notNull().default(false),
     /** The class module an assignment is for: its code, or its title when it has none. */
     classModule: text("class_module"),
+    /** The book it's about. The next one of a repeating task takes it over. */
+    mediaId: integer("media_id").references(() => mediaItems.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
@@ -291,6 +324,30 @@ export const tasks = sqliteTable(
     index("tasks_series_idx").on(t.seriesId),
     uniqueIndex("tasks_dav_name_idx").on(t.davName),
     index("tasks_dav_uid_idx").on(t.davUid),
+  ],
+);
+
+/** What Egor read, in his words. One for each day of a habit and one for each task; a removed one keeps its place, so that day isn't asked again. */
+export const readingLogs = sqliteTable(
+  "reading_logs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    mediaId: integer("media_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    summary: text("summary").notNull(),
+    /** Where he got to, e.g. "Chapter 7". */
+    position: text("position").notNull().default(""),
+    habitId: integer("habit_id").references(() => habits.id, { onDelete: "set null" }),
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    index("reading_logs_media_idx").on(t.mediaId, t.date),
+    uniqueIndex("reading_logs_habit_idx").on(t.habitId, t.date),
+    uniqueIndex("reading_logs_task_idx").on(t.taskId),
   ],
 );
 
@@ -1506,7 +1563,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1543,6 +1600,8 @@ export type SolanaImport = typeof solanaImports.$inferSelect;
 export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;
+export type MediaItem = typeof mediaItems.$inferSelect;
+export type ReadingLog = typeof readingLogs.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;

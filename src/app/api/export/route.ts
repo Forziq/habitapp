@@ -1,6 +1,6 @@
 import { isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { classExceptions, classSeries, goals, habitLogs, habits, healthDays, journalEntries, lists, moneyEntries, moneyLists, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
+import { classExceptions, classSeries, goals, habitLogs, habits, healthDays, journalEntries, lists, mediaItems, moneyEntries, moneyLists, readingLogs, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 import { listCalendars } from "@/server/services/calendars";
 import { linkStatus } from "@/server/services/class-link";
@@ -22,6 +22,8 @@ export async function GET() {
     habitLogs: db.select().from(habitLogs).all(),
     healthDays: db.select().from(healthDays).all(),
     goals: db.select().from(goals).where(isNull(goals.deletedAt)).all(),
+    books: db.select().from(mediaItems).where(isNull(mediaItems.deletedAt)).all(),
+    readingLogs: db.select().from(readingLogs).where(isNull(readingLogs.deletedAt)).all(),
     lists: db.select().from(lists).all(),
     tasks: db.select().from(tasks).where(isNull(tasks.deletedAt)).all(),
     subtasks: db.select().from(subtasks).where(isNull(subtasks.deletedAt)).all(),
