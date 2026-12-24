@@ -35,7 +35,7 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
   const last = curve[curve.length - 1];
   const { beads, tail } = thread;
 
-  // The beads pop one by one each time the page opens. Another range or a new trade shows at once.
+  // The beads pop one by one each time the thread opens. A new trade joins the ones that are there.
   const shown = `${curve[0]?.at} ${last?.at} ${curve.length} ${open}`;
   const [opening, setOpening] = useState<string | null>(shown);
   if (opening !== null && opening !== shown) setOpening(null);

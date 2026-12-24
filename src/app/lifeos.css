@@ -324,7 +324,7 @@ dialog, .solid {
   .knob { transition: transform var(--count) var(--ease-standard); }
   [data-first] .arc { animation: arc-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
   [data-first] .knob { animation: knob-in var(--rings) var(--ease-expressive) calc(var(--i, 0) * 2 * var(--stagger)) backwards; }
-  /* Solana's net thread, each time its page opens: the line runs from bead to bead and each pops as it is reached. Threads.tsx sets the times. */
+  /* Solana's net thread, each time its page opens or shows another time: the line runs from bead to bead and each pops as it is reached. Threads.tsx sets the times. */
   .bead { transform-box: fill-box; transform-origin: center; }
   [data-opening] .bead { animation: bead-pop var(--pop) var(--ease-soft) calc(var(--i) * var(--step)) backwards; }
   [data-opening] .thread-draw { stroke-dasharray: 1; animation: line-in calc(var(--beads) * var(--step)) backwards; animation-timing-function: var(--pace); }

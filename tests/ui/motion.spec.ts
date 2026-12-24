@@ -14,16 +14,26 @@ test("a sheet animates out before it closes, keeping its content", async ({ page
   await expect(dialog).toBeHidden();
 });
 
-test("Solana's beads pop one by one when the page opens, and another range shows at once", async ({ page }) => {
+test("Solana's beads pop one by one when the page opens, and again for another range", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/track/trading/solana?days=all");
+  await page.goto("/track/trading/solana");
   const thread = page.locator("svg:has([data-bead]):visible");
-  await expect(thread).toHaveAttribute("data-opening", "");
-  const delays = await thread.locator(".bead").evaluateAll((beads) => beads.map((bead) => parseFloat(getComputedStyle(bead).animationDelay)));
-  expect(delays.length).toBeGreaterThan(5);
-  expect(delays.every((delay, i) => i === 0 || delay > delays[i - 1])).toBe(true);
+  const popsInTurn = async () => {
+    await expect(thread).toHaveAttribute("data-opening", "");
+    const beads = await thread.locator(".bead").evaluateAll((all) => all.map((bead) => ({ delay: parseFloat(getComputedStyle(bead).animationDelay), animations: bead.getAnimations().map((one) => (one as CSSAnimation).animationName) })));
+    expect(beads.length).toBeGreaterThan(5);
+    expect(beads.every(({ delay }, i) => i === 0 || delay > beads[i - 1].delay)).toBe(true);
+    // Nothing but the pop: a longer range has more trades, but they aren't new ones sliding in after a sync.
+    expect(new Set(beads.flatMap(({ animations }) => animations))).toEqual(new Set(["bead-pop"]));
+  };
+  await popsInTurn();
+  await thread.evaluate((svg) => svg.setAttribute("data-seen", ""));
 
-  await page.locator('label:has(input[name="stats-range"])').first().click();
-  await page.waitForURL((url) => !url.searchParams.has("days"));
-  await expect(thread).not.toHaveAttribute("data-opening");
+  for (const range of ["90 days", "All"]) {
+    await page.locator('label:has(input[name="stats-range"])').filter({ hasText: range }).click();
+    // A thread of its own, not the one that was there.
+    await expect(thread).not.toHaveAttribute("data-seen");
+    await popsInTurn();
+    await thread.evaluate((svg) => svg.setAttribute("data-seen", ""));
+  }
 });

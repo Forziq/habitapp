@@ -121,7 +121,8 @@ export function SolanaJournal(props: SolanaJournalData) {
               )}
             </div>
           </div>
-          {(some || open.length > 0) && <div className="wide:-mt-21"><NetThread curve={curve} open={open.length} /></div>}
+          {/* Another time or tag is another thread: it opens bead by bead, and only a sync adds to the one that's there. */}
+          {(some || open.length > 0) && <div className="wide:-mt-21"><NetThread key={`${range === "month" ? month : range} ${tag}`} curve={curve} open={open.length} /></div>}
         </section>
         <div className={`desk:border-t desk:border-line ${some || open.length > 0 ? "desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]" : ""}`}>
           <div className={`flex flex-col gap-3.5 px-5 pb-5 pt-3.5 desk:p-6 ${some || open.length > 0 ? "" : "desk:hidden"}`}>
