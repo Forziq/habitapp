@@ -220,10 +220,12 @@ export function ImportView({ mode, templates, accounts, imports }: Props) {
             <Card className="flex flex-col gap-4 p-5 desk:p-6">
               {preview.mapping === null && <p className="text-sm text-ink-2">These columns are new to the app. Say what each one holds.</p>}
               <SegmentedControl name="import-source" legend="Market" options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => { setSource(value); setChanged(true); }} />
-              <SegmentedControl name="import-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
+              <SegmentedControl name="import-kind" legend="Type" options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind}
+                // Practice accounts only take paper trades.
+                onChange={(value) => { setKind(value); if (value !== "paper" && accounts.some((account) => account.id === accountId && account.practice)) { setAccountId(null); setChanged(true); } }} />
               <Field as="select" id="import-account" label="Account" value={accountId ?? ""} onChange={(e) => { setAccountId(e.target.value ? Number(e.target.value) : null); setChanged(true); }}>
                 <option value="">None (US dollars)</option>
-                {accounts.map((account) => (
+                {accounts.filter((account) => !account.practice || kind === "paper").map((account) => (
                   <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>
                 ))}
               </Field>

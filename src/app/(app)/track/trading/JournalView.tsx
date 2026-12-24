@@ -99,6 +99,7 @@ export function JournalView(props: JournalViewData) {
       <PositionSizeSheet
         open={sizing}
         onClose={() => setSizing(false)}
+        accountId={(mode === "paper" && lists.accounts.find((account) => account.active && account.source === "forex")?.id) || null}
         onUse={(used) => {
           setSized(used);
           setPlanning(true);

@@ -22,12 +22,19 @@ import { StateBadge } from "../../News";
 import { TradeListRow } from "../../rows";
 import { LeftOut, Rates } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
+import { PracticeScreen } from "./PracticeScreen";
 import { RulesSheet } from "./RulesSheet";
+
+const chartedReal = ({ status, rules, currency }: PropAccount) => ({ status, currency, start: rules.sizeMinor, firstFloor: rules.sizeMinor - rules.drawdownMinor });
 
 const FLOOR_WORDS: Record<DrawdownKind, string> = { static: "and it stays there", end_of_day: "moves when the day ends", intraday: "moves with every trade" };
 
 /** One trading account: with a prop firm's rules, what can still be lost today and how far the target is. */
-export function AccountScreen({ today, mode, account, trades, lists }: AccountViewData) {
+export function AccountScreen(props: AccountViewData) {
+  return props.practice ? <PracticeScreen {...props} practice={props.practice} /> : <RealAccount {...props} />;
+}
+
+function RealAccount({ today, mode, account, trades, lists }: AccountViewData) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -82,7 +89,7 @@ export function AccountScreen({ today, mode, account, trades, lists }: AccountVi
           <div className="flex flex-col gap-5.5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
             <Rules prop={prop} />
             <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
-              {prop.status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor prop={prop} days={prop.status.days} /></div></Section>}
+              {prop.status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={chartedReal(prop)} days={prop.status.days} /></div></Section>}
               {latest}
             </div>
           </div>
@@ -96,7 +103,7 @@ export function AccountScreen({ today, mode, account, trades, lists }: AccountVi
         </>
       )}
       <RulesSheet open={editing} onClose={() => setEditing(false)} account={account} today={today} />
-      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={mode} account={account} onCreated={(id) => router.push(`/track/trading/${id}`)} />
+      <TradeSheet open={logging} onClose={() => setLogging(false)} lists={lists} kind={prop ? "live" : mode} account={account} onCreated={(id) => router.push(`/track/trading/${id}`)} />
     </div>
   );
 }
@@ -121,7 +128,7 @@ function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; o
         </div>
         {status.broken && <p className="flex items-center gap-2 text-sm text-danger"><CircleAlert aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />The {RULE_LABELS[status.broken.rule]} was broken {status.broken.day === today ? "today" : `on ${shortDate(status.broken.day)}`}.</p>}
       </div>
-      <div className="desk:col-start-2 desk:row-span-2 desk:row-start-1"><Ladder prop={prop} /></div>
+      <div className="desk:col-start-2 desk:row-span-2 desk:row-start-1"><Ladder account={chartedReal(prop)} /></div>
       <div className="flex flex-col gap-3.5 p-5 pt-0 desk:self-end desk:p-6 desk:pt-3.5">
         <Rates
           rates={[
@@ -138,7 +145,7 @@ function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; o
   );
 }
 
-function RuleRow({ name, figure, meter, children }: { name: string; figure: ReactNode; meter: ReactNode; children: ReactNode }) {
+export function RuleRow({ name, figure, meter, children }: { name: string; figure: ReactNode; meter: ReactNode; children: ReactNode }) {
   return (
     <li className="flex flex-col gap-2 px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">

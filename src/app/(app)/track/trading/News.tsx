@@ -19,7 +19,9 @@ import { RULE_LABELS, roomToday, shortMoney, STAGE_LABELS } from "@/lib/prop-fir
 import type { ClockEvent } from "@/lib/trade-charts";
 import { updateSettings } from "@/server/actions/settings";
 import type { News as StoredNews } from "@/server/services/news";
+import type { PracticeAccount } from "@/server/services/practice";
 import type { PropAccount } from "@/server/services/prop-firms";
+import { AttemptBadge } from "./AttemptBadge";
 import { LevelBar } from "./charts/Account";
 import { ImpactMark } from "./charts/marks";
 
@@ -44,7 +46,7 @@ export function clockEvents(news: StoredNews, filter: NewsFilter): ClockEvent[] 
 }
 
 /** What is next, and how much room each prop firm account has left. The whole calendar is a press away. */
-export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { news: StoredNews; filter: NewsFilter; weekStart: WeekStart; now: number; accounts: PropAccount[] }) {
+export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { news: StoredNews; filter: NewsFilter; weekStart: WeekStart; now: number; accounts: (PropAccount | PracticeAccount)[] }) {
   const toast = useToast();
   const [, start] = useTransition();
   const [filter, showFilter] = useOptimistic(saved);
@@ -86,25 +88,34 @@ function NextLine({ next, today }: { next: NewsEvent | undefined; today: string 
   return <p className="text-small mt-0.5 text-ink-2">{next ? <>Next: {next.title}, {relativeDay(next.date, today)} <span className="mono">{next.time}</span></> : "Your filter leaves nothing else this week."}</p>;
 }
 
-/** What a prop firm account can still lose today, as a bar down to its limit. */
-function RoomRow({ account: { id, name, currency, stage, status, rules } }: { account: PropAccount }) {
-  const { left, rule } = roomToday(status);
-  const whole = rule === "daily_loss" ? status.daily!.limit : rules.drawdownMinor;
+/** What an account with a firm's rules can still lose today, as a bar down to its limit. */
+function RoomRow({ account }: { account: PropAccount | PracticeAccount }) {
+  const { id, name, currency } = account;
+  const practice = "practice" in account;
+  const status = practice ? account.attempt.stage.status : account.status;
+  const { left, rule } = practice ? account.room : roomToday(account.status);
+  /** Passed, failed or stopped: there's nothing left to lose, so there's no figure. */
+  const resting = practice && account.attempt.state !== "running" && account.attempt.state !== "paused";
+  const whole = rule === "daily_loss" ? status.daily!.limit : practice ? account.stage.maxLoss.limit : account.rules.drawdownMinor;
   return (
     <li className="border-t border-line first:border-t-0">
       <Link href={`/track/trading/account/${id}`} className="flex flex-col gap-2 px-(--row-x) py-3 -outline-offset-2 hover:bg-row">
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block font-medium wrap-anywhere">{name}</span>
-            <span className="text-small block text-ink-2">{status.target ? <><span className="mono">{Math.floor(status.target.part * 100)}%</span> of the target</> : STAGE_LABELS[stage]}</span>
-            <span className="mt-1 block empty:hidden"><StateBadge status={status} /></span>
+            <span className="text-small block text-ink-2">{status.target ? <><span className="mono">{Math.floor(status.target.part * 100)}%</span> of the target</> : practice ? account.attempt.stage.name : STAGE_LABELS[account.stage]}</span>
+            <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
+              {practice ? <><Badge tone="dashed">Practice</Badge>{account.attempt.state !== "running" && <AttemptBadge state={account.attempt.state} />}</> : <StateBadge status={account.status} />}
+            </span>
           </span>
-          <span className="shrink-0 text-right">
-            <span className={`mono block font-medium ${left === 0 ? "text-danger" : ""}`}>{shortMoney(left, currency)}</span>
-            <span className="text-small block text-ink-2">to the {rule === "drawdown" ? "floor" : "daily limit"}</span>
-          </span>
+          {!resting && (
+            <span className="shrink-0 text-right">
+              <span className={`mono block font-medium ${left === 0 && !practice ? "text-danger" : ""}`}>{shortMoney(left, currency)}</span>
+              <span className="text-small block text-ink-2">to the {rule === "drawdown" ? "floor" : "daily limit"}</span>
+            </span>
+          )}
         </span>
-        <span aria-hidden className="block"><LevelBar part={left / whole} label="" /></span>
+        {!resting && <span aria-hidden className="block"><LevelBar part={left / whole} label="" /></span>}
       </Link>
     </li>
   );

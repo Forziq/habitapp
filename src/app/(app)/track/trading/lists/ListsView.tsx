@@ -55,7 +55,7 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
   const tags = (polarity: TagPolarity) => lists.tags.filter((tag) => tag.polarity === polarity);
   const sections: { name: string; note?: string; items: Item[]; add: Adding }[] = [
     // The wallet is the only account on Solana, and it's in Settings.
-    ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }]),
+    ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${a.practice ? "Practice · " : ""}${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }]),
     { name: "Rules", note: "Mark each one followed or broken on a trade.", items: lists.rules.map((r) => ({ ...r, note: r.description ?? undefined })), add: { kind: "rule", title: "Add a rule" } },
     { name: "Setups", items: lists.setups, add: { kind: "setup", title: "Add a setup" } },
     { name: "Mistakes", items: tags("mistake"), add: { kind: "tag", polarity: "mistake", title: "Add a mistake tag" } },

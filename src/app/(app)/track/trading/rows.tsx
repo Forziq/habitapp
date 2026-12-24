@@ -23,6 +23,9 @@ export function dayTitle(day: string, today: string): string {
   return day.slice(0, 4) === today.slice(0, 4) ? shortDate(day) : fullDate(day);
 }
 
+/** Why its practice account leaves a trade out. */
+export const NOT_COUNTED: Record<NonNullable<TradeRow["notCounted"]>, string> = { paused: "account paused", ended: "after the end", passed: "after the pass" };
+
 const PLAN_TONES: Record<PlanStatus, "dashed" | "warn" | "good" | "neutral"> = { watching: "dashed", order_placed: "warn", filled: "good", not_filled: "neutral", skipped: "neutral" };
 
 export function PlanBadge({ status }: { status: PlanStatus }) {
@@ -58,7 +61,7 @@ export function HeldThrough({ news, className = "" }: { news: HeldNews[]; classN
 export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: TradeRow; showDay?: boolean; hideKind?: boolean; onClick?: () => void }) {
   const { onChain } = trade;
   const result = onChain ? (onChain.roi === null ? null : `${onChain.roi > 0 ? "+" : onChain.roi < 0 ? "−" : ""}${Math.abs(onChain.roi * 100).toFixed(0)}%`) : [trade.pips !== null && formatPips(trade.pips), trade.r !== null && shortR(trade.r)].filter(Boolean).join(" · ");
-  const badges = (!hideKind && trade.kind !== "live") || trade.missing.length > 0;
+  const badges = (!hideKind && trade.kind !== "live") || trade.missing.length > 0 || trade.notCounted !== null;
   return (
     <ListRow
       {...(onClick ? { onClick } : { href: `/track/trading/${trade.id}`, chevron: false })}
@@ -75,6 +78,7 @@ export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: Tra
             <span className="mt-1 flex flex-wrap gap-1.5">
               {!hideKind && trade.kind !== "live" && <Badge tone="dashed">{KIND_LABELS[trade.kind]}</Badge>}
               {trade.missing.length > 0 && <Badge tone="warn">Needs details</Badge>}
+              {trade.notCounted && <Badge tone="dashed">Not counted, {NOT_COUNTED[trade.notCounted]}</Badge>}
             </span>
           )}
         </>

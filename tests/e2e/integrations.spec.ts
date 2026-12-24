@@ -5,21 +5,13 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { dayFor } from "../../src/lib/day";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { png } from "./helpers";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { copyAndClose, createToken, png, revokeInUi } from "./helpers";
 
 const BASE = "http://localhost:3100";
 
 // The app's "today" runs until 04:00, so it is still yesterday's date in the small hours.
 const appToday = () => dayFor(new Date(), 4);
-
-/** The secret can only be put away once it has been copied. */
-async function copyAndClose(sheet: Locator) {
-  await sheet.page().context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await sheet.getByRole("button", { name: /^Copy / }).click();
-  await sheet.getByRole("button", { name: "Done" }).click();
-  await expect(sheet).toBeHidden();
-}
 
 async function signIn(page: Page) {
   await page.goto("/login");
@@ -28,32 +20,7 @@ async function signIn(page: Page) {
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
 
-async function createToken(page: Page, name: string, access: "Read only" | "Read and write"): Promise<string> {
-  await page.goto("/settings/integrations");
-  await page.getByRole("button", { name: "New token" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create a token" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByText(access, { exact: true }).click();
-  await dialog.getByRole("button", { name: "Create token" }).click();
-  const shown = page.getByRole("dialog", { name: "Your new token" });
-  // Masked until asked for.
-  await expect(shown.getByTestId("new-token")).toContainText("••••");
-  await shown.getByRole("button", { name: "Show" }).click();
-  const token = (await shown.getByTestId("new-token").textContent())?.trim() ?? "";
-  expect(token.length).toBeGreaterThan(20);
-  await copyAndClose(shown);
-  return token;
-}
-
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
-
-async function revokeInUi(page: Page, name: string) {
-  await page.goto("/settings/integrations");
-  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-  await page.getByRole("dialog", { name }).getByRole("button", { name: "Revoke token" }).click();
-  await page.getByRole("alertdialog", { name: `Revoke ${name}?` }).getByRole("button", { name: "Revoke token" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("Revoked");
-}
 
 test.describe.serial("integrations", () => {
   let token = "";

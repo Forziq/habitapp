@@ -315,6 +315,7 @@ export const screens: ScreenEntry[] = [
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
+  { id: "trading-practice", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Practice 50K") },
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
   { id: "body", path: "/track/body", signedIn: true },
   { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },
@@ -414,6 +415,26 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
   { id: "trading-no-trades", path: "/track/trading/day/2020-01-06", signedIn: true, open: (page) => openDialog(page, "No trades this day", click(page, "button", "No trades this day")) },
   { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
+  {
+    id: "trading-practice-rules",
+    path: "/track/trading/lists",
+    signedIn: true,
+    open: async (page) => {
+      await openAccount(page, "Practice 50K");
+      await click(page, "button", "More")();
+      await openDialog(page, "Rules", click(page, "menuitem", "Edit the rules"));
+    },
+  },
+  {
+    id: "trading-practice-copy",
+    path: "/track/trading/lists",
+    signedIn: true,
+    open: async (page) => {
+      await openAccount(page, "Practice 50K");
+      await click(page, "button", "More")();
+      await openDialog(page, "Copy to a real account", click(page, "menuitem", "Copy to a real account"));
+    },
+  },
   {
     id: "trading-firm-rules",
     path: "/track/trading/lists",
@@ -785,6 +806,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
+  { id: "trading-practice", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Practice 50K") },
   { id: "trading-account-plain", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "MT5 demo") },
   { id: "body", path: "/track/body", signedIn: true },
   { id: "body-old-week", path: "/track/body?week=2020-01-06", signedIn: true },

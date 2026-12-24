@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { dublinParts } from "../../src/lib/day";
-import { copy, png, pressPaste } from "./helpers";
+import { copy, createToken, png, pressPaste, revokeInUi } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -519,6 +519,8 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
   await left.getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
   const now = minutesAgo(0);
+  // A real account only counts live trades, so that's what a new one is.
+  await expect(form.getByRole("radio", { name: "Live" })).toBeChecked();
   await form.getByLabel("Instrument").fill("MES");
   await form.getByLabel("Entry time").fill(now);
   await form.getByLabel(/^Exit time/).fill(now);
@@ -527,8 +529,9 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
 
-  await page.goto("/track/trading");
-  await page.getByRole("region", { name: "Room and news" }).getByRole("link", { name: /^Eval 50K/ }).click();
+  // The journal is in Paper mode, where real accounts don't show.
+  await page.goto("/track/trading/lists");
+  await page.getByRole("link", { name: /^Eval 50K/ }).click();
   await expect(left).toContainText("$640");
   await expect(left).toContainText("−$360");
 
@@ -537,4 +540,90 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
   await expect(page.getByRole("button", { name: "Add the firm’s rules" })).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(left).toContainText("$640");
+});
+
+test("a practice account: lose it, see why, start again, pass, get funded and take a payout", async ({ page, playwright }) => {
+  const token = await createToken(page, "E2E practice", "Read and write");
+  const api = await playwright.request.newContext({ baseURL: "http://localhost:3100", extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
+  const rules = {
+    name: "Practice eval",
+    firm: "Example Funding",
+    source: { link: null, date: "2026-12-01" },
+    market: "futures",
+    currency: "USD",
+    size: 50_000,
+    day: { startsAt: "18:00", timeZone: "America/New_York" },
+    fees: { evaluation: 150, reset: 90 },
+    stages: [
+      { kind: "evaluation", target: { money: 3000 }, maxLoss: { limit: { money: 2000 }, floor: "end_of_day", measures: "closed", stopsAtProfit: 100 } },
+      { kind: "funded", maxLoss: { limit: { money: 2000 }, floor: "end_of_day", measures: "closed", stopsAtProfit: 100, afterPayoutProfit: 100, onBreak: "end" }, payout: { share: 50, split: 90 } },
+    ],
+  };
+  const setUp = async (data: object) => (await api.post("/api/v1/trading/practice-accounts", { data })).json();
+  // What the page doesn't say is asked for, and nothing is saved.
+  expect(await setUp({ rules })).toMatchObject({ saved: false, account: null, review: { missing: [expect.stringContaining("maximum loss is reached")] } });
+  Object.assign(rules.stages[0].maxLoss, { onBreak: "end" });
+  const { account } = await setUp({ rules, commit: true });
+  /** A paper trade that closes now. It goes to the account by itself. */
+  const trade = async (pnl: number) => {
+    const now = new Date().toISOString();
+    const response = await api.post("/api/v1/trades", { data: { kind: "paper", instrument: "MES", direction: "long", entryAt: now, exitAt: now, entryPrice: 6000, exitPrice: 6000 + pnl / 5, size: 1, pnl } });
+    expect((await response.json()).trade.account.name).toBe("Practice eval");
+  };
+
+  const open = () => page.goto(`/track/trading/account/${account.accountId}`);
+  const hero = page.getByRole("region", { name: "Left to lose today" });
+  await page.goto("/track/trading");
+  await page.getByRole("region", { name: "Room and news" }).getByRole("link", { name: /^Practice eval/ }).click();
+  await expect(hero).toContainText("$2,000");
+
+  // The form says beforehand what the stop would do.
+  await hero.getByRole("button", { name: "Log a trade" }).click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await form.getByLabel("Instrument").fill("MES");
+  await form.getByRole("radio", { name: "Long" }).check({ force: true });
+  await form.getByLabel("Contracts").fill("10");
+  await form.getByLabel("Entry price").fill("6000");
+  await form.getByLabel("Stop").fill("5990");
+  await expect(form.getByText("A full stop loses $500 and leaves $1,500 today")).toBeVisible();
+  await form.getByLabel("Stop").fill("5950");
+  await expect(form.getByText("A full stop loses $2,500 and ends the account")).toBeVisible();
+  await form.getByRole("button", { name: "Close" }).click();
+
+  await trade(-2150);
+  await open();
+  await expect(hero).toContainText("Failed");
+  const why = hero.locator("dl");
+  await expect(why).toContainText("Drawdown floor");
+  await expect(why).toContainText("$150.00");
+  await expect(why).toContainText(/Would have cost\s*\$150/);
+  await expect(why.getByRole("link", { name: "MES long" })).toBeVisible();
+
+  await hero.getByRole("button", { name: /^Start again · \$90/ }).click();
+  await expect(hero).toContainText("On track");
+  await trade(3100);
+  await open();
+  await expect(hero).toContainText("Passed");
+  await hero.getByRole("button", { name: "Start funded" }).click();
+  await expect(hero).toContainText("On track");
+  await trade(1000);
+  await open();
+  await page.getByRole("button", { name: "Take a practice payout" }).click();
+  const payout = page.getByRole("dialog", { name: "Practice payout" });
+  await expect(payout.getByLabel(/^Amount/)).toHaveValue("500");
+  await expect(payout).toContainText("$450.00, 90%");
+  await payout.getByRole("button", { name: "Take it" }).click();
+  await expect(payout).toBeHidden();
+  const attempts = page.getByRole("region", { name: "Attempts" });
+  await expect(attempts).toContainText("$450");
+  await expect(attempts.getByRole("listitem")).toHaveCount(2);
+  await expect(hero).toContainText("$50,500");
+
+  // Out of the way of what comes after: its trades would go here.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Stop this attempt" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stop it" }).click();
+  await expect(hero).toContainText("Stopped");
+  await revokeInUi(page, "E2E practice");
+  await api.dispose();
 });

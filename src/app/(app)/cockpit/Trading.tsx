@@ -7,6 +7,8 @@ import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { journalPath, KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, SOL_CURRENCY, formatPnl, tradeName } from "@/lib/trading";
 import { RULE_LABELS, shortMoney } from "@/lib/prop-firm";
+import { instantParts } from "@/lib/dates";
+import type { PracticeAccount } from "@/server/services/practice";
 import type { PropAccount } from "@/server/services/prop-firms";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradingLists, TradingToday } from "@/server/services/trading";
@@ -14,7 +16,7 @@ import { PlanStatusButtons } from "../track/trading/PlanStatus";
 import { SessionSheet } from "../track/trading/SessionSheet";
 import { Pnl } from "../track/trading/shared";
 
-type Props = { trading: TradingToday; /** Futures and forex are in use: without it only Solana has a line. */ main: boolean; prop: PropAccount[]; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void };
+type Props = { trading: TradingToday; /** Futures and forex are in use: without it only Solana has a line. */ main: boolean; prop: (PropAccount | PracticeAccount)[]; open: string | null; onPlan: () => void; onOpenPlan: (plan: PlanRow) => void };
 
 /** Whether today's plan is written, when New York opens, what each prop firm account can still lose, and plans still waiting. */
 export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: Props) {
@@ -40,7 +42,7 @@ export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: 
       {solana && <SolanaLine solana={solana} />}
       {prop.length > 0 && (
         <ul aria-label="Prop firm accounts" className="flex flex-col gap-2">
-          {prop.map((account) => <PropLine key={account.id} account={account} />)}
+          {prop.map((account) => ("practice" in account ? <PracticeLine key={account.id} account={account} /> : <PropLine key={account.id} account={account} />))}
         </ul>
       )}
       {openPlans.length > 0 && (
@@ -91,6 +93,24 @@ function PropLine({ account: { id, name, currency, status } }: { account: PropAc
           <span className="text-small block text-ink-2">{words}</span>
         </span>
         <span className={`mono text-lg font-medium ${stop ? "text-danger" : ""}`}>{daily ? shortMoney(daily.left, currency) : floor}</span>
+        <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
+      </Link>
+    </li>
+  );
+}
+
+/** What the practice account can still lose today, or why it's resting. */
+function PracticeLine({ account: { id, name, currency, room, attempt, next, pausedUntil } }: { account: PracticeAccount }) {
+  const paused = attempt.state === "paused" && pausedUntil !== null;
+  const words = paused ? <>paused until <span className="mono">{instantParts(pausedUntil).time}</span></> : next ? `passed, start ${next.name.toLowerCase()}` : `to the ${room.rule === "drawdown" ? "floor" : "daily loss limit"}`;
+  return (
+    <li>
+      <Link href={`/track/trading/account/${id}`} className={`row pressable flex min-h-14 items-center gap-3 rounded-[14px] border-dashed! border-ink-3! px-3.5 py-2 ${paused ? "bg-warn-soft!" : ""}`}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[0.9375rem] font-medium">{name}</span>
+          <span className="text-small block text-ink-2">Practice · {words}</span>
+        </span>
+        {attempt.state !== "passed" && <span className="mono text-lg font-medium">{shortMoney(room.left, currency)}</span>}
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
       </Link>
     </li>

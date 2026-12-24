@@ -18,6 +18,7 @@ import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
 import { PositionSizeSheet } from "./PositionSize";
+import { StopLine } from "./StopLine";
 
 const FORM_ID = "trade-form";
 
@@ -55,6 +56,16 @@ export function TradeSheet({ open, onClose, trade, ...rest }: Props) {
   );
 }
 
+/** Paper goes to the practice account he plays now. Otherwise the account there is, if it's the only one. */
+export function startAccount(accounts: TradingLists["accounts"], kind: TradeKind, source: "futures" | "forex"): number | "" {
+  if (kind === "paper") {
+    const active = accounts.find((account) => account.active && account.source === source);
+    if (active) return active.id;
+  }
+  const own = accounts.filter((account) => !account.practice);
+  return own.length === 1 && own[0].source === source ? own[0].id : "";
+}
+
 function toLocal(time: string | null, iso: string | null): string {
   if (!iso || !time) return "";
   // The Dublin calendar date, which differs from the app day after midnight.
@@ -78,12 +89,14 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
   const [emotions, setEmotions] = useState<string[]>([]);
   const [values, setValues] = useState({
     instrument: start?.instrument ?? "",
-    accountId: trade?.account ? String(trade.account.id) : account ? String(account.id) : (lists.accounts.length === 1 ? String(lists.accounts[0].id) : ""),
+    accountId: trade ? String(trade.account?.id ?? "") : String(account?.id ?? plan?.accountId ?? startAccount(lists.accounts, kind, source)),
     day: trade?.day ?? plan?.day ?? day ?? "",
     entryAt: trade ? toLocal(trade.entryTime, trade.entryAt) : "",
     exitAt: trade ? toLocal(trade.exitTime, trade.exitAt) : "",
     entryPrice: start?.entryPrice ?? "",
     exitPrice: trade?.exitPrice ?? "",
+    worstPrice: trade?.worstPrice ?? "",
+    bestPrice: trade?.bestPrice ?? "",
     stopPrice: start?.stopPrice ?? "",
     targetPrice: start?.targetPrice ?? "",
     size: start?.size ?? "",
@@ -100,8 +113,15 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
     onChange: (e: { target: { value: string } }) => setValues((all) => ({ ...all, [key]: e.target.value })),
   });
   const toggle = (set: typeof setTags) => (name: string) => set((all) => (all.includes(name) ? all.filter((n) => n !== name) : [...all, name]));
-  const accounts = lists.accounts.filter((account) => account.source === source || String(account.id) === values.accountId);
-  const currency = lists.accounts.find((account) => String(account.id) === values.accountId)?.currency ?? trade?.currency ?? "USD";
+  const accounts = lists.accounts.filter((account) => (account.source === source || String(account.id) === values.accountId) && (!account.practice || kind === "paper"));
+  const chosen = lists.accounts.find((account) => String(account.id) === values.accountId);
+  const currency = chosen?.currency ?? trade?.currency ?? "USD";
+  /** Another type or market: a new trade starts in that one's account, and practice only takes paper. */
+  function moveTo(nextKind: TradeKind, nextSource: typeof source) {
+    setKind(nextKind);
+    setSource(nextSource);
+    setValues((all) => ({ ...all, accountId: trade ? (chosen?.practice && nextKind !== "paper" ? "" : all.accountId) : String(startAccount(lists.accounts, nextKind, nextSource)) }));
+  }
 
   const forex = source === "forex";
   const prices = {
@@ -129,6 +149,8 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
       exitAt: orNull(values.exitAt),
       entryPrice: orNull(values.entryPrice),
       exitPrice: orNull(values.exitPrice),
+      worstPrice: orNull(values.worstPrice),
+      bestPrice: orNull(values.bestPrice),
       stopPrice: orNull(values.stopPrice),
       targetPrice: orNull(values.targetPrice),
       size: orNull(values.size),
@@ -179,8 +201,8 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
             <Link href={`/track/trading/plan/${plan.id}`} className="font-semibold text-accent underline">Link it on the plan&apos;s page</Link>.
           </p>
         )}
-        <SegmentedControl name="trade-kind" legend="Type" hideLegend options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-        <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+        <SegmentedControl name="trade-kind" legend="Type" hideLegend options={TRADE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={(value) => moveTo(value, source)} />
+        <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => moveTo(kind, value)} />
         <SegmentedControl name="trade-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
@@ -208,6 +230,16 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
           <Field label={`P&L before fees (${currency})`} figure autoComplete="off" {...bind("pnl")} />
           <Field label={`Fees (${currency})`} {...decimal} {...bind("fees")} />
         </div>
+        {(chosen?.wantsRange || values.worstPrice || values.bestPrice) && (
+          <div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Worst price" {...decimal} {...bind("worstPrice")} />
+              <Field label="Best price" {...decimal} {...bind("bestPrice")} />
+            </div>
+            <p className="text-small mt-1.5 text-ink-2">While it was open. This account’s rules look at open profit and loss.</p>
+          </div>
+        )}
+        {!values.exitAt && !values.exitPrice && <StopLine accountId={chosen?.practice ? chosen.id : null} instrument={values.instrument} direction={direction} entryPrice={prices.entryPrice} stopPrice={prices.stopPrice} size={typedPrice(values.size)} />}
         {forex && <ForexLine prices={prices} size={values.size} currency={currency} typedPnl={values.pnl.trim() !== ""} />}
         <Field label="Setup" list="trade-setups" autoComplete="off" {...bind("setup")} />
         <datalist id="trade-setups">
@@ -226,6 +258,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
       </form>
       <PositionSizeSheet
         open={sizing}
+        accountId={chosen?.practice ? chosen.id : null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
         onUse={(sized) => setValues((all) => ({ ...all, ...sized }))}

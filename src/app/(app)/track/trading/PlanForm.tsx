@@ -32,6 +32,7 @@ import type { TradingLists } from "@/server/services/trading";
 import { PickedShots, useNewShots } from "./NewShots";
 import { OutcomeFields } from "./PlanStatus";
 import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
+import { StopLine } from "./StopLine";
 
 const FORM_ID = "plan-form";
 
@@ -66,6 +67,8 @@ export function PlanSheet({ open, onClose, plan, ...rest }: Props) {
   );
 }
 
+const practiceFor = (lists: TradingLists, kind: PlanKind, source: "futures" | "forex") => (kind === "paper" ? (lists.accounts.find((account) => account.active && account.source === source)?.id ?? "") : "");
+
 type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: boolean) => void };
 
 function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, saving, setSaving }: FormProps) {
@@ -81,6 +84,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
   const [reason, setReason] = useState(plan?.reason ?? "");
   const [sizing, setSizing] = useState(false);
   const [shots, setShots] = useState<File[]>([]);
+  const [accountId, setAccountId] = useState<number | "">(plan ? (plan.accountId ?? "") : practiceFor(lists, kind, source));
   const [values, setValues] = useState({
     day: plan?.day ?? day,
     instrument: plan?.instrument ?? sized?.instrument ?? "",
@@ -107,6 +111,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
       day: values.day || today,
       kind,
       source,
+      accountId: accountId === "" ? null : accountId,
       direction,
       instrument: orNull(values.instrument),
       entryPrice: orNull(values.entryPrice),
@@ -146,6 +151,15 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
   }
 
   const forex = source === "forex";
+  const accounts = lists.accounts.filter((account) => (account.source === source && (!account.practice || kind === "paper")) || account.id === accountId);
+  const chosen = accounts.find((account) => account.id === accountId);
+  /** Another type or market: a new plan starts in that one's practice account, and practice only takes paper. */
+  function moveTo(nextKind: PlanKind, nextSource: typeof source) {
+    setKind(nextKind);
+    setSource(nextSource);
+    if (!plan) setAccountId(practiceFor(lists, nextKind, nextSource));
+    else if (chosen?.practice && nextKind !== "paper") setAccountId("");
+  }
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
     <>
@@ -153,8 +167,8 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
         {error && <FieldError>{error}</FieldError>}
         <Field as="textarea" label="Why I believe in this trade" rows={2} maxLength={4000} {...bind("belief")} />
         <Field as="textarea" label="What would cancel the idea" rows={2} maxLength={4000} {...bind("cancelIf")} />
-        <SegmentedControl name="plan-kind" legend="Type" hideLegend options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
-        <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={setSource} />
+        <SegmentedControl name="plan-kind" legend="Type" hideLegend options={PLAN_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={(value) => moveTo(value, source)} />
+        <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => moveTo(kind, value)} />
         <SegmentedControl name="plan-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
@@ -165,6 +179,13 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
           <Field label="Setup" list="plan-setups" autoComplete="off" {...bind("setup")} />
         </div>
         {forex && <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-2 -ml-3 self-start"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Work out the lots</Button>}
+        {accounts.length > 0 && (
+          <Field as="select" id="plan-account" label="Account" value={accountId} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : "")}>
+            <option value="">None</option>
+            {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}
+          </Field>
+        )}
+        {!isMissedPlan(status) && status !== "filled" && <StopLine accountId={chosen?.practice ? chosen.id : null} instrument={values.instrument} direction={direction} entryPrice={typedPrice(values.entryPrice)} stopPrice={typedPrice(values.stopPrice)} size={typedPrice(values.size)} />}
         <datalist id="plan-setups">
           {lists.setups.map((setup) => (
             <option key={setup.id} value={setup.name} />
@@ -191,6 +212,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
       </form>
       <PositionSizeSheet
         open={sizing}
+        accountId={chosen?.practice ? chosen.id : null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
         onUse={(used) => setValues((all) => ({ ...all, ...used }))}

@@ -4,8 +4,11 @@ import { currencySymbol } from "@/lib/money";
 import { shortMoney, type PropDay } from "@/lib/prop-firm";
 import { ladder, stepPair, type LadderRung } from "@/lib/trade-charts";
 import { formatPnl } from "@/lib/trading";
-import type { PropAccount } from "@/server/services/prop-firms";
+import type { StageStatus } from "@/lib/prop-engine";
 import { AxisText } from "./marks";
+
+/** What the charts of an account need, real or practice. */
+export type Charted = { currency: string; /** The balance it started with, and the floor then. */ start: number; firstFloor: number; status: Pick<StageStatus, "balance" | "today" | "daily" | "drawdown" | "target" | "profit"> };
 
 /** How much is left as a level bar down to its limit, which is the dashed line it stands on. mark: a level to stay under. */
 export function LevelBar({ part, mark, label }: { /** 0 to 1. */ part: number; mark?: number; label: string }) {
@@ -20,11 +23,10 @@ export function LevelBar({ part, mark, label }: { /** 0 to 1. */ part: number; m
 }
 
 /** Where the balance stands between the target above it and the limits under it. */
-export function Ladder({ prop }: { prop: PropAccount }) {
-  const { status, rules, currency } = prop;
+export function Ladder({ account: { status, start, currency } }: { account: Charted }) {
   const { balance, today, daily, drawdown, target } = status;
   const rungs: LadderRung[] = [
-    ...(target ? [{ name: "Target" as const, value: rules.sizeMinor + target.goal }] : []),
+    ...(target ? [{ name: "Target" as const, value: start + target.goal }] : []),
     { name: "Now", value: balance },
     ...(daily ? [{ name: "Daily limit" as const, value: balance - today - daily.limit }] : []),
     { name: "Drawdown floor", value: drawdown.floor },
@@ -64,18 +66,18 @@ function Rungs({ rungs, currency, width, height, className }: { rungs: LadderRun
 }
 
 /** The profit day by day, and the floor it must stay above. */
-export function ProfitAndFloor({ prop, days }: { prop: PropAccount; days: PropDay[] }): ReactNode {
+export function ProfitAndFloor({ account, days }: { account: Charted; days: PropDay[] }): ReactNode {
   return (
     <>
-      <Steps prop={prop} days={days} width={362} height={210} className="desk:hidden" />
-      <Steps prop={prop} days={days} width={520} height={300} className="max-desk:hidden" />
+      <Steps account={account} days={days} width={362} height={210} className="desk:hidden" />
+      <Steps account={account} days={days} width={520} height={300} className="max-desk:hidden" />
     </>
   );
 }
 
-function Steps({ prop: { rules, currency, status }, days, width, height, className }: { prop: PropAccount; days: PropDay[]; width: number; height: number; className: string }) {
-  const units = (minor: number) => (minor - rules.sizeMinor) / 100;
-  const chart = stepPair({ upper: [0, ...days.map((day) => units(day.balance))], lower: [units(rules.sizeMinor - rules.drawdownMinor), ...days.map((day) => units(day.floor))], width, height });
+function Steps({ account: { start, firstFloor, currency, status }, days, width, height, className }: { account: Charted; days: PropDay[]; width: number; height: number; className: string }) {
+  const units = (minor: number) => (minor - start) / 100;
+  const chart = stepPair({ upper: [0, ...days.map((day) => units(day.balance))], lower: [units(firstFloor), ...days.map((day) => units(day.floor))], width, height });
   const money = (value: number) => (Math.abs(value) >= 1000 ? `${value < 0 ? "−" : ""}${currencySymbol(currency)}${Math.abs(value) / 1000}k` : shortMoney(value * 100, currency));
   const step = (chart.end.x - chart.start) / days.length;
   return (

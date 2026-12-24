@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
 import { Badge } from "@/components/Badge";
@@ -26,7 +27,7 @@ import { FillsChart, PriceLevels } from "../charts/OneTrade";
 import { CoachSection } from "../Coach";
 import { CommentsCard } from "../Comments";
 import { PlanFacts, PlanWords } from "../PlanFacts";
-import { HeldThrough, PlanBadge } from "../rows";
+import { HeldThrough, PlanBadge, NOT_COUNTED } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
 import { Fills, OldReflection, SolanaNumbers, SolanaRates, SolanaResult } from "../Solana";
 import { Fact, NetFigure } from "../shared";
@@ -74,7 +75,13 @@ export function TradeDetail({ today, now, trade, lists }: Props) {
           <Fact label="Fees"><span className="mono">{trade.fees}</span></Fact>
           <Fact label="In" read={read("entryAt")}><span className="mono">{trade.entryTime ?? "–"}</span></Fact>
           <Fact label="Out" read={read("exitAt")}><span className="mono">{trade.exitTime ?? "–"}</span></Fact>
-          <Fact label="Account">{trade.account?.name ?? "–"}</Fact>
+          <Fact label="Account">{trade.account ? <Link href={`/track/trading/account/${trade.account.id}`} className="-my-3 inline-flex min-h-11 min-w-11 items-center text-accent underline">{trade.account.name}</Link> : "–"}</Fact>
+          {(trade.wantsRange || trade.worstPrice || trade.bestPrice) && (
+            <>
+              <Fact label="Worst" read={read("worstPrice")}><span className="mono">{trade.worstPrice ?? "–"}</span></Fact>
+              <Fact label="Best" read={read("bestPrice")}><span className="mono">{trade.bestPrice ?? "–"}</span></Fact>
+            </>
+          )}
           {trade.pips && (
             <>
               <Fact label="Pips"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact>
@@ -98,6 +105,7 @@ export function TradeDetail({ today, now, trade, lists }: Props) {
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {trade.solana && open && <Badge tone="dashed">Still open</Badge>}
             {trade.kind !== "live" && <Badge tone="dashed">{KIND_LABELS[trade.kind]}</Badge>}
+            {trade.notCounted && <Badge tone="dashed">Not counted, {NOT_COUNTED[trade.notCounted]}</Badge>}
             <span>{trade.day.slice(0, 4) === today.slice(0, 4) ? longDate(trade.day) : fullDate(trade.day)}{trade.entryTime && <> · <span className="mono">{trade.entryTime}</span></>}</span>
           </span>
         }
