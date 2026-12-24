@@ -18,6 +18,7 @@ import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { pressField } from "@/components/shell/press";
 import { SortableGroup } from "@/components/SortableGroup";
+import { StreakCount } from "@/components/StreakCount";
 import { useToast } from "@/components/Toast";
 import { useHabitActions } from "@/components/useHabitActions";
 import { shortDate, weekdayName } from "@/lib/dates";
@@ -32,28 +33,30 @@ type Props = Pick<HabitOverview, "thisWeek" | "last30"> & { today: string; activ
 const plural = (n: number, thing: string) => `${n} ${n === 1 ? thing : `${thing}s`}`;
 
 /** "Every day · 8 glasses · 6 days": the schedule and the streak. */
-function summary(habit: HabitCard): string {
+function summary(habit: HabitCard, streakBefore?: number): ReactNode {
   if (habit.pausedUntil) return `Paused until ${shortDate(habit.pausedUntil)}`;
   if (habit.type === "quit") return `Quit · ${plural(habit.slips, "slip")}`;
-  return [scheduleLabel(habit), targetLabel(habit), habit.currentStreak > 0 && plural(habit.currentStreak, habit.streakUnit)].filter(Boolean).join(" · ");
+  const rule = [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ");
+  if (habit.currentStreak === 0) return rule;
+  return <>{rule} · <StreakCount value={habit.currentStreak} from={streakBefore} /> {habit.currentStreak === 1 ? habit.streakUnit : `${habit.streakUnit}s`}</>;
 }
 
-/** Today in words, or the tick while there is one to give. */
-function TodayState({ habit, onTick }: { habit: HabitCard; onTick: () => void }) {
+/** Today in words, or the tick while there is one to give. A new tick stays until its reward has played. */
+function TodayState({ habit, rewarded, onTick }: { habit: HabitCard; rewarded: boolean; onTick: () => void }) {
   if (habit.pausedUntil) return <Badge tone="dashed">Paused</Badge>;
   if (habit.type === "quit") return <Badge tone="good">{plural(habit.currentStreak, "day")}</Badge>;
   if (habit.skippedToday) return <Badge tone="dashed">Skipped today</Badge>;
-  if (habit.doneToday) return <Badge tone="good">Done</Badge>;
+  if (habit.doneToday && !rewarded) return <Badge tone="good">Done</Badge>;
   if (habit.type !== "check") return habit.dueToday || habit.todayValue > 0 ? <Badge>{habit.todayValue.toLocaleString("en-GB")} of {habit.target.toLocaleString("en-GB")}</Badge> : null;
-  if (habit.weekProgress && habit.weekProgress.done >= habit.weekProgress.target) return <Badge>{habit.weekProgress.done} of {habit.weekProgress.target} this week</Badge>;
-  if (!habit.dueToday) return <Badge>Not today</Badge>;
-  return <span className="-mr-2.5"><Tick done={false} label={`Mark ${habit.name} done`} onPress={onTick} /></span>;
+  if (!habit.doneToday && habit.weekProgress && habit.weekProgress.done >= habit.weekProgress.target) return <Badge>{habit.weekProgress.done} of {habit.weekProgress.target} this week</Badge>;
+  if (!habit.doneToday && !habit.dueToday) return <Badge>Not today</Badge>;
+  return <span className="-mr-2.5"><Tick done={habit.doneToday} pop={rewarded} label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`} onPress={onTick} /></span>;
 }
 
 /** Habits: this week big, then each with its last 30 days and how today stands. */
 export function HabitsView({ today, active, archived, thisWeek, last30 }: Props) {
   const toast = useToast();
-  const { list, toggle } = useHabitActions(active, today);
+  const { list, rewards, toggle } = useHabitActions(active, today);
   const [show, setShow] = useState<"active" | "archived">("active");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<HabitCard | null>(null);
@@ -172,9 +175,9 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                   className={habit.pausedUntil ? "[&_a]:text-ink-2" : ""}
                   leading={
                     <Ring
-                      part={habit.type === "quit" ? 1 : (habit.last30 ?? 0) / 100}
+                      part={habit.type === "quit" ? 1 : (habit.last30.percent ?? 0) / 100}
                       index={index / 2}
-                      label={habit.type === "quit" ? "Quit habit, no ticks" : habit.last30 === null ? "Nothing due yet" : `${habit.last30}% over the last 30 days`}
+                      label={habit.type === "quit" ? "Quit habit, no ticks" : habit.last30.percent === null ? "Nothing due yet" : `${habit.last30.percent}% over the last 30 days`}
                       className="size-12"
                       stroke={6}
                     >
@@ -182,10 +185,11 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                     </Ring>
                   }
                   title={habit.name}
-                  subtitle={summary(habit)}
+                  subtitle={summary(habit, rewards.get(habit.id))}
                   trailing={
                     <TodayState
                       habit={habit}
+                      rewarded={rewards.has(habit.id)}
                       onTick={() => {
                         pressField();
                         toggle(habit);

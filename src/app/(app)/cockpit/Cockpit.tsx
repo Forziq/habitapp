@@ -14,7 +14,6 @@ import { useHabitActions } from "@/components/useHabitActions";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { longDate, shortDate, weekdayName } from "@/lib/dates";
 import type { Energy } from "@/lib/energy";
-import { isDone } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
 import { TOP_MAX, orderTop } from "@/lib/top-three";
 import { axisMinutes, yourDay } from "@/lib/your-day";
@@ -22,7 +21,6 @@ import { setTopThree } from "@/server/actions/cockpit";
 import { setEnergy } from "@/server/actions/energy";
 import { completeTask, deleteTask, reopenTask, restoreTask, snoozeTask } from "@/server/actions/tasks";
 import type { TodayViewData } from "@/server/queries";
-import type { HabitCard } from "@/server/services/habit-stats";
 import type { TaskItem } from "@/server/services/tasks";
 import type { TopTask } from "@/server/services/top-tasks";
 import { EditTaskSheet } from "../tasks/TaskForm";
@@ -115,10 +113,8 @@ export function Cockpit(props: TodayViewData) {
     });
   }
 
-  /** A tick that fills the ring: the field answers, a streak runs up the spine and the ring gives one halo. The Top 3 do the same. */
-  function celebrate(habit: HabitCard, value: number, row: Element) {
-    pressField();
-    if (habit.doneToday || !isDone(habit, value)) return;
+  /** A tick that fills the ring: a streak runs up the spine and the ring gives one halo. The Top 3 do the same. */
+  function celebrate(row: Element) {
     glide(row, "habits");
     playPress(habitsHalo.current);
   }
@@ -163,6 +159,7 @@ export function Cockpit(props: TodayViewData) {
       <Habits
         key="habits"
         habits={habits.list}
+        rewards={habits.rewards}
         anyHabits={anyHabits}
         done={done}
         due={counted.length}
@@ -170,12 +167,12 @@ export function Cockpit(props: TodayViewData) {
         atRisk={streakAlert && isLater(streakAlert) ? streaksAtRisk(habits.list) : []}
         dayEndHour={dayEndHour}
         onToggle={(habit, row) => {
-          celebrate(habit, habit.type === "duration" ? 0 : habit.target, row);
-          habits.toggle(habit);
+          pressField();
+          habits.toggle(habit, () => celebrate(row));
         }}
         onLog={(habit, value, row) => {
-          celebrate(habit, value, row);
-          habits.log(habit, value);
+          pressField();
+          habits.log(habit, value, () => celebrate(row));
         }}
         onNew={(initial) => setNewHabit({ initial })}
         halo={habitsHalo}

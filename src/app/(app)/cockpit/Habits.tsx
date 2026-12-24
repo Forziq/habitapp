@@ -2,9 +2,10 @@
 
 import { Flame, Play, Plus, Square } from "lucide-react";
 import Link from "next/link";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Button } from "@/components/Button";
 import type { HabitDraft } from "@/components/HabitForm";
+import { StreakCount } from "@/components/StreakCount";
 import { elapsed, useElapsed } from "@/components/useElapsed";
 import { countStep, weekText } from "@/lib/habits";
 import { HEALTH_INFO, type HealthMetric } from "@/lib/health";
@@ -24,6 +25,8 @@ export type HealthFigures = Record<HealthMetric, number | null> | null;
 
 type Props = {
   habits: HabitCard[];
+  /** Just ticked: the streak each had before. */
+  rewards: ReadonlyMap<number, number>;
   anyHabits: boolean;
   /** Done and due, as the ring counts them. */
   done: number;
@@ -41,7 +44,7 @@ type Props = {
 const figure = (value: number) => value.toLocaleString("en-GB");
 
 /** What stands under a habit's name. */
-function detailOf(habit: HabitCard, health: HealthFigures, timer: string | null): string {
+function detailOf(habit: HabitCard, health: HealthFigures, timer: string | null, streakBefore?: number): ReactNode[] {
   const unit = habit.type === "duration" ? "min" : habit.unit;
   const sent = habit.healthMetric && health?.[habit.healthMetric];
   const amount = timer
@@ -52,11 +55,12 @@ function detailOf(habit: HabitCard, health: HealthFigures, timer: string | null)
         ? `${figure(habit.todayValue)} / ${figure(habit.target)}${unit ? ` ${unit}` : ""}`
         : null;
   const week = habit.weekProgress && weekText(habit.weekProgress, habit.doneToday);
-  const streak = habit.currentStreak > 0 && `${habit.currentStreak}-${habit.streakUnit} streak`;
-  return [amount, week, streak].filter(Boolean).join(" · ") || (habit.schedule === "daily" ? "Daily" : "Due today");
+  const streak = habit.currentStreak > 0 && <><StreakCount value={habit.currentStreak} from={streakBefore} />-{habit.streakUnit} streak</>;
+  const parts = [amount, week, streak].filter(Boolean);
+  return parts.length > 0 ? parts : [habit.schedule === "daily" ? "Daily" : "Due today"];
 }
 
-function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pick<Props, "health" | "onToggle" | "onLog">) {
+function HabitRow({ habit, streakBefore, health, onToggle, onLog }: { habit: HabitCard; streakBefore?: number } & Pick<Props, "health" | "onToggle" | "onLog">) {
   const running = habit.timerStartedAt !== null;
   const time = useElapsed(habit.timerStartedAt);
   const timed = habit.type === "duration";
@@ -69,11 +73,12 @@ function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pic
         done={habit.doneToday && !running}
         pressed={timed ? running : habit.doneToday}
         label={label}
+        pop={streakBefore !== undefined}
         onPress={(event) => onToggle(habit, event.currentTarget)}
         icon={timed && (running || !habit.doneToday) ? <Icon aria-hidden fill="currentColor" strokeWidth={0} className="size-3.5" /> : undefined}
       />
       <Link href={`/habits/${habit.id}`} className={PANEL_OPEN}>
-        <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null)} />
+        <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null, streakBefore)} />
       </Link>
       {habit.fromHealthToday && habit.doneToday && <Badge tone="good">Auto</Badge>}
       {week && week.target > 0 && (
@@ -95,7 +100,7 @@ function HabitRow({ habit, health, onToggle, onLog }: { habit: HabitCard } & Pic
   );
 }
 
-export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHour, onToggle, onLog, onNew, halo }: Props) {
+export function Habits({ habits, rewards, anyHabits, done, due, health, atRisk, dayEndHour, onToggle, onLog, onNew, halo }: Props) {
   const risk = atRisk.length > 0 ? streakRiskSentence(atRisk, dayEndHour) : null;
   return (
     <Panel
@@ -113,7 +118,7 @@ export function Habits({ habits, anyHabits, done, due, health, atRisk, dayEndHou
       )}
       {habits.length > 0 ? (
         <ul className={PANEL_ROWS}>
-          {habits.map((habit) => <HabitRow key={habit.id} habit={habit} health={health} onToggle={onToggle} onLog={onLog} />)}
+          {habits.map((habit) => <HabitRow key={habit.id} habit={habit} streakBefore={rewards.get(habit.id)} health={health} onToggle={onToggle} onLog={onLog} />)}
         </ul>
       ) : anyHabits ? (
         <p className={`${PANEL_NOTE} rounded-[14px] border border-dashed border-ink-3 p-4 text-ink-2`}>Nothing scheduled today. Enjoy the day off.</p>

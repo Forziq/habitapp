@@ -26,7 +26,7 @@ export type HabitCard = HabitSummary & {
   week: HabitDay[];
   /** The last 14 days, today last. */
   recent: HabitDay[];
-  last30: number | null;
+  last30: Rate;
   /** Days with something logged: what deleting it would lose. */
   loggedDays: number;
 };
@@ -94,7 +94,7 @@ export function habitOverview(today: string, weekStart: WeekStart): HabitOvervie
   });
 
   return {
-    habits: all.map(({ summary, week, recent, done, loggedDays }) => ({ ...summary, week, recent, loggedDays, last30: percent(done.month) })),
+    habits: all.map(({ summary, week, recent, done, loggedDays }) => ({ ...summary, week, recent, loggedDays, last30: rate(done.month) })),
     thisWeek: {
       ...thisWeek,
       change: thisWeek.percent === null || lastWeek.percent === null ? null : thisWeek.percent - lastWeek.percent,

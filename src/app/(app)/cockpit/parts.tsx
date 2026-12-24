@@ -43,16 +43,18 @@ export const PANEL_NOTE = "mx-4 mb-2 desk:mx-6 desk:mb-3";
 export const HEADING_ACTION = "-my-3.5 -mr-2 flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-[0.8125rem] font-medium text-accent hover:underline";
 
 /** The round tick in front of a panel's row. `icon` replaces the check, e.g. for a timer. */
-export function Tick({ done, label, onPress, pressed = done, icon }: {
+export function Tick({ done, label, onPress, pressed = done, icon, pop }: {
   done: boolean;
   label: string;
   onPress: (event: MouseEvent<HTMLButtonElement>) => void;
   pressed?: boolean;
   icon?: ReactNode;
+  /** Just ticked. */
+  pop?: boolean;
 }) {
   return (
     <button type="button" aria-label={label} aria-pressed={pressed} onClick={onPress} className="grid size-11 shrink-0 place-items-center rounded-full transition-[scale] duration-fast active:scale-[0.97] desk:size-12">
-      <TickMark done={done} icon={icon} className="size-7" />
+      <TickMark done={done} icon={icon} pop={pop} className="size-7" />
     </button>
   );
 }
@@ -70,13 +72,13 @@ export function RowText({ title, detail }: { title: ReactNode; detail?: ReactNod
   );
 }
 
-/** A panel row's name and figures, large and wrapped so nothing is cut off. `detail` breaks between its " · " parts. */
-export function PanelText({ title, detail, done }: { title: string; detail: string; done?: boolean }) {
+/** A panel row's name and figures, large and wrapped so nothing is cut off. `detail` breaks between its " · " parts, or between those given. */
+export function PanelText({ title, detail, done }: { title: string; detail: string | ReactNode[]; done?: boolean }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className={`break-words text-[1.0625rem] font-medium leading-6 desk:text-[1.1875rem] desk:leading-7 ${done ? "text-ink-3 line-through" : ""}`}>{title}</span>
       <span className="small-mono text-[0.8125rem]! leading-4.5! text-ink-3 desk:text-sm! desk:leading-5!">
-        {detail.split(" · ").map((part, index, all) => (
+        {(typeof detail === "string" ? detail.split(" · ") : detail).map((part, index, all) => (
           <Fragment key={index}>
             <span className="inline-block">{part}{index < all.length - 1 && " ·"}</span>{" "}
           </Fragment>

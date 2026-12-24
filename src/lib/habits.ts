@@ -151,6 +151,17 @@ export function weekStanding(habit: HabitRule, logs: LogMap, today: string, off:
   return { ...progress, needed, daysLeft, state };
 }
 
+/**
+ * What ticking today (step 1) or unticking it (−1) adds to the streak, and to both the ticks made and
+ * the ticks due. A day that isn't due adds nothing; a "times a week" habit only on the tick that meets its minimum.
+ */
+export function tickAdds({ scheduledToday, weekProgress: week }: { scheduledToday: boolean; weekProgress: WeekProgress | null }, step: number): { streak: number; ticks: number } {
+  if (!week) return scheduledToday ? { streak: step, ticks: step } : { streak: 0, ticks: 0 };
+  if (week.target === 0) return { streak: 0, ticks: 0 };
+  const met = Number(week.done + step >= week.target) - Number(week.done >= week.target);
+  return { streak: met, ticks: met * week.target };
+}
+
 /** off: not due that day, still to come, or before the habit existed. */
 export type DayState = "done" | "part" | "skipped" | "paused" | "missed" | "off";
 
@@ -296,6 +307,16 @@ export const TYPE_NAMES: Record<HabitRule["type"], string> = { check: "Tick once
 /** "4 days", "1 week": a streak with its unit. */
 export function streakText(value: number, unit: "day" | "week"): string {
   return `${value} ${unit}${value === 1 ? "" : "s"}`;
+}
+
+/**
+ * The digits of a figure that went up. `before` is what stood in that place ("" if nothing did), or null
+ * where nothing changed: 12 to 13 changes the 3 only, 19 to 20 both.
+ */
+export function changedDigits(from: number, to: number): { digit: string; before: string | null }[] {
+  const digits = String(to);
+  const old = String(from).padStart(digits.length);
+  return [...digits].map((digit, place) => ({ digit, before: old[place] === digit ? null : old[place].trim() }));
 }
 
 /** "1 of 3 this week", "Must do today · 1 of 3 this week" or "3 of 3 this week · bonus". */

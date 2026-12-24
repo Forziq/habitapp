@@ -276,6 +276,9 @@ dialog, .solid {
 @keyframes halo-b { from { opacity: 0.6; transform: scale(0.92); } to { opacity: 0; transform: scale(1.32); } }
 @keyframes arc-in { from { stroke-dashoffset: var(--arc); } }
 @keyframes bead-pop { from { scale: 0; } 55% { scale: 1.45; } }
+@keyframes tick-pop { from { scale: 0.7; } 45% { scale: 1.3; } }
+@keyframes count-up { from { transform: translateY(100%); } }
+@keyframes count-lift { from, 55% { color: var(--ok); } }
 @keyframes knob-in { from { transform: rotate(0deg); } }
 
 @layer components {
@@ -334,6 +337,12 @@ dialog, .solid {
   .paced { transition-duration: var(--second); transition-timing-function: linear; }
   .tick-mark { transition: stroke-dashoffset 260ms var(--ease-enter); }
 
+  /* A habit just ticked: its disc pops, then each digit of the streak that changed rolls up from the old one, which waits above it, in the tick's green for a moment. --i counts places from the last digit, so 19 to 20 turns the 0 and then the 2. */
+  .tick-pop { animation: tick-pop var(--pop) var(--ease-soft); }
+  .count-up { display: inline-block; overflow: visible clip; vertical-align: bottom; animation: count-lift var(--tint) var(--ease-soft); }
+  .count-up > span { position: relative; display: inline-block; animation: count-up var(--count) var(--ease-soft) calc(var(--base) + var(--i) * 160ms) backwards; }
+  .count-up > span::before { content: attr(data-from) / ""; position: absolute; left: 50%; bottom: 100%; translate: -50%; }
+
   /* Calm drops what moves by itself and keeps rings and reactions. Hidden tabs stand still. */
   [data-motion="calm"] :is(.field-blob, .field-net, .field-glow) { animation: none; }
   [data-asleep] :is(.field-blob, .field-net, .field-glow) { animation-play-state: paused; }
@@ -345,7 +354,7 @@ dialog, .solid {
 @media (prefers-color-scheme: light) { [data-theme="system"] .when-dark { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob, .bead, .thread-draw, .thread-tail) { animation: none !important; }
+  :is(.field-blob, .field-net, .field-glow, .field-thread, .field-node, .halo, .arc, .knob, .bead, .thread-draw, .thread-tail, .tick-pop, .count-up, .count-up > span) { animation: none !important; }
   .field-place { transition: none !important; }
   :is(.field-stop, .field-calm, .field-levels, .field-curves, .field-blob, .field-bands, .field-pools) { transition-duration: var(--fast) !important; }
 }
