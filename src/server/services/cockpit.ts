@@ -9,6 +9,7 @@ import { healthOn } from "./health";
 import { currentEnergy } from "./energy";
 import { inboxCount } from "./inbox";
 import { spentToday } from "./money";
+import { practiceToday } from "./practice";
 import { propToday } from "./prop-firms";
 import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
@@ -76,8 +77,8 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     alarm,
     health: health && { steps: health.steps, sleepMinutes: health.sleepMinutes, workouts: health.workouts, mindfulMinutes: health.mindfulMinutes },
     trading,
-    /** Prop firm accounts, on the days they can be traded. */
-    prop: propToday(),
+    /** Accounts with a firm's rules, on the days they can be traded: practice in Paper mode, real ones in Live. */
+    prop: settings.tradingMode === "paper" ? practiceToday() : propToday(),
     money: spentToday(today),
     /** The current month's goal. */
     goal: goalOfTheMonth(today),

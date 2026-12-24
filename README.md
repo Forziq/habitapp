@@ -28,7 +28,7 @@ Screenshots coming soon.
 - Subscribable calendar (ICS) feed of tasks and classes
 - Two-way sync with Apple Reminders (CalDAV): tick, edit, add and delete tasks there, and tick today's habits
 - JSON export of all data
-- Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, a position size calculator for forex and gold, a prop firm account's distance to its loss limits and target, and reviews by Claude kept apart from your own notes
+- Trading journal for futures and forex: days with a session plan, planned trades (taken or not), trades with screenshots, tags and rules, a wrap-up, CSV import, stats, a position size calculator for forex and gold, a prop firm account's distance to its loss limits and target, practice evaluations that play a firm's rules with paper trades, and reviews by Claude kept apart from your own notes
 - Solana trades in the same journal: give it a wallet's public address and it works out every Pump.fun and PumpSwap position from the chain, with fees, results in SOL and euro, and your notes kept through every rebuild
 - Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts, with the pace to keep and the month's goal on Today
 - Books with a reading log: a habit or task can be about a book, and each tick then asks what you read and keeps your words with it, where search and Claude can find them. Details and covers from Open Library

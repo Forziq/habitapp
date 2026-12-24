@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ACCOUNT_CURRENCIES, positionSize, PROBLEMS, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { invalid } from "./errors";
 import { ratesNow, storedRates } from "./fx-rates";
-import { currentPositionSizing } from "./settings";
+import { stopEffect } from "./practice";
+import { currentPositionSizing, currentTradingMode } from "./settings";
 import { price } from "./trading-shared";
 
 export const sizeInput = z.strictObject({
@@ -56,8 +57,15 @@ export function sizePosition(input: z.output<typeof sizeInput>) {
     smallestRisk: cents(smallest),
     distance,
     pips,
+    practice: practiceEffect(atRisk, currency),
     conversion: conversion && { ...conversion, date: conversion.source === "daily" ? daily!.date : null },
   };
+}
+
+/** What losing this much would do to the forex practice account he plays now, while he's in Paper mode. */
+function practiceEffect(atRisk: number, currency: string) {
+  const stop = currentTradingMode() === "paper" ? stopEffect(Math.round(atRisk * 100), currency, "forex") : null;
+  return stop && { account: stop.account, effect: { ...stop.effect, left: stop.effect.left / 100 } };
 }
 
 export type SizingStart = { saved: PositionSizing; daily: DailyRates | null };

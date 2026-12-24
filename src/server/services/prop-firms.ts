@@ -1,5 +1,5 @@
 // Prop firm accounts (§6): the firm's rules for a trading account, and where the account stands by its trades.
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { propAccounts, trades, tradingAccounts, type PropAccountRow } from "@/db/schema";
@@ -52,12 +52,12 @@ function rulesOf(row: PropAccountRow): PropRules {
 
 function toAccount(account: AccountName, row: PropAccountRow, now: Date): PropAccount {
   const today = propDay(now, row.dayStartsAt);
-  // A result counts when the trade closes. Without an exit time, its entry is the closest there is.
+  // Real accounts take live trades; paper goes to practice accounts. A result counts when the trade closes. Without an exit time, its entry is the closest there is.
   const closedAt = sql<number>`coalesce(${trades.exitAt}, ${trades.entryAt})`;
   const counted = getDb()
     .select({ at: closedAt, pnlMinor: trades.pnlMinor, feesMinor: trades.feesMinor })
     .from(trades)
-    .where(and(eq(trades.accountId, account.id), isNull(trades.deletedAt), ne(trades.kind, "backtest")))
+    .where(and(eq(trades.accountId, account.id), isNull(trades.deletedAt), eq(trades.kind, "live")))
     .orderBy(asc(closedAt), asc(trades.id))
     .all()
     .map((trade) => ({ day: propDay(new Date(trade.at), row.dayStartsAt), net: netMinor(trade.pnlMinor, trade.feesMinor) }))
@@ -92,23 +92,23 @@ export function listPropAccounts(now = new Date()): PropAccount[] {
     .map(({ account, row }) => toAccount(account, row, now));
 }
 
-export type AccountDetail = AccountName & { source: "futures" | "forex"; archived: boolean; prop: PropAccount | null };
+export type AccountDetail = AccountName & { source: "futures" | "forex"; archived: boolean; practice: boolean; prop: PropAccount | null };
 
 export function getTradingAccount(accountId: number, now = new Date()): AccountDetail {
   const found = getDb()
-    .select({ account: accountColumns, source: tradingAccounts.source, archived: tradingAccounts.archived, row: propAccounts })
+    .select({ account: accountColumns, source: tradingAccounts.source, archived: tradingAccounts.archived, practice: tradingAccounts.practice, row: propAccounts })
     .from(tradingAccounts)
     .leftJoin(propAccounts, and(eq(propAccounts.accountId, tradingAccounts.id), isNull(propAccounts.deletedAt)))
     .where(eq(tradingAccounts.id, accountId))
     .get();
   if (!found) throw notFound("Unknown trading account.");
-  const { account, source, archived, row } = found;
-  return { ...account, source, archived, prop: row && toAccount(account, row, now) };
+  const { account, source, archived, practice, row } = found;
+  return { ...account, source, archived, practice, prop: row && toAccount(account, row, now) };
 }
 
 /** Sets the firm's rules for an account, or replaces them. */
 export function savePropRules(accountId: number, input: PropInput): void {
-  getTradingAccount(parseInput(id, accountId));
+  if (getTradingAccount(parseInput(id, accountId)).practice) throw invalid("A practice account has its own rules.");
   const { size, target, dailyLoss, drawdown, floorStops, payoutDates, ...rest } = parseInput(propInput, input);
   if (drawdown >= size) throw invalid("The drawdown must be smaller than the account.");
   // A fixed floor doesn't move, so there's nothing to stop.

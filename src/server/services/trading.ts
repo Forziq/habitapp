@@ -25,6 +25,7 @@ import { tradePips, type Pips } from "@/lib/forex";
 import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
 import type { HeldNews } from "@/lib/news";
+import type { NotCounted } from "@/lib/prop-engine";
 import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
 import { dedupeKey } from "@/lib/trade-csv";
 import {
@@ -61,11 +62,13 @@ import {
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { forgetShot } from "./extension-captures";
-import { heldNewsOf } from "./news";
+import { heldNewsOf, nearNewsOf } from "./news";
+import { accountFor, activePracticeId, notCountedIn, requireKind, seesOpenProfit } from "./practice";
 import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaFacts, type SolanaTotals } from "./solana-positions";
-import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
+import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planAccount, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
 import {
   attachImages,
+  checkRange,
   checkTimes,
   coachReview,
   commentsOf,
@@ -116,7 +119,7 @@ const typedCurrency = z
 const tradeShape = {
   source: z.enum(LOGGED_SOURCES),
   kind: tradeKind.describe("live: real money. paper: a demo account in real time. backtest: practice on past charts, with the chart's times."),
-  accountId: id.nullable().describe("A trading account (list_trading_lists). Its currency is the trade's."),
+  accountId: id.nullable().describe("A trading account (list_trading_lists). Its currency is the trade's. Left out, a new paper trade goes to the practice account he is playing now; null keeps it out of any."),
   day: calendarDate.describe("The trade's day, only while its entry time isn't known. Default: today."),
   instrument: FACTS.trade.instrument.nullable(),
   direction: FACTS.trade.direction.nullable(),
@@ -124,6 +127,8 @@ const tradeShape = {
   exitAt: FACTS.trade.exitAt.nullable().describe("Null or left out while the trade is open."),
   entryPrice: FACTS.trade.entryPrice.nullable(),
   exitPrice: FACTS.trade.exitPrice.nullable(),
+  worstPrice: FACTS.trade.worstPrice.nullable(),
+  bestPrice: FACTS.trade.bestPrice.nullable(),
   stopPrice: FACTS.trade.stopPrice.nullable().describe("Where the stop was. R is worked out from it."),
   targetPrice: FACTS.trade.targetPrice.nullable(),
   size: FACTS.trade.size.nullable(),
@@ -189,7 +194,7 @@ export type TradeView = {
   id: number;
   source: TradeSource;
   kind: TradeKind;
-  account: (Named & { currency: string }) | null;
+  account: (Named & { currency: string; practice: boolean }) | null;
   instrument: string | null;
   direction: Direction | null;
   /** Null when the time isn't known. */
@@ -206,6 +211,9 @@ export type TradeView = {
   exitPrice: string | null;
   stopPrice: string | null;
   targetPrice: string | null;
+  /** The worst and best price while it was open. */
+  worstPrice: string | null;
+  bestPrice: string | null;
   size: string | null;
   currency: string;
   /** Decimal strings in currency. net = pnl − fees; null while open. */
@@ -242,13 +250,17 @@ export type TradeView = {
   reviewStopped: StoppedReview | null;
   /** High and medium news that came out while it was open. */
   heldNews: HeldNews[];
+  /** Its practice account leaves it out, and why. */
+  notCounted: NotCounted["why"] | null;
+  /** Its practice account's rules look at open profit and loss, so the worst and best price matter. */
+  wantsRange: boolean;
   importId: number | null;
   createdAt: string;
 };
 
 export type TradeRow = Pick<
   TradeView,
-  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryAt" | "entryTime" | "exitAt" | "exitTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued" | "heldNews"
+  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryAt" | "entryTime" | "exitAt" | "exitTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued" | "heldNews" | "notCounted"
 > & {
   pips: number | null;
   setup: string | null;
@@ -316,7 +328,7 @@ export function getTrade(tradeId: number): TradeView {
   const db = getDb();
   const row = requireTradeRow(tradeId);
   const account = row.accountId
-    ? (db.select({ id: tradingAccounts.id, name: tradingAccounts.name, currency: tradingAccounts.currency }).from(tradingAccounts).where(eq(tradingAccounts.id, row.accountId)).get() ?? null)
+    ? (db.select({ id: tradingAccounts.id, name: tradingAccounts.name, currency: tradingAccounts.currency, practice: tradingAccounts.practice }).from(tradingAccounts).where(eq(tradingAccounts.id, row.accountId)).get() ?? null)
     : null;
   const tags = db
     .select({ id: tradeTags.id, name: tradeTags.name, polarity: tradeTags.polarity })
@@ -355,6 +367,8 @@ export function getTrade(tradeId: number): TradeView {
     exitPrice: row.exitPrice,
     stopPrice: row.stopPrice,
     targetPrice: row.targetPrice,
+    worstPrice: row.worstPrice,
+    bestPrice: row.bestPrice,
     size: row.size,
     currency: row.currency,
     ...numbers(row, solanaFacts([row.id]).get(row.id)?.outcome),
@@ -375,6 +389,8 @@ export function getTrade(tradeId: number): TradeView {
       : null,
     heldNews: row.heldNews ?? [],
     ...reviewState("review_trade", row.id),
+    notCounted: account?.practice ? (notCountedIn([account.id]).get(row.id) ?? null) : null,
+    wantsRange: account?.practice ? seesOpenProfit(account.id) : false,
     importId: row.importId,
     createdAt: row.createdAt.toISOString(),
   };
@@ -464,6 +480,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
   const shots = screenshotCounts("tradeId", ids);
   const queued = openReviews(ids);
   const facts = solanaFacts(page.filter((r) => r.trade.source === "solana").map((r) => r.trade.id));
+  const left = notCountedIn([...new Set(page.flatMap((r) => r.trade.accountId ?? []))]);
   return {
     from,
     to,
@@ -495,6 +512,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         reviewed: trade.coach !== null || trade.claudeReviewedAt !== null,
         reviewQueued: queued.has(trade.id),
         heldNews: trade.heldNews ?? [],
+        notCounted: left.get(trade.id) ?? null,
         onChain: chain ? { holdSeconds: chain.holdSeconds, solIn: chain.solIn, stillIn: chain.stillIn, roi: chain.roi } : null,
       };
     }),
@@ -609,6 +627,8 @@ export type NewTrade = {
   exitPrice: string | null;
   stopPrice: string | null;
   targetPrice: string | null;
+  worstPrice?: string | null;
+  bestPrice?: string | null;
   size: string | null;
   pnlMinor: number | null;
   feesMinor: number;
@@ -619,6 +639,8 @@ export type NewTrade = {
 /** Inserts a trade and queues its review (§7: every new trade). Call inside a transaction. */
 export function insertTrade(values: NewTrade, extra: { setup?: string | null; lesson?: string | null } & Links = {}): number {
   checkTimes({ entryTimeKnown: true, ...values });
+  checkRange(values);
+  if (values.accountId !== null) requireKind(values.kind, values.accountId);
   const currency = values.accountId ? accountCurrency(values.accountId) : values.currency;
   const row = getDb()
     .insert(trades)
@@ -631,6 +653,7 @@ export function insertTrade(values: NewTrade, extra: { setup?: string | null; le
       lesson: extra.lesson ?? null,
       dedupeKey: dedupeKey(values),
       heldNews: heldNewsOf({ entryTimeKnown: true, ...values }),
+      nearNews: nearNewsOf({ entryTimeKnown: true, ...values }),
       updatedAt: new Date(),
     })
     .returning({ id: trades.id })
@@ -653,11 +676,13 @@ export function createParsedTrade(data: z.output<typeof tradeInput>, images: New
     throw invalid("Fill in at least one thing, or add a screenshot.");
   }
   return getDb().transaction(() => {
+    const planned = planId ? planAccount(planId, kind) : undefined;
     const tradeId = insertTrade(
       {
         source,
         kind,
-        accountId: accountId ?? null,
+        // A trade that brings its own currency has no account on purpose.
+        accountId: accountId === undefined && planned !== undefined ? planned : currency ? (accountId ?? null) : accountFor(kind, source, accountId),
         instrument: data.instrument ?? null,
         direction: data.direction ?? null,
         ...entryColumns(data.entryAt ?? null, day ?? tradingDay(new Date())),
@@ -666,6 +691,8 @@ export function createParsedTrade(data: z.output<typeof tradeInput>, images: New
         exitPrice: data.exitPrice ?? null,
         stopPrice: data.stopPrice ?? null,
         targetPrice: data.targetPrice ?? null,
+        worstPrice: data.worstPrice ?? null,
+        bestPrice: data.bestPrice ?? null,
         size: data.size ?? null,
         pnlMinor: data.pnl ?? null,
         feesMinor: fees ?? 0,
@@ -694,6 +721,8 @@ const factsOf = (row: Trade) => ({
   exitPrice: row.exitPrice,
   stopPrice: row.stopPrice,
   targetPrice: row.targetPrice,
+  worstPrice: row.worstPrice,
+  bestPrice: row.bestPrice,
   size: row.size,
   pnl: row.pnlMinor,
   setup: row.setupId,
@@ -717,6 +746,7 @@ function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, pnl,
     if (day && !entryAt && entryAt !== null && row.entryTimeKnown) throw invalid("The entry time sets this trade's day.");
     if (entryAt !== undefined || day) Object.assign(next, entryColumns(entryAt ?? null, day ?? tradingDay(row.entryAt)));
     if (setup !== undefined) next.setupId = setupIdFor(setup, sideOf(row.source), row.setupId);
+    if (next.accountId !== null && (patch.accountId || patch.kind)) requireKind(next.kind, next.accountId);
     if (patch.accountId) next.currency = accountCurrency(patch.accountId);
     else if (row.accountId && patch.accountId === undefined && patch.currency) throw invalid("The trade's account sets its currency.");
     const saved = writeTrade(next);
@@ -1021,7 +1051,7 @@ export type ListKind = (typeof LIST_KINDS)[number];
 type Sided = { side: TradingSide | null };
 
 export type TradingLists = {
-  accounts: (Named & { source: (typeof LOGGED_SOURCES)[number]; currency: string; archived: boolean })[];
+  accounts: (Named & { source: (typeof LOGGED_SOURCES)[number]; currency: string; practice: boolean; /** The practice account a new paper trade goes to. */ active: boolean; /** Its rules look at open profit and loss. */ wantsRange: boolean; archived: boolean })[];
   setups: (Named & Sided & { archived: boolean })[];
   tags: (TagView & Sided & { archived: boolean })[];
   emotions: (Named & { archived: boolean })[];
@@ -1032,9 +1062,10 @@ export type TradingLists = {
 export function tradingLists(includeArchived = false, side?: TradingSide): TradingLists {
   const db = getDb();
   const live = <T extends { archived: boolean }>(rows: T[]) => (includeArchived ? rows : rows.filter((r) => !r.archived));
+  const active = LOGGED_SOURCES.map(activePracticeId);
   const sided = <T extends Sided & { archived: boolean }>(rows: T[]) => live(side ? rows.filter((r) => r.side === null || r.side === side) : rows);
   return {
-    accounts: live(db.select({ id: tradingAccounts.id, name: tradingAccounts.name, source: tradingAccounts.source, currency: tradingAccounts.currency, archived: tradingAccounts.archived }).from(tradingAccounts).orderBy(asc(tradingAccounts.name)).all()),
+    accounts: live(db.select({ id: tradingAccounts.id, name: tradingAccounts.name, source: tradingAccounts.source, currency: tradingAccounts.currency, practice: tradingAccounts.practice, archived: tradingAccounts.archived }).from(tradingAccounts).orderBy(asc(tradingAccounts.name)).all()).map((account) => ({ ...account, active: active.includes(account.id), wantsRange: account.practice && seesOpenProfit(account.id) })),
     setups: sided(db.select({ id: setups.id, name: setups.name, side: setups.side, archived: setups.archived }).from(setups).orderBy(asc(setups.name)).all()),
     tags: sided(db.select({ id: tradeTags.id, name: tradeTags.name, side: tradeTags.side, polarity: tradeTags.polarity, archived: tradeTags.archived }).from(tradeTags).orderBy(asc(tradeTags.id)).all()),
     emotions: live(db.select({ id: emotions.id, name: emotions.name, archived: emotions.archived }).from(emotions).orderBy(asc(emotions.id)).all()),

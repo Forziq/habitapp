@@ -23,6 +23,7 @@ import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
 import { getCockpit } from "@/server/services/cockpit";
 import { getGoal, goalChoices, listGoals } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
+import { getPracticeAccount, listAttempts, listPracticeAccounts } from "@/server/services/practice";
 import { getTradingAccount, listPropAccounts } from "@/server/services/prop-firms";
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
@@ -254,7 +255,8 @@ export async function getJournalView({ backtests, month: asked, range, source, t
     stats: getTradingStats({ ...dates, side: "futures_forex", source, kind, tag, currency }),
     lists: tradingLists(false, "futures_forex"),
     sources: LOGGED_SOURCES,
-    propAccounts: backtests ? [] : listPropAccounts(),
+    /** Practice accounts in Paper mode, real ones in Live. */
+    propAccounts: backtests ? [] : mode === "paper" ? listPracticeAccounts() : listPropAccounts(),
     news: storedNews(),
     newsFilter: s.newsFilter,
     reviews: latestReviews("futures_forex", kind),
@@ -334,7 +336,9 @@ export async function getAccountView(accountId: number) {
     return {
       today,
       mode: s.tradingMode,
+      now: Date.now(),
       account,
+      practice: account.practice ? { account: getPracticeAccount(accountId), history: listAttempts(accountId) } : null,
       trades: listTrades({ from: EVERYTHING_FROM, accountId, limit: ACCOUNT_TRADES }).trades,
       lists: tradingLists(),
     };

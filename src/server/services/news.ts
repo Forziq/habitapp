@@ -5,7 +5,7 @@ import { and, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { newsFeed, trades, type Trade } from "@/db/schema";
 import { dublinParts } from "@/lib/day";
-import { DEFAULT_NEWS_FILTER, everything, inView, joinNews, newsDuring, NEWS_VIEWS, passes, readFeed, type HeldNews, type NewsEvent, type NewsFilter } from "@/lib/news";
+import { DEFAULT_NEWS_FILTER, everything, inView, joinNews, NEAR_MS, newsAround, newsDuring, NEWS_VIEWS, passes, readFeed, type HeldNews, type NewsEvent, type NewsFilter } from "@/lib/news";
 import { env } from "@/server/env";
 import { reportError } from "@/server/report-error";
 import { currentNewsFilter, currentWeekStart } from "./settings";
@@ -45,6 +45,11 @@ export function heldNewsOf(trade: Pick<Trade, "kind" | "source" | "instrument" |
   return joinNews(newsDuring(trade, noted, now), newsDuring(trade, storedNews().events, now));
 }
 
+/** The high impact news around a trade. What was noted before stays when the calendar has moved on. */
+export function nearNewsOf(trade: Parameters<typeof heldNewsOf>[0] & { nearNews?: HeldNews[] | null }): HeldNews[] | null {
+  return newsAround(trade, storedNews().events) ?? trade.nearNews ?? null;
+}
+
 /** After a refresh: notes the week's news on the trades it came out in. It only ever adds, since the feed forgets last week. */
 function noteHeldNews(events: NewsEvent[], now: Date): void {
   if (events.length === 0) return;
@@ -52,11 +57,12 @@ function noteHeldNews(events: NewsEvent[], now: Date): void {
   const rows = db
     .select()
     .from(trades)
-    .where(and(isNull(trades.deletedAt), ne(trades.kind, "backtest"), ne(trades.source, "solana"), eq(trades.entryTimeKnown, true), lte(trades.entryAt, new Date(events[events.length - 1].at)), or(isNull(trades.exitAt), gte(trades.exitAt, new Date(events[0].at)))))
+    .where(and(isNull(trades.deletedAt), ne(trades.kind, "backtest"), ne(trades.source, "solana"), eq(trades.entryTimeKnown, true), lte(trades.entryAt, new Date(Date.parse(events[events.length - 1].at) + NEAR_MS)), or(isNull(trades.exitAt), gte(trades.exitAt, new Date(Date.parse(events[0].at) - NEAR_MS)))))
     .all();
   for (const row of rows) {
     const heldNews = joinNews(row.heldNews, newsDuring(row, events, now));
-    if ((heldNews?.length ?? 0) > (row.heldNews?.length ?? 0)) db.update(trades).set({ heldNews }).where(eq(trades.id, row.id)).run();
+    const nearNews = newsAround(row, events) ?? row.nearNews;
+    if ((heldNews?.length ?? 0) > (row.heldNews?.length ?? 0) || JSON.stringify(nearNews) !== JSON.stringify(row.nearNews)) db.update(trades).set({ heldNews, nearNews }).where(eq(trades.id, row.id)).run();
   }
 }
 

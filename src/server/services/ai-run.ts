@@ -167,7 +167,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
   }
 
   const about = job.trade ?? job.plan ?? job.day;
-  const question = { name: "review", system: system(job, unseen), user: forModel(about), images, maxTokens: REVIEW_TOKENS };
+  const question = { name: "review", system: system(job, unseen), user: forModel(job.practice.length > 0 ? { ...about, practice: job.practice } : about), images, maxTokens: REVIEW_TOKENS };
   // Without images there is nothing to read fields from. The plan of a reviewed trade is left to Claude:
   // one press only ever changes the one record it's about.
   let answer: z.output<typeof coachAnswer>;

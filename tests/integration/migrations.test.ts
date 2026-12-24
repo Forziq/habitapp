@@ -583,3 +583,29 @@ describe("0033_lifeos_trading_redesign", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0034_lifeos_practice", () => {
+  it("only adds: accounts stay real ones, and trades and plans stay as they are", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0034").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO trading_accounts (id, name, source, currency) VALUES (1, 'Combine', 'futures', 'USD');
+      INSERT INTO prop_accounts (account_id, firm, stage, size_minor, drawdown_minor, drawdown_kind, started_on, updated_at) VALUES (1, 'Firm', 'evaluation', 5000000, 200000, 'end_of_day', '2026-12-01', 1);
+      INSERT INTO trades (id, source, kind, account_id, instrument, direction, entry_at, pnl_minor, dedupe_key, updated_at) VALUES (1, 'futures', 'paper', 1, 'MES', 'long', 1797000000000, 5000, 'k', 1);
+      INSERT INTO trade_plans (id, day, kind, instrument, trade_id, updated_at) VALUES (1, '2026-12-18', 'paper', 'MES', 1, 1);
+    `);
+    const read = () => ["trading_accounts", "prop_accounts", "trades", "trade_plans"].map((table) => db.prepare(`SELECT * FROM ${table}`).all() as object[]);
+    const [accounts, props, trades, plans] = read();
+
+    apply(db, files.find((file) => file.startsWith("0034"))!);
+
+    expect(read()).toEqual([
+      accounts.map((row) => ({ ...row, practice: 0 })),
+      props,
+      trades.map((row) => ({ ...row, worst_price: null, best_price: null, near_news: null })),
+      plans.map((row) => ({ ...row, account_id: null })),
+    ]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

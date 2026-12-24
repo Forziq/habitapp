@@ -13,6 +13,7 @@ import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
 import { listLists, type ListItem } from "./lists";
+import { practiceAround, practiceOver, type PracticeMoment } from "./practice";
 import { getMoneyShot, isWaitingShot, MAX_SHOT_ENTRIES, readMoneyShot, shotDays, shotEntry, type MoneyShotView } from "./money-shots";
 import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView } from "./trade-plans";
 import { fillTrade, getTrade, setCoach, tradeExists, tradeFacts, type TradeView } from "./trading";
@@ -54,6 +55,8 @@ export type JobDetail = {
   trade: TradeView | null;
   plan: PlanView | null;
   day: DayView | null;
+  /** Reviews of paper trades in a practice account: where it stood before and after. */
+  practice: PracticeMoment[];
   /** For read_money: the screenshot and what is written down already. */
   shot: MoneyShotView | null;
 };
@@ -275,6 +278,7 @@ export function releaseJob({ id: jobId, status, claimedAt }: Pick<AiJobView, "id
 /** The job without claiming it. */
 export function peekJob(jobId: number): JobDetail {
   const row = requireJob(jobId);
+  const day = row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null;
   return {
     job: toView(row),
     instructions: INSTRUCTIONS[row.type],
@@ -283,7 +287,8 @@ export function peekJob(jobId: number): JobDetail {
     lists: row.type === "sort_inbox" ? listLists() : null,
     trade: row.targetTable === "trades" ? getTrade(row.targetId) : null,
     plan: row.targetTable === "trade_plans" ? getPlan(row.targetId) : null,
-    day: row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null,
+    day,
+    practice: row.targetTable === "trades" ? [practiceAround(row.targetId)].filter((one) => one !== null) : day ? practiceOver(day.trades.map((trade) => trade.id)) : [],
     shot: row.targetTable === "money_shots" ? getMoneyShot(row.targetId) : null,
   };
 }

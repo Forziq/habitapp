@@ -45,6 +45,8 @@ import type { Capture, Pass } from "@/lib/extension/captures";
 import type { StoredConfig } from "@/lib/extension/config";
 import { DEFAULT_NEWS_FILTER, type HeldNews, NewsEvent, type NewsFilter } from "@/lib/news";
 import { DRAWDOWN_KINDS, PROP_STAGES } from "@/lib/prop-firm";
+import type { PracticeRules } from "@/lib/practice-rules";
+import type { StageStatus } from "@/lib/prop-engine";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
@@ -740,9 +742,74 @@ export const tradingAccounts = sqliteTable("trading_accounts", {
   source: text("source", { enum: LOGGED_SOURCES }).notNull(),
   /** ISO 4217. Every trade in the account is in it. */
   currency: text("currency").notNull().default("USD"),
+  /** A practice evaluation (practice_attempts). It only takes paper trades. */
+  practice: integer("practice", { mode: "boolean" }).notNull().default(false),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
+
+/** The rules of a practice account. A change adds a version: an attempt keeps the ones it started with. */
+export const practiceRuleSets = sqliteTable(
+  "practice_rule_sets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountId: integer("account_id").notNull().references(() => tradingAccounts.id),
+    version: integer("version").notNull(),
+    rules: text("rules", { mode: "json" }).$type<PracticeRules>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("practice_rule_sets_version_unique").on(t.accountId, t.version)],
+);
+
+/** One run at a practice account: its evaluation stages in order, then funded. */
+export const practiceAttempts = sqliteTable(
+  "practice_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountId: integer("account_id").notNull().references(() => tradingAccounts.id),
+    /** 1, 2, 3 … within its account. */
+    number: integer("number").notNull(),
+    /** Copied when it starts, with their version: editing the rules only affects the next attempt. */
+    version: integer("version").notNull(),
+    rules: text("rules", { mode: "json" }).$type<PracticeRules>().notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    /** Egor stopped it. One that failed or passed isn't stopped: that follows from its trades. */
+    stoppedAt: integer("stopped_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("practice_attempts_number_unique").on(t.accountId, t.number)],
+);
+
+/** A stage of an attempt. Trades belong to it through their account and closing time. */
+export const practiceStages = sqliteTable(
+  "practice_stages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    attemptId: integer("attempt_id").notNull().references(() => practiceAttempts.id),
+    /** Its place in the rules, from 0. */
+    stage: integer("stage").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    /** Something came after it: from here on its result stays as it was. Null: worked out from its trades each time. */
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+    outcome: text("outcome", { mode: "json" }).$type<StageStatus>(),
+    /** Its trades as they were when it closed, to notice a later change. */
+    tradesKey: text("trades_key"),
+  },
+  (t) => [uniqueIndex("practice_stages_stage_unique").on(t.attemptId, t.stage)],
+);
+
+export const practicePayouts = sqliteTable(
+  "practice_payouts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    stageId: integer("stage_id").notNull().references(() => practiceStages.id),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    /** What left the account, and Egor's share of it. */
+    amountMinor: integer("amount_minor").notNull(),
+    receivedMinor: integer("received_minor").notNull(),
+  },
+  (t) => [index("practice_payouts_stage_idx").on(t.stageId)],
+);
 
 /** The prop firm's rules for a trading account, as Egor copied them from the firm's page. Amounts in the account's minor units. */
 export const propAccounts = sqliteTable("prop_accounts", {
@@ -878,6 +945,9 @@ export const trades = sqliteTable(
     exitPrice: text("exit_price"),
     stopPrice: text("stop_price"),
     targetPrice: text("target_price"),
+    /** The worst and best price while it was open, where an account's rules look at open profit and loss. */
+    worstPrice: text("worst_price"),
+    bestPrice: text("best_price"),
     size: text("size"),
     /** Money in minor units of currency. P&L is before fees; null while the trade is open. */
     pnlMinor: integer("pnl_minor"),
@@ -890,6 +960,8 @@ export const trades = sqliteTable(
     lesson: text("lesson"),
     /** News that came out while it was open. Kept: the feed only holds one week. */
     heldNews: text("held_news", { mode: "json" }).$type<HeldNews[]>(),
+    /** High impact news up to an hour around it, for a firm's news rule. Null: that week's calendar wasn't known. */
+    nearNews: text("near_news", { mode: "json" }).$type<HeldNews[]>(),
     ...reviewColumns(),
     /** Claude's review from before the coach had three parts. Not written any more, still shown. */
     claudeNotes: text("claude_notes"),
@@ -918,6 +990,8 @@ export const tradePlans = sqliteTable(
     day: text("day").notNull(),
     kind: text("kind", { enum: PLAN_KINDS }).notNull().default("live"),
     source: text("source", { enum: LOGGED_SOURCES }).notNull().default("futures"),
+    /** The account its trade would be in. */
+    accountId: integer("account_id").references(() => tradingAccounts.id),
     instrument: text("instrument"),
     direction: text("direction", { enum: DIRECTIONS }),
     /** Decimal strings, as on trades. */
@@ -1569,7 +1643,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1610,6 +1684,9 @@ export type MediaItem = typeof mediaItems.$inferSelect;
 export type ReadingLog = typeof readingLogs.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;
 export type TradePlan = typeof tradePlans.$inferSelect;
+export type PracticeAttempt = typeof practiceAttempts.$inferSelect;
+export type PracticeStage = typeof practiceStages.$inferSelect;
+export type PracticePayout = typeof practicePayouts.$inferSelect;
 export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;

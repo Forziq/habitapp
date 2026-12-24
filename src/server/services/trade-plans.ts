@@ -19,6 +19,7 @@ import {
   type PlanStatus,
   type PriceAfter,
   type ReviewOrigin,
+  type TradeKind,
 } from "@/lib/trading";
 import { dismissOpenJobs, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -45,6 +46,7 @@ import {
   type NewImage,
   type Screenshot,
 } from "./trading-shared";
+import { accountFor, requireKind } from "./practice";
 import { currentTradingMode } from "./settings";
 import { calendarDate, defined, id } from "./validation";
 
@@ -54,6 +56,7 @@ const planShape = {
   day: calendarDate.describe("The day it was planned for. Not in the future. Default: today."),
   kind: z.enum(PLAN_KINDS).describe("live: real money. paper: a demo account. Default: the mode the Trading tab is in (get_settings, tradingMode)."),
   source: z.enum(LOGGED_SOURCES).describe("Default: futures."),
+  accountId: id.nullable().describe("The account its trade would be in. Left out, a new paper plan goes to the practice account he is playing now; null: none."),
   instrument: FACTS.plan.instrument.nullable(),
   direction: FACTS.plan.direction.nullable(),
   entryPrice: FACTS.plan.entryPrice.nullable(),
@@ -88,6 +91,7 @@ export type PlanView = {
   day: string;
   kind: PlanKind;
   source: (typeof LOGGED_SOURCES)[number];
+  accountId: number | null;
   instrument: string | null;
   direction: Direction | null;
   entryPrice: string | null;
@@ -132,8 +136,8 @@ export function planExists(planId: number): boolean {
 }
 
 function scalars(row: TradePlan, today: string) {
-  const { id: planId, day, kind, source, instrument, direction, entryPrice, stopPrice, targetPrice, size, status, reason, priceAfter, tradeId } = row;
-  return { id: planId, day, kind, source, instrument, direction, entryPrice, stopPrice, targetPrice, size, status, reason, priceAfter, tradeId, overdue: isOpenPlan(status) && day < today };
+  const { id: planId, day, kind, source, accountId, instrument, direction, entryPrice, stopPrice, targetPrice, size, status, reason, priceAfter, tradeId } = row;
+  return { id: planId, day, kind, source, accountId, instrument, direction, entryPrice, stopPrice, targetPrice, size, status, reason, priceAfter, tradeId, overdue: isOpenPlan(status) && day < today };
 }
 
 export function getPlan(planId: number): PlanView {
@@ -293,11 +297,11 @@ function savePlan(before: TradePlan, patch: Partial<TradePlan>, emptied: HandedO
 
 /** images: screenshots uploaded in the app, before the plan existed. */
 export function createPlan(input: PlanInput, images: NewImage[] = []): PlanView {
-  const { comment, setup, status, reason, priceAfter, tradeId, day, ...fields } = parseInput(planInput, input);
+  const { comment, setup, status, reason, priceAfter, tradeId, day, kind = currentTradingMode(), source = "futures", accountId, ...fields } = parseInput(planInput, input);
   return getDb().transaction(() => {
     const row = getDb()
       .insert(tradePlans)
-      .values({ kind: currentTradingMode(), ...fields, day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null, "futures_forex"), updatedAt: new Date() })
+      .values({ ...fields, kind, source, accountId: accountFor(kind, source, accountId), day: requirePastDay(day ?? tradingDay(new Date())), setupId: setupIdFor(setup ?? null, "futures_forex"), updatedAt: new Date() })
       .returning()
       .get();
     attachImages({ planId: row.id }, images);
@@ -314,11 +318,19 @@ export function updatePlan(input: PlanUpdate): PlanView {
   return getDb().transaction(() => {
     const row = requirePlan(planId);
     if (fields.day) requirePastDay(fields.day);
+    const [kind, accountId] = [fields.kind ?? row.kind, fields.accountId === undefined ? row.accountId : fields.accountId];
+    if (accountId !== null && (fields.kind || fields.accountId)) requireKind(kind, accountId);
     savePlan(row, { ...defined(fields), ...(setup !== undefined && { setupId: setupIdFor(setup, "futures_forex", row.setupId) }) });
     if (comment) getDb().insert(tradeComments).values({ planId, body: comment }).run();
     requireContent(planId);
     return getPlan(planId);
   });
+}
+
+/** The account the plan's trade goes to. Undefined: the plan doesn't say, or the trade is of another kind. */
+export function planAccount(planId: number, kind: TradeKind): number | null | undefined {
+  const plan = requirePlan(planId);
+  return plan.kind === kind ? (plan.accountId ?? undefined) : undefined;
 }
 
 /** Links a trade that was just logged from the plan. */

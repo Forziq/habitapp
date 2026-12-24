@@ -770,6 +770,83 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     dayStartsAt: "23:00",
   });
 
+  // A practice account: two attempts that failed, and one that is running.
+  const { practiceRules } = await import("../src/lib/practice-rules");
+  const practice = await import("../src/server/services/practice");
+  const firm = practiceRules.parse({
+    name: "Practice 50K",
+    firm: "Example Funding",
+    source: { link: null, date: ago(30) },
+    market: "futures",
+    currency: "USD",
+    size: 50_000,
+    day: { startsAt: "18:00", timeZone: "America/New_York" },
+    fees: { evaluation: 150, reset: 90, activation: 130 },
+    stages: [
+      {
+        kind: "evaluation",
+        target: { money: 3000 },
+        maxLoss: { limit: { money: 2000 }, floor: "end_of_day", measures: "open", stopsAtProfit: 100, onBreak: "end" },
+        dailyLoss: { limit: { money: 1000 }, measures: "open", onBreak: "pause" },
+        bestDay: { percent: 50, blocks: ["pass"] },
+        days: { trading: 5 },
+        size: { most: 5, onBreak: "warn" },
+        time: { flatBy: { time: "16:10", timeZone: "America/New_York" }, onBreak: "end" },
+      },
+      {
+        kind: "funded",
+        maxLoss: { limit: { money: 2000 }, floor: "end_of_day", measures: "open", stopsAtProfit: 100, afterPayoutProfit: 100, onBreak: "end" },
+        payout: { winning: { count: 5, profit: 150 }, share: 50, most: [2000, 2500], split: 90 },
+      },
+    ],
+    reminders: ["No copying trades between accounts.", "One account at a time."],
+  });
+  /** A time on the nth weekday before today. */
+  const session = (n: number, time: string) => {
+    let day = today;
+    for (let left = n; left > 0; ) {
+      day = addDays(day, -1);
+      if (weekdayBit(day) & 0b0011111) left--;
+    }
+    return dublinInstant(day, time);
+  };
+  const { id: practiceId } = practice.setupPractice({ rules: firm, from: session(21, "13:00") });
+  /** Paper trades in it: how many sessions ago, the result in points, and the worst and best on the way. */
+  const paper = (n: number, points: number, worst: number, best: number, size = 5) =>
+    trading.createTrade({
+      kind: "paper",
+      accountId: practiceId,
+      instrument: "MES",
+      direction: "long",
+      entryAt: session(n, "15:02").toISOString(),
+      exitAt: session(n, "15:26").toISOString(),
+      entryPrice: "6000",
+      exitPrice: String(6000 + points),
+      stopPrice: "5985",
+      worstPrice: String(6000 + worst),
+      bestPrice: String(6000 + best),
+      size,
+      pnl: String(points * size * 5),
+      fees: "6",
+      setup: setups[0],
+    });
+  paper(20, 30, -5, 34);
+  paper(19, -38, -39, 4);
+  paper(18, -39, -39, 2);
+  paper(17, -39, -39, 6);
+  practice.startPractice({ id: practiceId, what: "attempt", from: session(16, "13:00") });
+  paper(15, -39, -39, 0);
+  paper(14, -39, -39, 3);
+  paper(13, -12, -14, 8);
+  practice.startPractice({ id: practiceId, what: "attempt", from: session(9, "13:00") });
+  paper(8, 34, -6, 36);
+  paper(7, -15, -15, 9);
+  paper(6, 41, -3, 44);
+  paper(5, 22, -9, 25);
+  // One without its worst price, and one that was too big.
+  trading.updateTrade({ id: paper(4, -14, -15, 5).id, worstPrice: null });
+  paper(3, 8, -4, 12, 6);
+
   // Today is wrapped up and reviewed. Last, because anything new on the day queues its review again.
   const { wrapUp } = saveTradingDay({ comment: "One trade, taken on the retest. No rush today." });
   finishReview("review_day", wrapUp!.id, { wentWrong: "You entered while the spread was still wide.", didWell: "Every trade had its stop from the start.", nextTime: "Check the spread before you place the order.", headline: "Three planned trades, one of them too many" });

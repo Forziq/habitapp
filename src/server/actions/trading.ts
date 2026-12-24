@@ -1,12 +1,15 @@
 "use server";
 
 import type { JobRef } from "@/lib/ai";
+import { practiceRules, type PracticeRules } from "@/lib/practice-rules";
 import type { TradingSide } from "@/lib/trading";
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
+import { parseInput } from "@/server/services/errors";
 import { sizingStart, type SizingStart } from "@/server/services/position-size";
 import { removePropRules, savePropRules, type PropInput } from "@/server/services/prop-firms";
+import * as practice from "@/server/services/practice";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
@@ -126,6 +129,32 @@ export async function saveFirmRules(accountId: number, input: PropInput): Promis
 
 export async function removeFirmRules(accountId: number, removed: boolean): Promise<ActionResult> {
   return runService(() => removePropRules(accountId, removed));
+}
+
+/** What a trade being written would do to its practice account. Null for any other account. */
+export async function checkTrade(input: Parameters<typeof practice.checkTrade>[0]): Promise<ActionResult<practice.TradeCheck | null>> {
+  return askService(() => practice.checkTrade(input));
+}
+
+export async function savePracticeRules(id: number, rules: PracticeRules, thisAttempt: boolean): Promise<ActionResult> {
+  return runService(() => practice.updateRules({ id, rules: parseInput(practiceRules, rules), thisAttempt }));
+}
+
+export async function startPractice(id: number, what: "attempt" | "next_stage"): Promise<ActionResult> {
+  return runService(() => practice.startPractice({ id, what, from: undefined }));
+}
+
+export async function stopPractice(id: number): Promise<ActionResult> {
+  return runService(() => practice.stopAttempt(id));
+}
+
+/** amount: as he typed it. */
+export async function takePracticePayout(id: number, amount: string): Promise<ActionResult> {
+  return runService(() => practice.practicePayout(parseInput(practice.payoutInput, { id, amount, commit: true })));
+}
+
+export async function copyRulesToReal(input: Parameters<typeof practice.copyToReal>[0]): Promise<ActionResult<{ accountId: number }>> {
+  return runServiceFor(() => practice.copyToReal(input));
 }
 
 export async function previewImport(input: tradeImport.ImportInput): Promise<ActionResult<tradeImport.ImportPreview>> {

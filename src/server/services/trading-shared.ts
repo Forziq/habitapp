@@ -12,7 +12,7 @@ import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type Coa
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
-import { heldNewsOf } from "./news";
+import { heldNewsOf, nearNewsOf } from "./news";
 import { calendarDate } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
@@ -56,7 +56,7 @@ export const price = (what: string) => decimalText(what).refine((d) => !d.starts
 
 export const money = (what: string) => decimalText(what).transform((d) => toMinor(d));
 
-const instant = (what: string) =>
+export const instant = (what: string) =>
   z
     .string()
     .trim()
@@ -97,6 +97,8 @@ export const FACTS = {
     entryAt: instant("Entry time"),
     exitAt: instant("Exit time"),
     exitPrice: price("Exit price"),
+    worstPrice: price("Worst price").describe("The price that went furthest against the trade while it was open. Only for accounts whose rules look at open profit and loss."),
+    bestPrice: price("Best price").describe("The price that went furthest in the trade's favour while it was open."),
     pnl: money("P&L").describe("P&L before fees in the account's currency, e.g. \"125.50\" or \"-40\"."),
   },
 };
@@ -192,6 +194,15 @@ export function checkTimes({ entryAt, entryTimeKnown, exitAt }: Pick<Trade, "ent
   if (entryAt.getTime() > Date.now() + 60_000) throw invalid("The entry is in the future.");
 }
 
+/** The worst and best price enclose the entry and the exit, whatever order they were typed in. */
+export function checkRange({ direction, entryPrice, exitPrice, worstPrice, bestPrice }: Pick<Trade, "direction" | "entryPrice" | "exitPrice"> & Partial<Pick<Trade, "worstPrice" | "bestPrice">>): void {
+  if (direction === null) return;
+  const side = direction === "long" ? 1 : -1;
+  const past = [entryPrice, exitPrice].flatMap((one) => (one === null ? [] : [side * Number(one)]));
+  if (worstPrice && past.some((one) => side * Number(worstPrice) > one)) throw invalid("The worst price can’t be better than the entry or the exit.");
+  if (bestPrice && past.some((one) => side * Number(bestPrice) < one)) throw invalid("The best price can’t be worse than the entry or the exit.");
+}
+
 /** A closed forex trade without a P&L gets one from its prices, when that can be known. */
 export function withForexPnl(trade: Pick<Trade, "source" | "instrument" | "direction" | "entryPrice" | "exitPrice" | "size" | "currency" | "pnlMinor">) {
   if (trade.pnlMinor !== null || trade.source !== "forex") return { pnlMinor: trade.pnlMinor, pnlAuto: false };
@@ -202,9 +213,10 @@ export function withForexPnl(trade: Pick<Trade, "source" | "instrument" | "direc
 /** Writes changed columns with what follows from them: the P&L of a forex pair and the import key. */
 export function writeTrade(next: Trade): Trade {
   checkTimes(next);
+  checkRange(next);
   return getDb()
     .update(trades)
-    .set({ ...next, ...withForexPnl(next), heldNews: heldNewsOf(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
+    .set({ ...next, ...withForexPnl(next), heldNews: heldNewsOf(next), nearNews: nearNewsOf(next), dedupeKey: next.positionKey ?? dedupeKey(next), updatedAt: new Date() })
     .where(eq(trades.id, next.id))
     .returning()
     .get();
