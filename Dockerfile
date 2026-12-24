@@ -29,6 +29,9 @@ RUN mkdir -p dist \
     npx esbuild scripts/$name.ts --bundle --platform=node --format=cjs --target=node26 \
     --external:better-sqlite3 --external:argon2 --outfile=dist/$name.js; \
     done
+# The public demo's made-up data. Only scripts/start-demo.sh runs it.
+RUN npx esbuild scripts/seed-demo.ts --bundle --platform=node --format=cjs --target=node26 --log-override:empty-import-meta=silent \
+    --external:better-sqlite3 --external:argon2 --external:sharp --external:next --outfile=dist/seed-demo.js
 
 FROM --platform=linux/amd64 node:26-bookworm-slim AS runner
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 DATABASE_PATH=/data/app.db TZ=Europe/Dublin
@@ -37,7 +40,8 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/drizzle ./drizzle
-COPY --from=build /app/dist/migrate.js /app/dist/set-password.js ./scripts/
+COPY --from=build /app/dist/migrate.js /app/dist/set-password.js /app/dist/seed-demo.js /app/scripts/start-demo.sh ./scripts/
+COPY --from=build /app/tests/fixtures ./tests/fixtures
 COPY --from=build /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
 COPY --from=build /app/node_modules/argon2 ./node_modules/argon2
 COPY --from=build /app/node_modules/@phc ./node_modules/@phc

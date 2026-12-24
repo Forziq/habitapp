@@ -1,4 +1,5 @@
-habit.egorgrigorciuc.dev {
+# Lives in /opt/habit on the VM. Every deploy copies it there.
+(site) {
 	# MCP replies can be event streams: send them on as they arrive, uncompressed.
 	@mcp path /mcp
 	@notMcp not path /mcp
@@ -14,8 +15,16 @@ habit.egorgrigorciuc.dev {
 		-Server
 	}
 
-	reverse_proxy @mcp app:3000 {
+	reverse_proxy @mcp {args[0]} {
 		flush_interval -1
 	}
-	reverse_proxy app:3000
+	reverse_proxy {args[0]}
+}
+
+habit.egorgrigorciuc.dev {
+	import site app:3000
+}
+
+demo.habit.egorgrigorciuc.dev {
+	import site demo:3000
 }

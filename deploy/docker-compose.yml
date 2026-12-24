@@ -1,10 +1,28 @@
-# Lives in /opt/habit on the VM, next to .env (which also sets APP_IMAGE).
+# Lives in /opt/habit on the VM, next to .env (which also sets APP_IMAGE). Every deploy copies it there.
 services:
   app:
     image: ${APP_IMAGE:?Set APP_IMAGE in .env}
     env_file: .env
     volumes:
       - ./data:/data
+    restart: unless-stopped
+
+  # The public demo, on made-up data. It gets no .env and no folder of the app's, and its network has no way
+  # out: only Caddy is on it too. The limits keep a busy demo from slowing the app down.
+  demo:
+    image: ${APP_IMAGE:?Set APP_IMAGE in .env}
+    command: ["sh", "scripts/start-demo.sh"]
+    environment:
+      APP_URL: https://demo.habit.egorgrigorciuc.dev
+      RP_ID: demo.habit.egorgrigorciuc.dev
+    networks: [demo]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 200
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: { max-size: 5m, max-file: "2" }
     restart: unless-stopped
 
   caddy:
@@ -17,9 +35,15 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks: [default, demo]
     depends_on:
       - app
     restart: unless-stopped
+
+networks:
+  default:
+  demo:
+    internal: true
 
 volumes:
   caddy_data:
