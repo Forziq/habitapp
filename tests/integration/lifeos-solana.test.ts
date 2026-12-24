@@ -243,6 +243,13 @@ describe("a position as a trade", () => {
     expect(getTradingStats({ ...JANUARY, source: undefined, currency: "USD" })).toMatchObject({ solana: null, stats: { overall: { net: 4800 } } });
   });
 
+  it("puts the time held, the SOL put in and the return on each row and curve point", () => {
+    const { trades: rows } = listTrades(JANUARY);
+    expect(closedTrade()).toMatchObject({ onChain: { holdSeconds: expect.any(Number), solIn: 0.06, stillIn: 0, roi: expect.closeTo(0.1318, 3) }, exitTime: expect.stringMatching(/^\d\d:\d\d$/) });
+    expect(rows.find((trade) => trade.open)).toMatchObject({ exitAt: null, exitTime: null, onChain: { solIn: 0.08, stillIn: expect.closeTo(0.072, 6), roi: null } });
+    expect(getTradingStats(JANUARY).stats.curve).toMatchObject([{ tradeId: closedTrade().id, name: closedTrade().instrument, solIn: 0.06, outcome: "win" }]);
+  });
+
   it("counts a result inside the breakeven band as neither won nor lost", () => {
     getDb().update(solanaWallets).set({ breakevenPct: "50" }).run();
     rebuildAll();

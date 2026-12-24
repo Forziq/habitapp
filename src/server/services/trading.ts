@@ -60,7 +60,7 @@ import {
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { forgetShot } from "./extension-captures";
-import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaTotals } from "./solana-positions";
+import { solanaDetail, solanaFacts, solanaTotals, voidPosition, type SolanaDetail, type SolanaFacts, type SolanaTotals } from "./solana-positions";
 import { anyPlans, HANDED_OVER, linkedTradeIds, linkNewTrade, openPlans, planOfTrade, planScreenshotNoted, removePlanScreenshot, unlinkTrade, type PlanRow, type PlanView } from "./trade-plans";
 import {
   attachImages,
@@ -238,8 +238,15 @@ export type TradeView = {
 
 export type TradeRow = Pick<
   TradeView,
-  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
-> & { pips: number | null; setup: string | null; screenshots: number; reviewed: boolean };
+  "id" | "source" | "kind" | "instrument" | "direction" | "day" | "entryAt" | "entryTime" | "exitAt" | "exitTime" | "missing" | "open" | "currency" | "net" | "netMinor" | "r" | "outcome" | "reviewQueued"
+> & {
+  pips: number | null;
+  setup: string | null;
+  screenshots: number;
+  reviewed: boolean;
+  /** Solana only: what the wallet says, in SOL. */
+  onChain: Pick<SolanaFacts, "holdSeconds" | "solIn" | "stillIn" | "roi"> | null;
+};
 
 export type SessionView = {
   date: string;
@@ -451,7 +458,8 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
     to,
     next: rows.length > limit ? page[page.length - 1].trade.id : null,
     trades: page.map(({ trade, setup }) => {
-      const { net, netMinor: minor, r, outcome, pips, missing, open } = numbers(trade, facts.get(trade.id)?.outcome);
+      const chain = facts.get(trade.id);
+      const { net, netMinor: minor, r, outcome, pips, missing, open } = numbers(trade, chain?.outcome);
       return {
         id: trade.id,
         source: trade.source,
@@ -461,7 +469,10 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         instrument: trade.instrument,
         direction: trade.direction,
         day: tradingDay(trade.entryAt),
+        entryAt: trade.entryTimeKnown ? trade.entryAt.toISOString() : null,
         entryTime: trade.entryTimeKnown ? hhmm(trade.entryAt) : null,
+        exitAt: trade.exitAt?.toISOString() ?? null,
+        exitTime: trade.exitAt ? hhmm(trade.exitAt) : null,
         currency: trade.currency,
         net,
         netMinor: minor,
@@ -472,6 +483,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         screenshots: shots.get(trade.id) ?? 0,
         reviewed: trade.coach !== null || trade.claudeReviewedAt !== null,
         reviewQueued: queued.has(trade.id),
+        onChain: chain ? { holdSeconds: chain.holdSeconds, solIn: chain.solIn, stillIn: chain.stillIn, roi: chain.roi } : null,
       };
     }),
   };
@@ -939,6 +951,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
   );
   const facts = currency === SOL_CURRENCY ? solanaFacts(ids) : null;
   const counted = rows.map(({ trade, setup }) => ({
+      id: trade.id,
       net: netMinor(trade.pnlMinor, trade.feesMinor),
       r: tradeR(trade),
       setup,
@@ -948,7 +961,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       emotions: feelings.get(trade.id) ?? [],
       mood: trade.kind === "backtest" ? null : (moods.get(`${sideOf(trade.source)} ${tradingDay(trade.entryAt)}`) ?? null),
       pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
-      ...(facts?.get(trade.id) ?? { outcome: null, holdSeconds: null, ageSeconds: null, venue: "unknown" as const }),
+      ...(facts?.get(trade.id) ?? { outcome: null, holdSeconds: null, ageSeconds: null, venue: "unknown" as const, solIn: null }),
     }));
   const solana = facts && { ...solanaGroups(counted), ...solanaTotals(ids, { start, end }) };
   return { from, to, kind, kinds, currency, currencies: counts.map((c) => c.currency), needDetails, stats: tradingStats(counted), solana };

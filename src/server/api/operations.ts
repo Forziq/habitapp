@@ -549,7 +549,10 @@ const tradeRow = z.object({
   instrument: z.string().nullable(),
   direction: z.enum(DIRECTIONS).nullable(),
   day: calendarDate,
+  entryAt: z.string().nullable().describe("null when the time isn't known."),
   entryTime: z.string().nullable(),
+  exitAt: z.string().nullable(),
+  exitTime: z.string().nullable().describe("HH:MM in Dublin time."),
   missing: missingOutput,
   currency: z.string(),
   net: z.string().nullable(),
@@ -561,6 +564,15 @@ const tradeRow = z.object({
   screenshots: z.number().int(),
   reviewed: z.boolean().describe("Claude has reviewed it."),
   reviewQueued: z.boolean(),
+  onChain: z
+    .object({
+      holdSeconds: z.number().int().nullable(),
+      solIn: z.number().describe("SOL put in."),
+      stillIn: z.number().describe("What the tokens still held cost, in SOL. 0 once it's closed."),
+      roi: z.number().nullable().describe("Net result over the SOL put in: 0.04 is 4%. null while open."),
+    })
+    .nullable()
+    .describe("Solana trades only."),
 }) satisfies z.ZodType<trading.TradeRow>;
 
 const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_session", wrap_up: "trading_day" } as const;

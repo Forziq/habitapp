@@ -393,13 +393,36 @@ export function positionFigures(walletId: string): (TradeFigures & { token: stri
   }));
 }
 
-export type SolanaFacts = { outcome: Outcome | null; holdSeconds: number | null; ageSeconds: number | null; venue: Venue };
+export type SolanaFacts = {
+  outcome: Outcome | null;
+  holdSeconds: number | null;
+  ageSeconds: number | null;
+  venue: Venue;
+  /** In SOL: what was put in, and what the tokens still held cost. */
+  solIn: number;
+  stillIn: number;
+  /** Net result over the SOL put in: 0.04 is 4%. Null while open. */
+  roi: number | null;
+};
 
 /** What the lists and stats need of each Solana trade. */
 export function solanaFacts(tradeIds: number[]): Map<number, SolanaFacts> {
   if (tradeIds.length === 0) return new Map();
   const rows = getDb().select().from(solanaPositions).where(inArray(solanaPositions.tradeId, tradeIds)).all();
-  return new Map(rows.map((row) => [row.tradeId, { outcome: row.outcome, holdSeconds: row.holdingSeconds, ageSeconds: row.tokenAgeAtEntrySeconds, venue: row.entryVenue }]));
+  return new Map(
+    rows.map((row) => [
+      row.tradeId,
+      {
+        outcome: row.outcome,
+        holdSeconds: row.holdingSeconds,
+        ageSeconds: row.tokenAgeAtEntrySeconds,
+        venue: row.entryVenue,
+        solIn: lamportsToSol(row.solIn).toNumber(),
+        stillIn: lamportsToSol(row.basisRemaining).toNumber(),
+        roi: row.roi === null ? null : Number(row.roi),
+      },
+    ]),
+  );
 }
 
 /** A trade that still holds tokens. */

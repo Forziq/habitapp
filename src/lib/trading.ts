@@ -276,6 +276,8 @@ export function outcomeOf(net: number): Outcome {
 
 /** One trade as the stats need it. */
 export type StatTrade = {
+  /** The trade itself, for a chart that opens it. */
+  id?: number;
   /** Net P&L in minor units; null while open (left out of the stats). */
   net: number | null;
   r: number | null;
@@ -288,6 +290,8 @@ export type StatTrade = {
   pips?: number | null;
   /** Solana only: a result close to nothing is a breakeven there. Left out: any gain is a win. */
   outcome?: Outcome | null;
+  /** Solana only: the SOL put in. */
+  solIn?: number | null;
   /** What it was: "MES long". */
   name?: string;
   /** The rules marked on it that were broken. null: no rule was marked. */
@@ -317,8 +321,17 @@ export type StatLine = {
 
 export type StatGroup = StatLine & { key: string; label: string; enough: boolean };
 
-/** The running total after a trade, in minor units. */
-export type CurvePoint = { at: number; net: number; total: number };
+/** The running total after a trade, in minor units, with the trade that moved it. */
+export type CurvePoint = {
+  at: number;
+  net: number;
+  total: number;
+  tradeId: number | null;
+  name: string;
+  outcome: Outcome;
+  /** Solana only: the SOL put in. */
+  solIn: number | null;
+};
 
 /** A trade's result in R, for the bars. */
 export type RResult = { at: number; name: string; r: number };
@@ -394,7 +407,15 @@ function runningTotal(closed: StatTrade[]): CurvePoint[] {
   let total = 0;
   return [...closed]
     .sort((a, b) => a.entryAt.getTime() - b.entryAt.getTime())
-    .map((trade) => ({ at: trade.entryAt.getTime(), net: trade.net!, total: (total += trade.net!) }));
+    .map((trade) => ({
+      at: trade.entryAt.getTime(),
+      net: trade.net!,
+      total: (total += trade.net!),
+      tradeId: trade.id ?? null,
+      name: trade.name ?? "Trade",
+      outcome: trade.outcome ?? outcomeOf(trade.net!),
+      solIn: trade.solIn ?? null,
+    }));
 }
 
 function brokenRules(closed: StatTrade[]): TradingStats["brokenRules"] {

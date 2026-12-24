@@ -133,7 +133,8 @@ describe("trades", () => {
     createTrade({ ...base, setup: "ORB", tags: ["FOMO"] });
     createTrade({ ...base, source: "forex", instrument: "EURUSD", entryAt: "2026-12-18 10:00", exitAt: null, exitPrice: null, pnl: null });
     expect(listTrades().trades.map((t) => t.instrument)).toEqual(["MES", "EURUSD"]);
-    expect(listTrades({ from: "2026-12-21" }).trades).toHaveLength(1);
+    expect(listTrades({ from: "2026-12-21" }).trades).toMatchObject([{ entryAt: expect.any(String), exitTime: expect.stringMatching(/^\d\d:\d\d$/), onChain: null }]);
+    expect(listTrades({ source: "forex" }).trades[0]).toMatchObject({ exitAt: null, exitTime: null });
     expect(listTrades({ source: "forex" }).trades[0].instrument).toBe("EURUSD");
     expect(listTrades({ setup: "orb" }).trades).toHaveLength(1);
     expect(listTrades({ tag: "fomo" }).trades).toHaveLength(1);

@@ -129,7 +129,14 @@ describe("tradingStats", () => {
     ]);
     expect(curve.map((point) => [point.net, point.total])).toEqual([[1000, 1000], [-300, 700], [200, 900]]);
     expect(curve[0].at).toBe(at("09:30").getTime());
+    expect(curve.map((point) => point.outcome)).toEqual(["win", "loss", "win"]);
     expect(tradingStats([]).curve).toEqual([]);
+  });
+
+  it("says on each point which trade moved it, and lets a Solana trade break even", () => {
+    const { curve } = tradingStats([trade(12, { id: 7, name: "Brindlo", solIn: 0.3, outcome: "breakeven" }), trade(-5)]);
+    expect(curve[0]).toMatchObject({ tradeId: 7, name: "Brindlo", solIn: 0.3, outcome: "breakeven" });
+    expect(curve[1]).toMatchObject({ tradeId: null, name: "Trade", solIn: null, outcome: "loss" });
   });
 
   it("groups by setup, weekday and hour in Dublin time", () => {
