@@ -87,7 +87,7 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
     <div className="flex flex-col gap-6 desk:max-w-180">
       <PageHeader
         title={side === "solana" ? "Tags and rules" : "Accounts, tags and rules"}
-        back={{ href: journalPath(side), label: side === "solana" ? "Solana" : "Trading" }}
+        back={{ href: journalPath(side), label: SIDE_LABELS[side] }}
         actions={<IconButton label={add.title} onClick={() => setAdding(add)} icon={plus} />}
         desktopActions={<Button size="small" onClick={() => setAdding(add)}>{plus}{add.title}</Button>}
       />

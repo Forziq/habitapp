@@ -16,7 +16,7 @@ import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts, shortDate } from "@/lib/dates";
 import { DATE_ORDERS, DATE_ORDER_LABELS, PRESETS, PRESET_INFO, type CsvMapping } from "@/lib/trade-csv";
-import { KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, parseMoney, type TradeKind, type TradingMode } from "@/lib/trading";
+import { KIND_LABELS, LOGGED_SOURCES, SIDE_LABELS, SOURCE_LABELS, TRADE_KINDS, parseMoney, type TradeKind, type TradingMode } from "@/lib/trading";
 import { updateSettings } from "@/server/actions/settings";
 import { commitImport, deleteTemplate, previewImport, saveTemplate } from "@/server/actions/trading";
 import type { ImportItem, ImportPreview, ImportReport, TemplateView } from "@/server/services/trade-import";
@@ -137,7 +137,7 @@ export function ImportView({ mode, templates, accounts, imports }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Import trades" back={{ href: "/track/trading", label: "Trading" }} subtitle={file ? `${file.name}, ${preview?.counts.rows ?? 0} rows` : undefined} />
+      <PageHeader title="Import trades" back={{ href: "/track/trading", label: SIDE_LABELS.futures_forex }} subtitle={file ? `${file.name}, ${preview?.counts.rows ?? 0} rows` : undefined} />
       <input ref={input} type="file" accept=".csv,text/csv,text/plain" aria-label="Choose a CSV file" className="hidden" onChange={(e) => choose(e.target.files?.[0])} />
       <ol aria-label="Steps" className="grid grid-cols-4 gap-2">
         {STEPS.map((name, index) => (

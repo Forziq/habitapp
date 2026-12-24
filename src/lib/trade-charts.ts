@@ -187,7 +187,7 @@ export function clockChart({ trades, news, maxTrades, now, width, height, withRe
     left: remaining > 0 && nowX !== null ? { count: remaining, x: Math.min(nowX + 12, width - boxWidth - 6), y: zero + 4, width: boxWidth, height: Math.max(22, perR * 0.775) } : null,
     over: maxTrades === null ? 0 : Math.max(0, trades.length - maxTrades),
     untimed: trades.length - timed.length,
-    news: placeNews(events.filter((event) => event.at >= from && event.at <= to), across, next, width),
+    news: placeNews(events.filter((event) => event.at >= from && event.at <= to), across, next, nowX ?? 0, width),
     hours: hourTicks(from, to, across),
   };
 }
@@ -196,7 +196,7 @@ const IMPACT_ORDER = { high: 2, medium: 1, low: 0 } as const;
 const MARK = 12;
 
 /** One mark per moment, the strongest of what comes out together. The next event has its name beside it where there's room. */
-function placeNews(events: ClockEvent[], across: (at: number) => number, next: number | undefined, width: number): ClockChart["news"] {
+function placeNews(events: ClockEvent[], across: (at: number) => number, next: number | undefined, nowX: number, width: number): ClockChart["news"] {
   const marks: (ClockChart["news"][number] & { at: number })[] = [];
   for (const { at, impact, title } of events) {
     const x = across(at);
@@ -208,7 +208,8 @@ function placeNews(events: ClockEvent[], across: (at: number) => number, next: n
   return marks.map(({ at, ...mark }, i) => {
     if (at !== next) return mark;
     const room = mark.title.length * 6.4 + MARK + 6;
-    const before = marks[i - 1]?.x ?? 0;
+    // Nor under the now line, which ends in a dot down here.
+    const before = Math.max(marks[i - 1]?.x ?? 0, nowX);
     const after = marks[i + 1]?.x ?? width;
     if (mark.x + room < after - MARK) return { ...mark, label: { x: mark.x + MARK, anchor: "start" as const } };
     return mark.x - room > before + MARK ? { ...mark, label: { x: mark.x - MARK, anchor: "end" as const } } : mark;

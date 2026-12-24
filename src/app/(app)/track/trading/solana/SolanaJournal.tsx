@@ -123,8 +123,8 @@ export function SolanaJournal(props: SolanaJournalData) {
           </div>
           {(some || open.length > 0) && <div className="wide:-mt-21"><NetThread curve={curve} open={open.length} /></div>}
         </section>
-        <div className="desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)] desk:border-t desk:border-line">
-          <div className="flex flex-col gap-3.5 px-5 pb-5 pt-3.5 desk:p-6">
+        <div className={`desk:border-t desk:border-line ${some || open.length > 0 ? "desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]" : ""}`}>
+          <div className={`flex flex-col gap-3.5 px-5 pb-5 pt-3.5 desk:p-6 ${some || open.length > 0 ? "" : "desk:hidden"}`}>
             {some && (overall.trades < ENOUGH ? (
               <TooFew trades={overall.trades} />
             ) : (

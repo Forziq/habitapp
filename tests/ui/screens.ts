@@ -74,7 +74,7 @@ const openBrokenRules = (page: Page) => openDialog(page, "What broken rules cost
 /** One of the ways to look at where the result comes from. */
 const breakdown = (name: string) => async (page: Page) => {
   const region = page.getByRole("region", { name: "Where it comes from" });
-  await region.getByText(name, { exact: true }).filter({ visible: true }).click();
+  await region.locator("label").filter({ hasText: name, visible: true }).click();
 };
 
 async function openAccount(page: Page, name: string) {

@@ -16,7 +16,7 @@ import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { fullDate, shortDate } from "@/lib/dates";
-import { isMissedPlan, KIND_LABELS, PRICE_AFTER_LABELS, SOURCE_LABELS, tradeName } from "@/lib/trading";
+import { isMissedPlan, KIND_LABELS, PRICE_AFTER_LABELS, SIDE_LABELS, SOURCE_LABELS, tradeName } from "@/lib/trading";
 import { addPlanComment, deletePlan, planScreenshotUploadUrl, updatePlan } from "@/server/actions/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeRow, TradingLists } from "@/server/services/trading";
@@ -62,7 +62,7 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={tradeName(plan, "Planned trade")}
-        back={{ href: "/track/trading", label: "Trading" }}
+        back={{ href: "/track/trading", label: SIDE_LABELS.futures_forex }}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             Planned for {fullDate(plan.day)} · {SOURCE_LABELS[plan.source]}

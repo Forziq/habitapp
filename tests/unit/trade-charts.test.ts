@@ -107,6 +107,12 @@ describe("today by the clock", () => {
     expect(marks[0]).toMatchObject({ impact: "high", label: { anchor: "start" } });
   });
 
+  it("leaves the next event's name out where it would run under the now line", () => {
+    const long = [{ title: "Core PCE Price Index m/m", at: at("16:30"), impact: "high" as const }];
+    expect(clock([], { news: long }).news[0].label).toBeNull();
+    expect(clock([], { news: long, width: 760 }).news[0].label).not.toBeNull();
+  });
+
   it("shrinks things only when there is no room for them", () => {
     expect(spread([{ x: 10, width: 14 }, { x: 12, width: 14 }], 4, 0, 100)).toEqual([{ x: 10, width: 14 }, { x: 28, width: 14 }]);
     const tight = spread(Array.from({ length: 10 }, () => ({ x: 0, width: 14 })), 4, 0, 88);

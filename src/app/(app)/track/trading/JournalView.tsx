@@ -109,7 +109,7 @@ export function JournalView(props: JournalViewData) {
   const header = (
     <PageHeader
       title={SIDE_LABELS.futures_forex}
-      back={backtests ? { href: PATH, label: "Trading" } : { href: "/track", label: "Track" }}
+      back={backtests ? { href: PATH, label: SIDE_LABELS.futures_forex } : { href: "/track", label: "Track" }}
       backOnPhoneOnly={!backtests}
       beside={backtests ? <Badge tone="dashed" className="on-field">Backtests</Badge> : <ModeSwitch mode={mode} />}
       actions={<><SideDoor to="solana" /><Menu label="More" items={menu} /></>}
