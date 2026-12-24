@@ -8,6 +8,7 @@ import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
+import { DRAFT_SOURCES, type BrainKind, type RecordRef } from "@/lib/brain";
 import { COMING_UP_DAYS } from "@/lib/people";
 import { momentOf } from "@/lib/schedule";
 import { LOGGED_SOURCES, sideOf, type TradingSide } from "@/lib/trading";
@@ -34,6 +35,8 @@ import { listLists } from "@/server/services/lists";
 import type { ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { listMedia } from "@/server/services/media-items";
+import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
+import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
@@ -378,10 +381,35 @@ export async function getAccountView(accountId: number) {
 }
 export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
 
-/** Media: every film, show, book and game, the ticks that still want a summary, and the way to People. */
+/** Media: every film, show, book and game, and the ticks that still want a summary. */
 export async function getMediaView() {
   const { today } = await getAppContext();
-  return { today, items: mediaShelf(), waiting: waitingReading(today), people: { count: listPeople().length, coming: comingBirthdays(today) } };
+  return { today, items: mediaShelf(), waiting: waitingReading(today) };
+}
+
+/** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */
+export async function getBrainView() {
+  const { today } = await getAppContext();
+  return { today, lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length } };
+}
+
+/** One shelf, for the layout and the page inside it. */
+export const getShelfView = cache(async (kind: BrainKind) => {
+  const { today } = await getAppContext();
+  return { today, kind, items: listBrain(kind), waiting: waitingInBrain().filter((item) => item.kind === kind), lesson: kind === "lesson" ? lessonOfTheDay(today) : null };
+});
+
+export async function getBrainItemView(itemId: number) {
+  const { today } = await getAppContext();
+  const item = orNull(() => getBrainItem(itemId));
+  return item && { today, item };
+}
+
+/** What belongs with a record, and the lesson being drafted from it. */
+export async function getRecordLinks(ref: RecordRef) {
+  await requireUser();
+  const source = DRAFT_SOURCES.find((type) => type === ref.type);
+  return { links: linksOf(ref), draft: source ? lessonDraftOf({ type: source, id: ref.id }) : null };
 }
 
 /** The list of people, for the layout and the page inside it. */
@@ -527,7 +555,7 @@ export async function getTrackView() {
   };
 }
 
-/** "To sort": captured notes waiting, and those kept for the trading journal or Brain. */
+/** "To sort": captured notes waiting, and those kept for the trading journal. */
 export async function getInboxView() {
   await requireUser();
   return { now: Date.now(), items: listInbox(), kept: listKept() };

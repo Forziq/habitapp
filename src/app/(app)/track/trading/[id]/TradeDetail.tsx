@@ -3,7 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -25,6 +25,7 @@ import type { TradeView, TradingLists } from "@/server/services/trading";
 import { LevelTile } from "../charts/marks";
 import { FillsChart, PriceLevels } from "../charts/OneTrade";
 import { CoachSection } from "../Coach";
+import { MakeLesson } from "../../../brain/NoteSheet";
 import { CommentsCard } from "../Comments";
 import { PlanFacts, PlanWords } from "../PlanFacts";
 import { HeldThrough, PlanBadge, NOT_COUNTED } from "../rows";
@@ -33,7 +34,7 @@ import { Fills, OldReflection, SolanaNumbers, SolanaRates, SolanaResult } from "
 import { Fact, NetFigure } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
-type Props = { today: string; now: number; trade: TradeView; lists: TradingLists };
+type Props = { today: string; now: number; trade: TradeView; lists: TradingLists; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
 
 /** What was saved on the plan and on the trade together, in the order it was added. */
 function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & { fromPlan?: boolean })[] {
@@ -41,7 +42,7 @@ function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & {
 }
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
-export function TradeDetail({ today, now, trade, lists }: Props) {
+export function TradeDetail({ today, now, trade, lists, linked }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -159,7 +160,12 @@ export function TradeDetail({ today, now, trade, lists }: Props) {
         </div>
         {trade.solana ? <FillsChart solana={trade.solana} /> : <PriceLevels trade={trade} />}
         {trade.solana && <div className="px-5 pb-5 desk:hidden"><SolanaRates trade={trade} solana={trade.solana} now={now} /></div>}
-        {trade.lesson && <p className="border-t border-line px-5 py-4 wrap-anywhere desk:col-span-2 desk:px-6"><span className="eyebrow mb-1 block">Lesson</span>{trade.lesson}</p>}
+        {trade.lesson && (
+          <div className="border-t border-line px-5 pb-2 pt-4 desk:col-span-2 desk:px-6">
+            <p className="wrap-anywhere"><span className="eyebrow mb-1 block">Lesson</span>{trade.lesson}</p>
+            <MakeLesson words={trade.lesson} source={{ type: "trade", id: trade.id }} className="-ml-3.5" />
+          </div>
+        )}
       </section>
 
       <div className="flex flex-col gap-5.5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
@@ -171,7 +177,8 @@ export function TradeDetail({ today, now, trade, lists }: Props) {
         </div>
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
           <Marks trade={trade} lists={lists} onSetup={() => setEditing(true)} />
-          <div className="max-desk:order-8"><CommentsCard comments={together(trade.comments, trade.plan?.comments)} onAdd={(body) => addComment(trade.id, body)} /></div>
+          <div className="max-desk:order-8"><CommentsCard source={{ type: "trade", id: trade.id }} comments={together(trade.comments, trade.plan?.comments)} onAdd={(body) => addComment(trade.id, body)} /></div>
+          <div className="max-desk:order-9">{linked}</div>
         </div>
       </div>
 

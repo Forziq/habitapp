@@ -1,22 +1,29 @@
 "use client";
 
-import { BatteryLow, CircleHelp, Layers, LifeBuoy, Sparkles, Zap, type LucideIcon } from "lucide-react";
+import { BatteryLow, CircleHelp, Layers, LifeBuoy, Lightbulb, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { STUCK_LABELS, STUCK_REASONS, type StuckReason } from "@/lib/stuck";
 import { queueSplit } from "@/server/actions/capture";
 import { logStuck, setEnergy } from "@/server/actions/energy";
+import { useOpenKey } from "@/components/useSheetDialog";
 import type { TaskItem } from "@/server/services/tasks";
+import { NoteSheet } from "../brain/NoteSheet";
 
 const ICONS: Record<StuckReason, LucideIcon> = { bored: Zap, overwhelmed: Layers, unclear: CircleHelp, tired: BatteryLow };
 
-type Offers = { split: boolean; lowEnergy: boolean };
+type Offers = { id: number; split: boolean; lowEnergy: boolean };
+/** One "I'm stuck", for a lesson about it. */
+type Stall = { id: number; reason: StuckReason };
 
 /** "I'm stuck" on a task, wherever the task is edited. */
 export function StuckButton({ task, size, className }: { task: TaskItem; size?: "small"; className?: string }) {
   const [open, setOpen] = useState(false);
+  const [learning, setLearning] = useState<Stall | null>(null);
+  const lessonKey = useOpenKey(learning !== null);
   if (task.completed) return null;
   return (
     <>
@@ -24,13 +31,26 @@ export function StuckButton({ task, size, className }: { task: TaskItem; size?: 
         <LifeBuoy aria-hidden strokeWidth={1.8} className="size-4.5" />
         I’m stuck
       </Button>
-      <StuckSheet task={task} open={open} onClose={() => setOpen(false)} />
+      <StuckSheet task={task} open={open} onClose={() => setOpen(false)} onLesson={setLearning} />
+      {/* Outside the task's own form: a form can't be inside another. */}
+      {lessonKey > 0 &&
+        createPortal(
+          <NoteSheet
+            key={lessonKey}
+            open={learning !== null}
+            onClose={() => setLearning(null)}
+            kind="lesson"
+            source={learning ? { type: "stall", id: learning.id } : undefined}
+            intro={learning && `Stuck on ${task.title}: ${STUCK_LABELS[learning.reason].toLowerCase()}`}
+          />,
+          document.body,
+        )}
     </>
   );
 }
 
 /** Pick why, then take what helps: a split from Claude, or lower energy. */
-function StuckSheet({ task, open, onClose }: { task: TaskItem; open: boolean; onClose: () => void }) {
+function StuckSheet({ task, open, onClose, onLesson }: { task: TaskItem; open: boolean; onClose: () => void; onLesson: (stall: Stall) => void }) {
   const toast = useToast();
   const [offers, setOffers] = useState<Offers | null>(null);
   const [reason, setReason] = useState<StuckReason | null>(null);
@@ -56,7 +76,7 @@ function StuckSheet({ task, open, onClose }: { task: TaskItem; open: boolean; on
     if (result.data.split || result.data.lowEnergy) setOffers(result.data);
     else {
       close();
-      toast("Noted. Try just 5 minutes of it.");
+      toast("Noted. Try just 5 minutes of it.", { action: { label: "Make it a lesson", onClick: () => onLesson({ id: result.data.id, reason: next }) } });
     }
   }
 
@@ -105,6 +125,12 @@ function StuckSheet({ task, open, onClose }: { task: TaskItem; open: boolean; on
           {offers.split && task.splitQueued && <p className="text-sm text-ink-2">A split is already queued for Claude.</p>}
           {offers.lowEnergy && (
             <Button onClick={() => take(() => setEnergy("low"), "Energy set to low: easy tasks come first")} disabled={busy}>Set energy to Low</Button>
+          )}
+          {reason && (
+            <Button variant="ghost" size="small" className="self-start" disabled={busy} onClick={() => { close(); onLesson({ id: offers.id, reason }); }}>
+              <Lightbulb aria-hidden strokeWidth={1.8} className="size-4" />
+              Make it a lesson
+            </Button>
           )}
         </div>
       )}

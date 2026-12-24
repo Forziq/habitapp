@@ -35,6 +35,7 @@ Screenshots coming soon.
 - Films, shows, books and games: a backlog, what you're at, and stars and one line for what's done. Details and covers from Wikipedia, TVmaze and Open Library, no keys needed
 - Books with a reading log: a habit or task can be about a book, and each tick then asks what you read and keeps your words with it, where search and Claude can find them
 - People: who someone is, facts, birthdays (on Today three days before) and gift ideas. Search finds them by any word, its other endings, a typo or a group's other names, and Claude can ask several ways at once
+- Brain: ideas, lessons and memories, linked to trades, tasks, people or anything else. A lesson can be made from a trade's comment, a review or a stuck task, and one comes back on Today every so often. Claude can draft a lesson, take an idea further or suggest links, and nothing is added until you accept it
 - Body: a week of sleep, steps and workouts from Apple Health beside the week before
 - Grades: what counts towards each college module, the average so far and what the exam needs for the grade you aim for
 - Money: expenses and income in lists you name yourself, subscriptions that add themselves and remind you two days before, and an export per list as CSV or a PDF summary

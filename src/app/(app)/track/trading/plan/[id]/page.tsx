@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPlanDetail } from "@/server/queries";
 import { PlanDetail } from "./PlanDetail";
+import { RecordLinks } from "../../../../brain/RecordLinks";
 import { SideLook } from "../../SideLook";
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +10,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   if (!view) notFound();
   return (
     <SideLook side="futures_forex">
-      <PlanDetail {...view} />
+      <PlanDetail {...view} linked={<RecordLinks type="plan" id={view.plan.id} />} />
     </SideLook>
   );
 }

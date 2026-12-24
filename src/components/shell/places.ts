@@ -1,4 +1,4 @@
-import { Award, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, ListChecks, Moon, Repeat, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Award, Bookmark, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, Lightbulb, ListChecks, Moon, Repeat, Sparkle, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
@@ -16,10 +16,13 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
 ];
 
-/** The places inside Brain. Media is its first page. */
-export const BRAIN_PLACES: { href: string; label: string; Icon: LucideIcon }[] = [
-  { href: "/brain/people", label: "People", Icon: UserRound },
-  { href: "/brain", label: "Media", Icon: Layers },
+/** The places inside Brain. A book has an address of its own. */
+export const BRAIN_PLACES: { href: string; label: string; roots: string[]; Icon: LucideIcon }[] = [
+  { href: "/brain/people", label: "People", roots: ["/brain/people"], Icon: UserRound },
+  { href: "/brain/lessons", label: "Lessons", roots: ["/brain/lessons"], Icon: Lightbulb },
+  { href: "/brain/ideas", label: "Ideas", roots: ["/brain/ideas"], Icon: Sparkle },
+  { href: "/brain/memories", label: "Memories", roots: ["/brain/memories"], Icon: Bookmark },
+  { href: "/brain/media", label: "Media", roots: ["/brain/media", "/brain/books"], Icon: Layers },
 ];
 
 /** The places inside Grow. Goals are on its first page. */

@@ -31,7 +31,7 @@ export function TitleScreen({ today, item }: { today: string; item: MediaView })
     <div className="flex flex-col gap-6">
       <PageHeader
         title={item.title}
-        back={{ href: `/brain?kind=${item.kind}`, label: "Media" }}
+        back={{ href: `/brain/media?kind=${item.kind}`, label: "Media" }}
         subtitle={[MEDIA_KIND_NAMES[item.kind], item.creator, item.year].filter(Boolean).join(" · ")}
         actions={
           <>

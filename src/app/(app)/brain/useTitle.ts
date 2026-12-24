@@ -29,7 +29,7 @@ export function useTitle({ id, kind, title, status: saved }: MediaView) {
     startTransition(async () => {
       const result = await deleteMedia(id);
       if (!result.ok) return toast(result.error, { tone: "error" });
-      router.push(`/brain?kind=${kind}`);
+      router.push(`/brain/media?kind=${kind}`);
       toast(`${title} deleted`, { action: { label: "Undo", onClick: () => void restoreMedia(id).then((undone) => !undone.ok && toast(undone.error, { tone: "error" })) } });
     });
   }

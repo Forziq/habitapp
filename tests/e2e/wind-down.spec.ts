@@ -41,12 +41,16 @@ test("the wind-down: a habit, three lines, the inbox, tomorrow's Top 3 and bedti
   await expect(page.getByRole("heading", { name: "Where does this go?" })).toBeVisible();
   // One note at a time, the one that has waited longest first.
   const note = page.getByText("Buy blue tack");
-  const brain = page.getByRole("button", { name: "Brain" });
+  const toBrain = async () => {
+    await page.getByRole("button", { name: "Brain" }).click();
+    await page.getByRole("dialog", { name: "What is it?" }).getByRole("button", { name: /^Idea/ }).click();
+    await expect(page.getByRole("dialog", { name: "What is it?" })).toBeHidden();
+  };
   await expect(async () => {
-    if (!(await note.isVisible())) await brain.click();
+    if (!(await note.isVisible())) await toBrain();
     await expect(note).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await brain.click();
+  await toBrain();
   await expect(note).toBeHidden();
   await next.click();
 

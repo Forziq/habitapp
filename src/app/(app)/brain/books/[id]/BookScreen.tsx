@@ -58,7 +58,7 @@ export function BookScreen({ today, book, possible }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={book.title}
-        back={{ href: "/brain?kind=book", label: "Media" }}
+        back={{ href: "/brain/media?kind=book", label: "Media" }}
         subtitle={[book.creator, book.year].filter(Boolean).join(" · ") || undefined}
         actions={
           <>

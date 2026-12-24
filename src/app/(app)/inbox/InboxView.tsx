@@ -193,9 +193,9 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
                   {kept.map((item) => (
                     <ListRow
                       key={item.id}
-                      leading={<IconTile Icon={item.sortedTo === "trade_note" ? ChartCandlestick : Waypoints} />}
+                      leading={<IconTile Icon={ChartCandlestick} />}
                       title={<span className="line-clamp-3 whitespace-pre-line">{item.text || "Photo"}</span>}
-                      subtitle={`${item.sortedTo === "trade_note" ? "Trade note" : "For Brain"} · ${shortDate(instantParts(item.createdAt).date)}`}
+                      subtitle={`Trade note · ${shortDate(instantParts(item.createdAt).date)}`}
                       trailing={<NotePhoto item={item} />}
                     />
                   ))}

@@ -225,6 +225,7 @@ async function main() {
   await seedMedia(read.id);
   await seedPeople();
   await seedReviews(taskIds.get("Reply to Sam")!);
+  await seedBrain();
 
   db.insert(templates)
     .values([
@@ -562,6 +563,43 @@ async function seedReviews(putOff: number) {
     db.insert(energyLog).values({ at: dublinInstant(ago(daysAgo), time), level }).run();
     if (daysAgo % 2 === 0) db.insert(stuckLogs).values({ taskId: open[daysAgo % open.length].id, reason: reasons[daysAgo % reasons.length], at: dublinInstant(ago(daysAgo), "16:00") }).run();
   }
+}
+
+/** Every shelf of Brain: a lesson for today, one from a trade, a draft, an idea Claude expanded, links kept and suggested, a long memory. */
+async function seedBrain() {
+  const { getDb } = await import("../src/db/client");
+  const { brainItems } = await import("../src/db/schema");
+  const db = getDb();
+  const brain = await import("../src/server/services/brain");
+  const { linkRecords, suggestLinks } = await import("../src/server/services/links");
+  const { completeJob, enqueueJob, queueLesson } = await import("../src/server/services/ai-queue");
+  const { searchPeople } = await import("../src/server/services/people");
+  const { listTrades } = await import("../src/server/services/trading");
+  const { listMedia } = await import("../src/server/services/media-items");
+  // Added on earlier days, so one of the lessons is on Today.
+  const add = (daysAgo: number, input: Parameters<typeof brain.addBrainItem>[0]) => {
+    const { id } = brain.addBrainItem(input);
+    db.update(brainItems).set({ createdAt: dublinInstant(ago(daysAgo), "12:00") }).where(eq(brainItems.id, id)).run();
+    return { type: "brain" as const, id };
+  };
+  const [trade] = listTrades({ source: "futures" }).trades;
+  const candle = add(15, { kind: "lesson", text: "Wait for the 5-min candle to close before entering.", note: "Three of my last five losses were entries two minutes early.", source: { type: "trade", id: trade.id } });
+  add(9, { kind: "lesson", text: "If a task feels vague, write down the question it’s asking before anything else, because most of the time I’m not lazy, I just don’t know what done looks like yet." });
+  add(4, { kind: "lesson", text: "Phone out of the bedroom, or no sleep" });
+  const buses = add(6, { kind: "idea", text: "An app that says when to leave for the bus", note: "Live times are public. It only needs one stop and one number: minutes until I have to go." });
+  const alerts = add(3, { kind: "idea", text: "Set an alert, not a click" });
+  add(1, { kind: "idea", text: "Print the climbing photos for Aoife" });
+  add(12, { kind: "memory", text: "Mam likes white lilies", note: "Not roses." });
+  add(30, { kind: "memory", text: "The night we walked home from Howth", note: "We missed the last train and walked the whole way along the coast. It rained from Sutton on.\n\nSeán sang most of it. We had chips in Raheny at three in the morning, and the sun was nearly up when we got to Fairview.\n\nI want to do it again some summer, on purpose this time, with better shoes and somebody who knows the words to more than two songs." });
+
+  linkRecords(candle, alerts);
+  linkRecords(buses, { type: "person", id: searchPeople(["Aoife"])[0].id });
+  linkRecords(alerts, { type: "media", id: listMedia({ kind: "book" })[0].id });
+  completeJob({ id: enqueueJob("expand_idea", buses.id).id, expansion: { steps: ["One page with one stop and one number", "Add a reminder when it’s time to go", "Let other stops be saved"], tasks: ["Find the live times feed", "Sketch the one page", "Pick the stop"] } });
+  brain.decideTask(buses.id, 0, true);
+  suggestLinks(buses, [{ ...alerts, reason: "Both are about being told instead of having to look" }], "claude");
+  completeJob({ id: queueLesson({ type: "trade", id: trade.id }).id, lesson: { text: "One entry per level: if the first one fails, the level is gone.", note: "The second try was at the same price, with the same stop." } });
+  enqueueJob("find_connections", candle.id);
 }
 
 /** People in every group: one with everything, one with only a name, a long one, and birthdays near and far. */

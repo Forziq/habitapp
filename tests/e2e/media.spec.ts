@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a film is found, watched and rated in one tap, and its shelf is kept in the address", async ({ page }) => {
-  await page.goto("/brain?kind=film");
+  await page.goto("/brain/media?kind=film");
   await page.getByRole("button", { name: "Add a film" }).click();
   const add = page.getByRole("dialog", { name: "Add a film" });
   await add.getByLabel("Find it").fill("arrival");
@@ -23,7 +23,7 @@ test("a film is found, watched and rated in one tap, and its shelf is kept in th
 
   // From the shelf: start it, then say it's watched.
   await page.getByRole("link", { name: "Back to Media" }).filter({ visible: true }).click();
-  await page.waitForURL("**/brain?kind=film");
+  await page.waitForURL("**/brain/media?kind=film");
   await page.getByRole("button", { name: "Start watching" }).click();
   await page.getByRole("button", { name: "Mark as watched" }).click();
   const finish = page.getByRole("dialog", { name: "How was it?" });
@@ -33,7 +33,7 @@ test("a film is found, watched and rated in one tap, and its shelf is kept in th
   await shelf.getByText("To watch").click();
   await expect(page.getByText("Nothing here.")).toBeVisible();
   await shelf.getByText("Watched").click();
-  await page.waitForURL("**/brain?kind=film&status=done");
+  await page.waitForURL("**/brain/media?kind=film&status=done");
   await page.getByRole("list", { name: "Watched" }).getByRole("link", { name: /Arrival/ }).click();
   await page.waitForURL(/\/brain\/media\/\d+$/);
 
@@ -45,7 +45,7 @@ test("a film is found, watched and rated in one tap, and its shelf is kept in th
 });
 
 test("another kind can be picked while adding, and a title can be deleted and brought back", async ({ page }) => {
-  await page.goto("/brain?kind=game");
+  await page.goto("/brain/media?kind=game");
   await page.getByRole("button", { name: "Add a game" }).click();
   const add = page.getByRole("dialog", { name: /^Add a/ });
   await add.getByText("Show", { exact: true }).click();
@@ -55,7 +55,7 @@ test("another kind can be picked while adding, and a title can be deleted and br
   await page.waitForURL(/\/brain\/media\/\d+$/);
   await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page.waitForURL("**/brain?kind=show");
+  await page.waitForURL("**/brain/media?kind=show");
   await expect(page.getByRole("link", { name: /Severance/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByRole("link", { name: /Severance/ }).first()).toBeVisible();

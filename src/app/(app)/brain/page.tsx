@@ -1,6 +1,6 @@
-import { getMediaView } from "@/server/queries";
-import { MediaScreen } from "./MediaScreen";
+import { getBrainView } from "@/server/queries";
+import { BrainHome } from "./BrainHome";
 
 export default async function BrainPage() {
-  return <MediaScreen {...await getMediaView()} />;
+  return <BrainHome {...await getBrainView()} />;
 }

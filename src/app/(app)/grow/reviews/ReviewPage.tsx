@@ -7,6 +7,8 @@ import { Section } from "@/components/Section";
 import { monthName } from "@/lib/dates";
 import { reviewHref } from "@/lib/reviews";
 import type { HabitsPart, MonthReview, SavedReview, WeekReview } from "@/server/services/reviews";
+import { MakeLesson } from "../../brain/NoteSheet";
+import { RecordLinks } from "../../brain/RecordLinks";
 import { PatternRows } from "./charts";
 import { weekName } from "./names";
 import { changeInWords, monthSections, weekSections, type ReviewSection } from "./sections";
@@ -59,10 +61,13 @@ function ReviewLayout({ title, goHref, saved, hero, sections, habits }: {
     <div className="flex flex-col gap-6">
       <PageHeader title={title} back={{ href: "/grow/reviews", label: "Reviews" }} />
       {saved?.change && (
-        <p className="on-field flex items-start gap-2.5 text-title">
-          <Quote aria-hidden strokeWidth={1.8} className="mt-1 size-5 shrink-0 text-ink-2" />
-          <span className="min-w-0 wrap-anywhere"><span className="sr-only">One thing to change: </span>{saved.change}</span>
-        </p>
+        <div>
+          <p className="on-field flex items-start gap-2.5 text-title">
+            <Quote aria-hidden strokeWidth={1.8} className="mt-1 size-5 shrink-0 text-ink-2" />
+            <span className="min-w-0 wrap-anywhere"><span className="sr-only">One thing to change: </span>{saved.change}</span>
+          </p>
+          <MakeLesson words={saved.change} source={{ type: "review", id: saved.id }} className="ml-4" />
+        </div>
       )}
       <Card as="section" hero aria-label="Habits" className="flex flex-col gap-6 p-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-10 desk:p-8">
         <div className="flex flex-col gap-5">
@@ -80,6 +85,7 @@ function ReviewLayout({ title, goHref, saved, hero, sections, habits }: {
       <div className="grid grid-cols-2 items-start gap-6 max-desk:hidden">
         {[left, right].map((column, index) => <div key={index} className="flex min-w-0 flex-col gap-6">{column.map((section) => <Panel key={section.name} section={section} />)}</div>)}
       </div>
+      {saved && <div className="desk:max-w-xl"><RecordLinks type="review" id={saved.id} /></div>}
     </div>
   );
 }

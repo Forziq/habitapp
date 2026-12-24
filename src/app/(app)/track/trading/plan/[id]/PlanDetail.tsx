@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChartCandlestick, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -29,10 +29,10 @@ import { TradeListRow } from "../../rows";
 import { ScreenshotsCard } from "../../Screenshots";
 import { TradeSheet } from "../../TradeForm";
 
-type Props = { today: string; plan: PlanView; lists: TradingLists; /** Trades it could be linked to. */ linkable: TradeRow[] };
+type Props = { today: string; plan: PlanView; lists: TradingLists; /** Trades it could be linked to. */ linkable: TradeRow[]; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
 
 /** One planned trade: what became of it, what was planned, and Claude's review if it never was a trade. */
-export function PlanDetail({ today, plan, lists, linkable }: Props) {
+export function PlanDetail({ today, plan, lists, linkable, linked }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -91,7 +91,8 @@ export function PlanDetail({ today, plan, lists, linkable }: Props) {
               <CoachSection job={{ type: "review_plan", targetId: plan.id }} review={plan} waiting={isMissedPlan(plan.status) ? "No review yet." : "Queued once the plan is Not filled or Skipped. A filled one is reviewed with its trade."} />
             </div>
           )}
-          <div className="max-desk:order-5"><CommentsCard comments={plan.comments} onAdd={(body) => addPlanComment(plan.id, body)} /></div>
+          <div className="max-desk:order-5"><CommentsCard source={{ type: "plan", id: plan.id }} comments={plan.comments} onAdd={(body) => addPlanComment(plan.id, body)} /></div>
+          <div className="max-desk:order-6">{linked}</div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">

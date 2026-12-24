@@ -1,10 +1,12 @@
-import { Cake, CalendarDays, GraduationCap, NotebookPen } from "lucide-react";
+import { Cake, CalendarDays, GraduationCap, Lightbulb, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { relativeDay } from "@/lib/dates";
 import type { DayClock } from "@/lib/day";
 import { momentOf } from "@/lib/schedule";
+import { brainHref } from "@/lib/brain";
 import { inDays, personHref } from "@/lib/people";
+import type { BrainRow } from "@/server/services/brain";
 import type { ComingBirthday } from "@/server/services/people";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassOnDay } from "@/server/services/classes";
@@ -63,9 +65,9 @@ export function NextUp({ today, clock, classes, nextClass, assignments, onOpenTa
   );
 }
 
-/** Things to know that ask for nothing: birthdays in the next days and today's all-day events. Lessons join them later. */
-export function Quiet({ birthdays, allDay }: { birthdays: ComingBirthday[]; allDay: EventOnDay[] }) {
-  if (birthdays.length + allDay.length === 0) return null;
+/** Things to know that ask for nothing: birthdays in the next days, today's all-day events and one lesson to remember. */
+export function Quiet({ birthdays, allDay, lesson }: { birthdays: ComingBirthday[]; allDay: EventOnDay[]; lesson: BrainRow | null }) {
+  if (birthdays.length + allDay.length === 0 && !lesson) return null;
   return (
     <Section label="Quiet">
       <ul className="flex flex-col gap-2">
@@ -85,6 +87,14 @@ export function Quiet({ birthdays, allDay }: { birthdays: ComingBirthday[]; allD
             <span className="shrink-0 text-sm text-ink-2">all day</span>
           </li>
         ))}
+        {lesson && (
+          <li>
+            <Link href={brainHref(lesson)} className="row pressable flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 py-2.5 desk:min-h-14 desk:rounded-2xl desk:px-4.5">
+              <Lightbulb aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-2" />
+              <span className="line-clamp-3 min-w-0 flex-1 text-[0.9375rem] wrap-anywhere"><span className="sr-only">A lesson of yours: </span>{lesson.text}</span>
+            </Link>
+          </li>
+        )}
       </ul>
     </Section>
   );
