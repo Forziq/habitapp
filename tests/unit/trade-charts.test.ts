@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdownColumns, clockChart, dayThread, fewNote, fillsThread, fitsColumns, hourGroups, isUnmarked, ladder, plainGroups, priceLevels, rBars, shortHold, shortInstrument, spread, stepLine, stepPair, tradeThread, weekdayGroups, type ClockTrade, type DayTrade, type ThreadPoint } from "@/lib/trade-charts";
+import { breakdownColumns, clockChart, dayThread, fewNote, fillsThread, fitsColumns, hourGroups, isUnmarked, ladder, plainGroups, priceLevels, rBars, shortHold, shortInstrument, spread, stepLine, stepPair, threadOpening, tradeThread, weekdayGroups, type ClockTrade, type DayTrade, type ThreadPoint } from "@/lib/trade-charts";
 import type { StatGroup } from "@/lib/trading";
 
 // Winter: Dublin is on UTC.
@@ -161,6 +161,19 @@ describe("the trade thread", () => {
     const flat = tradeThread({ points: [{ net: 0, total: 0, outcome: "breakeven", solIn: null, name: "T", tradeId: 1 }], open: 0, width: 362, height: 172 });
     expect(flat.beads[0].y).toBe(140);
     expect(flat.path).not.toContain("NaN");
+  });
+
+  it("opens a beat a bead, faster when there are many, with the line at each bead in time", () => {
+    const opening = (count: number, open = 0) => threadOpening(tradeThread({ points: points(count), open, width: 1094, height: 350 }));
+    expect(opening(5).step).toBe(120);
+    expect(opening(95, 1).step).toBe(35);
+    expect(opening(300).step * 300).toBeLessThan(3700);
+
+    const parts = opening(95).pace.match(/[\d.]+/g)!.map(Number);
+    expect(parts).toHaveLength(96);
+    expect(parts).toEqual([...parts].sort((a, b) => a - b));
+    expect([parts[0], parts.at(-1)]).toEqual([0, 1]);
+    expect(opening(0, 2).pace).toBe("linear");
   });
 });
 

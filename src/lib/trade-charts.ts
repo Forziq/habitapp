@@ -319,6 +319,38 @@ export function tradeThread({ points, open, width, height }: { points: ThreadPoi
   };
 }
 
+/** The slowest and longest a thread opens: few beads come a beat apart, many share the whole time. */
+const OPENING = { step: 120, whole: 3400 };
+
+/** How a thread opens: its line runs at an even pace from bead to bead, and each bead pops as the line reaches it. */
+export function threadOpening({ beads, path, tail }: Thread): { /** Milliseconds between two beads. */ step: number; /** The part of the line drawn at each bead, as CSS easing. */ pace: string } {
+  const step = Math.round(Math.min(OPENING.step, OPENING.whole / Math.max(1, beads.length + (tail?.beads.length ?? 0))));
+  const lengths = pathLengths(path);
+  const whole = lengths.reduce((sum, one) => sum + one, 0);
+  let drawn = 0;
+  const parts = lengths.map((one) => Number(((drawn += one) / (whole || 1)).toFixed(4)));
+  return { step, pace: parts.length > 0 ? `linear(0, ${parts.join(", ")})` : "linear" };
+}
+
+/** The length of each curve in a path made by curve(). */
+function pathLengths(path: string): number[] {
+  const [start, ...curves] = path.split("C").map((part) => part.replace("M", "").trim().split(/\s+/).map(Number));
+  let [x, y] = start;
+  return curves.map(([x1, y1, x2, y2, endX, endY]) => {
+    let length = 0;
+    let before = [x, y];
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12;
+      const along = (a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
+      const next = [along(x, x1, x2, endX), along(y, y1, y2, endY)];
+      length += Math.hypot(next[0] - before[0], next[1] - before[1]);
+      before = next;
+    }
+    [x, y] = [endX, endY];
+    return length;
+  });
+}
+
 export type DayTrade = { id: number; name: string; outcome: Outcome | null; open: boolean; solIn: number | null; holdSeconds: number | null };
 export type DayThread = {
   path: string;

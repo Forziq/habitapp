@@ -1,9 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { dayMonth, instantParts } from "@/lib/dates";
 import { duration, EASE, motionLevel } from "@/lib/motion";
-import { dayThread, tradeThread, type BeadKind } from "@/lib/trade-charts";
+import { dayThread, threadOpening, tradeThread, type BeadKind } from "@/lib/trade-charts";
 import { solFigure, type CurvePoint } from "@/lib/trading";
 import type { TradeRow } from "@/server/services/trading";
 import { AxisText, BeadKey, BeadShape } from "./marks";
@@ -35,6 +35,13 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
   const last = curve[curve.length - 1];
   const { beads, tail } = thread;
 
+  // The beads pop one by one each time the page opens. Another range or a new trade shows at once.
+  const shown = `${curve[0]?.at} ${last?.at} ${curve.length} ${open}`;
+  const [opening, setOpening] = useState<string | null>(shown);
+  if (opening !== null && opening !== shown) setOpening(null);
+  const { step, pace } = threadOpening(thread);
+  const turn = (i: number) => ({ "--i": i }) as CSSProperties;
+
   // A finished sync sends its trades along the thread: up to three one after the other, more all at once.
   useLayoutEffect(() => {
     const added = curve.length - known.current;
@@ -59,26 +66,26 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
     open > 0 && `${open} still open, not counted`,
   ].filter(Boolean).join(". ");
   return (
-    <svg ref={svg} role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
+    <svg ref={svg} role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} data-opening={opening === null ? undefined : ""} style={{ "--step": `${step}ms`, "--beads": beads.length, "--pace": pace } as CSSProperties} className={`block w-full ${className}`}>
       {thread.ticks.map(({ value, y }) => (
         <g key={value}>
           <path d={`M0 ${y}H${width}`} strokeWidth={value === 0 ? 1.5 : 1} className="stroke-line" />
           <AxisText x={width - 14} y={y - 5}>{String(value).replace("-", "−")}</AxisText>
         </g>
       ))}
-      <path d={thread.path} pathLength={1} fill="none" strokeWidth={1.8} strokeOpacity={0.75} className="line-draw stroke-side" />
-      {tail && <path d={tail.path} fill="none" strokeWidth={1.6} strokeDasharray="2 3" className="stroke-side" />}
+      <path d={thread.path} pathLength={1} fill="none" strokeWidth={1.8} strokeOpacity={0.75} className="thread-draw stroke-side" />
+      {tail && <path d={tail.path} fill="none" strokeWidth={1.6} strokeDasharray="2 3" style={turn(beads.length)} className="thread-tail stroke-side" />}
       {beads.map((bead, i) => {
         const [first, end] = [curve[bead.from], curve[bead.to]];
         return (
-          <g key={i} data-bead>
+          <g key={i} data-bead style={turn(i + 1)} className="bead">
             <title>{thread.each === 1 ? `${dayOf(first.at)}, ${first.name}: ${solFigure(first.net)}, ${solFigure(first.total)} in all` : `${bead.to - bead.from + 1} trades to ${dayOf(end.at)}: ${solFigure(end.total)} in all`}</title>
             <BeadShape {...bead} />
           </g>
         );
       })}
-      {tail?.beads.map((bead) => <BeadShape key={bead.x} {...bead} />)}
-      {tail && tail.more > 0 && <AxisText x={tail.beads[tail.beads.length - 1].x + 4} y={tail.beads[0].y + 20}>+{tail.more}</AxisText>}
+      {tail?.beads.map((bead, i) => <g key={bead.x} style={turn(beads.length + i + 1)} className="bead"><BeadShape {...bead} /></g>)}
+      {tail && tail.more > 0 && <g style={turn(beads.length + tail.beads.length)} className="thread-tail"><AxisText x={tail.beads[tail.beads.length - 1].x + 4} y={tail.beads[0].y + 20}>+{tail.more}</AxisText></g>}
       {curve.length > 0 && <AxisText x={thread.start} y={height - 5} anchor="start">{dayOf(curve[0].at)}</AxisText>}
       {curve.length > 1 && <AxisText x={width - 54} y={height - 5}>{dayOf(last.at)}</AxisText>}
     </svg>
