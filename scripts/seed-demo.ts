@@ -14,6 +14,10 @@ const DEMO_PASSWORD = "demo-password";
 const SESSION_DAYS = 30;
 const HISTORY_DAYS = 90;
 
+// Some texts are far too long on purpose, for the visual checks. DEMO_TIDY=1 (the public demo and the README's
+// screenshots) takes the short one.
+const fits = (long: string, short: string) => (process.env.DEMO_TIDY === "1" ? short : long);
+
 const dbPath = path.resolve(process.env.DATABASE_PATH ?? "./data/demo.db");
 const protectedPaths = [path.resolve("data/app.db"), "/data/app.db"];
 if (protectedPaths.includes(dbPath)) {
@@ -34,8 +38,9 @@ const gap = (daysAgo: number, every: number) => daysAgo % every === 0;
 
 async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
+  const { fakeFx } = await import("../tests/fake-fx");
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, fxRates, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -76,7 +81,7 @@ async function main() {
     { name: "Drink water", emoji: "💧", type: "count" as const, target: 8, unit: "glasses", reminderTime: "10:00" },
     { name: "Read 20 pages", emoji: "📚", reminderTime: "22:00" },
     { name: "Meditate", emoji: "🧘", reminderTime: "07:30" },
-    { name: "Stretch for ten minutes every morning before breakfast, even at weekends", emoji: "" },
+    { name: fits("Stretch for ten minutes every morning before breakfast, even at weekends", "Stretch for ten minutes"), emoji: "" },
     { name: "Walk 8,000 steps", emoji: "👟", type: "count" as const, target: 8000, unit: "steps", schedule: "weekdays" as const, weekdays: MON_TO_SAT, reminderTime: "19:00", healthMetric: "steps" as const, healthThreshold: 8000 },
     { name: "Learn Spanish", emoji: "", archivedAt: new Date(Date.now() - 20 * 86_400_000) },
     { name: "Run", emoji: "🏃", schedule: "weekly" as const, perWeek: 3 },
@@ -126,12 +131,12 @@ async function main() {
     { title: "Water the plants", listId: home.id, dueDate: today, energy: "low" },
     { title: "Reply to Sam", listId: inbox.id, dueDate: today, priority: 1, energy: "okay" },
     // An assignment: on Today with a countdown.
-    { title: "Databases report", listId: inbox.id, dueDate: ahead(4), energy: "high", isAssignment: true, classModule: "CMPU2007" },
+    { title: "Databases report", listId: inbox.id, dueDate: ahead(4), energy: "high", isAssignment: true, classModule: "COMP2007" },
     // Upcoming
     { title: "Plan the quarterly review", listId: work.id, dueDate: ahead(1), priority: 2, notes: "Pull last quarter's numbers first." },
     { title: "Pick up prescription", listId: inbox.id, dueDate: ahead(2) },
     {
-      title: "Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed",
+      title: fits("Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed", "Ring the landlord about the boiler"),
       listId: home.id,
       dueDate: ahead(4),
       priority: 1,
@@ -221,6 +226,9 @@ async function main() {
   await seedSolana(ago);
   await seedMoney(ago, ahead);
   await seedNews();
+  // For the position size calculator, which would fetch them otherwise.
+  const { date, rates } = fakeFx(ago(1));
+  db.insert(fxRates).values({ id: 1, date, rates, fetchedAt: new Date() }).run();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
   await seedMedia(read.id);
   await seedPeople();
@@ -247,13 +255,13 @@ async function main() {
   const todayIndex = weekdayIndex(today);
   const workday = (step: number) => WEEKDAYS[(Math.min(todayIndex, 4) + step) % 5];
   const classRows = [
-    { moduleCode: "CMPU2007", title: "Databases", kind: "lecture" as const, lecturer: "Aoife Byrne", room: "A-101", weekday: WEEKDAYS[todayIndex], start: "09:00", end: "11:00", colour: "lagoon" as const },
-    { moduleCode: "CMPU2012", title: "Operating systems and computer architecture", kind: "lab" as const, lecturer: "Tom Walsh", room: "B-204", weekday: WEEKDAYS[todayIndex], start: "11:00", end: "13:00", colour: "cobalt" as const },
+    { moduleCode: "COMP2007", title: "Databases", kind: "lecture" as const, lecturer: "Aoife Byrne", room: "A-101", weekday: WEEKDAYS[todayIndex], start: "09:00", end: "11:00", colour: "lagoon" as const },
+    { moduleCode: "COMP2012", title: "Operating systems and computer architecture", kind: "lab" as const, lecturer: "Tom Walsh", room: "B-204", weekday: WEEKDAYS[todayIndex], start: "11:00", end: "13:00", colour: "cobalt" as const },
     { moduleCode: "", title: "Study group", kind: "other" as const, room: "Library", weekday: WEEKDAYS[todayIndex], start: "12:00", end: "13:00", colour: "slate" as const },
-    { moduleCode: "CMPU2007", title: "Databases", kind: "lab" as const, lecturer: "Aoife Byrne", room: "B-110", weekday: workday(1), start: "14:00", end: "16:00", colour: "lagoon" as const },
-    { moduleCode: "MATH2301", title: "Statistics", kind: "lecture" as const, lecturer: "Maximiliana Featherstonehaugh-Wolstenholme", room: "A-014", weekday: workday(2), start: "10:00", end: "11:00", colour: "violet" as const },
-    { moduleCode: "MATH2301", title: "Statistics", kind: "tutorial" as const, lecturer: "Priya Nair", room: "A-020", weekday: workday(3), start: "09:30", end: "10:00", colour: "violet" as const },
-    { moduleCode: "CMPU2020", title: "Web development", kind: "lecture" as const, lecturer: "Priya Nair", room: "A-101", weekday: workday(3), start: "15:00", end: "17:00", colour: "berry" as const, weekRule: "custom" as const, weeks: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12] },
+    { moduleCode: "COMP2007", title: "Databases", kind: "lab" as const, lecturer: "Aoife Byrne", room: "B-110", weekday: workday(1), start: "14:00", end: "16:00", colour: "lagoon" as const },
+    { moduleCode: "STAT2301", title: "Statistics", kind: "lecture" as const, lecturer: fits("Maximiliana Featherstonehaugh-Wolstenholme", "Mary Keane"), room: "A-014", weekday: workday(2), start: "10:00", end: "11:00", colour: "violet" as const },
+    { moduleCode: "STAT2301", title: "Statistics", kind: "tutorial" as const, lecturer: "Priya Nair", room: "A-020", weekday: workday(3), start: "09:30", end: "10:00", colour: "violet" as const },
+    { moduleCode: "COMP2020", title: "Web development", kind: "lecture" as const, lecturer: "Priya Nair", room: "A-101", weekday: workday(3), start: "15:00", end: "17:00", colour: "berry" as const, weekRule: "custom" as const, weeks: [1, 2, 3, 4, 5, 8, 9, 10, 11, 12] },
   ].map((row) => db.insert(classSeries).values({ ...term, ...row }).returning().get());
   const thisWeek = (index: number) => addDays(startOfWeek(today), WEEKDAYS.indexOf(classRows[index].weekday));
   db.insert(classExceptions)
@@ -265,18 +273,18 @@ async function main() {
 
   const { createAssessment, setGradeTarget } = await import("../src/server/services/grades");
   const marks: [module: string, name: string, weight: string, mark: string | null][] = [
-    ["CMPU2007", "Lab exam", "30", "34/50"],
-    ["CMPU2007", "Group project with a long name, handed in twice", "10", "72.5"],
-    ["CMPU2007", "Exam", "60", null],
-    ["MATH2301", "Class test", "30", "35"],
-    ["MATH2301", "Weekly sheets", "20", "45"],
-    ["CMPU2020", "Portfolio", "60", "74"],
-    ["CMPU2020", "Presentation", "40", "66"],
+    ["COMP2007", "Lab exam", "30", "34/50"],
+    ["COMP2007", fits("Group project with a long name, handed in twice", "Group project"), "10", "72.5"],
+    ["COMP2007", "Exam", "60", null],
+    ["STAT2301", "Class test", "30", "35"],
+    ["STAT2301", "Weekly sheets", "20", "45"],
+    ["COMP2020", "Portfolio", "60", "74"],
+    ["COMP2020", "Presentation", "40", "66"],
   ];
   for (const [module, name, weight, mark] of marks) createAssessment({ module, name, weight, mark });
-  setGradeTarget("CMPU2007", "60");
-  setGradeTarget("MATH2301", "70");
-  setGradeTarget("CMPU2020", "70");
+  setGradeTarget("COMP2007", "60");
+  setGradeTarget("STAT2301", "70");
+  setGradeTarget("COMP2020", "70");
 
   // DEMO_CLASS_CHANGES=1: the timetable follows a link, which has changed four classes.
   if (process.env.DEMO_CLASS_CHANGES === "1") {
@@ -295,7 +303,7 @@ async function main() {
     const each = <T, U>(weeks: Record<string, T>, change: (one: T) => U) => Object.fromEntries(Object.entries(weeks).map(([week, one]) => [week, change(one)]));
 
     const lab = follow(3);
-    const moved = { ...lab.value, room: "Central Quad, CQ-112" };
+    const moved = { ...lab.value, room: "Main building, M-112" };
     save(lab.id, moved, { ...lab.texts, weeks: each(linkWeeks(lab.value), (one) => ({ ...one, room: "B-204" })), asks: lab.value.weeks.map((week) => `${week} room`) });
     const lecture = follow(4);
     save(lecture.id, lecture.value, { ...lecture.texts, weeks: each(linkWeeks(lecture.value), (one) => ({ ...one, start: "09:00", end: "10:00", room: "A-020" })), asks: [] });
@@ -351,7 +359,7 @@ async function main() {
     .returning()
     .get();
   db.insert(apiTokens)
-    .values({ name: "Egor’s iPhone", scope: "caldav", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(1) })
+    .values({ name: "iPhone", scope: "caldav", tokenHash: sha256(randomBytes(32)), lastUsedAt: hoursAgo(1) })
     .run();
   // Claude, connected by signing in, and the same app asking again: /oauth/authorize?client_id=demo-claude…
   db.insert(oauthClients)
@@ -373,7 +381,7 @@ async function main() {
     { at: hoursAgo(2), source: "mcp", tokenId: claude.id, action: "create", entity: "task", summary: "Added task “Book dentist”" },
     { at: hoursAgo(3), source: "mcp", tokenId: claude.id, action: "create", entity: "task", summary: "Added 3 tasks", entityId: null },
     { at: hoursAgo(20), source: "api", tokenId: widget.id, action: "log", entity: "habit", summary: `Set “Drink water” to 5 for ${shortDate(today)}` },
-    { at: hoursAgo(30), source: "mcp", tokenId: claude.id, action: "update", entity: "task", summary: "Moved “Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed” to tomorrow" },
+    { at: hoursAgo(30), source: "mcp", tokenId: claude.id, action: "update", entity: "task", summary: `Moved “${fits("Ring the landlord about the boiler service and ask whether the gas safety certificate has been renewed", "Ring the landlord about the boiler")}” to tomorrow` },
     { at: hoursAgo(52), source: "api", tokenId: claude.id, action: "log", entity: "habit", summary: `Set “Read 20 pages” to done for ${shortDate(ago(2))}` },
   ] as const;
   // Oldest first, so the newest rows get the highest ids the app sorts by.
@@ -385,10 +393,14 @@ async function main() {
 }
 
 /** This week's news, made up. */
+function news(fakeNews: typeof import("../tests/fake-news").fakeNews) {
+  return fakeNews().map((event) => ({ ...event, title: event.title.startsWith("BOE Gov") ? fits(event.title, "BOE Gov Speaks") : event.title }));
+}
+
 async function seedNews() {
   const { fakeNews } = await import("../tests/fake-news");
   const { saveNews } = await import("../src/server/services/news");
-  saveNews(fakeNews());
+  saveNews(news(fakeNews));
 }
 
 /** Two months of spending in three lists, an entry in dollars and four subscriptions, one renewing soon. */
@@ -400,7 +412,7 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   addCategories([{ name: "Hair and care", help: "Haircuts, soap, shampoo.", icon: "tag" }]);
   const [personal] = money.moneyListItems();
   const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
-  const side = money.createMoneyList({ name: "Print shop side project with a long name", colour: "lagoon" }).id;
+  const side = money.createMoneyList({ name: fits("Print shop side project with a long name", "Print shop"), colour: "lagoon" }).id;
   money.archiveMoneyList(money.createMoneyList({ name: "Summer trip", colour: "berry" }).id, true);
 
   const usual = [["Groceries", "23.40", "groceries"], ["Lunch", "8.50", "eating_out"], ["Bus", "2", "transport"], ["Coffee", "3.80", "eating_out"], ["Haircut", "18", "hair_and_care"], ["Shoes", "31.15", "shopping"], ["Cinema with Sam", "12.50", "fun"]] as const;
@@ -411,7 +423,7 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   for (const day of [0, 30]) money.createEntry({ kind: "income", amount: "640", currency: "EUR", listId: personal.id, date: ago(day), note: "Wages" });
   money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account", category: "investing" });
   money.createEntry({ kind: "expense", amount: "20", currency: "USD", listId: trading, date: ago(0), note: "Charting", category: "subscriptions" });
-  money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: "Business cards, 250 of them, on the thicker paper with rounded corners" });
+  money.createEntry({ kind: "expense", amount: "64.99", currency: "EUR", listId: side, date: ago(0), note: fits("Business cards, 250 of them, on the thicker paper with rounded corners", "Business cards") });
   money.createEntry({ kind: "expense", amount: "12.40", currency: "EUR", listId: personal.id, date: ago(0), note: "" });
 
   // Three screenshots of a banking app: one is read, one couldn't be, one waits for Claude.
@@ -530,7 +542,7 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
   const evenings = goals.createGoal({ name: "Read on 300 evenings", period: year, source: { type: "habits", habitIds: [read] }, target: 300 });
   goals.createGoal({ name: "Log 100 trades", period: year, source: { type: "trades", kind: "live" }, target: 100 });
   goals.createGoal({ name: "Make the first thousand after fees", period: year, source: { type: "pnl", currency: "USD", kind: "live" }, target: "1000" });
-  goals.createGoal({ name: "Get the flat and the paperwork in order before the summer, one thing at a time", period: year, source: { type: "tasks", taskIds: tasks } });
+  goals.createGoal({ name: fits("Get the flat and the paperwork in order before the summer, one thing at a time", "Get the flat in order"), period: year, source: { type: "tasks", taskIds: tasks } });
   goals.createGoal({ name: "Read on 25 evenings", period: month, source: { type: "habits", habitIds: [read] }, target: 25, yearGoalId: month.startsWith(year) ? evenings.id : null });
   goals.createGoal({ name: "Put money aside", period: month, source: { type: "saved", list: moneyListItems()[0].id }, target: "900" });
   goals.createGoal({ name: "Three workouts a week", period: nextMonth, source: { type: "workout_weeks", perWeek: 3 }, target: 4 });
@@ -610,7 +622,7 @@ async function seedPeople() {
   setGiven(addLine("gift", id, "A chalk bag").id, true);
   addLine("gift", id, "Tickets for the climbing film festival");
   addPerson({ name: "Daniel Murphy", group: "College", description: "From my databases group", facts: ["Trades gold", "Has a black dog called Pip"] });
-  addPerson({ name: "Maximiliana Featherstonehaugh-Vandenberghe", group: "College", description: "Organises the hackathon every spring and knows everyone who has ever sponsored it" });
+  addPerson({ name: fits("Maximiliana Featherstonehaugh-Vandenberghe", "Orla Quinn"), group: "College", description: fits("Organises the hackathon every spring and knows everyone who has ever sponsored it", "Organises the hackathon every spring") });
   addPerson({ name: "Mam", group: "Family", birthday: birthday(20), facts: ["Loves gardening"] });
   addPerson({ name: "Seán", group: "Family", description: "My cousin in Cork", birthday: birthday(130, 1999) });
   addPerson({ name: "Maria", group: "Friends", description: "Runs marathons" });
@@ -747,7 +759,7 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
     const { saveNews } = await import("../src/server/services/news");
     const { fakeNews } = await import("../tests/fake-news");
     const out = new Date(Math.floor(early(66).getTime() / 300_000) * 300_000);
-    saveNews([...fakeNews(), { title: "Consumer Sentiment", country: "USD", date: out.toISOString(), impact: "Medium", forecast: "71.8", previous: "70.4" }]);
+    saveNews([...news(fakeNews), { title: "Consumer Sentiment", country: "USD", date: out.toISOString(), impact: "Medium", forecast: "71.8", previous: "70.4" }]);
     const quick = { instrument: "MES", direction: "long" as const, size: 1, fees: "1.24", rules: [{ rule: "Wait for the 5-minute close", result: "followed" as const }] };
     const first = trading.createTrade({ ...quick, entryAt: early(70).toISOString(), exitAt: early(61).toISOString(), entryPrice: "6020.00", exitPrice: "6028.50", stopPrice: "6015.00", pnl: "42.50", setup: setups[0] });
     const second = trading.createTrade({ ...quick, direction: "short", entryAt: early(40).toISOString(), exitAt: early(27).toISOString(), entryPrice: "6031.00", exitPrice: "6034.00", stopPrice: "6036.00", pnl: "-15" });

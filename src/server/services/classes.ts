@@ -63,7 +63,7 @@ export type ClassOnDay = {
 
 const classFields = z.object({
   title: z.string().trim().min(1, "Give the class a title.").max(100).describe("For example: Databases 2."),
-  moduleCode: z.string().trim().max(20, "Use at most 20 characters for the module code.").describe("For example: CMPU2007. Empty if there is none."),
+  moduleCode: z.string().trim().max(20, "Use at most 20 characters for the module code.").describe("For example: COMP2007. Empty if there is none."),
   kind: z.enum(CLASS_KINDS, "Use lecture, lab, tutorial or other."),
   room: z.string().trim().max(60, "Use at most 60 characters for the room."),
   lecturer: z.string().trim().max(80, "Use at most 80 characters for the lecturer.").describe("The lecturer's name, or several. Empty if it isn't known."),

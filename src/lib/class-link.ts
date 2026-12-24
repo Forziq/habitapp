@@ -34,7 +34,7 @@ const MAX_LENGTH = { title: 100, moduleCode: 20, lecturer: 80, room: 60 };
 const MAX_GAP_WEEKS = 10;
 
 const CODE = /\b[A-Z]{2,5}[ -]?\d{3,5}[A-Z]?\b/;
-/** The college's own number after a module code, as in "CMPU 2007(10001C)". */
+/** The college's own number after a module code, as in "COMP 2007(10001C)". */
 const CODE_ID = /^\s*\((?=[^)]*\d)[A-Z0-9-]{3,12}\)/i;
 const SEMESTER = /^sem(?:ester)?\.?\s*\d(?:\s*[&+-]\s*(?:sem(?:ester)?\.?\s*)?\d)?$/i;
 /** The kind of room and its seats, as in "A-101 (C30)". */
@@ -68,7 +68,7 @@ function lecturerOf(description: string): string {
 
 /**
  * Reads the module, title, type and lecturer from an event's text. Colleges write these in many ways, such as
- * "CMPU 2007(10001C)/Databases/Lec/Sem1", "CMPU2007 Databases - Lecture" or "Databases (Lab)". The type is only taken from where it stands on
+ * "COMP 2007(10001C)/Databases/Lec/Sem1", "COMP2007 Databases - Lecture" or "Databases (Lab)". The type is only taken from where it stands on
  * its own, so that "Laboratory Safety" stays a title.
  */
 export function describeEvent(event: { title: string; description: string; categories: string[]; location: string }): Pick<LinkEvent, "moduleCode" | "title" | "kind" | "lecturer" | "room"> {

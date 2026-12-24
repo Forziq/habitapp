@@ -13,6 +13,7 @@ import { getDb } from "@/db/client";
 import { passkeys } from "@/db/schema";
 import { requireUser } from "@/server/auth/session";
 import { storeChallenge, takeChallenge, webauthnConfig } from "@/server/auth/webauthn";
+import { env } from "@/server/env";
 import { fail, type ActionResult } from "./result";
 
 const nameSchema = z.string().trim().min(1, "Give the passkey a name.").max(60);
@@ -46,6 +47,7 @@ export async function registerPasskey(
   name: string,
 ): Promise<ActionResult> {
   const user = await requireUser();
+  if (env.demo) return fail("The demo has no passkeys.");
   const parsedName = nameSchema.safeParse(name);
   if (!parsedName.success) return fail(parsedName.error.issues[0].message);
 

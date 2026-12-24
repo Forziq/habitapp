@@ -21,8 +21,8 @@ import type { TimetablePreview } from "@/server/services/classes";
 import { LinkCard, LinkForm } from "./TimetableLink";
 
 const EXAMPLE = `module_code,title,kind,room,weekday,start,end,valid_from,valid_until,weeks
-CMPU2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all
-CMPU2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13"`;
+COMP2007,Databases,lecture,A-101,Mon,09:00,11:00,2027-01-25,2027-04-30,all
+COMP2007,Databases,lab,B-204,Wed,14:00,16:00,2027-01-25,2027-04-30,"1-6, 8-13"`;
 
 const MAX_FILE_BYTES = 200_000;
 

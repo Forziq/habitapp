@@ -6,6 +6,11 @@ export async function register() {
   // The browser sends its reports here (the tunnel), and this server passes them on to Sentry,
   // so content blockers don't drop them and the page needs no other address in its CSP.
   if (sentryDsn) Sentry.init({ ...sentryOptions, integrations: [Sentry.serveTunnelIntegration()] });
+  if (process.env.DEMO_MODE === "1") {
+    const { assertDemoIsApart, startDemoReset } = await import("@/server/demo");
+    assertDemoIsApart();
+    return startDemoReset();
+  }
   const { startScheduler } = await import("@/server/scheduler");
   startScheduler();
 }

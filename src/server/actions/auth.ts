@@ -20,6 +20,7 @@ import {
   requireUser,
 } from "@/server/auth/session";
 import { storeChallenge, takeChallenge, webauthnConfig } from "@/server/auth/webauthn";
+import { env } from "@/server/env";
 import { fail, type ActionResult } from "./result";
 
 export type LoginState = { error?: string };
@@ -52,6 +53,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   clearFailures(ip);
   await createSession(user.id);
+  redirect(safeNext(formData.get("next")));
+}
+
+/** The demo's sign-in: anyone may come in, because everything in it is made up. Refused everywhere else. */
+export async function openDemo(_prev: null, formData: FormData): Promise<null> {
+  if (!env.demo) redirect("/login");
+  await createSession(getDb().select({ id: users.id }).from(users).limit(1).get()!.id);
   redirect(safeNext(formData.get("next")));
 }
 
@@ -130,6 +138,7 @@ export async function changePassword(input: {
   confirm: string;
 }): Promise<ActionResult> {
   const user = await requireUser();
+  if (env.demo) return fail("The demo has no password to change.");
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
 

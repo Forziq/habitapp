@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { MAX_UPLOAD_BYTES, MediaError, removeImage, storeImage } from "@/server/media";
+import { env } from "@/server/env";
+import { DEMO_TAKES_NO_IMAGES, MAX_UPLOAD_BYTES, MediaError, removeImage, storeImage } from "@/server/media";
 import { imageUrl, verifyUploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
 import { ServiceError } from "@/server/services/errors";
@@ -18,6 +19,7 @@ async function upload(request: Request) {
   const { searchParams } = new URL(request.url);
   const target = verifyUploadUrl(searchParams.get("to"), searchParams.get("exp"), searchParams.get("sig"));
   if (!target) return Response.json({ error: "This upload link has expired. Try again." }, { status: 403 });
+  if (env.demo) return Response.json({ error: DEMO_TAKES_NO_IMAGES }, { status: 403 });
   if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) {
     return Response.json({ error: "That image is over 15 MB." }, { status: 413 });
   }

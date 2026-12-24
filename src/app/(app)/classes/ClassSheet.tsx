@@ -104,7 +104,7 @@ function ClassFields({ draft, onChange, isNew, weeksError, onColour }: FieldsPro
     <>
       <div className="grid grid-cols-[1fr_7.5rem] gap-3">
         <Field id="class-title" label="Title" strong data-autofocus={isNew || undefined} required maxLength={100} placeholder="Databases" value={draft.title} onChange={(e) => onChange({ title: e.target.value })} />
-        <Field id="class-code" label="Module" maxLength={20} placeholder="CMPU2007" autoCapitalize="characters" autoComplete="off" value={draft.moduleCode} onChange={(e) => onChange({ moduleCode: e.target.value })} />
+        <Field id="class-code" label="Module" maxLength={20} placeholder="COMP2007" autoCapitalize="characters" autoComplete="off" value={draft.moduleCode} onChange={(e) => onChange({ moduleCode: e.target.value })} />
       </div>
       <SegmentedControl name="class-kind" legend="Type" options={CLASS_KINDS.map((value) => ({ value, label: KIND_LABELS[value] }))} value={draft.kind} onChange={(kind) => onChange({ kind })} />
       <div className="grid grid-cols-2 gap-3">

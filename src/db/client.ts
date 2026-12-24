@@ -16,6 +16,8 @@ function open(): Db {
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
   sqlite.pragma("synchronous = NORMAL");
+  // Anyone can write in the demo, so its database stops growing at 64 MB.
+  if (process.env.DEMO_MODE === "1") sqlite.pragma("max_page_count = 16384");
 
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });

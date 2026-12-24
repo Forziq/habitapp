@@ -4,6 +4,7 @@ import { Moon, Search, Settings, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/Badge";
 import { useSearch } from "@/components/Search";
 import { useToast } from "@/components/Toast";
 import { updateSettings } from "@/server/actions/settings";
@@ -17,6 +18,7 @@ type Props = {
   counts: { today: number; upcoming: number; toSort: number; habitsDone: number; habitsDue: number; tasks: number };
   lists: ListItem[];
   tradingSide: TradingSide;
+  demo: boolean;
 };
 
 /** On the 76 px rail a name shows beside its icon on hover and focus. */
@@ -29,7 +31,7 @@ const FOOT = "group relative flex h-11 shrink-0 items-center gap-2.5 rounded-fie
  * Desktop navigation on frosted glass: the spaces, and the places of the one that is open, with the lists under
  * Tasks. Folds to a rail of icons below 1280 px. Search, settings and the theme stay at the foot.
  */
-export function Sidebar({ counts, lists, tradingSide }: Props) {
+export function Sidebar({ counts, lists, tradingSide, demo }: Props) {
   const pathname = usePathname()!;
   const openSearch = useSearch();
   const settings = pathname.startsWith("/settings");
@@ -53,6 +55,7 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
       <p className="flex h-10 shrink-0 items-center gap-2.5 px-3 text-[1.0625rem] font-semibold tracking-[-0.02em] max-wide:justify-center max-wide:px-0">
         <LayersMark />
         <span className="max-wide:sr-only">Life OS</span>
+        {demo && <Badge tone="dashed" className="max-wide:hidden">Demo</Badge>}
       </p>
       <nav aria-label="Main" className="flex flex-col gap-1.5">
         <Space href="/" label="Today" current={space === "today"} Icon={TodayIcon} />

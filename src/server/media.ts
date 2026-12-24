@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp, { type OutputInfo } from "sharp";
+import { env } from "./env";
 import { VARIANTS, isMediaKey, type MediaKind, type Variant } from "./media-links";
 import { reportError } from "./report-error";
 
@@ -92,10 +93,13 @@ function store(): Store {
 
 export class MediaError extends Error {}
 
+export const DEMO_TAKES_NO_IMAGES = "The demo doesn't take pictures.";
+
 export type StoredImage = { key: string; width: number; height: number };
 
 /** Resizes an uploaded image and stores both copies under a new key. */
 export async function storeImage(kind: MediaKind, bytes: Buffer): Promise<StoredImage> {
+  if (env.demo) throw new MediaError(DEMO_TAKES_NO_IMAGES);
   if (bytes.length === 0) throw new MediaError("The file is empty.");
   if (bytes.length > MAX_UPLOAD_BYTES) throw new MediaError("That image is over 15 MB.");
   let full: { data: Buffer; info: OutputInfo };

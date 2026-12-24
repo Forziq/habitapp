@@ -75,6 +75,10 @@ export const env = {
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";
   },
+  /** The public demo, which holds made-up data only: see demo.ts. */
+  get demo(): boolean {
+    return process.env.DEMO_MODE === "1";
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },

@@ -104,6 +104,7 @@ export async function getShell() {
     aiReady: aiStatus().ready,
     tradingSide: s.tradingSide,
     books: openBooks(),
+    demo: env.demo,
   };
 }
 
@@ -611,6 +612,7 @@ export async function getSettingsView() {
     .all();
   return {
     now: Date.now(),
+    demo: env.demo,
     settings: publicSettings(s),
     passkeys: keys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString() })),
     notifications: {
