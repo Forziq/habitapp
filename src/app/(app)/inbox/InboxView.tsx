@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartCandlestick, Inbox, ListChecks, Sparkles, SquareCheck, Trash2, Waypoints, type LucideIcon } from "lucide-react";
+import { ChartCandlestick, Inbox, ListChecks, Sparkles, SquareCheck, Trash2, UserRound, Waypoints, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { RunButton } from "@/components/Ai";
 import { Badge } from "@/components/Badge";
@@ -19,11 +19,12 @@ import { cancelInboxSort, queueInboxSort } from "@/server/actions/capture";
 import type { InboxItemView } from "@/server/services/inbox";
 import { useSorting } from "./useSorting";
 
-/** Where a note can go, in the order of the keys 1 to 4. */
+/** Where a note can go, in the order of the keys 1 to 5. */
 export const PLACES: { to: InboxDestination; short: string; label: string; Icon: LucideIcon }[] = [
   { to: "task", short: "Task", label: "To task", Icon: ListChecks },
   { to: "trade_note", short: "Trade", label: "Trade note", Icon: ChartCandlestick },
   { to: "brain", short: "Brain", label: "Brain", Icon: Waypoints },
+  { to: "person", short: "Person", label: "Person", Icon: UserRound },
   { to: "deleted", short: "Delete", label: "Delete", Icon: Trash2 },
 ];
 
@@ -41,11 +42,11 @@ export function NotePhoto({ item, className = "h-13.5 w-18" }: { item: InboxItem
   );
 }
 
-/** To sort: captured notes, each with its four places. A few can be picked and queued for Claude. */
+/** To sort: captured notes, each with its places. A few can be picked and queued for Claude. */
 export function InboxView({ now, items, kept }: { now: number; items: InboxItemView[]; kept: InboxItemView[] }) {
   const toast = useToast();
   const desktop = useIsDesktop();
-  const { shown, sort } = useSorting(items);
+  const { shown, sort, picker } = useSorting(items);
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<number>>(NONE);
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
   const choosing = picking || desktop;
   const picked = (picking && !desktop ? waiting : list).filter((item) => selected.has(item.id));
 
-  // Keys 1 to 4 send the big note off.
+  // Keys 1 to 5 send the big note off.
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     onKey.current = (event) => {
@@ -127,7 +128,7 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
                 <NoteText item={item} now={now} />
                 <NotePhoto item={item} />
               </div>
-              <div className="mt-3 grid grid-cols-4 gap-2">
+              <div className="mt-3 grid grid-cols-5 gap-1.5">
                 {PLACES.map(({ to, short, label, Icon }) => (
                   <button key={to} type="button" aria-label={label} onClick={() => sort(item, to)} className="row pressable flex min-h-14 flex-col items-center justify-center gap-1 rounded-field text-xs font-medium">
                     <Icon aria-hidden strokeWidth={1.8} className="size-4.5" />
@@ -205,6 +206,7 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
         </div>
       )}
 
+      {picker}
       {picking && !desktop && (
         <div data-dock className="glass glass-dock fixed inset-x-3 bottom-[calc(100px+max(0px,env(safe-area-inset-bottom)-20px))] z-30 rounded-[18px] p-2">{queueButton}</div>
       )}
@@ -225,7 +227,7 @@ function IconTile({ Icon, accent }: { Icon: LucideIcon; accent?: boolean }) {
   return <span className={`grid size-10 place-items-center rounded-field bg-row ${accent ? "text-accent" : "text-ink-2"}`}><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>;
 }
 
-/** Desktop: the note that has waited longest, with its places on the keys 1 to 4. */
+/** Desktop: the note that has waited longest, with its places on the keys 1 to 5. */
 function OldestNote({ item, now, onSort }: { item: InboxItemView; now: number; onSort: (to: InboxDestination) => void }) {
   return (
     <section aria-label="Oldest note" className="glass glass-strong flex min-h-105 flex-col justify-between gap-6 rounded-hero p-8">
@@ -237,7 +239,7 @@ function OldestNote({ item, now, onSort }: { item: InboxItemView; now: number; o
         <p className="line-clamp-6 whitespace-pre-line text-[2rem] font-semibold leading-10 tracking-[-0.02em] wrap-anywhere">{item.text || "Photo"}</p>
         <NotePhoto item={item} className="h-40" />
       </div>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {PLACES.map(({ to, label, Icon }, index) => (
           <button key={to} type="button" onClick={() => onSort(to)} className="row pressable flex min-h-20 flex-col justify-between rounded-row p-3.5 text-left text-control font-medium">
             <span className="flex items-start justify-between">

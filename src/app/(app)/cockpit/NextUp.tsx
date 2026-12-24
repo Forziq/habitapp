@@ -1,9 +1,11 @@
-import { CalendarDays, GraduationCap, NotebookPen } from "lucide-react";
+import { Cake, CalendarDays, GraduationCap, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { relativeDay } from "@/lib/dates";
 import type { DayClock } from "@/lib/day";
 import { momentOf } from "@/lib/schedule";
+import { inDays, personHref } from "@/lib/people";
+import type { ComingBirthday } from "@/server/services/people";
 import type { EventOnDay } from "@/server/services/calendars";
 import type { ClassOnDay } from "@/server/services/classes";
 import type { AssignmentItem } from "@/server/services/tasks";
@@ -61,12 +63,21 @@ export function NextUp({ today, clock, classes, nextClass, assignments, onOpenTa
   );
 }
 
-/** Things to know that ask for nothing: today's all-day events. Birthdays and lessons join them later. */
-export function Quiet({ allDay }: { allDay: EventOnDay[] }) {
-  if (allDay.length === 0) return null;
+/** Things to know that ask for nothing: birthdays in the next days and today's all-day events. Lessons join them later. */
+export function Quiet({ birthdays, allDay }: { birthdays: ComingBirthday[]; allDay: EventOnDay[] }) {
+  if (birthdays.length + allDay.length === 0) return null;
   return (
     <Section label="Quiet">
       <ul className="flex flex-col gap-2">
+        {birthdays.map(({ id, name, daysLeft }) => (
+          <li key={id}>
+            <Link href={personHref(id)} className="row pressable flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 desk:min-h-14 desk:rounded-2xl desk:px-4.5">
+              <Cake aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-2" />
+              <span className="min-w-0 flex-1 truncate text-[0.9375rem]">{name}’s birthday</span>
+              <span className="shrink-0 text-sm text-ink-2">{inDays(daysLeft)}</span>
+            </Link>
+          </li>
+        ))}
         {allDay.map((event, index) => (
           <li key={index} className="row flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 desk:min-h-14 desk:rounded-2xl desk:px-4.5">
             <CalendarDays aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-2" />

@@ -48,7 +48,7 @@ export function WindDown({ today, tomorrow, now, habits, journal, inbox, top, ca
   const [lines, setLines] = useState({ wentWell: journal.wentWell, wentBadly: journal.wentBadly, forTomorrow: journal.forTomorrow });
   const [picks, setPicks] = useState(() => top.tasks.map((task) => task.id));
   const [editingWake, setEditingWake] = useState(false);
-  const { shown: notes, sort } = useSorting(inbox.filter((item) => !item.queued));
+  const { shown: notes, sort, picker } = useSorting(inbox.filter((item) => !item.queued));
   const actions = useHabitActions(habits, today);
   const wakeDay = relativeDay(wake.date, today);
 
@@ -87,7 +87,10 @@ export function WindDown({ today, tomorrow, now, habits, journal, inbox, top, ca
       {line("wentBadly", "What didn’t", "One line is enough")}
       {line("forTomorrow", "For tomorrow", "A note to yourself")}
     </div>,
-    sorted ? <Finished key="inbox" /> : <SortOne key="inbox" item={notes[0]} now={now} onSort={(to) => sort(notes[0], to)} />,
+    <div key="inbox">
+      {sorted ? <Finished /> : <SortOne item={notes[0]} now={now} onSort={(to) => sort(notes[0], to)} />}
+      {picker}
+    </div>,
     <TopPicker key="top" tasks={candidates} today={today} value={picks} onChange={setPicks} />,
     <div key="bed" className="flex flex-col gap-6">
       <div className="py-3 text-center">
@@ -142,7 +145,7 @@ function Finished() {
   );
 }
 
-/** One note at a time, big, with four places to send it. The next one rises when it's gone. */
+/** One note at a time, big, with the places to send it. The next one rises when it's gone. */
 function SortOne({ item, now, onSort }: { item: InboxItemView; now: number; onSort: (to: InboxDestination) => void }) {
   return (
     <div className="flex flex-col gap-4 desk:max-w-160">
@@ -153,9 +156,9 @@ function SortOne({ item, now, onSort }: { item: InboxItemView; now: number; onSo
         </div>
         <p className="text-small text-ink-2">Captured {timeAgo(item.createdAt, now)}</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-6 gap-3">
         {PLACES.map(({ to, label, Icon }) => (
-          <button key={to} type="button" onClick={() => onSort(to)} className="row pressable flex min-h-18 items-center gap-3.5 rounded-row px-5 text-left font-medium">
+          <button key={to} type="button" onClick={() => onSort(to)} className="row pressable col-span-2 flex min-h-18 flex-col items-center justify-center gap-1.5 rounded-row px-2 text-control font-medium nth-[n+4]:col-span-3">
             <Icon aria-hidden strokeWidth={1.8} className="size-5.5" />
             {label}
           </button>

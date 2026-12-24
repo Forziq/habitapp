@@ -49,7 +49,7 @@ function grid(rows: ([areas: string, height: "auto" | "1fr"] | false | null)[]):
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, allDay, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, allDay, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -193,7 +193,7 @@ export function Cockpit(props: TodayViewData) {
           {goal && <GoalLine goal={goal} today={today} />}
           {money.active && <SpentToday spent={money} today={today} />}
           {(trading.active || prop.length > 0 || trading.solana) && <TradingStrip trading={trading} main={trading.active || prop.length > 0} prop={prop} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
-          <Quiet allDay={allDay} />
+          <Quiet birthdays={birthdays} allDay={allDay} />
         </div>
       </div>
     ),

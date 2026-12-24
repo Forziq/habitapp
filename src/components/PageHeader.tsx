@@ -8,7 +8,7 @@ type Props = {
   title: string;
   /** The phone's title when it differs, e.g. the space the chips under it switch between. */
   phoneTitle?: string;
-  /** The small line above the title of a page that has no parent. */
+  /** The small line above the title of a page that has no parent, or whose link back is only on the phone. */
   eyebrow?: string;
   back?: { href: string; label: string };
   subtitle?: ReactNode;
@@ -70,7 +70,7 @@ export function PageHeader({ title, phoneTitle = title, eyebrow, back, backOnPho
         {back && !backOnPhoneOnly ? (
           <span className="max-desk:hidden"><BackLink {...back} /></span>
         ) : (
-          eyebrow && <p className="eyebrow text-ink-2!">{eyebrow}</p>
+          eyebrow && <p className={`eyebrow text-ink-2! ${back ? "max-desk:hidden" : ""}`}>{eyebrow}</p>
         )}
       </div>
       <div className="mt-1 flex items-end justify-between gap-4 desk:mt-0.5">

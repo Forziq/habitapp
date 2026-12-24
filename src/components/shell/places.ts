@@ -1,4 +1,4 @@
-import { Award, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, ListChecks, Moon, Repeat, Target, Wallet, type LucideIcon } from "lucide-react";
+import { Award, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, ListChecks, Moon, Repeat, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
@@ -14,6 +14,12 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "body", href: "/track/body", label: "Body", root: "/track/body", Icon: HeartPulse },
   { name: "trading", href: "/track/trading", label: "Trading", root: "/track/trading", Icon: ChartCandlestick },
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
+];
+
+/** The places inside Brain. Media is its first page. */
+export const BRAIN_PLACES: { href: string; label: string; Icon: LucideIcon }[] = [
+  { href: "/brain/people", label: "People", Icon: UserRound },
+  { href: "/brain", label: "Media", Icon: Layers },
 ];
 
 /** The places inside Grow. Goals are on its first page. */

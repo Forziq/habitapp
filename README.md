@@ -34,6 +34,7 @@ Screenshots coming soon.
 - Weekly and monthly reviews from what you logged: habits, tasks, trading, money, sleep and energy, patterns found by plain rules, then a day for next week's tasks or one thing to change
 - Films, shows, books and games: a backlog, what you're at, and stars and one line for what's done. Details and covers from Wikipedia, TVmaze and Open Library, no keys needed
 - Books with a reading log: a habit or task can be about a book, and each tick then asks what you read and keeps your words with it, where search and Claude can find them
+- People: who someone is, facts, birthdays (on Today three days before) and gift ideas. Search finds them by any word, its other endings, a typo or a group's other names, and Claude can ask several ways at once
 - Body: a week of sleep, steps and workouts from Apple Health beside the week before
 - Grades: what counts towards each college module, the average so far and what the exam needs for the grade you aim for
 - Money: expenses and income in lists you name yourself, subscriptions that add themselves and remind you two days before, and an export per list as CSV or a PDF summary

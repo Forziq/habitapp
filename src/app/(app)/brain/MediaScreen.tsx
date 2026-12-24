@@ -1,6 +1,6 @@
 "use client";
 
-import { Dices, Layers, Plus } from "lucide-react";
+import { Dices, Layers, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
@@ -21,7 +21,9 @@ import { useOpenKey } from "@/components/useSheetDialog";
 import { relativeDay } from "@/lib/dates";
 import { dayCount, MEDIA_KIND_NAMES, MEDIA_KINDS, MEDIA_STATUS_LABELS, MEDIA_STATUSES, MEDIA_WORDS, mediaHref, type MediaKind, type MediaStatus, type ReadingPrompt } from "@/lib/media";
 import { updateMedia } from "@/server/actions/media";
+import { inDays } from "@/lib/people";
 import type { ShelfItem } from "@/server/services/books";
+import type { ComingBirthday } from "@/server/services/people";
 import { MediaSheet } from "./MediaSheet";
 import { Cover, Rating, startedText } from "./parts";
 import { FinishSheet } from "./Verdict";
@@ -49,8 +51,8 @@ function useShelf() {
   return { kind: MEDIA_KINDS.find((kind) => kind === params?.get("kind")) ?? null, asked: MEDIA_STATUSES.find((status) => status === params?.get("status")), open };
 }
 
-/** Brain, for now his films, shows, books and games: what he's at or what's next big, then the shelves. */
-export function MediaScreen({ today, items, waiting }: { today: string; items: ShelfItem[]; waiting: ReadingPrompt[] }) {
+/** Media, Brain's first page: his films, shows, books and games, what he's at or what's next big, then the shelves. */
+export function MediaScreen({ today, items, waiting, people }: { today: string; items: ShelfItem[]; waiting: ReadingPrompt[]; people: { count: number; coming: ComingBirthday[] } }) {
   const { ask } = useReading();
   const { kind, asked, open } = useShelf();
   const [adding, setAdding] = useState(false);
@@ -91,6 +93,7 @@ export function MediaScreen({ today, items, waiting }: { today: string; items: S
         actions={mine.length > 0 && <IconButton label={addLabel} onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={2} className="size-5" />} />}
         desktopActions={mine.length > 0 && <Button variant="quiet" size="small" onClick={() => setAdding(true)}>{plus}{addLabel}</Button>}
       />
+      <PeopleDoor {...people} />
       {items.length > 0 && (
         <div role="group" aria-label="Kind" className="flex gap-1.5 desk:gap-2">
           <Chip className={KIND_CHIP} selected={kind === null} onClick={() => choose(null)}>All</Chip>
@@ -153,6 +156,20 @@ export function MediaScreen({ today, items, waiting }: { today: string; items: S
       <MediaSheet key={`add-${addKey}`} open={adding} kind={kind ?? "film"} onClose={() => setAdding(false)} />
       {finishing && <FinishSheet key={`finish-${finishKey}`} open item={finishing} onClose={() => setFinishing(null)} />}
     </div>
+  );
+}
+
+/** The way to People where the sidebar doesn't list it. */
+function PeopleDoor({ count, coming: [next] }: { count: number; coming: ComingBirthday[] }) {
+  return (
+    <ListGroup label="People" className="wide:hidden">
+      <ListRow
+        href="/brain/people"
+        leading={<span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><UserRound aria-hidden strokeWidth={1.8} className="size-5" /></span>}
+        title="People"
+        subtitle={next ? `${next.name}’s birthday ${inDays(next.daysLeft)}` : count === 0 ? "Who you know, and what to remember" : count === 1 ? "1 person" : `${count} people`}
+      />
+    </ListGroup>
   );
 }
 

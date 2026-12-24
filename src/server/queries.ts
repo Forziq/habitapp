@@ -8,6 +8,7 @@ import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
+import { COMING_UP_DAYS } from "@/lib/people";
 import { momentOf } from "@/lib/schedule";
 import { LOGGED_SOURCES, sideOf, type TradingSide } from "@/lib/trading";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
@@ -33,6 +34,7 @@ import { listLists } from "@/server/services/lists";
 import type { ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { listMedia } from "@/server/services/media-items";
+import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
 import { changeFor, listReviews, monthReview, reviewsDue, weekReview } from "@/server/services/reviews";
@@ -376,10 +378,22 @@ export async function getAccountView(accountId: number) {
 }
 export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
 
-/** Brain: every film, show, book and game, and the ticks that still want a summary. */
+/** Media: every film, show, book and game, the ticks that still want a summary, and the way to People. */
 export async function getMediaView() {
   const { today } = await getAppContext();
-  return { today, items: mediaShelf(), waiting: waitingReading(today) };
+  return { today, items: mediaShelf(), waiting: waitingReading(today), people: { count: listPeople().length, coming: comingBirthdays(today) } };
+}
+
+/** The list of people, for the layout and the page inside it. */
+export const getPeopleView = cache(async () => {
+  const { today } = await getAppContext();
+  return { people: listPeople(), groups: listGroups(), coming: comingBirthdays(today, COMING_UP_DAYS) };
+});
+
+export async function getPersonView(personId: number) {
+  const { today } = await getAppContext();
+  const person = orNull(() => getPerson(personId));
+  return person && { today, person, groups: listGroups() };
 }
 
 export async function getMediaItem(mediaId: number) {

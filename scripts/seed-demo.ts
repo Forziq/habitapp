@@ -223,6 +223,7 @@ async function main() {
   await seedNews();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
   await seedMedia(read.id);
+  await seedPeople();
   await seedReviews(taskIds.get("Reply to Sam")!);
 
   db.insert(templates)
@@ -561,6 +562,22 @@ async function seedReviews(putOff: number) {
     db.insert(energyLog).values({ at: dublinInstant(ago(daysAgo), time), level }).run();
     if (daysAgo % 2 === 0) db.insert(stuckLogs).values({ taskId: open[daysAgo % open.length].id, reason: reasons[daysAgo % reasons.length], at: dublinInstant(ago(daysAgo), "16:00") }).run();
   }
+}
+
+/** People in every group: one with everything, one with only a name, a long one, and birthdays near and far. */
+async function seedPeople() {
+  const { addLine, addPerson, setGiven } = await import("../src/server/services/people");
+  const birthday = (days: number, year?: number) => `${year ? `${year}-` : ""}${ahead(days).slice(5)}`;
+  const { id } = addPerson({ name: "Aoife Byrne", group: "College", description: "Works at the print shop", birthday: birthday(2, 2005), facts: ["Teaches climbing on Tuesdays", "Allergic to nuts", "Drinks her coffee black"], notes: "Met in the databases lab in first year.\n\nHer brother Mark plays in a band called The Low Tide." });
+  setGiven(addLine("gift", id, "A chalk bag").id, true);
+  addLine("gift", id, "Tickets for the climbing film festival");
+  addPerson({ name: "Daniel Murphy", group: "College", description: "From my databases group", facts: ["Trades gold", "Has a black dog called Pip"] });
+  addPerson({ name: "Maximiliana Featherstonehaugh-Vandenberghe", group: "College", description: "Organises the hackathon every spring and knows everyone who has ever sponsored it" });
+  addPerson({ name: "Mam", group: "Family", birthday: birthday(20), facts: ["Loves gardening"] });
+  addPerson({ name: "Seán", group: "Family", description: "My cousin in Cork", birthday: birthday(130, 1999) });
+  addPerson({ name: "Maria", group: "Friends", description: "Runs marathons" });
+  addPerson({ name: "pixelfox", group: "Minecraft server", description: "Builds the redstone farms", facts: ["Real name is Tom"] });
+  addPerson({ name: "Sam" });
 }
 
 async function seedMedia(readHabit: number) {

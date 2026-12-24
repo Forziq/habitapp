@@ -10,7 +10,7 @@ import { updateSettings } from "@/server/actions/settings";
 import type { TradingSide } from "@/lib/trading";
 import type { ListItem } from "@/server/services/lists";
 import { BrainIcon, GrowIcon, LayersMark, TodayIcon, TrackIcon } from "./icons";
-import { GROW_PLACES, placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
+import { BRAIN_PLACES, GROW_PLACES, placeHref, spaceOf, TRACK_PLACES, type PlaceName } from "./places";
 import { pressField } from "./press";
 
 type Props = {
@@ -71,6 +71,13 @@ export function Sidebar({ counts, lists, tradingSide }: Props) {
           </div>
         )}
         <Space href="/brain" label="Brain" current={space === "brain"} Icon={BrainIcon} />
+        {space === "brain" && (
+          <div className="mb-1.5 ml-6.5 mt-0.5 flex flex-col gap-0.5 border-l border-edge pl-3 max-wide:hidden">
+            {BRAIN_PLACES.map(({ href, label, Icon }) => (
+              <Place key={href} href={href} label={label} current={pathname.startsWith("/brain/people") === (href === "/brain/people")} icon={<Icon aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />} />
+            ))}
+          </div>
+        )}
         <Space href="/grow" label="Grow" current={space === "grow"} Icon={GrowIcon} />
         {space === "grow" && (
           <div className="ml-6.5 mt-0.5 flex flex-col gap-0.5 border-l border-edge pl-3 max-wide:hidden">
