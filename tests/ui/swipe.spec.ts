@@ -24,8 +24,9 @@ test("swiping a task left reveals Delete and Tomorrow", async ({ page }) => {
   await expect(del).toBeHidden();
   await swipeRow(page, /^Book dentist/, -120);
   await expect(del).toBeVisible();
-  expect(await isReachable(del)).toBe(true);
-  expect(await isReachable(tomorrow)).toBe(true);
+  // A slow machine can still be sliding the row.
+  await expect.poll(() => isReachable(del)).toBe(true);
+  await expect.poll(() => isReachable(tomorrow)).toBe(true);
 });
 
 test("swiping a task right past 60% completes it", async ({ page }) => {
