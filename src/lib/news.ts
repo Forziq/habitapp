@@ -168,6 +168,19 @@ export function newsDuring(trade: Held, events: NewsEvent[], now: Date): HeldNew
   );
 }
 
+/** How far around a trade news is noted: the widest window a firm's rule can have. */
+export const NEAR_MS = 60 * 60_000;
+
+/** The high impact news around a closed trade, for a firm's news rule. Null when the calendar isn't of its week, or its times aren't known. */
+export function newsAround(trade: Held, events: NewsEvent[]): HeldNews[] | null {
+  if (trade.kind === "backtest" || !trade.entryTimeKnown || trade.exitAt === null || events.length === 0) return null;
+  const week = startOfWeek(events[0].date, "sunday");
+  const [first, last] = [trade.entryAt, trade.exitAt].map((at) => dublinParts(at).date);
+  if (first < week || last > addDays(week, 6)) return null;
+  const wide = { ...trade, entryAt: new Date(trade.entryAt.getTime() - NEAR_MS), exitAt: new Date(trade.exitAt.getTime() + NEAR_MS) };
+  return newsDuring(wide, events, wide.exitAt).filter((event) => event.impact === "high");
+}
+
 /** What was known and what is found now, in the order it came out, each once. */
 export function joinNews(known: HeldNews[] | null, found: HeldNews[]): HeldNews[] | null {
   const all = new Map([...(known ?? []), ...found].map((one) => [`${one.at} ${one.currency} ${one.title}`, one]));

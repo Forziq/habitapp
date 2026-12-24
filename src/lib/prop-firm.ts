@@ -1,7 +1,9 @@
 // A prop firm account (§6): how far the target is, and how much can still be lost before a rule is
 // broken. Every rule is a number Egor copies from his firm's page. Money is in minor units, after fees.
-import { addDays, dublinParts, weekdayIndex } from "./day";
+import { addDays, TIME_ZONE, weekdayIndex, zonedParts } from "./day";
 import { formatMoney } from "./money";
+import type { StageRules } from "./practice-rules";
+import { replayStage, type PayoutBlocker, type Consistency, type RuleKey, type StageDay, type StageStatus } from "./prop-engine";
 
 export const PROP_STAGES = ["evaluation", "funded"] as const;
 export type PropStage = (typeof PROP_STAGES)[number];
@@ -34,37 +36,19 @@ export type PropRules = {
 export type PropTrade = { day: string; net: number };
 
 /** The account at the end of a day. floor: the lowest balance allowed during it. */
-export type PropDay = { day: string; net: number; balance: number; floor: number };
+export type PropDay = StageDay;
 
-export type BrokenRule = "daily_loss" | "drawdown";
-
-export type PropStatus = {
-  balance: number;
-  profit: number;
-  today: number;
-  target: { goal: number; left: number; part: number } | null;
-  daily: { limit: number; left: number } | null;
-  drawdown: { floor: number; left: number };
-  daysTraded: number;
-  consistency: {
-    limit: number;
-    best: { day: string; net: number } | null;
-    /** The best day's share of the profit, in percent. null without a profit. */
-    share: number | null;
-    kept: boolean;
-    /** The whole profit at which the best day is small enough. */
-    profitNeeded: number | null;
-  } | null;
+export type PropStatus = Pick<StageStatus, "balance" | "profit" | "today" | "target" | "daily" | "drawdown" | "daysTraded" | "days"> & {
+  consistency: Consistency | null;
   /** The first rule that was broken, and when. */
-  broken: { rule: BrokenRule; day: string } | null;
+  broken: { rule: RuleKey; day: string } | null;
   /** The target is made, and no rule stands in the way. */
   reached: boolean;
-  days: PropDay[];
 };
 
-/** The firm's day a moment belongs to. startsAt is when it begins, in Dublin: at 23:00 the next one starts. */
-export function propDay(at: Date, startsAt: string): string {
-  const { date, hour, minute } = dublinParts(at);
+/** The firm's day a moment belongs to. startsAt is when it begins, in Dublin unless another zone is given: at 23:00 the next one starts. */
+export function propDay(at: Date, startsAt: string, timeZone = TIME_ZONE): string {
+  const { date, hour, minute } = zonedParts(at, timeZone);
   const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
   // A day that starts in the afternoon or evening is named after the next morning.
   if (startsAt >= "12:00") return time >= startsAt ? addDays(date, 1) : date;
@@ -73,72 +57,70 @@ export function propDay(at: Date, startsAt: string): string {
 
 export const isTradingDay = (day: string): boolean => weekdayIndex(day) < 5;
 
-export function propStatus(rules: PropRules, trades: PropTrade[], today: string): PropStatus {
-  const { sizeMinor, targetMinor, dailyLossMinor, drawdownMinor, drawdownKind, floorStopsMinor, consistencyPercent } = rules;
-  const days: PropDay[] = [];
-  let balance = sizeMinor;
-  let high = sizeMinor;
-  let broken: PropStatus["broken"] = null;
-  const floorNow = () => {
-    if (drawdownKind === "static") return sizeMinor - drawdownMinor;
-    const trailing = high - drawdownMinor;
-    return floorStopsMinor === null ? trailing : Math.min(trailing, floorStopsMinor);
-  };
+const FLOOR_OF = { static: "fixed", end_of_day: "end_of_day", intraday: "every_high" } as const;
 
-  for (const { day, net } of trades) {
-    let current = days.at(-1);
-    if (current?.day !== day) {
-      if (drawdownKind === "end_of_day") high = Math.max(high, balance);
-      current = { day, net: 0, balance, floor: floorNow() };
-      days.push(current);
-    }
-    balance += net;
-    current.net += net;
-    current.balance = balance;
-    if (!broken && balance <= floorNow()) broken = { rule: "drawdown", day };
-    if (!broken && dailyLossMinor !== null && current.net <= -dailyLossMinor) broken = { rule: "daily_loss", day };
-    if (drawdownKind === "intraday") high = Math.max(high, balance);
-    current.floor = floorNow();
-  }
-
-  const last = days.at(-1);
-  if (drawdownKind === "end_of_day" && last && last.day < today) high = Math.max(high, balance);
-  const floor = floorNow();
-  const profit = balance - sizeMinor;
-  const todayNet = last?.day === today ? last.net : 0;
-  const best = days.reduce<PropDay | null>((top, day) => (day.net > 0 && day.net > (top?.net ?? 0) ? day : top), null);
-  const share = best && profit > 0 ? (best.net / profit) * 100 : null;
-  const consistency = consistencyPercent === null ? null : {
-    limit: consistencyPercent,
-    best: best && { day: best.day, net: best.net },
-    share: share === null ? null : Math.round(share * 10) / 10,
-    kept: share !== null && share <= consistencyPercent,
-    profitNeeded: best && Math.ceil((best.net * 100) / consistencyPercent),
-  };
-  const made = targetMinor !== null && profit >= targetMinor;
+function engineRules({ sizeMinor, targetMinor, dailyLossMinor, drawdownMinor, drawdownKind, floorStopsMinor, consistencyPercent }: PropRules): StageRules {
   return {
-    balance,
-    profit,
-    today: todayNet,
-    target: targetMinor === null ? null : { goal: targetMinor, left: Math.max(0, targetMinor - profit), part: Math.min(1, Math.max(0, profit / targetMinor)) },
-    daily: dailyLossMinor === null ? null : { limit: dailyLossMinor, left: Math.max(0, dailyLossMinor + todayNet) },
-    drawdown: { floor, left: Math.max(0, balance - floor) },
-    daysTraded: days.length,
-    consistency,
-    broken,
-    reached: made && !broken && (consistency === null || consistency.kept),
-    days,
+    kind: "evaluation",
+    start: sizeMinor,
+    target: targetMinor,
+    maxLoss: { limit: drawdownMinor, floor: FLOOR_OF[drawdownKind], open: false, stopsAt: floorStopsMinor, afterPayout: null, onBreak: "end" },
+    dailyLoss: dailyLossMinor === null ? null : { limit: dailyLossMinor, percentOfOpen: null, open: false, onBreak: "end" },
+    bestDay: consistencyPercent === null ? null : { percent: consistencyPercent, pass: true, payout: false },
+    tradingDays: null, winningDays: null, timeLimit: null, gap: null, size: null, stop: null, risk: null, flatBy: null, overnight: null, weekend: null, shortest: null, news: null, payout: null,
   };
+}
+
+/** A real account: only its firm says when it's over, so every trade counts. */
+export function propStatus(rules: PropRules, trades: PropTrade[], today: string): PropStatus {
+  const { balance, profit, today: net, target, daily, drawdown, daysTraded, consistency, days, breaks } = replayStage({
+    rules: engineRules(rules),
+    startDay: trades[0]?.day ?? today,
+    today,
+    trades: trades.map((trade, i) => ({ id: i, day: trade.day, openDay: null, at: i, entryAt: null, net: trade.net, worst: null, best: null, size: null, hasStop: true, risk: null, news: null })),
+    keepCounting: true,
+  });
+  const broken = breaks[0] ? { rule: breaks[0].rule, day: breaks[0].day } : null;
+  return { balance, profit, today: net, target, daily, drawdown, daysTraded, consistency, broken, reached: target?.left === 0 && !broken && (consistency === null || consistency.kept), days };
 }
 
 /** What can still be lost today, and the rule that would be broken first. */
-export function roomToday({ daily, drawdown }: Pick<PropStatus, "daily" | "drawdown">): { left: number; rule: BrokenRule } {
+export function roomToday({ daily, drawdown }: Pick<PropStatus, "daily" | "drawdown">): { left: number; rule: "daily_loss" | "drawdown" } {
   return daily && daily.left <= drawdown.left ? { left: daily.left, rule: "daily_loss" } : { left: drawdown.left, rule: "drawdown" };
 }
 
-export const RULE_LABELS: Record<BrokenRule, string> = { daily_loss: "daily loss limit", drawdown: "drawdown floor" };
+export const RULE_LABELS: Record<RuleKey, string> = {
+  daily_loss: "daily loss limit",
+  drawdown: "drawdown floor",
+  size: "size limit",
+  stop: "stop rule",
+  risk: "risk limit",
+  flat_by: "flat-by time",
+  overnight: "overnight rule",
+  weekend: "weekend rule",
+  shortest: "shortest time in a trade",
+  news: "news rule",
+  time_limit: "time limit",
+  gap: "rule on days without a trade",
+};
 
 /** "$1,000" or "$412.50": cents only when there are any. */
 export function shortMoney(minor: number, currency: string): string {
   return formatMoney(minor, currency).replace(/\.00$/, "");
+}
+
+/** What is still in the way of passing, or of a payout. */
+export function blockerText(blocker: PayoutBlocker, currency: string): string {
+  switch (blocker.what) {
+    case "days":
+      return `${blocker.left} more trading ${blocker.left === 1 ? "day" : "days"}`;
+    case "winning_days":
+      return `${blocker.left} more winning ${blocker.left === 1 ? "day" : "days"}${blocker.profit > 1 ? ` of ${shortMoney(blocker.profit, currency)}` : ""}`;
+    case "best_day":
+      return `Best day is ${blocker.share}% of the profit, ${blocker.limit}% at most. It evens out at ${shortMoney(blocker.profitNeeded, currency)}`;
+    case "least":
+      return `${shortMoney(blocker.most, currency)} is under the smallest payout of ${shortMoney(blocker.least, currency)}`;
+    case "profit":
+      return "No profit to take out yet";
+  }
 }

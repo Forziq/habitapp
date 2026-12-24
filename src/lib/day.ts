@@ -5,26 +5,38 @@ export const TIME_ZONE = "Europe/Dublin";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const wallClock = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+const wallClocks = new Map<string, Intl.DateTimeFormat>();
 
-/** Wall-clock date, hour and minute in Dublin for an instant. */
-export function dublinParts(now: Date): { date: string; hour: number; minute: number } {
+function wallClock(timeZone: string): Intl.DateTimeFormat {
+  const known = wallClocks.get(timeZone);
+  if (known) return known;
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  wallClocks.set(timeZone, clock);
+  return clock;
+}
+
+export type WallParts = { date: string; hour: number; minute: number };
+
+/** Wall-clock date, hour and minute in a time zone for an instant. */
+export function zonedParts(now: Date, timeZone: string): WallParts {
   const parts = Object.fromEntries(
-    wallClock.formatToParts(now).map((p) => [p.type, p.value]),
+    wallClock(timeZone).formatToParts(now).map((p) => [p.type, p.value]),
   );
   return {
     date: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
     minute: Number(parts.minute),
   };
+}
+
+export const dublinParts = (now: Date): WallParts => zonedParts(now, TIME_ZONE);
+
+export function isTimeZone(name: string): boolean {
+  try {
+    return wallClock(name) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -70,15 +82,17 @@ export function startOfWeek(date: string, weekStart: WeekStart = "monday"): stri
 }
 
 /**
- * The instant of a Dublin wall-clock time ('HH:MM') on a calendar date. A time
+ * The instant of a wall-clock time ('HH:MM') on a calendar date. A time
  * skipped by the spring change resolves to the hour after; a repeated autumn
  * time resolves to its first occurrence.
  */
-export function dublinInstant(date: string, time: string): Date {
+export function zonedInstant(date: string, time: string, timeZone: string): Date {
   const [y, m, d] = date.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
-  return new Date(new TZDate(y, m - 1, d, hour, minute, TIME_ZONE).getTime());
+  return new Date(new TZDate(y, m - 1, d, hour, minute, timeZone).getTime());
 }
+
+export const dublinInstant = (date: string, time: string): Date => zonedInstant(date, time, TIME_ZONE);
 
 /**
  * The instant a time of day happens within an app day. Times before
