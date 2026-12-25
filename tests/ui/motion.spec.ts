@@ -18,6 +18,8 @@ test("a sheet animates out before it closes, keeping its content", async ({ page
 test("Solana's beads pop one by one when the page opens, and again for another range", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/track/trading/solana");
+  // The day isn't wrapped up, so the totals and their thread are folded.
+  await page.getByRole("button", { name: "Show totals" }).click();
   const thread = page.locator("svg:has([data-bead]):visible");
   const popsInTurn = async () => {
     await expect(thread).toHaveAttribute("data-opening", "");
