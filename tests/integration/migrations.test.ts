@@ -748,3 +748,15 @@ describe("0039_instruments_and_task_images", () => {
     expect(db.prepare("SELECT * FROM trades").all()).toEqual(before);
   });
 });
+
+describe("0040_learning", () => {
+  it("leaves the trades as they were, with nothing said about them yet", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0040").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO trades (source, instrument, entry_at, dedupe_key, updated_at) VALUES ('forex', 'GBPJPY', 1, 'a', 1)");
+    const before = db.prepare("SELECT * FROM trades").get() as object;
+    apply(db, files.find((file) => file.startsWith("0040"))!);
+    expect(db.prepare("SELECT * FROM trades").get()).toEqual({ ...before, take_again: null });
+  });
+});

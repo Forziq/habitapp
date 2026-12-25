@@ -75,6 +75,17 @@ export const env = {
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";
   },
+  /** The YouTube Data API, which lists a playlist's videos. Null without a key: Claude adds them then. */
+  get youtubeKey(): string | null {
+    return process.env.YOUTUBE_API_KEY?.trim() || null;
+  },
+  /** Only the tests point these two somewhere else. */
+  get youtubeUrl(): string {
+    return process.env.YOUTUBE_URL || "https://www.googleapis.com/youtube/v3";
+  },
+  get youtubeImagesUrl(): string {
+    return process.env.YOUTUBE_URL || "https://i.ytimg.com";
+  },
   /** Only the tests set it: a weekend or a holiday is then a day like any other, so they pass on every day. */
   get tradesEveryDay(): boolean {
     return process.env.TRADES_EVERY_DAY === "1";

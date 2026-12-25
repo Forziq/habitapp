@@ -37,6 +37,10 @@ export async function updateTrade(input: trading.TradeUpdate): Promise<ActionRes
   return runService(() => trading.updateTrade(input));
 }
 
+export async function setTakeAgain(id: number, answer: "yes" | "no" | null): Promise<ActionResult> {
+  return runService(() => trading.setTakeAgain({ id, answer }));
+}
+
 export async function deleteTrade(tradeId: number): Promise<ActionResult> {
   return runService(() => trading.deleteTrade(tradeId));
 }

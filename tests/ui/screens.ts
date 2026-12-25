@@ -63,6 +63,9 @@ async function goToGaps(page: Page) {
   await page.getByText("Needs details").waitFor();
 }
 
+/** The study desk, which a closed day opens on by itself. */
+const DESK = "/track/trading?view=desk";
+
 const openNews = (page: Page) => openDialog(page, "News", click(page, "button", "All news"));
 
 async function showNewsWeek(page: Page) {
@@ -366,6 +369,7 @@ export const screens: ScreenEntry[] = [
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-money", path: "/track/trading", signedIn: true, open: showMoney },
+  { id: "trading-desk", path: DESK, signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading/solana", signedIn: true },
@@ -469,6 +473,14 @@ const openExport = (page: Page) =>
   }).then(() => page.getByRole("dialog", { name: "Export a list" }).getByText(/^\d+ entr/).waitFor());
 
 /** A plan's own prices, in the sheet on top of the form. */
+/** An answer is kept, so the screens after the first find it answered already. */
+async function lookAgain(page: Page) {
+  const look = page.getByRole("region", { name: "Look again" });
+  const yes = look.getByRole("button", { name: "Yes, take it" });
+  if (await yes.isVisible()) await yes.click();
+  await look.getByRole("button", { name: "Open the trade" }).or(look.getByRole("link", { name: "Open the trade" })).waitFor();
+}
+
 async function sizePosition(page: Page) {
   await openDialog(page, "Plan a trade", click(page, "button", "Add plan"));
   const plan = page.getByRole("dialog", { name: "Plan a trade" });
@@ -512,6 +524,9 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
+  { id: "trading-desk-answered", path: DESK, signedIn: true, open: lookAgain },
+  { id: "trading-desk-videos", path: DESK, signedIn: true, open: (page) => openDialog(page, "All videos", click(page, "button", "All videos")) },
+  { id: "trading-desk-plan", path: DESK, signedIn: true, open: (page) => openDialog(page, /^Plan \w+day$/, click(page, "button", /^Plan \w+day$/)) },
   { id: "trading-not-filled", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Not filled", click(page, "button", "Not filled")) },
   { id: "trading-no-trades", path: "/track/trading/day/2020-01-06", signedIn: true, open: (page) => openDialog(page, "No trades this day", click(page, "button", "No trades this day")) },
   { id: "today-open-plan", path: "/", signedIn: true, open: (page) => openDialog(page, "MES short", click(page, "button", /^MES short/)) },
@@ -894,6 +909,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-money", path: "/track/trading", signedIn: true, open: showMoney },
+  { id: "trading-desk", path: DESK, signedIn: true },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading/solana", signedIn: true },
@@ -912,6 +928,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
+  { id: "trading-desk-answered", path: DESK, signedIn: true, open: lookAgain },
+  { id: "trading-desk-videos", path: DESK, signedIn: true, open: (page) => openDialog(page, "All videos", click(page, "button", "All videos")) },
+  { id: "trading-desk-plan", path: DESK, signedIn: true, open: (page) => openDialog(page, /^Plan \w+day$/, click(page, "button", /^Plan \w+day$/)) },
   { id: "trading-luck", path: "/track/trading?days=90", signedIn: true, open: (page) => openDialog(page, "Good trade or good luck", click(page, "button", /^Good trade or good luck/)) },
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },

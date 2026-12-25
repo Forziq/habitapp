@@ -4,7 +4,7 @@ import path from "node:path";
 import { dayFor } from "@/lib/day";
 
 /** What the real server has and the demo must never be given: its keys, and the way to its files. */
-const REAL_ONLY = ["VAPID_PRIVATE_KEY", "OPENROUTER_API_KEY", "HELIUS_API_KEY", "MEDIA_ACCOUNT", "BACKUP_ACCOUNT"];
+const REAL_ONLY = ["VAPID_PRIVATE_KEY", "OPENROUTER_API_KEY", "HELIUS_API_KEY", "YOUTUBE_API_KEY", "MEDIA_ACCOUNT", "BACKUP_ACCOUNT"];
 const DAY_END_HOUR = 4;
 const CHECK_MS = 60_000;
 

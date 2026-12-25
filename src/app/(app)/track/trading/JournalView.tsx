@@ -37,6 +37,7 @@ import { ShotStack } from "./Screenshots";
 import { SessionSheet } from "./SessionSheet";
 import { isPlanned, Lead, LeftOut, Pnl, Rates, rulesOf, sessionLine, TooFew, useLead, useWinRate } from "./shared";
 import { SideDoor } from "./SideDoor";
+import { StudyDesk } from "./StudyDesk";
 import { FoldedTotals, LastTrades, useFold } from "./Totals";
 import { TradeSheet } from "./TradeForm";
 import { WrapUpRows } from "./WrapUp";
@@ -62,7 +63,7 @@ export function JournalView(props: JournalViewData) {
   const thisMonth = today.slice(0, 7);
 
   /** What the address holds, apart from the filters. */
-  const place = { ...(backtests && { kind: "backtest" }), ...(month !== thisMonth && { month }), ...(range !== DEFAULT_RANGE && { days: range }) };
+  const place = { ...(props.view && { view: props.view }), ...(backtests && { kind: "backtest" }), ...(month !== thisMonth && { month }), ...(range !== DEFAULT_RANGE && { days: range }) };
   function go(change: { month?: string; days?: string }) {
     const next = { ...place, ...(source && { source }), ...(tag && { tag }), ...change };
     const query = new URLSearchParams(Object.entries(next).filter(([key, value]) => value !== (key === "month" ? thisMonth : key === "days" ? DEFAULT_RANGE : ""))).toString();
@@ -139,6 +140,16 @@ export function JournalView(props: JournalViewData) {
     );
   }
 
+  if (props.desk) {
+    return (
+      <div className="flex flex-col gap-5.5 desk:gap-6">
+        {header}
+        <StudyDesk desk={props.desk} balances={props.balances} paper={mode === "paper"} />
+        {sheets}
+      </div>
+    );
+  }
+
   const { session } = current;
   const written = isPlanned(session);
   /** Shut, and nothing on it: there's no session to plan and no day to draw. */
@@ -157,7 +168,7 @@ export function JournalView(props: JournalViewData) {
           <div className="flex flex-col gap-3.5 p-5 pb-3.5 desk:p-6 desk:pb-3.5">
             <div className="flex min-h-6 items-center justify-between gap-3">
               <h2 className="eyebrow flex flex-wrap items-center gap-x-2.5 gap-y-1">Today’s session{mode === "paper" && <Badge tone="dashed" className="tracking-normal normal-case">Paper money</Badge>}</h2>
-              {(!shut || written) && <SessionLink written={written} session={session} />}
+              {shut ? <Button variant="ghost" size="small" href={PATH} className="-my-3 -mr-3">Study desk</Button> : <SessionLink written={written} session={session} />}
             </div>
             <DayResult isToday trades={current.trades} session={session} closed={current.closed} none={current.trades.length > 0 ? "No result yet" : "No trades yet"}>
               {open > 0 && <> · <span className="mono">{open}</span> still open</>}

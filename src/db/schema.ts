@@ -1079,6 +1079,8 @@ export const trades = sqliteTable(
     currency: text("currency").notNull().default("USD"),
     setupId: integer("setup_id").references(() => setups.id),
     lesson: text("lesson"),
+    /** Looking back on a day the market was closed: whether he'd take it again. */
+    takeAgain: text("take_again", { enum: ["yes", "no"] }),
     /** News that came out while it was open. Kept: the feed only holds one week. */
     heldNews: text("held_news", { mode: "json" }).$type<HeldNews[]>(),
     /** High impact news up to an hour around it, for a firm's news rule. Null: that week's calendar wasn't known. */
@@ -1790,6 +1792,36 @@ export const brainItems = sqliteTable(
   (t) => [index("brain_items_kind_idx").on(t.kind), index("brain_items_source_idx").on(t.sourceType, t.sourceId)],
 );
 
+/** A YouTube playlist Egor learns trading from. The one chosen last is the one he's on; the others keep their place. */
+export const learnPlaylists = sqliteTable("learn_playlists", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  youtubeId: text("youtube_id").notNull().unique(),
+  /** Empty until it's known. */
+  title: text("title").notNull().default(""),
+  chosenAt: integer("chosen_at", { mode: "timestamp_ms" }).notNull(),
+  /** When its videos last came in. Null: they haven't yet. */
+  syncedAt: integer("synced_at", { mode: "timestamp_ms" }),
+});
+
+export const learnVideos = sqliteTable(
+  "learn_videos",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    playlistId: integer("playlist_id").notNull().references(() => learnPlaylists.id),
+    youtubeId: text("youtube_id").notNull(),
+    title: text("title").notNull(),
+    /** Its place in the playlist, from 1. */
+    position: integer("position").notNull(),
+    watchedAt: integer("watched_at", { mode: "timestamp_ms" }),
+    /** What he took from it: a lesson in Brain, and a rule on the list his trades are marked by. */
+    brainItemId: integer("brain_item_id").references(() => brainItems.id, { onDelete: "set null" }),
+    ruleId: integer("rule_id").references(() => tradingRules.id, { onDelete: "set null" }),
+    /** It has left the playlist. Its notes stay. */
+    removed: integer("removed", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [uniqueIndex("learn_videos_unique").on(t.playlistId, t.youtubeId)],
+);
+
 /** Two records that belong together, whatever they are. The first is the one that sorts first, so a pair is there once. */
 export const recordLinks = sqliteTable(
   "record_links",
@@ -1831,7 +1863,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),

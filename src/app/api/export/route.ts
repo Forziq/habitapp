@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { brainItems, classExceptions, classSeries, giftIdeas, goals, habitLogs, habits, healthDays, journalEntries, lists, mediaItems, moneyEntries, moneyLists, people, peopleGroups, personFacts, readingLogs, recordLinks, reviews, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
+import { brainItems, classExceptions, classSeries, giftIdeas, goals, habitLogs, habits, healthDays, journalEntries, learnPlaylists, learnVideos, lists, mediaItems, moneyEntries, moneyLists, people, peopleGroups, personFacts, readingLogs, recordLinks, reviews, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 import { listCalendars } from "@/server/services/calendars";
 import { linkStatus } from "@/server/services/class-link";
@@ -30,6 +30,8 @@ export async function GET() {
     personFacts: db.select().from(personFacts).where(isNull(personFacts.deletedAt)).all(),
     giftIdeas: db.select().from(giftIdeas).where(isNull(giftIdeas.deletedAt)).all(),
     brain: db.select().from(brainItems).where(and(eq(brainItems.draft, false), isNull(brainItems.deletedAt))).all(),
+    learnPlaylists: db.select().from(learnPlaylists).all(),
+    learnVideos: db.select().from(learnVideos).all(),
     links: db.select().from(recordLinks).where(eq(recordLinks.status, "kept")).all(),
     lists: db.select().from(lists).all(),
     tasks: db.select().from(tasks).where(isNull(tasks.deletedAt)).all(),

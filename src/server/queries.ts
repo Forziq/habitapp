@@ -6,6 +6,7 @@ import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
 import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
+import { nextMarketDay } from "@/lib/market-days";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
 import { DRAFT_SOURCES, type BrainKind, type RecordRef } from "@/lib/brain";
@@ -62,7 +63,8 @@ import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
-import { getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradingLists, tradingToday } from "@/server/services/trading";
+import { getLearning } from "@/server/services/learning";
+import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays } from "@/server/services/trading-days";
 import { getRecentForm, sizeNoteOf } from "@/server/services/trading-form";
 import { getWrapped, wrappedYears } from "@/server/services/wrapped";
@@ -256,6 +258,8 @@ export type StatsRange = (typeof STATS_RANGES)[number];
 const STATS_DAYS = 90;
 
 type JournalQuery = {
+  /** Which page he asked for. Left out, a day the market is closed opens on the study desk. */
+  view?: "desk" | "journal";
   /** The practice on past charts, apart from both modes and always all of it: it carries the charts' dates. */
   backtests: boolean;
   month?: string;
@@ -272,7 +276,7 @@ function statsDates(range: StatsRange, month: { from: string; end: string }, tod
 }
 
 /** The futures and forex side: today, one month's days and the stats, all in the mode it's in. */
-export async function getJournalView({ backtests, month: asked, range, source, tag, currency }: JournalQuery) {
+export async function getJournalView({ view, backtests, month: asked, range, source, tag, currency }: JournalQuery) {
   const { settings: s, today } = await getAppContext();
   const mode = s.tradingMode;
   const kind = backtests ? "backtest" : mode;
@@ -283,7 +287,13 @@ export async function getJournalView({ backtests, month: asked, range, source, t
   const trades = day.trades.filter((trade) => trade.kind === kind);
   const dates = statsDates(backtests ? "all" : range, { from, end }, today);
   const stats = getTradingStats({ ...dates, side: "futures_forex", source, kind, tag, currency });
+  const shut = day.closed !== null && trades.length === 0;
+  const opens = nextMarketDay(today);
   return {
+    /** What he asked for, which the page's own links keep. */
+    view,
+    /** The study desk, in place of the journal: on the closed day itself, and never for backtests. */
+    desk: !backtests && (view === "desk" || (shut && view !== "journal")) ? { closed: day.closed, learning: getLearning(), looks: tradesToLookAt(mode, today), opens: getSession(opens) } : null,
     today,
     mode,
     backtests,

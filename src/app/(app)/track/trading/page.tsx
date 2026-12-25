@@ -4,14 +4,15 @@ import { getJournalView, STATS_RANGES } from "@/server/queries";
 import { JournalView } from "./JournalView";
 import { SideLook } from "./SideLook";
 
-type Search = Promise<{ kind?: string; month?: string; days?: string; source?: string; tag?: string; currency?: string }>;
+type Search = Promise<{ view?: string; kind?: string; month?: string; days?: string; source?: string; tag?: string; currency?: string }>;
 
 export default async function TradingPage({ searchParams }: { searchParams: Search }) {
-  const { kind, month, days, source, tag, currency } = await searchParams;
+  const { view, kind, month, days, source, tag, currency } = await searchParams;
   return (
     <SideLook side="futures_forex">
       <JournalView
         {...await getJournalView({
+          view: view === "desk" || view === "journal" ? view : undefined,
           backtests: kind === "backtest",
           month: isMonth(month) ? month : undefined,
           range: STATS_RANGES.find((value) => value === days) ?? "month",

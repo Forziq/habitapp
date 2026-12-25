@@ -18,6 +18,7 @@ import { POSITION_STATUSES } from "@/lib/positions/types";
 import { VENUES } from "@/lib/solana/parser/types";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
 import * as journal from "@/server/services/journal";
+import * as learning from "@/server/services/learning";
 import * as top from "@/server/services/top-tasks";
 import * as sleep from "@/server/services/sleep";
 import { logStuck, stuckInput } from "@/server/services/stuck";
@@ -593,6 +594,7 @@ const tradeOutput = z.object({
   emotions: z.array(named),
   rules: z.array(named.extend({ result: z.enum(RULE_RESULTS) })).describe("Rules Egor marked. A rule that isn't here wasn't checked."),
   lesson: z.string().nullable(),
+  takeAgain: z.enum(["yes", "no"]).nullable().describe("Looking back later, without seeing the result, whether he'd take it again. null: not asked yet."),
   comments: commentOutput,
   screenshots: screenshotOutput,
   plan: planOutput.nullable().describe("The planned trade it came from."),
@@ -655,6 +657,17 @@ const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_se
 
 const listSide = z.enum(TRADING_SIDES).nullable().describe("The half of the journal it is for. null: both.");
 const sideOutput = z.enum(TRADING_SIDES).describe("Which half of the journal it's of: futures_forex or solana.");
+
+const learnVideo = z.object({ id, youtubeId: z.string(), title: z.string(), position: z.number().int(), watched: z.boolean(), url: z.string() });
+const learningOutput = z.object({
+  playlist: z.object({ id, youtubeId: z.string(), title: z.string() }).nullable().describe("The YouTube playlist he's learning trading from. null: none yet."),
+  videos: z.array(learnVideo).describe("In the playlist's order."),
+  next: learnVideo.nullable().describe("The first he hasn't watched."),
+  watched: z.number().int(),
+  notes: z.array(z.object({ videoId: id, position: z.number().int(), text: z.string(), href: z.string() })).describe("What he took from the videos, the latest first. They're lessons in Brain."),
+  rules: z.array(named).describe("Rules to try that came from a video."),
+  automatic: z.boolean().describe("The videos come in by themselves. false: you add them, with set_learning_playlist."),
+}) satisfies z.ZodType<learning.Learning>;
 
 const instrumentOutput = z.object({ id, name: z.string(), source: z.enum(LOGGED_SOURCES), archived: z.boolean() });
 
@@ -3475,6 +3488,42 @@ export const operations: Operation[] = [
         templates: tradeImport.listTemplates().map(({ id: templateId, name }) => ({ id: templateId, name })),
       };
     },
+    module: "trading",
+  }),
+  operation({
+    name: "get_learning",
+    title: "Get what he's learning from",
+    description: "The YouTube playlist Egor learns trading from: its videos, which he has watched, the next one, and what he took from them. The trading journal shows it on days the market is closed.",
+    method: "GET",
+    path: "/learning",
+    input: z.strictObject({}),
+    output: z.object({ learning: learningOutput }),
+    run: () => ({ learning: learning.getLearning() }),
+    module: "trading",
+  }),
+  operation({
+    name: "set_learning_playlist",
+    title: "Set the playlist he learns from",
+    description: "Choose the playlist, and fill in its videos when automatic is false in get_learning. Read the playlist's page and send every video in order, with its real title: never make one up. Sending the same playlist again replaces its list, and what he has watched stays watched.",
+    method: "PUT",
+    path: "/learning/playlist",
+    idempotent: true,
+    input: learning.playlistInput,
+    output: z.object({ learning: learningOutput }),
+    run: (input) => ({ learning: learning.setPlaylist(input) }),
+    log: ({ learning: { videos } }) => ({ action: "update", entity: "learning", entityId: null, summary: `Set the playlist to learn from, ${videos.length} ${videos.length === 1 ? "video" : "videos"}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "finish_learning_video",
+    title: "Mark a video as watched",
+    description: "Egor watched a video of his playlist. note and rule only when he said them: the note becomes a lesson in Brain, the rule goes on the list his trades are marked by.",
+    method: "POST",
+    path: "/learning/videos/{id}/watched",
+    input: learning.finishInput,
+    output: z.object({ learning: learningOutput }),
+    run: (input) => ({ learning: learning.finishVideo(input).learning }),
+    log: ({ learning: { videos } }, { id: videoId }) => ({ action: "complete", entity: "learning", entityId: videoId, summary: `Watched “${videos.find((video) => video.id === videoId)?.title ?? "a video"}”` }),
     module: "trading",
   }),
   operation({

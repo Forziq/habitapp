@@ -224,6 +224,7 @@ async function main() {
 
   await seedTaskImage(taskIds.get("Book dentist")!);
   await seedTrading(ago, new Date(Date.now() - 3_600_000));
+  await seedLearning();
   await seedSolana(ago);
   await seedMoney(ago, ahead);
   await seedNews();
@@ -710,6 +711,16 @@ async function seedTaskImage(taskId: number) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#e8eef0"/><rect x="120" y="140" width="960" height="520" rx="36" fill="#ffffff"/><rect x="190" y="230" width="420" height="44" rx="10" fill="#2f5d62"/><rect x="190" y="320" width="620" height="28" rx="8" fill="#a9bcc0"/><rect x="190" y="376" width="540" height="28" rx="8" fill="#a9bcc0"/><circle cx="930" cy="300" r="74" fill="#7fb0a8"/></svg>`,
   );
   addTaskImage(taskId, await storeImage("task", card));
+}
+
+/** The playlist he learns from, a few videos in. */
+async function seedLearning() {
+  const { finishVideo, setPlaylist, startFrom } = await import("../src/server/services/learning");
+  const titles = ["Start here", "Sessions and the clock", "Market structure", "Breaks of structure", "Equal highs and lows", "What liquidity means", "Liquidity sweeps in practice", "Fair value gaps", "Inversions", "Confirming on a lower timeframe", "Where the stop goes", "Risk on a small account"];
+  const { videos } = setPlaylist({ link: "PLexample-playlist", title: "Trading from the start", videos: titles.map((title, i) => ({ video: `example-${String(i + 1).padStart(3, "0")}`, title })) });
+  startFrom(videos[4].id);
+  finishVideo({ id: videos[4].id, note: "Two touches make a level, three make a target." });
+  finishVideo({ id: videos[5].id, note: "Stops sit above equal highs, so price often goes there first.", rule: "Wait for the sweep" });
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */

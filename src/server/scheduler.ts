@@ -9,6 +9,7 @@ import { refreshDueLink } from "@/server/services/class-link";
 import { listHabits } from "@/server/services/habits";
 import { removeClosedShots } from "@/server/services/money-shots";
 import { refreshDueRates } from "@/server/services/fx-rates";
+import { refreshDuePlaylist } from "@/server/services/learning";
 import { refreshDueNews } from "@/server/services/news";
 import { dueWeek } from "@/server/services/reviews";
 import { tidyConnections } from "@/server/services/oauth";
@@ -110,6 +111,7 @@ export function startScheduler(): void {
       void removeClosedShots();
       void refreshDueNews();
       void refreshDueRates();
+      void refreshDuePlaylist();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

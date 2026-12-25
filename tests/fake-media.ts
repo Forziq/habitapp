@@ -1,4 +1,4 @@
-// Open Library, TVmaze and Wikipedia, as far as the app asks them: one search each and any cover.
+// Open Library, TVmaze and Wikipedia, as far as the app asks them: one search each and any cover. And YouTube: one playlist of 60 videos, two pages, one of them taken down.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import sharp from "sharp";
 
@@ -25,13 +25,26 @@ export const fakeArticles = (host: string) => ({
   },
 });
 
-/** Answers what is for one of the three, and says whether it was. */
+export const FAKE_PLAYLIST = "PLexample-playlist";
+export const fakeVideoId = (n: number) => `example-${String(n).padStart(3, "0")}`;
+
+/** What YouTube's API answers, by the path after its address. Null: a playlist that isn't there. */
+export function fakeYouTube(url: URL): object {
+  const page = url.searchParams.get("pageToken") === "two" ? 1 : 0;
+  if ((url.searchParams.get("id") ?? url.searchParams.get("playlistId")) !== FAKE_PLAYLIST) return { items: [] };
+  if (url.pathname.endsWith("/playlists")) return { items: [{ snippet: { title: "Trading from the start" } }] };
+  const items = Array.from({ length: 60 }, (_, i) => i + 1).map((n) => ({ snippet: { title: n === 3 ? "Private video" : `Lesson ${n}`, resourceId: { videoId: fakeVideoId(n) } } }));
+  return { items: items.slice(page * 50, page * 50 + 50), ...(page === 0 && { nextPageToken: "two" }) };
+}
+
+/** Answers what is for one of them, and says whether it was. */
 export async function serveMedia(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
   const url = request.url ?? "";
   const host = `http://${request.headers.host}`;
   const answer = url.startsWith("/books/search.json") ? fakeBooks : url.startsWith("/tvmaze/search") ? fakeShows(host) : url.startsWith("/wikipedia/w/api.php") ? fakeArticles(host) : null;
-  if (answer) response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
-  else if (url.startsWith("/books/b/id/") || /^\/(tvmaze|wikipedia)\/cover/.test(url)) response.writeHead(200, { "Content-Type": "image/jpeg" }).end(await fakeCover());
+  if (/^\/youtube\/playlist/.test(url)) response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(fakeYouTube(new URL(url, host))));
+  else if (answer) response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
+  else if (url.startsWith("/books/b/id/") || /^\/((tvmaze|wikipedia)\/cover|youtube\/vi\/)/.test(url)) response.writeHead(200, { "Content-Type": "image/jpeg" }).end(await fakeCover());
   else return false;
   return true;
 }

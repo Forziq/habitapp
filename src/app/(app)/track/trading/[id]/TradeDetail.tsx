@@ -160,6 +160,7 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
           )}
           {planned && <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2"><Badge>Planned loss</Badge>Kept the rules and the stop</p>}
           {sizeNote && <SizeLine note={sizeNote} />}
+          {trade.takeAgain && <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2"><Badge>Looking back</Badge>{trade.takeAgain === "yes" ? "You’d take it again" : "You’d leave it"}</p>}
           {trade.netMinor !== null && <MoneyToggle className="-my-2 -ml-3.5 self-start" />}
           {trade.heldNews.length > 0 && <div><HeldThrough news={trade.heldNews} /></div>}
           {read("pnl") && <span><Badge tone="accent">From screenshot</Badge></span>}

@@ -60,6 +60,7 @@ import {
   type ReviewOrigin,
   type TradingStats,
   tradeName,
+  type TradingMode,
 } from "@/lib/trading";
 import { rulesKept, type RulesKept } from "@/lib/trading-calm";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
@@ -238,6 +239,8 @@ export type TradeView = {
   emotions: Named[];
   rules: (Named & { result: RuleResult })[];
   lesson: string | null;
+  /** Looking back on a closed day: whether he'd take it again. Null: not asked yet. */
+  takeAgain: "yes" | "no" | null;
   comments: Comment[];
   /** thumb and full are signed links on this site, valid for about 10 minutes. */
   screenshots: Screenshot[];
@@ -385,6 +388,7 @@ export function getTrade(tradeId: number): TradeView {
     emotions: feelings,
     rules,
     lesson: row.lesson,
+    takeAgain: row.takeAgain,
     comments: commentsOf({ tradeId }),
     screenshots: screenshotsOf({ tradeId }),
     plan: planOfTrade(tradeId),
@@ -780,6 +784,30 @@ function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, pnl,
     if (completed || (isOpenTrade(row) && !isOpenTrade(saved))) requestReview(tradeId);
     return getTrade(tradeId);
   });
+}
+
+const takeAgainInput = z.strictObject({ id, answer: z.enum(["yes", "no"]).nullable() });
+
+/** "Would you take this one again?", asked with the result out of sight. null takes the answer back. It's his view, not a fact of the trade, so no review is asked for. */
+export function setTakeAgain(input: z.input<typeof takeAgainInput>): void {
+  const { id: tradeId, answer } = parseInput(takeAgainInput, input);
+  requireTradeRow(tradeId);
+  getDb().update(trades).set({ takeAgain: answer }).where(eq(trades.id, tradeId)).run();
+}
+
+/** How far back the trade to look at again can be. */
+const LOOK_BACK_DAYS = 7;
+const MOST_LOOKS = 5;
+
+/** The week's closed trades to look at again: the ones that broke a rule first, then the losses, the latest first in each. */
+export function tradesToLookAt(kind: TradingMode, today: string): TradeView[] {
+  const weight = ({ rules, outcome }: TradeRow) => (rules === "broken" ? 0 : outcome === "loss" ? 1 : 2);
+  return listTrades({ from: addDays(today, -LOOK_BACK_DAYS), to: today, side: "futures_forex", kind, limit: 200 })
+    .trades.filter((trade) => trade.netMinor !== null && trade.missing.length === 0)
+    .map((trade, i) => ({ trade, i }))
+    .sort((a, b) => weight(a.trade) - weight(b.trade) || a.i - b.i)
+    .slice(0, MOST_LOOKS)
+    .map(({ trade }) => getTrade(trade.id));
 }
 
 /** Removed in the app only (no hard deletes through the API). Its open review is closed. A Solana trade stays out of later syncs. */

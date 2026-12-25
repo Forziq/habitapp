@@ -638,3 +638,60 @@ test("a bank holiday is marked closed, with nothing to explain", async ({ page }
   await page.getByRole("button", { name: /^1 Jan 2026.*Market closed, New Year’s Day/ }).click();
   await expect(page.getByRole("region", { name: "Thu 1 Jan" })).toContainText("New Year’s Day, no trades");
 });
+
+test("the study desk: a playlist, a note and a rule from a video, a trade to look at again and the next day's plan", async ({ page }) => {
+  // The tests trade every day; on a closed one Trading opens on this by itself.
+  await page.goto("/track/trading?view=desk");
+  const learn = page.getByRole("region", { name: "Continue learning" });
+  await learn.getByRole("button", { name: "Add a playlist" }).click();
+  const choose = page.getByRole("dialog", { name: "Your playlist" });
+  await choose.getByLabel("YouTube playlist link").fill("https://example.com");
+  await choose.getByRole("button", { name: "Use this playlist" }).click();
+  await expect(choose.getByRole("alert")).toContainText("isn't a YouTube playlist");
+  await choose.getByLabel("YouTube playlist link").fill("https://www.youtube.com/playlist?list=PLexample-playlist");
+  await choose.getByRole("button", { name: "Use this playlist" }).click();
+  await expect(choose).toBeHidden();
+  await expect(learn.getByRole("heading", { name: "Lesson 1", exact: true })).toBeVisible();
+  await expect(learn.getByRole("link", { name: "Watch “Lesson 1” on YouTube" })).toHaveAttribute("href", /v=example-001&list=PLexample-playlist/);
+
+  // He's further along already.
+  await learn.getByRole("button", { name: "All videos" }).click();
+  const all = page.getByRole("dialog", { name: "All videos" });
+  await all.getByRole("button", { name: "I’m here: Lesson 7" }).click();
+  await expect(all.getByRole("checkbox", { name: "Watched: Lesson 6", exact: true })).toBeChecked();
+  await all.getByRole("button", { name: "Close" }).click();
+  // The page behind a sheet takes nothing until it has gone.
+  await expect(all).toBeHidden();
+  await expect(learn.getByRole("heading", { name: "Lesson 7" })).toBeVisible();
+
+  await learn.getByLabel("What did you take from it?").fill("Sweeps need a close back inside");
+  await learn.getByLabel("A rule to try (optional)").fill("Wait for the 5m close");
+  await learn.getByRole("button", { name: "Watched, go to the next" }).click();
+  await expect(learn.getByRole("heading", { name: "Lesson 8" })).toBeVisible();
+  await expect(learn.getByLabel("What did you take from it?")).toHaveValue("");
+  const notes = page.getByRole("region", { name: "Your notes" });
+  await expect(notes).toContainText("Sweeps need a close back inside");
+  await expect(notes).toContainText("Wait for the 5m close");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(learn.getByRole("heading", { name: "Lesson 7" })).toBeVisible();
+  await expect(notes).not.toContainText("Sweeps need a close back inside");
+
+  await page.getByRole("button", { name: /^Plan \w+day$/ }).click();
+  const plan = page.getByRole("dialog", { name: /^Plan \w+day$/ });
+  await plan.getByLabel("Plan for the session").fill("One setup, after the open");
+  await plan.getByRole("button", { name: "2", exact: true }).click();
+  await plan.getByRole("button", { name: "Save the plan" }).click();
+  await expect(plan).toBeHidden();
+  await expect(page.getByText("2 trades at most")).toBeVisible();
+
+  // The result waits for his answer, which the trade's page then shows.
+  const look = page.getByRole("region", { name: "Look again" });
+  if (await look.getByText("Result hidden").isVisible()) {
+    await look.getByRole("button", { name: "No, leave it" }).click();
+    await expect(look.getByText("Result hidden")).toBeHidden();
+    await look.getByRole("link", { name: "Open the trade" }).click();
+    await expect(page.getByText("You’d leave it")).toBeVisible();
+  }
+  await page.goto("/track/trading?view=journal");
+  await expect(page.getByRole("region", { name: "Today’s session" })).toBeVisible();
+});
