@@ -2,7 +2,7 @@
 
 One app for the things I'd otherwise forget: habits, tasks, college, sleep, trading, money, people and ideas. It's self-hosted, built for one user, installs on a phone, and Claude can read and write all of it through an MCP server.
 
-**[Open the demo](https://demo.habit.egorgrigorciuc.dev)**: no account needed. Everything in it is made up, you can change what you like, and it's reset every night at 04:00.
+**[Open the demo](https://demolifeos.egorgrigorciuc.dev)**: no account needed. Everything in it is made up, you can change what you like, and it's reset every night at 04:00.
 
 ![Today: the day on a timeline, the Top 3 and the habits side by side](docs/screenshots/today.webp)
 

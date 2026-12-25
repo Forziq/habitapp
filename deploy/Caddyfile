@@ -25,6 +25,6 @@ habit.egorgrigorciuc.dev {
 	import site app:3000
 }
 
-demo.habit.egorgrigorciuc.dev {
+demolifeos.egorgrigorciuc.dev {
 	import site demo:3000
 }

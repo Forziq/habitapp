@@ -13,8 +13,8 @@ services:
     image: ${APP_IMAGE:?Set APP_IMAGE in .env}
     command: ["sh", "scripts/start-demo.sh"]
     environment:
-      APP_URL: https://demo.habit.egorgrigorciuc.dev
-      RP_ID: demo.habit.egorgrigorciuc.dev
+      APP_URL: https://demolifeos.egorgrigorciuc.dev
+      RP_ID: demolifeos.egorgrigorciuc.dev
     networks: [demo]
     mem_limit: 384m
     cpus: 0.5
