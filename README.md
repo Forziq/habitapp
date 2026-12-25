@@ -30,7 +30,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - **Tasks:** lists, due dates, reminders, repeats, checklists and templates. Quick add takes plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - **Classes and grades:** a timetable with odd, even or numbered weeks that can follow the college's calendar link, and what the exam needs for the grade you aim for
 - **Sleep and body:** wake-up times and a bedtime alarm, then a week of sleep, steps and workouts from Apple Health beside the week before
-- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades
+- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades. Results can stay quiet: rules or R before money, no green and red, and figures that tell skill from luck, each with its own switch
 - **Trading, Solana:** from a wallet's public address it works out every Pump.fun and PumpSwap position on the chain, with fees and results in SOL and euro. Your notes stay through every rebuild
 - **Money:** expenses and income in lists you name yourself, bank statement import, subscriptions that remind you two days before, and an export as CSV or PDF
 
