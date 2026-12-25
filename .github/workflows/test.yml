@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -43,8 +43,8 @@ jobs:
           - { name: ui-4, run: "npm run test:ui -- --shard=4/4", browsers: chromium webkit }
     name: ${{ matrix.name }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -82,7 +82,7 @@ jobs:
           path: ~/packages/*.deb
           key: ${{ steps.packages.outputs.key }}
       - run: ${{ matrix.run }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         # Lighthouse's reports are kept after a pass too, to see how close the scores are to the limits.
         if: ${{ failure() || matrix.name == 'lighthouse' }}
         with:
