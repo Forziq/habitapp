@@ -141,7 +141,7 @@ export function addBrainItem(input: BrainInput, writtenBy: Writer | null = null)
   const { source = null, note = "", ...given } = parseInput(brainCreate, input);
   if (source) requireSource(source);
   return getDb().transaction((tx) => {
-    const row = tx.insert(brainItems).values({ ...given, note, writtenBy, sourceType: source?.type, sourceId: source?.id, updatedAt: new Date() }).returning().get();
+    const row = tx.insert(brainItems).values({ ...given, note, writtenBy, sourceType: source?.type, sourceId: source?.id, createdAt: new Date(), updatedAt: new Date() }).returning().get();
     reindex(row.id, row);
     return getBrainItem(row.id);
   });
