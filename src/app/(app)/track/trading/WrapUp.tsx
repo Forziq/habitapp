@@ -1,8 +1,9 @@
 "use client";
 
-import { Coffee, NotebookPen, type LucideIcon } from "lucide-react";
+import { Coffee, EyeOff, NotebookPen, type LucideIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/Button";
+import { MoneyToggle, useCalm } from "@/components/Calm";
 import { Card } from "@/components/Card";
 import { chipClass } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
@@ -29,6 +30,11 @@ export function WrapUpSheets({ day, isToday, asked, onClose }: { day: DayView; i
   const [saving, setSaving] = useState(false);
   const [pending, start] = useTransition();
   const { wrapUp, date, side } = day;
+  const { writeFirst } = useCalm().calm;
+  /** Saved just now, words first: here is what they were written without. */
+  const [result, setResult] = useState(false);
+  const closed = day.trades.some((trade) => trade.netMinor !== null);
+  const isFirst = writeFirst && closed && !isWritten(day);
 
   function pick(noTradesReason: NoTradeReason) {
     if (pending) return;
@@ -51,11 +57,14 @@ export function WrapUpSheets({ day, isToday, asked, onClose }: { day: DayView; i
           ))}
         </div>
       </Sheet>
+      <Sheet open={result} onClose={() => setResult(false)} title="What the day came to" intro={longDate(date)} primaryAction={{ label: "Done", onClick: () => setResult(false) }}>
+        {result && <div><DayNet trades={day.trades} /><MoneyToggle className="-ml-3.5 mt-1" /></div>}
+      </Sheet>
       <Sheet open={asked === "write"} onClose={onClose} locked={saving} title="Wrap up the day" heading="How did the day go?" intro={longDate(date)} primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}>
         {asked === "write" && (
           <div className="flex flex-col gap-4">
-            <DayNet trades={day.trades} />
-            <WrapUpForm day={day} saving={saving} setSaving={setSaving} onClose={onClose} />
+            {isFirst ? <p className="text-small flex items-center gap-2 text-ink-2"><EyeOff aria-hidden strokeWidth={1.8} className="size-4 shrink-0" />The result shows once you’ve saved</p> : <DayNet trades={day.trades} />}
+            <WrapUpForm day={day} saving={saving} setSaving={setSaving} onClose={onClose} onSaved={() => isFirst && setResult(true)} />
           </div>
         )}
       </Sheet>
@@ -120,7 +129,7 @@ export function WrapUpRows({ day }: { day: DayView }) {
   );
 }
 
-function WrapUpForm({ day, saving, setSaving, onClose }: { day: DayView; saving: boolean; setSaving: (saving: boolean) => void; onClose: () => void }) {
+function WrapUpForm({ day, saving, setSaving, onClose, onSaved }: { day: DayView; saving: boolean; setSaving: (saving: boolean) => void; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const upload = useNewShots();
   const [comment, setComment] = useState(day.wrapUp?.comment ?? "");
@@ -140,6 +149,7 @@ function WrapUpForm({ day, saving, setSaving, onClose }: { day: DayView; saving:
       pressField();
       toast("Day saved, queued for Claude's review");
       onClose();
+      onSaved();
     } catch {
       setError("Couldn't save the day. Check your connection.");
     } finally {

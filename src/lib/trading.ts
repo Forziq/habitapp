@@ -297,6 +297,7 @@ export function tradeR({ direction, entryPrice, exitPrice, stopPrice }: RInput):
 }
 
 export type Outcome = "win" | "loss" | "breakeven";
+export const OUTCOME_WORDS: Record<Outcome, string> = { win: "won", loss: "lost", breakeven: "broke even" };
 export function outcomeOf(net: number): Outcome {
   return net > 0 ? "win" : net < 0 ? "loss" : "breakeven";
 }
@@ -342,6 +343,8 @@ export type StatLine = {
   /** Mean R of the trades that have one. */
   avgR: number | null;
   rTrades: number;
+  /** Their R together. */
+  totalR: number | null;
   /** Pips made and lost, over the forex trades. Null with none. */
   pips: number | null;
 };
@@ -413,6 +416,7 @@ function line(trades: StatTrade[]): StatLine {
     profitFactor: trades.length === 0 ? null : losses.length === 0 ? (wins.length ? Infinity : null) : winSum / Math.abs(lossSum),
     avgR: avgR === null ? null : Math.round(avgR * 100) / 100,
     rTrades: rs.length,
+    totalR: rs.length === 0 ? null : Math.round(rs.reduce((a, b) => a + b, 0) * 100) / 100,
     pips: pips.length === 0 ? null : Math.round(pips.reduce((a, b) => a + b, 0) * 10) / 10,
   };
 }

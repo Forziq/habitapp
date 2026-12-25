@@ -8,6 +8,7 @@ import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { TRADING_MODES, TRADING_SIDES, type TradingMode } from "@/lib/trading";
 import { newsFilter, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
+import { calmFields, calmOf, DEFAULT_CALM, type TradingCalm } from "@/lib/trading-calm";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -45,6 +46,7 @@ export const settingsFields = z.object({
   tradingSide: z.enum(TRADING_SIDES).describe("Which half of the trading journal the app opens on: futures_forex or solana. It follows the switch on the Trading page."),
   newsFilter: newsFilter.describe("Which events the news on the Trading tab shows: expected impact, types, currencies, and the view it opens on. Sending it replaces all four."),
   positionSizing: positionSizing.describe("What the position size calculator starts from. Sending it replaces all of it."),
+  ...calmFields,
   sleepWakeDefault: timeOfDay
     .nullable()
     .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
@@ -133,6 +135,12 @@ export function currentNewsFilter(): NewsFilter | undefined {
 /** What the position size calculator remembers. */
 export function currentPositionSizing(): PositionSizing {
   return getDb().select({ sizing: settings.positionSizing }).from(settings).get()?.sizing ?? DEFAULT_POSITION_SIZING;
+}
+
+/** How loud results are in the trading journal. */
+export function currentTradingCalm(): TradingCalm {
+  const row = getDb().select().from(settings).get();
+  return row ? calmOf(row) : DEFAULT_CALM;
 }
 
 /** The first day of the week, for figures that go by week. */

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
+import { MoneyToggle } from "@/components/Calm";
 import { EmptyState } from "@/components/EmptyState";
 import { ListGroup } from "@/components/ListGroup";
 import { Menu } from "@/components/Menu";
@@ -56,7 +57,7 @@ function RealAccount({ today, mode, account, trades, lists }: AccountViewData) {
   }
 
   const latest = (
-    <Section label="Latest trades">
+    <Section label="Latest trades" aside={trades.length > 0 && <MoneyToggle className="on-field -my-3 -mr-3" />}>
       {trades.length > 0 ? (
         <ListGroup label="Latest trades">{trades.map((trade) => <TradeListRow key={trade.id} trade={trade} showDay />)}</ListGroup>
       ) : (

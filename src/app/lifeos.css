@@ -51,6 +51,14 @@
   --danger: light-dark(#b42318, #ff8a7a);
   --danger-soft: light-dark(rgb(180 35 24 / 0.1), rgb(255 138 122 / 0.14));
 
+  /* What a trade came to. Settings → Trading takes the green and red out of it: won stays solid, lost stays outlined. */
+  --up: var(--ok);
+  --up-text: var(--ok-text);
+  --up-soft: var(--ok-soft);
+  --down: var(--danger);
+  --down-soft: var(--danger-soft);
+  --down-edge: transparent;
+
   /* The field. At rest navy in light and the accent in dark; a press warms it to the accent. */
   --node: light-dark(rgb(50 70 160 / 0.45), color-mix(in srgb, color-mix(in srgb, var(--accent-dark) 75%, white) 60%, transparent));
   --edge: light-dark(rgb(70 90 190 / 0.16), color-mix(in srgb, var(--accent-dark) 13%, transparent));
@@ -167,6 +175,15 @@ dialog, .solid {
 [data-side="futures_forex"] .spine-node.bg-accent { width: 11px; height: 2px; left: -21px; border-radius: 1px; margin-top: 2.5px; }
 [data-side="solana"] .spine-node:not(.bg-accent) { border-color: var(--side); }
 
+[data-results="neutral"] {
+  --up: var(--ink);
+  --up-text: var(--ink);
+  --up-soft: color-mix(in srgb, var(--ink) 14%, transparent);
+  --down: var(--ink);
+  --down-soft: transparent;
+  --down-edge: var(--ink-3);
+}
+
 /* A small piece of the app in one appearance, whichever is showing around it. */
 .look-light, .look-dark, .look-black { background: var(--ground); color: var(--ink); }
 .look-light { --ground: #edf0f6; --surface: #ffffff; --ink: #0b1222; --line: rgb(20 32 70 / 0.08); }
@@ -212,6 +229,12 @@ dialog, .solid {
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-up: var(--up);
+  --color-up-soft: var(--up-soft);
+  --color-up-text: var(--up-text);
+  --color-down: var(--down);
+  --color-down-soft: var(--down-soft);
+  --color-down-edge: var(--down-edge);
   --color-tone: var(--tone);
   --color-side: var(--side);
   --color-side-2: var(--side-2);

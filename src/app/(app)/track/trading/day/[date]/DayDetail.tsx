@@ -11,7 +11,7 @@ import { Section } from "@/components/Section";
 import { longDate, monthName, weekdayName } from "@/lib/dates";
 import { addDays } from "@/lib/day";
 import type { NewsFilter } from "@/lib/news";
-import { dayPath, formatPnl, journalPath, shortR, SIDE_LABELS, solFigure, type TradingMode } from "@/lib/trading";
+import { dayPath, journalPath, SIDE_LABELS, type TradingMode } from "@/lib/trading";
 import { requestDayReview } from "@/server/actions/trading";
 import type { News } from "@/server/services/news";
 import type { TradingLists } from "@/server/services/trading";
@@ -19,12 +19,13 @@ import type { DayView } from "@/server/services/trading-days";
 import { Clock } from "../../charts/Clock";
 import { DayThreadChart } from "../../charts/Threads";
 import { CoachSection } from "../../Coach";
+import { DayResult } from "../../DayResult";
 import { clockEvents } from "../../News";
 import { PlanSheet } from "../../PlanForm";
 import { PlanListRow, TradeListRow } from "../../rows";
 import { ShotStack } from "../../Screenshots";
 import { SessionSheet } from "../../SessionSheet";
-import { isPlanned, netOf, LeftOut, OverBadge, Pnl, sessionLine, TradeCount } from "../../shared";
+import { isPlanned, netOf, LeftOut, sessionLine } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
 import { WrapUpCard } from "../../WrapUp";
 
@@ -42,7 +43,7 @@ export function DayDetail({ today, now, mode, day, lists, news, newsFilter }: Pr
   const isToday = date === today;
   const arrow = { "aria-hidden": true, strokeWidth: 1.8, className: "size-5" } as const;
   const none = (words: string) => <p className="glass rounded-panel p-5 text-sm text-ink-2">{words}</p>;
-  const { sums, r, paper } = netOf(trades);
+  const { paper } = netOf(trades);
   // Practice on past charts isn't part of the day.
   const real = trades.filter((trade) => trade.kind !== "backtest");
   const untimed = real.filter((trade) => trade.entryAt === null).length;
@@ -68,23 +69,7 @@ export function DayDetail({ today, now, mode, day, lists, news, newsFilter }: Pr
             <h2 className="eyebrow">Result</h2>
             <Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{isPlanned(session) ? "Edit session" : "Plan the session"}</Button>
           </div>
-          <div>
-            {sums.length === 0 ? (
-              <p className="text-[1.75rem] font-semibold leading-9 tracking-[-0.02em]">{real.length > 0 ? "No result yet" : "No trades"}</p>
-            ) : onChain ? (
-              <p className={`mono whitespace-nowrap text-[3.25rem] font-medium leading-none tracking-[-0.04em] ${sums[0].minor < 0 ? "text-danger" : sums[0].minor > 0 ? "text-ok-text" : "text-ink-2"}`}>{solFigure(sums[0].minor)}<span className="ml-2 text-[1.375rem] tracking-normal text-ink-2">SOL</span></p>
-            ) : (
-              <Pnl {...sums[0]} className={`block leading-none tracking-[-0.04em] ${formatPnl(sums[0].minor, sums[0].currency).length > 8 ? "text-[2.75rem]" : "text-[3.75rem]"} desk:text-[3.25rem]`} />
-            )}
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
-              <span>
-                {sums.slice(1).map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
-                {r !== null && <><span className="mono">{shortR(r)}</span> · </>}
-                <TradeCount {...session} />{paper && " · paper"}
-              </span>
-              <OverBadge {...session} />
-            </p>
-          </div>
+          <DayResult isToday={isToday} trades={real} session={session} none={real.length > 0 ? "No result yet" : "No trades"}>{paper && " · paper"}</DayResult>
         </div>
         <div className="flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1">
           {onChain ? <div className="px-5 desk:p-6"><DayThreadChart trades={[...trades].reverse()} maxTrades={session.maxTrades} past={!isToday} /></div> : real.length > 0 && <Clock trades={real} news={clockEvents(news, newsFilter)} maxTrades={session.maxTrades} now={isToday ? now : null} />}

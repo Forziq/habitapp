@@ -2,6 +2,7 @@
 
 import { ArrowDownLeft, ArrowUpRight, Minus, Plus, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { useCalm } from "@/components/Calm";
 import { Card } from "@/components/Card";
 import { Field, FieldError } from "@/components/Field";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -10,14 +11,14 @@ import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { dayMonth, instantParts } from "@/lib/dates";
 import { VENUE_LABELS } from "@/lib/solana/stats";
-import { formatPnl, formatSol, solFigure, toMinor } from "@/lib/trading";
+import { SOL_CURRENCY, formatPnl, formatSol, solFigure, toMinor } from "@/lib/trading";
 import { updateTrade } from "@/server/actions/trading";
 import type { SolanaDetail, SolanaFill } from "@/server/services/solana-positions";
 import type { TradeView, TradingLists } from "@/server/services/trading";
 import { StillInDial } from "./charts/marks";
 import { after } from "./charts/OneTrade";
 import { lasting } from "./rows";
-import { Fact, LeftOut, Rates } from "./shared";
+import { Fact, LeftOut, Pnl, Rates, toneOf } from "./shared";
 
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumSignificantDigits: 3 });
 const marketCap = (sol: number | null) => (sol === null ? "–" : `${compact.format(sol)} SOL`);
@@ -28,13 +29,14 @@ const short = (text: string) => Number(text).toFixed(3);
 /** Put in, came back and the fees. While it's open: what came back so far, and how long ago it was bought. */
 export function SolanaRates({ trade, solana, now }: { trade: TradeView; solana: SolanaDetail; now: number }) {
   const open = solana.status === "open";
+  const { hidden } = useCalm();
   const since = trade.entryAt === null ? null : Math.max(0, Math.round((now - Date.parse(trade.entryAt)) / 1000));
   return (
     <div className="flex flex-col gap-3.5">
       <Rates
         rates={[
           { label: "Put in", note: "SOL", figure: short(solana.solIn) },
-          { label: open ? "Back so far" : "Got back", note: "SOL", figure: short(solana.solOut) },
+          ...(hidden && !open ? [] : [{ label: open ? "Back so far" : "Got back", note: "SOL", figure: short(solana.solOut) }]),
           open ? { label: "Bought", note: "ago", figure: lasting(since).replace(/(\d+ h) \d+ min/, "$1") } : { label: "Fees", note: "SOL", figure: short(trade.fees) },
         ]}
       />
@@ -47,6 +49,7 @@ export function SolanaRates({ trade, solana, now }: { trade: TradeView; solana: 
 export function SolanaResult({ trade, solana, now }: { trade: TradeView; solana: SolanaDetail; now: number }) {
   const word = <span className="ml-2 text-[1.375rem] tracking-normal text-ink-2">SOL</span>;
   const inside = Number(solana.solIn);
+  const { hidden } = useCalm();
   return (
     <>
       {solana.status === "open" ? (
@@ -61,12 +64,14 @@ export function SolanaResult({ trade, solana, now }: { trade: TradeView; solana:
         <div>
           {trade.netMinor === null ? (
             <p className="text-[2.25rem] font-semibold leading-tight">No result</p>
+          ) : hidden ? (
+            <Pnl minor={trade.netMinor} currency={SOL_CURRENCY} r={trade.r} className="block text-[3.25rem] leading-none tracking-[-0.03em] desk:text-[3.5rem]" />
           ) : (
-            <p className={`mono whitespace-nowrap text-[3.25rem] font-medium leading-none tracking-[-0.04em] desk:text-[3.5rem] ${trade.netMinor < 0 ? "text-danger" : trade.netMinor > 0 ? "text-ok-text" : "text-ink-2"}`}>{solFigure(trade.netMinor)}{word}</p>
+            <p className={`mono whitespace-nowrap text-[3.25rem] font-medium leading-none tracking-[-0.04em] desk:text-[3.5rem] ${toneOf(trade.netMinor)}`}>{solFigure(trade.netMinor)}{word}</p>
           )}
           <p className="mt-2 text-sm text-ink-2">
             {solana.roi !== null && <><span className="mono">{solana.roi < 0 ? "−" : "+"}{Math.abs(solana.roi * 100).toFixed(1)}%</span> · </>}
-            {solana.eur.net && <><span className="mono">{formatPnl(toMinor(solana.eur.net), "EUR")}</span> · </>}
+            {!hidden && solana.eur.net && <><span className="mono">{formatPnl(toMinor(solana.eur.net), "EUR")}</span> · </>}
             held <span className="mono">{lasting(solana.holdingSeconds)}</span>
           </p>
         </div>

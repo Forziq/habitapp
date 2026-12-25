@@ -59,7 +59,8 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   const days = page.getByRole("region", { name: "Your days" });
   await page.getByRole("button", { name: "Show as a list" }).click();
   await expect(days.getByRole("link", { name: /^T/ })).toHaveCount(2);
-  await days.getByRole("link", { name: /\+0\.008 SOL/ }).click();
+  await days.getByRole("link", { name: /Won/ }).click();
+  await page.getByRole("button", { name: "Show money" }).click();
   await expect(page.getByRole("region", { name: "Result" })).toContainText("+€1.19");
   await expect(page.getByRole("region", { name: "Buys and sells" }).getByRole("listitem")).toHaveCount(2);
 
@@ -88,7 +89,10 @@ test("a wallet from its address to a trade with notes that outlive a rebuild", a
   await expect(page.getByText("Sold into strength")).toBeVisible();
 
   await page.goto("/track/trading/solana?days=all");
-  await expect(page.getByRole("region", { name: "Net P&L" })).toContainText("+0.008SOL");
+  const totals = page.getByRole("region", { name: "Totals" });
+  await expect(totals).toContainText("Rules not checked yet");
+  await totals.getByRole("button", { name: "Show money" }).click();
+  await expect(totals).toContainText("+0.008 SOL");
 });
 
 test("Solana has its own plan, wrap-up and rules", async ({ page }) => {

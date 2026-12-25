@@ -192,7 +192,7 @@ export function TradingCharts({ parts }: { parts: TradingPart[] }) {
             <PartName aside={part.kind === "live" ? undefined : <Badge tone="dashed">{KIND_LABELS[part.kind]}</Badge>}>{part.name}</PartName>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               {/* With one side, the finding above has it already. */}
-              {parts.length > 1 && <span className={`figure-md whitespace-nowrap ${overall.net > 0 ? "text-ok-text" : overall.net < 0 ? "text-danger" : ""}`}>{netOf(part)}</span>}
+              {parts.length > 1 && <span className={`figure-md whitespace-nowrap ${overall.net > 0 ? "text-up-text" : overall.net < 0 ? "text-down" : ""}`}>{netOf(part)}</span>}
               <span className="text-small text-ink-2">{parts.length > 1 && `${counted(overall.trades, "trade")} · `}{overall.wins} won, {overall.losses} lost</span>
             </div>
             {part.currency === SOL_CURRENCY ? <NetThread curve={curve} open={0} /> : <NetSteps curve={curve} currency={part.currency} />}

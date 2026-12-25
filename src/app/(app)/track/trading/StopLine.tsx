@@ -2,34 +2,45 @@
 
 import { CircleAlert, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useCalm } from "@/components/Calm";
 import { instantParts } from "@/lib/dates";
 import { shortMoney } from "@/lib/prop-firm";
-import type { Direction } from "@/lib/trading";
-import { checkTrade } from "@/server/actions/trading";
+import type { Direction, LOGGED_SOURCES, TradeKind } from "@/lib/trading";
+import type { SizeNote } from "@/lib/trading-calm";
+import { checkSize, checkTrade } from "@/server/actions/trading";
 import type { TradeCheck } from "@/server/services/practice";
+import { SizeLine } from "./shared";
 
-type Props = { accountId: number | null; instrument: string; direction: Direction | null; entryPrice: string | null; stopPrice: string | null; size: string | null };
+type Props = { /** The practice account it goes to, if it is one. */ accountId: number | null; /** What a usual size is measured in and against. */ market: { source: (typeof LOGGED_SOURCES)[number]; kind: TradeKind; accountId: number | null }; instrument: string; direction: Direction | null; entryPrice: string | null; stopPrice: string | null; size: string | null };
 
 /** After typing stops for this long, the account is asked. */
 const PAUSE_MS = 350;
 
-/** What a full stop would do to the practice account the trade goes to. It warns and never holds back saving. */
-export function StopLine({ accountId, instrument, direction, entryPrice, stopPrice, size }: Props) {
+/** What a full stop would do to the practice account the trade goes to, and whether that is more than usual. It warns and never holds back saving. */
+export function StopLine({ accountId, market: { source, kind, accountId: account }, instrument, direction, entryPrice, stopPrice, size }: Props) {
   const [check, setCheck] = useState<TradeCheck | null>(null);
+  const [note, setNote] = useState<SizeNote | null>(null);
+  const watchesSize = useCalm().calm.sizeDrift > 0;
   useEffect(() => {
     let gone = false;
     const timer = setTimeout(async () => {
-      if (accountId === null) return setCheck(null);
+      const trade = { instrument, direction, entryPrice, stopPrice, size };
+      const whole = watchesSize && direction !== null && entryPrice !== null && stopPrice !== null && size !== null;
       // Offline there's nothing to warn about: the form works on.
-      const result = await checkTrade({ accountId, instrument, direction, entryPrice, stopPrice, size }).catch(() => null);
-      if (!gone) setCheck(result?.ok ? result.data : null);
-    }, accountId === null ? 0 : PAUSE_MS);
+      const [effect, bigger] = await Promise.all([
+        accountId === null ? null : checkTrade({ ...trade, accountId }).catch(() => null),
+        whole ? checkSize({ ...trade, source, kind, accountId: account }).catch(() => null) : null,
+      ]);
+      if (gone) return;
+      setCheck(effect?.ok ? effect.data : null);
+      setNote(bigger?.ok ? bigger.data : null);
+    }, PAUSE_MS);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
-  }, [accountId, instrument, direction, entryPrice, stopPrice, size]);
-  return <div aria-live="polite" className="empty:hidden">{check && <Lines check={check} />}</div>;
+  }, [accountId, account, source, kind, watchesSize, instrument, direction, entryPrice, stopPrice, size]);
+  return <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">{check && <Lines check={check} />}{note && <div className="rounded-field bg-warn-soft px-4 py-3"><SizeLine note={note} /></div>}</div>;
 }
 
 function Lines({ check: { currency, stop, pausedUntil, mostSize, mostRisk, news } }: { check: TradeCheck }) {

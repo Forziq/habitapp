@@ -1,17 +1,19 @@
 "use client";
 
-import { ChevronRight, Heart, Smile, Tag, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Heart, Smile, Tag, X, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useCalm } from "@/components/Calm";
 import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { AGE_NAMES, HOLD_NAMES } from "@/lib/solana/stats";
 import { hourGroups, isUnmarked, listedGroups, plainGroups, weekdayGroups, type BreakGroup } from "@/lib/trade-charts";
-import { formatPnl, formatSol, MIN_GROUP, SOL_CURRENCY, solFigure, type StatGroup, type TradingStats } from "@/lib/trading";
+import { formatPnl, formatSol, MIN_GROUP, shortR, SOL_CURRENCY, solFigure, type StatGroup, type TradingStats } from "@/lib/trading";
+import { luckOf, netWithoutBest, rWithoutBest } from "@/lib/trading-calm";
 import type { StatsResult } from "@/server/services/trading";
 import { FewNote, GroupChart } from "./charts/GroupChart";
 import { RBars } from "./charts/RBars";
-import { Pnl } from "./shared";
+import { Pnl, toneOf } from "./shared";
 
 type Chart = { name: string; groups: BreakGroup[] | null; /** In place of an empty chart. */ none?: { Icon: LucideIcon; text: string } };
 type Tab = { name: string; charts: Chart[] };
@@ -24,6 +26,7 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const { stats, solana, currency } = data;
   const [phoneTab, setPhoneTab] = useState(0);
   const [deskTab, setDeskTab] = useState(0);
+  const { calm } = useCalm();
   if (currency === null || stats.overall.trades === 0) return null;
   const shape = solana ? "stems" : "bars";
 
@@ -61,6 +64,8 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
         </div>
         {solana && Number(solana.otherFees) > 0 && <p className="text-small px-5 pb-4 text-ink-2 desk:px-6">Another <span className="mono">{formatSol(Number(solana.otherFees))}</span> went on failed attempts and reclaiming deposits.</p>}
         <BrokenRules stats={stats} currency={currency} period={period} shape={shape} />
+        {calm.luck && <LuckRow stats={stats} period={period} />}
+        {calm.withoutBest && <WithoutBestRow stats={stats} currency={currency} />}
       </div>
     </Section>
   );
@@ -94,6 +99,7 @@ function Charts({ tab, currency, shape }: { tab: Tab; currency: string; shape: "
 /** What the trades that broke a rule came to. The sheet sets them against the ones that kept them all. */
 function BrokenRules({ stats, currency, period, shape }: { stats: TradingStats; currency: string; period: string; shape: "bars" | "stems" }) {
   const [open, setOpen] = useState(false);
+  const { hidden } = useCalm();
   const { byRules, brokenRules, overall } = stats;
   const broken = byRules.find((one) => one.key === "broken");
   const kept = byRules.find((one) => one.key === "kept");
@@ -109,7 +115,7 @@ function BrokenRules({ stats, currency, period, shape }: { stats: TradingStats; 
             {byRules.length === 0 ? "Mark rules on a trade’s page and they show here" : broken ? <>{n(broken.trades)} of {n(overall.trades)} broke one{!enough && ", too few to judge"}</> : <>None broken in {n(kept!.trades)} {kept!.trades === 1 ? "trade" : "trades"}</>}
           </span>
         </span>
-        {broken && <span className={`mono shrink-0 font-medium ${!enough ? "text-ink-2" : broken.net < 0 ? "text-danger" : "text-ok-text"}`}>{amount(broken.net)}</span>}
+        {broken && (!hidden || broken.totalR !== null) && <span className={`mono shrink-0 font-medium ${!enough ? "text-ink-2" : toneOf(hidden ? broken.totalR! : broken.net)}`}>{hidden ? shortR(broken.totalR!) : amount(broken.net)}</span>}
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="What broken rules cost" intro={period}>
@@ -117,7 +123,7 @@ function BrokenRules({ stats, currency, period, shape }: { stats: TradingStats; 
           {enough && broken ? (
             <div>
               <p className="text-small text-ink-2">Trades that broke a rule</p>
-              <Pnl minor={broken.net} currency={currency} className="text-[2rem] leading-tight tracking-[-0.03em]" />
+              <Pnl minor={broken.net} currency={currency} r={broken.totalR} sum className="text-[2rem] leading-tight tracking-[-0.03em]" />
             </div>
           ) : (
             <div>
@@ -145,5 +151,58 @@ function BrokenRules({ stats, currency, period, shape }: { stats: TradingStats; 
         </div>
       </Sheet>
     </>
+  );
+}
+
+/** A trade can keep every rule and lose, or break one and win. The second is the one that teaches a bad habit. */
+function LuckRow({ stats, period }: { stats: TradingStats; period: string }) {
+  const [open, setOpen] = useState(false);
+  const luck = luckOf(stats.byRules);
+  if (!luck) return null;
+  const { kept, broken } = luck;
+  const cells = [
+    { name: "Kept, won", count: kept.won, says: "Good trade", kept: true, won: true },
+    { name: "Kept, lost", count: kept.lost, says: "Good trade, bad luck", kept: true, won: false },
+    { name: "Broke one, won", count: broken.won, says: "Only luck", kept: false, won: true },
+    { name: "Broke one, lost", count: broken.lost, says: "Avoidable", kept: false, won: false },
+  ];
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="flex min-h-14 w-full items-center gap-3 border-t border-line px-5 py-2 text-left -outline-offset-2 hover:bg-row desk:px-6">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.9375rem] font-medium">Good trade or good luck</span>
+          <span className="text-small block text-ink-2"><span className="mono">{broken.won}</span> broke a rule and won, <span className="mono">{kept.lost}</span> kept them and lost</span>
+        </span>
+        <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Good trade or good luck" intro={period}>
+        <ul className="grid grid-cols-2 gap-2.5">
+          {cells.map((cell) => (
+            <li key={cell.name} className={`flex min-h-28 flex-col justify-between gap-2 rounded-panel p-4 ${!cell.kept && cell.won && cell.count > 0 ? "bg-warn-soft" : "row"}`}>
+              <span className="flex items-center gap-1.5 text-sm font-medium">{cell.kept ? <Check aria-hidden strokeWidth={2.2} className="size-4 shrink-0" /> : <X aria-hidden strokeWidth={2.2} className="size-4 shrink-0" />}{cell.name}</span>
+              <span><span className="mono block text-[2rem] font-medium leading-none">{cell.count}</span><span className="text-small mt-1.5 block text-ink-2">{cell.says}</span></span>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </>
+  );
+}
+
+/** Whether one trade carries the period. */
+function WithoutBestRow({ stats, currency }: { stats: TradingStats; currency: string }) {
+  const { hidden } = useCalm();
+  if (stats.overall.trades < MIN_GROUP) return null;
+  const found = hidden ? rWithoutBest(stats.results) : netWithoutBest(stats.curve);
+  if (!found) return null;
+  const amount = (value: number) => (hidden ? shortR(value) : currency === SOL_CURRENCY ? solFigure(value) : formatPnl(value, currency));
+  return (
+    <div className="flex min-h-14 items-center gap-3 border-t border-line px-5 py-2 desk:px-6">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.9375rem] font-medium">Without your best trade</span>
+        <span className="text-small block text-ink-2 wrap-anywhere">{found.carries ? `${found.name} made all of it, ` : `${found.name}, `}<span className="mono">{amount(found.best)}</span></span>
+      </span>
+      <span className={`mono shrink-0 font-medium ${toneOf(found.rest)}`}>{amount(found.rest)}</span>
+    </div>
   );
 }

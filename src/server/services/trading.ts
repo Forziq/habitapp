@@ -59,6 +59,7 @@ import {
   type TradingStats,
   tradeName,
 } from "@/lib/trading";
+import { rulesKept, type RulesKept } from "@/lib/trading-calm";
 import { dismissOpenJobs, queueJobRow, requeueJobRow, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { forgetShot } from "./extension-captures";
@@ -264,6 +265,8 @@ export type TradeRow = Pick<
 > & {
   pips: number | null;
   setup: string | null;
+  /** What the rules marked on it say. null: none was marked. */
+  rules: RulesKept;
   screenshots: number;
   reviewed: boolean;
   /** Solana only: what the wallet says, in SOL. */
@@ -306,7 +309,7 @@ const openReviews = (ids: number[]) => targetsWithOpenJob("review_trade", "trade
 const isOpenTrade = (row: Pick<Trade, "exitAt" | "exitPrice">) => row.exitAt === null && row.exitPrice === null;
 
 /** In SQL what missingDetails() checks: a trade without all of these stays out of every figure. */
-const isComplete = and(isNotNull(trades.instrument), isNotNull(trades.direction), eq(trades.entryTimeKnown, true), isNotNull(trades.entryPrice), isNotNull(trades.size));
+export const isComplete = and(isNotNull(trades.instrument), isNotNull(trades.direction), eq(trades.entryTimeKnown, true), isNotNull(trades.entryPrice), isNotNull(trades.size));
 
 /** known: a Solana position decides its own outcome, with room for a breakeven. */
 function numbers(row: Trade, known?: Outcome | null) {
@@ -396,7 +399,7 @@ export function getTrade(tradeId: number): TradeView {
   };
 }
 
-function dayBounds(from: string, to: string): { start: Date; end: Date } {
+export function dayBounds(from: string, to: string): { start: Date; end: Date } {
   const hour = dayEndHour();
   return { start: appDayRange(from, hour).start, end: appDayRange(to, hour).end };
 }
@@ -445,7 +448,21 @@ export function tradingCurrencies(): string[] {
 const hasTag = (tag: string): SQL =>
   inArray(trades.id, getDb().select({ id: tradeTagLinks.tradeId }).from(tradeTagLinks).where(eq(tradeTagLinks.tagId, idByName(tradeTags, tag) ?? -1)));
 
-const onSide = (side: TradingSide) => (side === "solana" ? eq(trades.source, "solana") : ne(trades.source, "solana"));
+export const onSide = (side: TradingSide) => (side === "solana" ? eq(trades.source, "solana") : ne(trades.source, "solana"));
+
+/** The rules each trade broke, by trade. One without a marked rule isn't in it. */
+export function brokenRulesOf(ids: number[]): Map<number, string[]> {
+  const broken = new Map<number, string[]>();
+  if (ids.length === 0) return broken;
+  const marks = getDb()
+    .select({ tradeId: ruleResults.tradeId, name: tradingRules.name, result: ruleResults.result })
+    .from(ruleResults)
+    .innerJoin(tradingRules, eq(tradingRules.id, ruleResults.ruleId))
+    .where(inArray(ruleResults.tradeId, ids))
+    .all();
+  for (const mark of marks) broken.set(mark.tradeId, [...(broken.get(mark.tradeId) ?? []), ...(mark.result === "broken" ? [mark.name] : [])]);
+  return broken;
+}
 
 /** Trades, newest first, as compact rows. */
 export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from: string; to: string; next: number | null } {
@@ -479,6 +496,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
   const ids = page.map((r) => r.trade.id);
   const shots = screenshotCounts("tradeId", ids);
   const queued = openReviews(ids);
+  const broken = brokenRulesOf(ids);
   const facts = solanaFacts(page.filter((r) => r.trade.source === "solana").map((r) => r.trade.id));
   const left = notCountedIn([...new Set(page.flatMap((r) => r.trade.accountId ?? []))]);
   return {
@@ -508,6 +526,7 @@ export function listTrades(input: TradeFilter = {}): { trades: TradeRow[]; from:
         pips: pips?.result ?? null,
         outcome,
         setup,
+        rules: rulesKept(broken.get(trade.id)),
         screenshots: shots.get(trade.id) ?? 0,
         reviewed: trade.coach !== null || trade.claudeReviewedAt !== null,
         reviewQueued: queued.has(trade.id),
@@ -1004,18 +1023,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       feelings.set(link.tradeId, [...(feelings.get(link.tradeId) ?? []), link.name]);
     }
   }
-  /** The rules broken in each trade that has any marked. */
-  const broken = new Map<number, string[]>();
-  if (ids.length) {
-    for (const mark of db
-      .select({ tradeId: ruleResults.tradeId, name: tradingRules.name, result: ruleResults.result })
-      .from(ruleResults)
-      .innerJoin(tradingRules, eq(tradingRules.id, ruleResults.ruleId))
-      .where(inArray(ruleResults.tradeId, ids))
-      .all()) {
-      broken.set(mark.tradeId, [...(broken.get(mark.tradeId) ?? []), ...(mark.result === "broken" ? [mark.name] : [])]);
-    }
-  }
+  const broken = brokenRulesOf(ids);
   const moods = new Map(
     db
       .select({ date: tradingSessions.date, side: tradingSessions.side, mood: tradingSessions.mood })

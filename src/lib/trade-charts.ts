@@ -428,12 +428,14 @@ export function dayThread({ trades, maxTrades, width, names = false }: { trades:
 // Breakdowns ---------------------------------------------------------------------------------------------
 
 /** One group as a chart shows it. */
-export type BreakGroup = Pick<StatGroup, "key" | "label" | "trades" | "wins" | "losses" | "net"> & { /** Under its column. */ short: string; winRate: number | null; enough: boolean };
+export type BreakGroup = Pick<StatGroup, "key" | "label" | "trades" | "wins" | "losses" | "net" | "totalR"> & { /** Under its column. */ short: string; winRate: number | null; enough: boolean };
 
-const merged = (key: string, label: string, members: Pick<StatGroup, "trades" | "wins" | "losses" | "net">[]): BreakGroup => {
+const merged = (key: string, label: string, members: Pick<StatGroup, "trades" | "wins" | "losses" | "net" | "totalR">[]): BreakGroup => {
   const sum = (field: "trades" | "wins" | "losses" | "net") => members.reduce((total, one) => total + one[field], 0);
   const [trades, wins, losses] = [sum("trades"), sum("wins"), sum("losses")];
-  return { key, label, short: label, trades, wins, losses, net: sum("net"), winRate: wins + losses === 0 ? null : wins / (wins + losses), enough: trades >= MIN_GROUP };
+  const rs = members.flatMap(({ totalR }) => (totalR === null ? [] : [totalR]));
+  const totalR = rs.length === 0 ? null : rs.reduce((total, r) => total + r, 0);
+  return { key, label, short: label, totalR, trades, wins, losses, net: sum("net"), winRate: wins + losses === 0 ? null : wins / (wins + losses), enough: trades >= MIN_GROUP };
 };
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

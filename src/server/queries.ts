@@ -11,7 +11,8 @@ import { averageOf } from "@/lib/grades";
 import { DRAFT_SOURCES, type BrainKind, type RecordRef } from "@/lib/brain";
 import { COMING_UP_DAYS } from "@/lib/people";
 import { momentOf } from "@/lib/schedule";
-import { LOGGED_SOURCES, sideOf, type TradingSide } from "@/lib/trading";
+import { LOGGED_SOURCES, SOL_CURRENCY, sideOf, type TradingSide } from "@/lib/trading";
+import { calmOf, DEFAULT_CALM_SETTINGS } from "@/lib/trading-calm";
 import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -62,6 +63,7 @@ import { listTemplates as listTradeTemplates, recentImports } from "@/server/ser
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays } from "@/server/services/trading-days";
+import { getRecentForm, sizeNoteOf } from "@/server/services/trading-form";
 import { getWrapped, wrappedYears } from "@/server/services/wrapped";
 
 /** Before any trade: the "All" range. */
@@ -73,14 +75,14 @@ export async function getAppContext(): Promise<{ settings: Settings; today: stri
   return { settings: s, today: dayFor(new Date(), s.dayEndHour) };
 }
 
-export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion" | "accent">;
+export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion" | "accent"> & { /** Trading results in the text colour. */ neutralResults: boolean };
 
 /** Theme, motion and accent for <html>, so the first paint is right. Signed out, the app follows the device. */
 export const getAppearance = cache(async (): Promise<Appearance> => {
   const user = await getCurrentUser();
-  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full", accent: DEFAULT_ACCENT };
-  const { theme, darkStyle, motion, accent } = settingsFor(user.id);
-  return { theme, darkStyle, motion, accent };
+  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full", accent: DEFAULT_ACCENT, neutralResults: DEFAULT_CALM_SETTINGS.tradingNeutralColours };
+  const { theme, darkStyle, motion, accent, tradingNeutralColours } = settingsFor(user.id);
+  return { theme, darkStyle, motion, accent, neutralResults: tradingNeutralColours };
 });
 
 /** What the bars need: the lists and counts in the desktop sidebar, and timetable changes to answer. */
@@ -103,6 +105,7 @@ export async function getShell() {
     classChanges: listClassChanges(),
     aiReady: aiStatus().ready,
     tradingSide: s.tradingSide,
+    calm: calmOf(s),
     books: openBooks(),
     demo: env.demo,
   };
@@ -278,6 +281,7 @@ export async function getJournalView({ backtests, month: asked, range, source, t
   const day = getTradingDay(today);
   const trades = day.trades.filter((trade) => trade.kind === kind);
   const dates = statsDates(backtests ? "all" : range, { from, end }, today);
+  const stats = getTradingStats({ ...dates, side: "futures_forex", source, kind, tag, currency });
   return {
     today,
     mode,
@@ -292,7 +296,8 @@ export async function getJournalView({ backtests, month: asked, range, source, t
     whole: day,
     current: { ...day, trades, session: { ...day.session, trades: trades.length } },
     unanswered: backtests ? [] : openPlans().filter((plan) => plan.overdue && plan.kind === mode),
-    stats: getTradingStats({ ...dates, side: "futures_forex", source, kind, tag, currency }),
+    stats,
+    recent: getRecentForm({ side: "futures_forex", kind, currency: stats.currency }),
     lists: tradingLists(false, "futures_forex"),
     sources: LOGGED_SOURCES,
     /** Practice accounts in Paper mode, real ones in Live. */
@@ -325,6 +330,7 @@ export async function getSolanaJournal({ month: asked, range, tag }: Pick<Journa
     current: getTradingDay(today, side),
     open: openSolanaPositions(),
     stats: getTradingStats({ ...statsDates(range, { from, end }, today), side, tag }),
+    recent: getRecentForm({ side, kind: "live", currency: SOL_CURRENCY }),
     lists: tradingLists(false, side),
     wallet: solanaStatus(),
     reviews: latestReviews(side),
@@ -354,7 +360,7 @@ export async function getTradeView(id: number) {
   const { today } = await getAppContext();
   try {
     const trade = getTrade(id);
-    return { today, now: Date.now(), trade, lists: tradingLists(false, sideOf(trade.source)) };
+    return { today, now: Date.now(), trade, sizeNote: sizeNoteOf(id), lists: tradingLists(false, sideOf(trade.source)) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;

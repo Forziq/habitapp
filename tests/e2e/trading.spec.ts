@@ -48,6 +48,9 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   await form.getByRole("button", { name: "Save" }).click();
 
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+  // In R until the money is asked for.
+  await expect(page.getByText("+$48.76")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show money" }).click();
   await expect(page.getByText("+$48.76")).toBeVisible();
   await expect(page.getByText("+2.00R")).toBeVisible();
   await expect(page.getByRole("region", { name: "Review coach" })).toContainText("Queued for Claude");
@@ -91,6 +94,7 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await form.getByRole("button", { name: "Save" }).click();
 
   await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+  await page.getByRole("button", { name: "Show money" }).click();
   await expect(page.getByText("+$125.00")).toBeVisible();
   await expect(page.getByText(/^Worked out from the prices/)).toBeVisible();
   await expect(page.getByLabel("Comments").getByText("Retest of the range low.")).toBeVisible();
@@ -240,7 +244,7 @@ test("import a CSV through a preview, save the template, and skip it the second 
   await expect(page.getByRole("list", { name: "Templates" })).toContainText("Tradovate");
 
   await page.goto("/track/trading?days=all&month=2026-01");
-  await expect(page.getByRole("button", { name: /^6 Jan 2026.*\+\$45\.00, 1 trade/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^6 Jan 2026.*1 trade, 1 not checked yet/ })).toBeVisible();
   // Where it comes from, one question at a time.
   const from = page.getByRole("region", { name: "Where it comes from" });
   await expect(from.getByRole("img", { name: /^Every trade in R/ }).filter({ visible: true })).toBeVisible();
@@ -306,7 +310,7 @@ test("paper and live are the same page over different trades", async ({ page }) 
   await page.getByText("Live", { exact: true }).filter({ visible: true }).click();
   await expect(page.getByText("Paper money")).toBeHidden();
   await expect(traded).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Net P&L" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Totals" })).toHaveCount(0);
 
   // It stays that way, and new trades follow.
   await page.reload();

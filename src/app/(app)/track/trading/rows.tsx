@@ -1,14 +1,16 @@
 import { Badge } from "@/components/Badge";
+import { useCalm } from "@/components/Calm";
 import { ListRow } from "@/components/ListGroup";
 import { fullDate, shortDate, weekdayName } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import type { HeldNews } from "@/lib/news";
 import type { BeadKind } from "@/lib/trade-charts";
 import { formatSol, KIND_LABELS, PLAN_STATUS_LABELS, shortR, solFigure, tradeName, type PlanStatus } from "@/lib/trading";
+import { isPlannedLoss } from "@/lib/trading-calm";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeRow } from "@/server/services/trading";
 import { HoldDial, ImpactMark, LevelTile, StillInDial } from "./charts/marks";
-import { Pnl } from "./shared";
+import { Pnl, toneOf } from "./shared";
 
 function Name({ item, fallback }: { item: TradeRow | PlanRow; fallback: string }) {
   if (!item.instrument) return tradeName(item, fallback);
@@ -60,8 +62,10 @@ export function HeldThrough({ news, className = "" }: { news: HeldNews[]; classN
 /** showDay: for a list that isn't grouped by day already. hideKind: the page is about one kind. */
 export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: TradeRow; showDay?: boolean; hideKind?: boolean; onClick?: () => void }) {
   const { onChain } = trade;
-  const result = onChain ? (onChain.roi === null ? null : `${onChain.roi > 0 ? "+" : onChain.roi < 0 ? "−" : ""}${Math.abs(onChain.roi * 100).toFixed(0)}%`) : [trade.pips !== null && formatPips(trade.pips), trade.r !== null && shortR(trade.r)].filter(Boolean).join(" · ");
-  const badges = (!hideKind && trade.kind !== "live") || trade.missing.length > 0 || trade.notCounted !== null;
+  const { calm, hidden } = useCalm();
+  const planned = calm.plannedLoss && isPlannedLoss(trade);
+  const result = onChain ? (onChain.roi === null ? null : `${onChain.roi > 0 ? "+" : onChain.roi < 0 ? "−" : ""}${Math.abs(onChain.roi * 100).toFixed(0)}%`) : [trade.pips !== null && formatPips(trade.pips), trade.r !== null && !hidden && shortR(trade.r)].filter(Boolean).join(" · ");
+  const badges = (!hideKind && trade.kind !== "live") || trade.missing.length > 0 || trade.notCounted !== null || planned;
   return (
     <ListRow
       {...(onClick ? { onClick } : { href: `/track/trading/${trade.id}`, chevron: false })}
@@ -77,6 +81,7 @@ export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: Tra
           {badges && (
             <span className="mt-1 flex flex-wrap gap-1.5">
               {!hideKind && trade.kind !== "live" && <Badge tone="dashed">{KIND_LABELS[trade.kind]}</Badge>}
+              {planned && <Badge>Planned loss</Badge>}
               {trade.missing.length > 0 && <Badge tone="warn">Needs details</Badge>}
               {trade.notCounted && <Badge tone="dashed">Not counted, {NOT_COUNTED[trade.notCounted]}</Badge>}
             </span>
@@ -86,12 +91,12 @@ export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: Tra
       footer={trade.heldNews.length > 0 && <HeldThrough news={trade.heldNews} />}
       after={
         <span className="shrink-0 self-start pt-0.5 text-right">
-          {onChain && trade.netMinor !== null ? (
-            <span className={`mono block font-medium ${trade.netMinor < 0 ? "text-danger" : trade.netMinor > 0 ? "text-ok-text" : "text-ink-2"}`}>{solFigure(trade.netMinor)}<span className="sr-only"> SOL</span></span>
-          ) : onChain ? (
+          {onChain && trade.netMinor !== null && !hidden ? (
+            <span className={`mono block font-medium ${planned ? "text-ink-2" : toneOf(trade.netMinor)}`}>{solFigure(trade.netMinor)}<span className="sr-only"> SOL</span></span>
+          ) : onChain && trade.netMinor === null ? (
             <span className="mono block font-medium">{formatSol(onChain.stillIn).replace(" SOL", " in")}</span>
           ) : (
-            <Pnl minor={trade.netMinor} currency={trade.currency} open={trade.open && trade.missing.length === 0} className="block" />
+            <Pnl minor={trade.netMinor} currency={trade.currency} r={trade.r} open={trade.open && trade.missing.length === 0} className={`block ${planned ? "text-ink-2!" : ""}`} />
           )}
           {result && <span className="mono block text-xs leading-5 text-ink-2">{result}</span>}
         </span>

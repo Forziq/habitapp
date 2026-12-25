@@ -36,7 +36,7 @@ function Drawing({ shown, width, height, className }: { shown: RResult[]; width:
       {bars.map((bar, i) => (
         <g key={i}>
           <title>{`${dayMonth(instantParts(new Date(shown[i].at).toISOString()).date)}, ${shown[i].name}: ${formatR(bar.r)}`}</title>
-          <rect x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={2} strokeWidth={bar.won ? 0 : 1.5} className={`bar-y ${bar.won ? "origin-bottom fill-ok" : bar.r < 0 ? "origin-top fill-danger-soft stroke-danger" : "fill-ink-3"}`} style={{ transformBox: "fill-box" }} />
+          <rect x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={2} strokeWidth={bar.won ? 0 : 1.5} className={`bar-y ${bar.won ? "origin-bottom fill-up" : bar.r < 0 ? "origin-top fill-down-soft stroke-down" : "fill-ink-3"}`} style={{ transformBox: "fill-box" }} />
           {bar.past && <AxisText x={bar.x + bar.width / 2} y={bar.y + bar.height + 12} anchor="middle" className="fill-danger">{`−${Math.abs(bar.r).toFixed(1)}`}</AxisText>}
         </g>
       ))}

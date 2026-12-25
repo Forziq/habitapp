@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
+import { MoneyToggle, useCalm } from "@/components/Calm";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Menu, type MenuItem } from "@/components/Menu";
@@ -23,6 +24,7 @@ import { Clock, growNext } from "./charts/Clock";
 import { LevelTile } from "./charts/marks";
 import { NetSteps } from "./charts/NetSteps";
 import { CoachPanel } from "./CoachPanel";
+import { DayResult, Heads } from "./DayResult";
 import { DayList, Days, OpenDaySheet } from "./Days";
 import { FilterButton, FilterLine, type FilterGroup } from "./FilterBar";
 import { ModeSwitch } from "./ModeSwitch";
@@ -32,8 +34,9 @@ import { PlanStatusButtons } from "./PlanStatus";
 import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
 import { ShotStack } from "./Screenshots";
 import { SessionSheet } from "./SessionSheet";
-import { ENOUGH, isPlanned, netOf, LeftOut, OverBadge, percent, Pnl, Rates, sessionLine, TooFew, TradeCount } from "./shared";
+import { isPlanned, Lead, LeftOut, Pnl, Rates, rulesOf, sessionLine, TooFew, useLead, useWinRate } from "./shared";
 import { SideDoor } from "./SideDoor";
+import { FoldedTotals, LastTrades, useFold } from "./Totals";
 import { TradeSheet } from "./TradeForm";
 import { WrapUpRows } from "./WrapUp";
 
@@ -54,6 +57,7 @@ export function JournalView(props: JournalViewData) {
   /** What the calculator hands to the plan it starts. */
   const [sized, setSized] = useState<SizedTrade>();
   const [finding, setFinding] = useState(false);
+  const { folded, open: openTotals } = useFold(whole);
   const thisMonth = today.slice(0, 7);
 
   /** What the address holds, apart from the filters. */
@@ -99,6 +103,7 @@ export function JournalView(props: JournalViewData) {
       <PositionSizeSheet
         open={sizing}
         onClose={() => setSizing(false)}
+        kind={mode}
         accountId={(mode === "paper" && lists.accounts.find((account) => account.active && account.source === "forex")?.id) || null}
         onUse={(used) => {
           setSized(used);
@@ -134,7 +139,6 @@ export function JournalView(props: JournalViewData) {
 
   const { session } = current;
   const written = isPlanned(session);
-  const { sums, r } = netOf(current.trades);
   const open = current.trades.filter((trade) => trade.open && trade.missing.length === 0).length;
   const untimed = current.trades.filter((trade) => trade.entryAt === null).length;
   const [asked, ...more] = unanswered;
@@ -150,22 +154,10 @@ export function JournalView(props: JournalViewData) {
               <h2 className="eyebrow flex flex-wrap items-center gap-x-2.5 gap-y-1">Today’s session{mode === "paper" && <Badge tone="dashed" className="tracking-normal normal-case">Paper money</Badge>}</h2>
               <SessionLink written={written} session={session} />
             </div>
-            <div>
-              {sums.length > 0 ? (
-                <Pnl {...sums[0]} className={`block leading-none tracking-[-0.04em] ${formatPnl(sums[0].minor, sums[0].currency).length > 8 ? "text-[2.75rem]" : "text-[3.75rem]"} desk:text-[3.25rem]`} />
-              ) : (
-                <p className="text-[1.75rem] font-semibold leading-9 tracking-[-0.02em]">{current.trades.length > 0 ? "No result yet" : "No trades yet"}</p>
-              )}
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
-                <span>
-                  {sums.slice(1).map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
-                  {r !== null && <><span className="mono">{shortR(r)}</span> · </>}
-                  {current.trades.length === 0 ? session.maxTrades ? <><span className="mono">{session.maxTrades}</span> at most today</> : "No maximum set" : <TradeCount {...session} />}
-                  {open > 0 && <> · <span className="mono">{open}</span> still open</>}
-                </span>
-                <OverBadge {...session} />
-              </p>
-            </div>
+            <DayResult isToday trades={current.trades} session={session} none={current.trades.length > 0 ? "No result yet" : "No trades yet"}>
+              {open > 0 && <> · <span className="mono">{open}</span> still open</>}
+            </DayResult>
+            <Heads recent={props.recent} trades={current.trades} />
           </div>
           <div className="flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1">
             <Clock trades={current.trades} news={clockEvents(props.news, props.newsFilter)} maxTrades={session.maxTrades} now={now} />
@@ -188,7 +180,7 @@ export function JournalView(props: JournalViewData) {
             </div>
           </div>
         </section>
-        {!props.empty && <div className="border-t border-line">{figures}</div>}
+        {!props.empty && (folded ? <FoldedTotals period={period} onOpen={openTotals} /> : <div className="border-t border-line">{figures}</div>)}
       </div>
 
       {props.empty ? (
@@ -233,6 +225,7 @@ export function JournalView(props: JournalViewData) {
           </div>
         )}
       </div>
+      {currency && <LastTrades compare={props.recent.compare} currency={currency} />}
       <Breakdowns data={stats} period={period} />
       {sheets}
     </div>
@@ -260,12 +253,17 @@ type FiguresProps = {
 };
 
 /** What the trades of a period came to: the net and the way there, then the rates once there are enough. */
-function Figures({ data: { stats: { stats, currency } }, period, range, filters, keep, gaps }: FiguresProps) {
+function Figures({ data: { stats: { stats, currency }, current, backtests }, period, range, filters, keep, gaps }: FiguresProps) {
   const [listing, setListing] = useState(false);
   const { overall, curve } = stats;
+  const { calm, hidden } = useCalm();
+  const rules = rulesOf(stats.byRules);
+  const lead = useLead({ marked: rules.marked, r: overall.totalR });
+  const winRate = useWinRate(overall);
+  const inR = overall.totalR !== null && lead !== "r" && lead !== "money";
   const some = currency !== null && overall.trades > 0;
   return (
-    <section aria-label="Net P&L" className="desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2.3fr)]">
+    <section aria-label="Totals" className="desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2.3fr)]">
       <div className="flex flex-col gap-3.5 p-5 pb-0 desk:pb-6 desk:pl-6">
         <div className="flex gap-2">
           <div className="min-w-0 flex-1">{range && <SegmentedControl small name="stats-range" legend="Stats for" hideLegend options={range.options} value={range.value} onChange={range.onChange} />}</div>
@@ -274,30 +272,34 @@ function Figures({ data: { stats: { stats, currency } }, period, range, filters,
         <FilterLine path={PATH} groups={filters} keep={keep} />
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 desk:flex-col">
           <div>
-            <h2 className="eyebrow">Net, {period}</h2>
-            {some ? <Pnl minor={overall.net} currency={currency} className="mt-1 block text-[1.75rem] leading-8 tracking-[-0.02em] desk:text-[2rem] desk:leading-10" /> : <p className="mt-1 text-lg font-medium text-ink-2">No results</p>}
+            <h2 className="eyebrow">{lead === "money" ? "Net" : lead === "r" ? "R" : "Rules"}, {period}</h2>
+            {some ? <div className="mt-2"><Lead {...rules} r={overall.totalR} sum={{ minor: overall.net, currency }} none={<p className="text-lg font-medium">Rules not checked yet</p>} className="text-[1.75rem] desk:text-[2rem]" /></div> : <p className="mt-1 text-lg font-medium text-ink-2">No results</p>}
           </div>
           {some && (
             <p className="text-small text-right text-ink-2 desk:text-left">
               <span className="mono">{overall.trades}</span> {overall.trades === 1 ? "trade" : "trades"}
+              {inR && <> · <span className="mono">{shortR(overall.totalR!)}</span></>}
+              {!hidden && lead !== "money" && <> · <Pnl minor={overall.net} currency={currency} /></>}
               {overall.pips !== null && <><br className="desk:hidden" /><span className="max-desk:hidden"> · </span><span className="mono">{formatPips(overall.pips)}</span> in forex</>}
             </p>
           )}
         </div>
       </div>
-      {some && <div className="mt-1 flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1"><NetSteps curve={curve} currency={currency} /></div>}
+      {some && <div className="mt-1 flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1"><NetSteps curve={curve} currency={currency} results={hidden ? stats.results : undefined} /></div>}
       <div className="flex flex-col gap-3.5 p-5 pt-2.5 desk:pt-0 desk:pl-6">
-        {some && (overall.trades < ENOUGH ? (
+        {some && (overall.trades < calm.ratesFrom ? (
           <TooFew trades={overall.trades} />
         ) : (
           <Rates
             rates={[
-              { label: "Win rate", note: `${overall.wins} of ${overall.trades}`, figure: percent(overall.winRate) },
+              { label: "Win rate", note: `${overall.wins} of ${overall.trades}`, figure: winRate },
               { label: "Average", note: "a trade", figure: overall.avgR === null ? "–" : shortR(overall.avgR) },
-              { label: "Expect", note: "a trade", figure: overall.expectancy === null ? "–" : formatPnl(Math.round(overall.expectancy), currency) },
+              ...(hidden ? [] : [{ label: "Expect", note: "a trade", figure: overall.expectancy === null ? "–" : formatPnl(Math.round(overall.expectancy), currency) }]),
             ]}
           />
         ))}
+        {/* Today has one of its own above, once it has a result. */}
+        {some && (backtests || !current.trades.some((trade) => trade.netMinor !== null)) && <MoneyToggle className="-my-2 -ml-3.5 self-start" />}
         {gaps.length > 0 && <LeftOut onClick={() => setListing(true)}><span className="mono">{gaps.length}</span> {gaps.length === 1 ? "needs" : "need"} details, not counted</LeftOut>}
         {stats.open > 0 && <LeftOut><span className="mono">{stats.open}</span> without a P&L, not counted</LeftOut>}
       </div>

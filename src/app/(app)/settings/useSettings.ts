@@ -7,11 +7,12 @@ import { updateSettings } from "@/server/actions/settings";
 import type { AppSettings } from "@/server/services/settings";
 
 /** Applies the look at once: the same attributes and variables the root layout renders. */
-function applyLook({ theme, darkStyle, motion, accent }: AppSettings) {
+function applyLook({ theme, darkStyle, motion, accent, tradingNeutralColours }: AppSettings) {
   const { dataset } = document.documentElement;
   dataset.theme = theme;
   dataset.dark = darkStyle;
   dataset.motion = motion;
+  dataset.results = tradingNeutralColours ? "neutral" : "colour";
   const style = document.getElementById("accent-style");
   if (style) style.textContent = accentStyle(accent);
 }

@@ -4,6 +4,7 @@ import { CalendarSearch, CloudOff, Loader, RefreshCw, Tags, Wallet } from "lucid
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
+import { MoneyToggle, useCalm } from "@/components/Calm";
 import { Field, FieldError } from "@/components/Field";
 import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
@@ -13,18 +14,21 @@ import { useNow } from "@/components/useClock";
 import { useWalletSync } from "@/components/useWalletSync";
 import { monthName, timeAgo } from "@/lib/dates";
 import { formatPnl, journalPath, SIDE_LABELS, SOL_CURRENCY, solFigure, toMinor } from "@/lib/trading";
+import { dayRules } from "@/lib/trading-calm";
 import { saveWallet, syncWallet } from "@/server/actions/solana";
 import type { SolanaJournalData, StatsRange } from "@/server/queries";
 import type { SolanaStatus } from "@/server/services/solana-sync";
 import { Breakdowns } from "../Breakdowns";
 import { DayThreadChart, NetThread } from "../charts/Threads";
 import { CoachPanel } from "../CoachPanel";
+import { Heads } from "../DayResult";
 import { Days, OpenDaySheet } from "../Days";
 import { FilterButton, FilterLine, type FilterGroup } from "../FilterBar";
 import { ShotStack } from "../Screenshots";
 import { SessionSheet } from "../SessionSheet";
-import { ENOUGH, isPlanned, netOf, LeftOut, OverBadge, percent, Rates, TooFew, TradeCount } from "../shared";
+import { isPlanned, Lead, LeftOut, netOf, OverBadge, Pnl, Rates, rulesLeft, rulesOf, TooFew, TradeCount, useLead, useWinRate } from "../shared";
 import { SideDoor } from "../SideDoor";
+import { FoldedTotals, LastTrades, useFold } from "../Totals";
 import { OpenPositions } from "./OpenPositions";
 
 const PATH = journalPath("solana");
@@ -38,6 +42,12 @@ export function SolanaJournal(props: SolanaJournalData) {
   const now = useNow(props.now);
   const [finding, setFinding] = useState(false);
   const { busy, percent: done, sync } = useWalletSync(wallet);
+  const { calm, hidden } = useCalm();
+  const { overall, curve } = stats.stats;
+  const rules = rulesOf(stats.stats.byRules);
+  const lead = useLead({ marked: rules.marked, r: overall.totalR });
+  const winRate = useWinRate(overall);
+  const { folded, open: openTotals } = useFold(current);
   const thisMonth = today.slice(0, 7);
 
   /** What the address holds, apart from the filter. */
@@ -84,18 +94,18 @@ export function SolanaJournal(props: SolanaJournalData) {
     </>
   );
 
-  const { overall, curve } = stats.stats;
   const ranges = [{ value: "month" as const, label: monthName(month, today) }, { value: "90" as const, label: "90 days" }, { value: "all" as const, label: "All" }];
   const period = ranges.find((one) => one.value === range)!.label;
   const filters: FilterGroup[] = [{ key: "tag", legend: "Tag", options: lists.tags.map(({ name }) => ({ value: name, label: name })), value: tag, none: "Any tag" }];
   const some = overall.trades > 0;
+  const totals = !folded && (some || open.length > 0);
   const sol = (minor: number | null) => (minor === null ? "–" : solFigure(minor));
 
   return page(
     <>
       {wallet.lastError && done === null && <SyncFailed wallet={wallet} now={now} />}
       <div className={HERO}>
-        <section aria-label="Net P&L">
+        {folded ? null : <section aria-label="Totals">
           <div className="flex flex-col gap-3.5 p-5 pb-2 desk:flex-row-reverse desk:items-start desk:justify-between desk:p-6 desk:pb-0">
             <div className="desk:w-80">
               <div className="flex gap-2">
@@ -105,38 +115,41 @@ export function SolanaJournal(props: SolanaJournalData) {
               <FilterLine path={PATH} groups={filters} keep={place} />
             </div>
             <div className="relative">
-              <h2 className="eyebrow">Net, {period}</h2>
+              <h2 className="eyebrow">{lead === "money" ? "Net" : lead === "r" ? "R" : "Rules"}, {period}</h2>
               {some ? (
-                <p className={`mono mt-2 whitespace-nowrap font-medium leading-none tracking-[-0.04em] ${sol(overall.net).length > 7 ? "text-[2.75rem]" : "text-[3.75rem]"} desk:text-[4.25rem] ${overall.net < 0 ? "text-danger" : overall.net > 0 ? "text-ok-text" : "text-ink-2"}`}>
-                  {sol(overall.net)}<span className="ml-2 text-[1.375rem] tracking-normal text-ink-2">SOL</span>
-                </p>
+                <div className="mt-2">
+                  <Lead {...rules} r={overall.totalR} sum={{ minor: overall.net, currency: SOL_CURRENCY }} none={<p className="text-[1.75rem] font-semibold leading-9">Rules not checked yet</p>} className="text-[3.75rem] desk:text-[4.25rem]" />
+                </div>
               ) : (
                 <p className="mt-1 text-[1.75rem] font-semibold leading-9 text-ink-2">No results</p>
               )}
               {some && (
                 <p className="mt-2 text-sm text-ink-2">
-                  {stats.solana?.eurNet && <><span className="mono text-base text-ink">{formatPnl(toMinor(stats.solana.eurNet), "EUR")}</span> · </>}
+                  {!hidden && lead !== "money" && <><Pnl short minor={overall.net} currency={SOL_CURRENCY} /><span aria-hidden> SOL</span> · </>}
+                  {!hidden && stats.solana?.eurNet && <><span className="mono text-base text-ink">{formatPnl(toMinor(stats.solana.eurNet), "EUR")}</span> · </>}
                   <span className="mono">{overall.trades}</span> {overall.trades === 1 ? "trade" : "trades"}
                 </p>
               )}
+              {some && !current.trades.some((trade) => trade.netMinor !== null) && <MoneyToggle className="-mb-3 -ml-3.5" />}
             </div>
           </div>
           {/* Another time or tag is another thread: it opens bead by bead, and only a sync adds to the one that's there. */}
-          {(some || open.length > 0) && <div className="wide:-mt-21"><NetThread key={`${range === "month" ? month : range} ${tag}`} curve={curve} open={open.length} /></div>}
-        </section>
-        <div className={`desk:border-t desk:border-line ${some || open.length > 0 ? "desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]" : ""}`}>
-          <div className={`flex flex-col gap-3.5 px-5 pb-5 pt-3.5 desk:p-6 ${some || open.length > 0 ? "" : "desk:hidden"}`}>
-            {some && (overall.trades < ENOUGH ? (
+          {(some || open.length > 0) && <div className="wide:-mt-21"><NetThread key={`${range === "month" ? month : range} ${tag}`} curve={curve} open={open.length} bare={hidden} /></div>}
+        </section>}
+        <div className={`desk:border-t desk:border-line ${totals ? "desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]" : ""}`}>
+          <div className={`flex flex-col gap-3.5 px-5 pb-5 pt-3.5 desk:p-6 ${totals ? "" : "desk:hidden"} ${folded ? "hidden" : ""}`}>
+            {some && (overall.trades < calm.ratesFrom ? (
               <TooFew trades={overall.trades} />
             ) : (
               <div className="desk:[&>dl]:border-t-0 desk:[&>dl]:pt-0">
-                <Rates rates={[{ label: "Won", note: `${overall.wins} of ${overall.trades}`, figure: percent(overall.winRate) }, { label: "Average win", note: "SOL", figure: sol(overall.avgWin) }, { label: "Average loss", note: "SOL", figure: sol(overall.avgLoss) }]} />
+                <Rates rates={[{ label: "Won", note: `${overall.wins} of ${overall.trades}`, figure: winRate }, ...(hidden ? [] : [{ label: "Average win", note: "SOL", figure: sol(overall.avgWin) }, { label: "Average loss", note: "SOL", figure: sol(overall.avgLoss) }])]} />
               </div>
             ))}
             {open.length > 0 && <LeftOut><span className="mono">{open.length}</span> still open, not counted</LeftOut>}
           </div>
-          <Today day={current} />
+          <Today day={current} recent={props.recent} />
         </div>
+        {folded && <FoldedTotals period={period} onOpen={openTotals} />}
       </div>
 
       <CoachPanel reviews={props.reviews} day={current} />
@@ -144,6 +157,7 @@ export function SolanaJournal(props: SolanaJournalData) {
         {open.length > 0 && <div className="min-w-0 desk:order-2"><OpenPositions positions={open} now={now} /></div>}
         {some && <div className="min-w-0"><Breakdowns data={stats} period={period} /></div>}
       </div>
+      <LastTrades compare={props.recent.compare} currency={SOL_CURRENCY} />
       <Days side="solana" today={today} days={props.days} next={props.next} filtered={tag !== ""} whole={current} currency={SOL_CURRENCY} month={month} weekStart={props.weekStart} onMonth={(next) => go({ month: next })} />
     </>,
     state,
@@ -151,16 +165,18 @@ export function SolanaJournal(props: SolanaJournalData) {
 }
 
 /** Today's trades on their own thread, with the plan they go by. */
-function Today({ day }: { day: SolanaJournalData["current"] }) {
+function Today({ day, recent }: { day: SolanaJournalData["current"]; recent: SolanaJournalData["recent"] }) {
   const [planning, setPlanning] = useState(false);
   const { session } = day;
-  const [net] = netOf(day.trades).sums;
+  const { sums: [net], r } = netOf(day.trades);
+  const { calm } = useCalm();
+  const rules = calm.lead === "money" ? null : rulesLeft(dayRules(day.trades, session.maxTrades));
   const written = isPlanned(session);
   return (
     <section aria-label="Today’s session" className="flex min-w-0 flex-col gap-2 border-t border-line p-5 desk:border-t-0 desk:p-6">
       <div className="flex items-center gap-2.5">
         <h2 className="eyebrow">Today</h2>
-        {net && <span className={`mono text-xl font-medium ${net.minor < 0 ? "text-danger" : net.minor > 0 ? "text-ok-text" : "text-ink-2"}`}>{solFigure(net.minor)}<span className="sr-only"> SOL</span></span>}
+{net && <Pnl {...net} short r={r} sum className="text-xl" />}
         <OverBadge {...session} />
         <Button variant="ghost" size="small" aria-label={written ? "Edit session" : "Plan the session"} onClick={() => setPlanning(true)} className="-my-3 -mr-3 ml-auto">{written ? "Edit" : "Plan it"}</Button>
       </div>
@@ -168,11 +184,14 @@ function Today({ day }: { day: SolanaJournalData["current"] }) {
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-sm text-ink-2 wrap-anywhere">
           {day.trades.length === 0 ? "No trades yet" : <TradeCount {...session} />}
+          {rules && <> · {rules}</>}
           {session.mood && <> · mood <span className="mono">{session.mood}</span> of <span className="mono">5</span></>}
           {session.plan && <> · “{session.plan}”</>}
         </p>
         <ShotStack shots={session.screenshots} />
       </div>
+      {net && <MoneyToggle className="-my-2 -ml-3.5 self-start" />}
+      <Heads recent={recent} trades={day.trades} />
       <SessionSheet open={planning} onClose={() => setPlanning(false)} session={session} />
     </section>
   );

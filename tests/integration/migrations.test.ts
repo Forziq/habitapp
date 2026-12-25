@@ -694,3 +694,33 @@ describe("0037_lifeos_brain", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0038_trading_results", () => {
+  it("only adds: settings stay as they are, with every new one switched on", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0038").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x'); INSERT INTO settings (user_id, theme, trading_mode) VALUES (1, 'dark', 'live')");
+    const read = () => db.prepare("SELECT * FROM settings").get() as object;
+    const before = read();
+
+    apply(db, files.find((file) => file.startsWith("0038"))!);
+
+    expect(read()).toEqual({
+      ...before,
+      trading_neutral_colours: 1,
+      trading_lead: "rules",
+      trading_write_first: 1,
+      trading_calendar: "rules",
+      trading_fold_totals: "session",
+      trading_rate_range: 1,
+      trading_rates_from: 20,
+      trading_without_best: 1,
+      trading_size_drift: 50,
+      trading_luck: 1,
+      trading_losing_runs: 1,
+      trading_planned_loss: 1,
+      trading_compare_last: 20,
+    });
+  });
+});

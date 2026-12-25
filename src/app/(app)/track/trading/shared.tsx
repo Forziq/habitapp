@@ -1,15 +1,39 @@
-import { CircleDashed, TriangleAlert } from "lucide-react";
+import { CircleDashed, Scale, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/Badge";
+import { useCalm } from "@/components/Calm";
 import { Ring } from "@/components/Ring";
-import { BIAS_LABELS, formatPnl, formatR, shortR, SOL_CURRENCY, solFigure } from "@/lib/trading";
+import { BIAS_LABELS, formatPnl, formatR, shortR, SOL_CURRENCY, solFigure, type StatGroup, type StatLine } from "@/lib/trading";
+import { dayRulesWords, sizeNoteWords, winRange, type DayRules, type RecentForm, type SizeNote } from "@/lib/trading-calm";
 import type { SessionView, TradeRow } from "@/server/services/trading";
 
-/** Signed money, green or red as well as signed. A closed trade can have no P&L, e.g. a backtest. */
-export function Pnl({ minor, currency, open = true, short, className = "" }: { minor: number | null; currency: string; open?: boolean; /** Where the page says it is in SOL: three decimals and no word. */ short?: boolean; className?: string }) {
+export const toneOf = (value: number) => (value < 0 ? "text-down" : value > 0 ? "text-up-text" : "text-ink-2");
+
+type PnlProps = {
+  minor: number | null;
+  currency: string;
+  open?: boolean;
+  /** Where the page says it is in SOL: three decimals and no word. */
+  short?: boolean;
+  /** The same result in R, for when money is hidden. */
+  r?: number | null;
+  /** Of several trades: up or down, not won or lost. */
+  sum?: boolean;
+  /** Money whatever the setting, where the page is there to check it. */
+  always?: boolean;
+  className?: string;
+};
+
+/** A signed result, in its colour as well. While money is hidden it's in R, or only a word. A closed trade can have no P&L, e.g. a backtest. */
+export function Pnl({ minor, currency, open = true, short, r = null, sum, always, className = "" }: PnlProps) {
+  const { hidden } = useCalm();
   if (minor === null) return <span className={`text-ink-2 ${className}`}>{open ? "Open" : "No P&L"}</span>;
+  if (hidden && !always) {
+    if (r !== null) return <span className={`mono whitespace-nowrap font-medium ${toneOf(r)} ${className}`}>{shortR(r)}</span>;
+    return <span className={`whitespace-nowrap font-medium ${toneOf(minor)} ${className}`}>{minor === 0 ? "Even" : sum ? (minor > 0 ? "Up" : "Down") : minor > 0 ? "Won" : "Lost"}</span>;
+  }
   const text = short && currency === SOL_CURRENCY ? <>{solFigure(minor)}<span className="sr-only"> SOL</span></> : formatPnl(minor, currency);
-  return <span className={`mono whitespace-nowrap font-medium ${minor < 0 ? "text-danger" : minor > 0 ? "text-ok-text" : "text-ink-2"} ${className}`}>{text}</span>;
+  return <span className={`mono whitespace-nowrap font-medium ${toneOf(minor)} ${className}`}>{text}</span>;
 }
 
 export function RValue({ r }: { r: number | null }) {
@@ -34,11 +58,11 @@ export function netOf(trades: Netted[]): { sums: { currency: string; minor: numb
 }
 
 /** The one big number of a trading page. */
-export function NetFigure({ minor, currency, className = "" }: { minor: number; currency: string; className?: string }) {
+export function NetFigure({ minor, currency, r, sum, className = "" }: Pick<PnlProps, "currency" | "r" | "sum" | "className"> & { minor: number }) {
   const { length } = formatPnl(minor, currency);
   // An amount in SOL is the longest, and has to fit the narrow column beside a trade's screenshots.
   const size = `${length > 9 ? "text-[2.25rem]" : "text-[3.25rem]"} ${length > 10 ? "desk:text-[2.5rem]" : "desk:text-[3.5rem]"}`;
-  return <Pnl minor={minor} currency={currency} className={`block ${size} leading-tight tracking-[-0.03em] ${className}`} />;
+  return <Pnl minor={minor} currency={currency} r={r} sum={sum} className={`block ${size} leading-tight tracking-[-0.03em] ${className}`} />;
 }
 
 /** A term and its value, for the facts of a trade or plan. read: Claude read it from a screenshot. */
@@ -56,16 +80,17 @@ export function Fact({ label, read, className = "", children }: { label: string;
 
 /** What a day came to, big, with its R and the trades won. */
 export function DayNet({ trades, children }: { trades: Netted[]; children?: ReactNode }) {
+  const { hidden } = useCalm();
   const { sums, r, won, paper } = netOf(trades);
   if (sums.length === 0) return null;
   const [main, ...others] = sums;
   return (
     <div>
-      <NetFigure {...main} />
+      <NetFigure {...main} r={r} sum />
       <p className="mt-1 text-sm text-ink-2">
-        {others.map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
+        {!hidden && others.map((sum) => <span key={sum.currency}><Pnl {...sum} /> · </span>)}
         {paper ? "paper" : "net after fees"}
-        {r !== null && <> · <span className="mono">{shortR(r)}</span></>}
+        {r !== null && !hidden && <> · <span className="mono">{shortR(r)}</span></>}
         {children ?? <> · {won} won</>}
       </p>
     </div>
@@ -98,10 +123,10 @@ export function LeftOut({ children, onClick }: { children: ReactNode; onClick?: 
   return onClick ? <button type="button" aria-haspopup="dialog" onClick={onClick} className="text-small -my-2.5 flex min-h-11 items-center gap-2 text-left">{inside}</button> : <p className="text-small flex items-center gap-2 text-ink-2">{inside}</p>;
 }
 
-/** Three figures side by side under a line. */
+/** Two or three figures side by side under a line. */
 export function Rates({ rates }: { rates: { label: string; note?: string; figure: ReactNode }[] }) {
   return (
-    <dl className="grid grid-cols-3 border-t border-line pt-3">
+    <dl className="grid auto-cols-fr grid-flow-col border-t border-line pt-3">
       {rates.map((rate) => (
         <div key={rate.label} className="flex min-w-0 flex-col gap-0.5 border-l border-line pl-3 first:border-l-0 first:pl-0">
           <dt className="text-xs text-ink-2">{rate.label}</dt>
@@ -113,22 +138,97 @@ export function Rates({ rates }: { rates: { label: string; note?: string; figure
   );
 }
 
-/** Under this many trades a rate says more about luck than about trading. */
-export const ENOUGH = 10;
+/** The likely range of a win rate, or the rate itself. */
+export function useWinRate({ wins, losses, winRate }: Pick<StatLine, "wins" | "losses" | "winRate">): string {
+  const range = useCalm().calm.rateRange ? winRange(wins, losses) : null;
+  return range ? `${Math.round(range.low * 100)}–${Math.round(range.high * 100)}%` : percent(winRate);
+}
+
+/** Of a period's trades: how many kept every rule marked on them, of those with one marked. */
+export function rulesOf(byRules: StatGroup[]): { kept: number; marked: number } {
+  const count = (key: string) => byRules.find((one) => one.key === key)?.trades ?? 0;
+  return { kept: count("kept"), marked: count("kept") + count("broken") };
+}
 
 export const percent = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
 
 /** In place of rates, until there are enough trades for them. */
 export function TooFew({ trades }: { trades: number }) {
+  const { ratesFrom } = useCalm().calm;
   return (
     <div className="flex items-center gap-4">
-      <Ring node part={trades / ENOUGH} label={`${trades} of ${ENOUGH} trades`} className="size-16">
-        <span className="mono text-[0.9375rem] font-medium">{trades}/{ENOUGH}</span>
+      <Ring node part={trades / ratesFrom} label={`${trades} of ${ratesFrom} trades`} className="size-16">
+        <span className="mono text-[0.9375rem] font-medium">{trades}/{ratesFrom}</span>
       </Ring>
       <div>
         <h3 className="font-semibold">Not enough trades yet</h3>
-        <p className="text-small text-ink-2">Rates start at <span className="mono">{ENOUGH}</span></p>
+        <p className="text-small text-ink-2">Rates start at <span className="mono">{ratesFrom}</span></p>
       </div>
     </div>
+  );
+}
+
+const LEAD_SIZE = "leading-none tracking-[-0.04em]";
+
+/**
+ * What a day or a period came to, the way Settings → Trading wants it: the rules kept, R or money first. It falls
+ * back on the next one when there's nothing to say, e.g. no rule marked. The other figures are for the line under it.
+ */
+export function Lead({ kept, marked, r, sum, none, className = "text-[3.75rem] desk:text-[3.25rem]" }: {
+  /** Trades that kept every rule marked on them, and trades with a rule marked. */
+  kept: number;
+  marked: number;
+  r: number | null;
+  sum: { minor: number; currency: string } | undefined;
+  none: ReactNode;
+  className?: string;
+}) {
+  const { calm: { lead } } = useCalm();
+  const long = (text: string) => (text.length > 8 ? className.replace("text-[3.75rem]", "text-[2.75rem]") : className);
+  if (lead === "money" && sum?.currency === SOL_CURRENCY) {
+    return <p className={`mono whitespace-nowrap font-medium ${LEAD_SIZE} ${long(`${solFigure(sum.minor)}  `)} ${toneOf(sum.minor)}`}>{solFigure(sum.minor)}<span className="ml-2 text-[1.375rem] tracking-normal text-ink-2">SOL</span></p>;
+  }
+  if (lead === "money") return sum ? <Pnl {...sum} className={`block ${LEAD_SIZE} ${long(formatPnl(sum.minor, sum.currency))}`} /> : none;
+  const rules = marked > 0 && (
+    <p className={`mono whitespace-nowrap font-medium ${LEAD_SIZE} ${className}`}>
+      {kept}<span className="ml-2 font-sans text-[1.125rem] tracking-normal text-ink-2">of <span className="mono">{marked}</span> kept the rules</span>
+    </p>
+  );
+  const inR = r !== null && <p className={`mono whitespace-nowrap font-medium ${LEAD_SIZE} ${className} ${toneOf(r)}`}>{shortR(r)}</p>;
+  return (lead === "rules" ? rules || inR : inR || rules) || none;
+}
+
+/** Which figure Lead shows, so the line under it doesn't repeat it. */
+export function useLead({ marked, r }: { marked: number; r: number | null }): "money" | "rules" | "r" | null {
+  const { calm: { lead } } = useCalm();
+  if (lead === "money") return "money";
+  const has = { rules: marked > 0, r: r !== null };
+  return lead === "rules" ? (has.rules ? "rules" : has.r ? "r" : null) : has.r ? "r" : has.rules ? "rules" : null;
+}
+
+/** What a day's rules say beside its number of trades, which has the maximum already. */
+export function rulesLeft(rules: DayRules | null, said: { broken?: boolean } = {}): string | null {
+  if (!rules) return null;
+  const rest = { ...rules, over: 0, ...(said.broken && { broken: 0 }) };
+  return rest.broken + rest.unchecked > 0 ? dayRulesWords({ ...rest, verdict: "unchecked" }) : null;
+}
+
+/** A trade that risks more than usual. */
+export function SizeLine({ note, name }: { note: SizeNote; name?: string }) {
+  return <p className="flex items-start gap-2 text-sm"><TriangleAlert aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn" /><span>{name ? `${name} ${sizeNoteWords(note).replace("Risks", "risks")}` : sizeNoteWords(note)}</span></p>;
+}
+
+/** A losing run beside the one that is normal at his win rate. */
+export function RunLine({ run }: { run: RecentForm["run"] }) {
+  if (!run) return null;
+  const { losses, normal } = run;
+  return (
+    <p className="text-small flex items-start gap-2 text-ink-2">
+      <Scale aria-hidden strokeWidth={1.8} className="mt-0.5 size-4 shrink-0" />
+      <span>
+        <span className="mono">{losses}</span> losses in a row.{" "}
+        {normal === null ? "Too few trades to say if that’s unusual." : losses <= normal ? <>Up to <span className="mono">{normal}</span> is normal in <span className="mono">50</span> trades at your win rate.</> : <>Longer than the <span className="mono">{normal}</span> to expect in <span className="mono">50</span> trades at your win rate.</>}
+      </span>
+    </p>
   );
 }

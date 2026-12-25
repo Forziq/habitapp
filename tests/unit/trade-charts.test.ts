@@ -215,7 +215,7 @@ describe("today's thread", () => {
 });
 
 const group = (key: string, trades: number, net: number, wins = Math.ceil(trades / 2)): StatGroup => ({
-  key, label: key, trades, net, wins, losses: trades - wins, breakevens: 0, winRate: wins / trades, expectancy: 0, avgWin: 0, avgLoss: 0, profitFactor: 1, avgR: null, rTrades: 0, pips: null, enough: trades >= 10,
+  key, label: key, trades, net, wins, losses: trades - wins, breakevens: 0, winRate: wins / trades, totalR: null, expectancy: 0, avgWin: 0, avgLoss: 0, profitFactor: 1, avgR: null, rTrades: 0, pips: null, enough: trades >= 10,
 });
 
 describe("breakdowns", () => {

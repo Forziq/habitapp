@@ -49,8 +49,8 @@ async function goToTrade(page: Page) {
 
 /** The wallet's trade that closed: amounts in SOL and euro, fees and every buy and sell. */
 async function goToSolana(page: Page) {
-  await listUntil(page, tradeRow(page, /^GIGACAT.*\+/));
-  await tradeRow(page, /^GIGACAT.*\+/).click();
+  await listUntil(page, tradeRow(page, /^GIGACAT.*Won/));
+  await tradeRow(page, /^GIGACAT.*Won/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
   await page.getByRole("region", { name: "Buys and sells" }).waitFor();
 }
@@ -109,6 +109,11 @@ const wrappedScreens: ScreenEntry[] = [
 ];
 
 const openBrokenRules = (page: Page) => openDialog(page, "What broken rules cost", click(page, "button", /^What broken rules cost/));
+
+async function showMoney(page: Page) {
+  await click(page, "button", "Show money")();
+  await page.getByRole("button", { name: "Hide money" }).waitFor();
+}
 
 /** One of the ways to look at where the result comes from. */
 const breakdown = (name: string) => async (page: Page) => {
@@ -360,6 +365,7 @@ export const screens: ScreenEntry[] = [
   { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
+  { id: "trading-money", path: "/track/trading", signedIn: true, open: showMoney },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading/solana", signedIn: true },
@@ -437,6 +443,7 @@ export const screens: ScreenEntry[] = [
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-trading", path: "/settings/trading", signedIn: true },
   { id: "settings-solana", path: "/settings/solana", signedIn: true },
   { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
@@ -500,6 +507,7 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: async (page) => { await openNews(page); await openDialog(page, "Filter the news", click(page, "button", "Filter")); } },
   { id: "trading-coach", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Review coach", click(page, "button", /^Review coach/)) },
+  { id: "trading-luck", path: "/track/trading?days=90", signedIn: true, open: (page) => openDialog(page, "Good trade or good luck", click(page, "button", /^Good trade or good luck/)) },
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
@@ -885,6 +893,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("What matters tomorrow?") },
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
+  { id: "trading-money", path: "/track/trading", signedIn: true, open: showMoney },
   { id: "trading-trade", path: "/track/trading", signedIn: true, open: goToTrade },
   { id: "trading-backtest", path: "/track/trading?kind=backtest", signedIn: true, open: goToBacktest },
   { id: "trading-solana", path: "/track/trading/solana", signedIn: true },
@@ -903,6 +912,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
   { id: "trading-position-size", path: "/track/trading", signedIn: true, open: sizePosition },
   { id: "trading-position-size-gold", path: "/track/trading", signedIn: true, open: sizeGold },
+  { id: "trading-luck", path: "/track/trading?days=90", signedIn: true, open: (page) => openDialog(page, "Good trade or good luck", click(page, "button", /^Good trade or good luck/)) },
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },
   { id: "trading-account", path: "/track/trading/lists", signedIn: true, open: (page) => openAccount(page, "Combine 50K") },
@@ -1039,6 +1049,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-notifications", path: "/settings/notifications", signedIn: true },
   { id: "settings-calendar", path: "/settings/calendar", signedIn: true },
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
+  { id: "settings-trading", path: "/settings/trading", signedIn: true },
   { id: "settings-solana", path: "/settings/solana", signedIn: true },
   { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },

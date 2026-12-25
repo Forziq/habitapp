@@ -49,6 +49,7 @@ import { DRAWDOWN_KINDS, PROP_STAGES } from "@/lib/prop-firm";
 import type { PracticeRules } from "@/lib/practice-rules";
 import type { StageStatus } from "@/lib/prop-engine";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
+import type { CalmSettings } from "@/lib/trading-calm";
 import { REVIEW_KINDS, type PlannedTask } from "@/lib/reviews";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
@@ -148,6 +149,20 @@ export const settings = sqliteTable("settings", {
   newsFilter: text("news_filter", { mode: "json" }).$type<NewsFilter>().notNull().default(DEFAULT_NEWS_FILTER),
   /** What the position size calculator remembers. */
   positionSizing: text("position_sizing", { mode: "json" }).$type<PositionSizing>().notNull().default(DEFAULT_POSITION_SIZING),
+  // How loud results are in the trading journal, a setting for each idea (lib/trading-calm.ts).
+  tradingNeutralColours: integer("trading_neutral_colours", { mode: "boolean" }).notNull().default(true),
+  tradingLead: text("trading_lead", { enum: ["rules", "r", "money"] }).notNull().default("rules"),
+  tradingWriteFirst: integer("trading_write_first", { mode: "boolean" }).notNull().default(true),
+  tradingCalendar: text("trading_calendar", { enum: ["rules", "result"] }).notNull().default("rules"),
+  tradingFoldTotals: text("trading_fold_totals", { enum: ["session", "always", "never"] }).notNull().default("session"),
+  tradingRateRange: integer("trading_rate_range", { mode: "boolean" }).notNull().default(true),
+  tradingRatesFrom: integer("trading_rates_from").$type<CalmSettings["tradingRatesFrom"]>().notNull().default(20),
+  tradingWithoutBest: integer("trading_without_best", { mode: "boolean" }).notNull().default(true),
+  tradingSizeDrift: integer("trading_size_drift").$type<CalmSettings["tradingSizeDrift"]>().notNull().default(50),
+  tradingLuck: integer("trading_luck", { mode: "boolean" }).notNull().default(true),
+  tradingLosingRuns: integer("trading_losing_runs", { mode: "boolean" }).notNull().default(true),
+  tradingPlannedLoss: integer("trading_planned_loss", { mode: "boolean" }).notNull().default(true),
+  tradingCompareLast: integer("trading_compare_last").$type<CalmSettings["tradingCompareLast"]>().notNull().default(20),
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
   nowTaskDate: text("now_task_date"),

@@ -239,7 +239,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
             <p className="text-small mt-1.5 text-ink-2">While it was open. This account’s rules look at open profit and loss.</p>
           </div>
         )}
-        {!values.exitAt && !values.exitPrice && <StopLine accountId={chosen?.practice ? chosen.id : null} instrument={values.instrument} direction={direction} entryPrice={prices.entryPrice} stopPrice={prices.stopPrice} size={typedPrice(values.size)} />}
+        {!values.exitAt && !values.exitPrice && <StopLine accountId={chosen?.practice ? chosen.id : null} market={{ source, kind, accountId: chosen?.id ?? null }} instrument={values.instrument} direction={direction} entryPrice={prices.entryPrice} stopPrice={prices.stopPrice} size={typedPrice(values.size)} />}
         {forex && <ForexLine prices={prices} size={values.size} currency={currency} typedPnl={values.pnl.trim() !== ""} />}
         <Field label="Setup" list="trade-setups" autoComplete="off" {...bind("setup")} />
         <datalist id="trade-setups">
@@ -258,6 +258,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
       </form>
       <PositionSizeSheet
         open={sizing}
+        kind={kind}
         accountId={chosen?.practice ? chosen.id : null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}

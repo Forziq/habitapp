@@ -190,7 +190,7 @@ export function ImportView({ mode, templates, accounts, imports }: Props) {
                           leading={<LevelTile direction={trade!.direction === "short" ? "short" : "long"} />}
                           title={<>{trade!.instrument} <span className="font-normal text-ink-2">{trade!.direction}</span></>}
                           subtitle={`${shortDate(at.date)} ${at.time} · size ${trade!.size} · fees ${trade!.fees}`}
-                          after={pnl !== null ? <Pnl minor={pnl} currency={currency} /> : <span className="text-ink-2">{trade!.exitAt ? "–" : "Open"}</span>}
+                          after={pnl !== null ? <Pnl always minor={pnl} currency={currency} /> : <span className="text-ink-2">{trade!.exitAt ? "–" : "Open"}</span>}
                         />
                       );
                     })}

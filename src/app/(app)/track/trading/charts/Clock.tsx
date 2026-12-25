@@ -1,21 +1,25 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { useCalm } from "@/components/Calm";
 import { instantParts } from "@/lib/dates";
 import { duration, EASE, motionLevel } from "@/lib/motion";
 import { clockChart, type ClockEvent, type ClockTrade } from "@/lib/trade-charts";
-import { formatPnl, shortR } from "@/lib/trading";
+import { formatPnl, OUTCOME_WORDS, shortR } from "@/lib/trading";
 import type { TradeRow } from "@/server/services/trading";
 import { AxisText, ChartLabel, ImpactBars } from "./marks";
 
-const clockTrade = (trade: TradeRow): ClockTrade => ({
+/** For a trade without a stop, so without an R. */
+const amountOf = (trade: TradeRow, hidden: boolean) => (trade.netMinor === null ? "no P&L" : hidden ? OUTCOME_WORDS[trade.outcome ?? "breakeven"] : formatPnl(trade.netMinor, trade.currency));
+
+const clockTrade = (trade: TradeRow, hidden: boolean): ClockTrade => ({
   id: trade.id,
   name: trade.instrument ?? "Trade",
   entry: trade.entryAt === null ? null : Date.parse(trade.entryAt),
   exit: trade.exitAt === null ? null : Date.parse(trade.exitAt),
   open: trade.open,
   r: trade.r,
-  amount: trade.netMinor === null ? "no P&L" : formatPnl(trade.netMinor, trade.currency),
+  amount: amountOf(trade, hidden),
   outcome: trade.outcome,
 });
 
@@ -45,13 +49,13 @@ export function Clock(props: Props) {
   );
 }
 
-function sentence({ trades, maxTrades, now }: Props, from: number, to: number, over: number): string {
+function sentence({ trades, maxTrades, now }: Props, hidden: boolean, from: number, to: number, over: number): string {
   const each = trades
     .filter((trade) => trade.entryTime)
     .map((trade) => {
       const name = trade.instrument ?? "Trade";
       if (trade.open) return `${name} ${trade.entryTime} to now, still open, no result yet`;
-      const result = trade.r === null ? `${trade.netMinor === null ? "no P&L" : formatPnl(trade.netMinor, trade.currency)}, no stop` : shortR(trade.r);
+      const result = trade.r === null ? `${amountOf(trade, hidden)}, no stop` : shortR(trade.r);
       return `${name} ${trade.entryTime}${trade.exitTime ? ` to ${trade.exitTime}` : ""}, ${result}`;
     });
   const limit = maxTrades === null ? "No maximum set" : over > 0 ? `${over} over the maximum of ${maxTrades}` : now === null ? null : `${maxTrades - trades.length} left of ${maxTrades}`;
@@ -60,8 +64,9 @@ function sentence({ trades, maxTrades, now }: Props, from: number, to: number, o
 
 function Drawing({ trades, news, maxTrades, now, width, height, withResults, className }: Props & { width: number; height: number; withResults?: boolean; className: string }) {
   const svg = useRef<SVGSVGElement>(null);
+  const { hidden } = useCalm();
   // Oldest first: the ones past the maximum are the last ones taken.
-  const chart = clockChart({ trades: trades.map(clockTrade), news, maxTrades, now, width, height, withResults });
+  const chart = clockChart({ trades: trades.map((trade) => clockTrade(trade, hidden)), news, maxTrades, now, width, height, withResults });
   const { zero, floor, bars, left } = chart;
   const right = width - 14;
 
@@ -78,7 +83,7 @@ function Drawing({ trades, news, maxTrades, now, width, height, withResults, cla
   }, [trades]);
 
   return (
-    <svg ref={svg} role="img" aria-label={sentence({ trades, news, maxTrades, now }, chart.from, chart.to, chart.over)} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
+    <svg ref={svg} role="img" aria-label={sentence({ trades, news, maxTrades, now }, hidden, chart.from, chart.to, chart.over)} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
       {chart.now !== null && <rect width={chart.now} height={floor} className="fill-side" opacity={0.1} />}
       {chart.levels.map(({ r, y }) => (
         <g key={r}>

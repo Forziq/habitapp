@@ -4,6 +4,7 @@ import { Check, CircleAlert, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { useCalm } from "@/components/Calm";
 import { Sheet } from "@/components/Sheet";
 import { journalPath, KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, SOL_CURRENCY, formatPnl, tradeName } from "@/lib/trading";
 import { RULE_LABELS, shortMoney } from "@/lib/prop-firm";
@@ -22,7 +23,8 @@ type Props = { trading: TradingToday; /** Futures and forex are in use: without 
 export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: Props) {
   const { session, planDone, net, openPlans, solana } = trading;
   const count = session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : session.trades > 0 ? `${session.trades} ${session.trades === 1 ? "trade" : "trades"}` : null;
-  const result = net.map((one) => `${formatPnl(one.netMinor, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
+  const { hidden } = useCalm();
+  const result = hidden ? [] : net.map((one) => `${formatPnl(one.netMinor, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
   const Icon = planDone ? Check : CircleAlert;
   return (
     <section aria-label="Trading" className="flex flex-col gap-2">
@@ -67,13 +69,14 @@ export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: 
 
 /** Today's Solana trades, apart from the rest. */
 function SolanaLine({ solana: { trades, netMinor } }: { solana: NonNullable<TradingToday["solana"]> }) {
+  const { hidden } = useCalm();
   return (
     <Link href={journalPath("solana")} className="row pressable flex min-h-14 items-center gap-3 rounded-[14px] px-3.5 py-2">
       <span className="min-w-0 flex-1">
         <span className="block text-[0.9375rem] font-medium">Solana</span>
         <span className="text-small block text-ink-2"><span className="mono">{trades}</span> {trades === 1 ? "trade" : "trades"} today</span>
       </span>
-      <Pnl minor={netMinor} currency={SOL_CURRENCY} className="text-lg" />
+      {!hidden && <Pnl minor={netMinor} currency={SOL_CURRENCY} className="text-lg" />}
       <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
     </Link>
   );

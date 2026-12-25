@@ -1,10 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCalm } from "@/components/Calm";
 import { dayMonth, instantParts } from "@/lib/dates";
 import { duration, EASE, motionLevel } from "@/lib/motion";
 import { dayThread, threadOpening, tradeThread, type BeadKind } from "@/lib/trade-charts";
-import { solFigure, type CurvePoint } from "@/lib/trading";
+import { OUTCOME_WORDS, solFigure, type CurvePoint } from "@/lib/trading";
 import type { TradeRow } from "@/server/services/trading";
 import { AxisText, BeadKey, BeadShape } from "./marks";
 
@@ -12,15 +13,15 @@ const dayOf = (at: number) => dayMonth(instantParts(new Date(at).toISOString()).
 const SOL = 1e9;
 
 /** The net as a thread, a bead for each trade: bigger is more SOL in. Open trades hang off its end and are never counted. */
-export function NetThread({ curve, open }: { curve: CurvePoint[]; open: number }) {
+export function NetThread({ curve, open, bare }: { curve: CurvePoint[]; open: number; /** The shape without its amounts. */ bare?: boolean }) {
   const points = curve.map((point) => ({ ...point, total: point.total / SOL, net: point.net / SOL }));
   const phone = tradeThread({ points, open, width: 362, height: 172 });
   const desk = tradeThread({ points, open, width: 1094, height: 350 });
   const kinds = new Set<BeadKind>([...desk.beads.map((bead) => bead.kind), ...(open > 0 ? (["open"] as const) : [])]);
   return (
     <>
-      <NetDrawing curve={curve} thread={phone} open={open} width={362} height={172} className="desk:hidden" />
-      <NetDrawing curve={curve} thread={desk} open={open} width={1094} height={350} className="max-desk:hidden" />
+      <NetDrawing bare={bare} curve={curve} thread={phone} open={open} width={362} height={172} className="desk:hidden" />
+      <NetDrawing bare={bare} curve={curve} thread={desk} open={open} width={1094} height={350} className="max-desk:hidden" />
       <div className="px-5 desk:-mt-7 desk:pb-3.5 desk:pl-0">
         <BeadKey kinds={kinds} each={phone.each} className="mt-2 desk:hidden" />
         <BeadKey kinds={kinds} each={desk.each} className="justify-center max-desk:hidden" />
@@ -29,7 +30,7 @@ export function NetThread({ curve, open }: { curve: CurvePoint[]; open: number }
   );
 }
 
-function NetDrawing({ curve, thread, open, width, height, className }: { curve: CurvePoint[]; thread: ReturnType<typeof tradeThread>; open: number; width: number; height: number; className: string }) {
+function NetDrawing({ bare, curve, thread, open, width, height, className }: { bare?: boolean; curve: CurvePoint[]; thread: ReturnType<typeof tradeThread>; open: number; width: number; height: number; className: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const known = useRef(curve.length);
   const last = curve[curve.length - 1];
@@ -62,7 +63,7 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
   }, [curve.length, thread]);
 
   const label = [
-    `Net over ${curve.length} trades, ${thread.each === 1 ? "each a bead" : `${thread.each} to a bead`}, ending at ${solFigure(last?.total ?? 0)} SOL`,
+    `Net over ${curve.length} trades, ${thread.each === 1 ? "each a bead" : `${thread.each} to a bead`}${bare ? "" : `, ending at ${solFigure(last?.total ?? 0)} SOL`}`,
     open > 0 && `${open} still open, not counted`,
   ].filter(Boolean).join(". ");
   return (
@@ -70,7 +71,7 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
       {thread.ticks.map(({ value, y }) => (
         <g key={value}>
           <path d={`M0 ${y}H${width}`} strokeWidth={value === 0 ? 1.5 : 1} className="stroke-line" />
-          <AxisText x={width - 14} y={y - 5}>{String(value).replace("-", "−")}</AxisText>
+          {(!bare || value === 0) && <AxisText x={width - 14} y={y - 5}>{String(value).replace("-", "−")}</AxisText>}
         </g>
       ))}
       <path d={thread.path} pathLength={1} fill="none" strokeWidth={1.8} strokeOpacity={0.75} className="thread-draw stroke-side" />
@@ -79,7 +80,7 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
         const [first, end] = [curve[bead.from], curve[bead.to]];
         return (
           <g key={i} data-bead style={turn(i + 1)} className="bead">
-            <title>{thread.each === 1 ? `${dayOf(first.at)}, ${first.name}: ${solFigure(first.net)}, ${solFigure(first.total)} in all` : `${bead.to - bead.from + 1} trades to ${dayOf(end.at)}: ${solFigure(end.total)} in all`}</title>
+            <title>{bare ? (thread.each === 1 ? `${dayOf(first.at)}, ${first.name}` : `${bead.to - bead.from + 1} trades to ${dayOf(end.at)}`) : thread.each === 1 ? `${dayOf(first.at)}, ${first.name}: ${solFigure(first.net)}, ${solFigure(first.total)} in all` : `${bead.to - bead.from + 1} trades to ${dayOf(end.at)}: ${solFigure(end.total)} in all`}</title>
             <BeadShape {...bead} />
           </g>
         );
@@ -95,9 +96,10 @@ function NetDrawing({ curve, thread, open, width, height, className }: { curve: 
 /** One day's trades in a row, with how long each was held under it and dashed beads for the ones that are left. */
 export function DayThreadChart({ trades, maxTrades, past }: { /** Oldest first. */ trades: TradeRow[]; maxTrades: number | null; /** The day is over: nothing is left. */ past?: boolean }) {
   const all = trades.map((trade) => ({ id: trade.id, name: trade.instrument ?? "Token", outcome: trade.outcome, open: trade.open, solIn: trade.onChain?.solIn ?? null, holdSeconds: trade.onChain?.holdSeconds ?? null }));
+  const { hidden } = useCalm();
   const limit = past && maxTrades !== null && trades.length <= maxTrades ? null : maxTrades;
   const label = [
-    `${past ? "The day" : "Today"}: ${trades.map((trade) => `${trade.instrument ?? "Token"} ${trade.open ? "still open" : trade.netMinor === null ? "no result" : solFigure(trade.netMinor)}`).join("; ") || "no trades"}`,
+    `${past ? "The day" : "Today"}: ${trades.map((trade) => `${trade.instrument ?? "Token"} ${trade.open ? "still open" : trade.netMinor === null ? "no result" : hidden ? OUTCOME_WORDS[trade.outcome ?? "breakeven"] : solFigure(trade.netMinor)}`).join("; ") || "no trades"}`,
     limit === null ? null : trades.length > limit ? `${trades.length - limit} over the maximum of ${limit}` : `${limit - trades.length} left of ${limit}`,
   ].filter(Boolean).join(". ");
   return (

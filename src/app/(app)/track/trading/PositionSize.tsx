@@ -9,7 +9,7 @@ import { useToast } from "@/components/Toast";
 import { shortDate } from "@/lib/dates";
 import { typedPrice } from "@/lib/forex";
 import { ACCOUNT_CURRENCIES, dailyRate, DEFAULT_POSITION_SIZING, isGold, parseSized, positionSize, PROBLEMS, sideOf, type PositionSizing, type Size } from "@/lib/position-size";
-import type { Direction } from "@/lib/trading";
+import type { Direction, TradeKind } from "@/lib/trading";
 import { updateSettings } from "@/server/actions/settings";
 import { startSizing } from "@/server/actions/trading";
 import { StopLine } from "./StopLine";
@@ -27,6 +27,8 @@ type Props = {
   onUse: (sized: SizedTrade) => void;
   /** The practice account the trade would go to. */
   accountId?: number | null;
+  /** What the trade is: live and paper sizes are told apart. */
+  kind: TradeKind;
 };
 
 const money = (amount: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount);
@@ -37,7 +39,7 @@ export function PositionSizeSheet(props: Props) {
   return <Calculator key={useOpenKey(props.open)} {...props} />;
 }
 
-function Calculator({ open, onClose, from, onUse, accountId = null }: Props) {
+function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Props) {
   const toast = useToast();
   const [start, setStart] = useState<SizingStart | null>(null);
   const loading = useRef<Promise<SizingStart | null>>(null);
@@ -143,7 +145,7 @@ function Calculator({ open, onClose, from, onUse, accountId = null }: Props) {
             {size ? <Result size={size} currency={currency} gold={gold} /> : "problem" in result && <p className="text-sm text-ink-2">{PROBLEMS[result.problem]}</p>}
           </div>
         </div>
-        {open && prices && lots && <StopLine accountId={accountId} instrument={values.instrument} direction={sideOf(entry, stop)} entryPrice={entry} stopPrice={stop} size={lots} />}
+        {open && prices && lots && <StopLine accountId={accountId} market={{ source: "forex", kind, accountId }} instrument={values.instrument} direction={sideOf(entry, stop)} entryPrice={entry} stopPrice={stop} size={lots} />}
         <div className={gold ? "grid grid-cols-2 gap-3" : ""}>
           <Field label="Instrument" strong placeholder="EURUSD or XAUUSD" autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
           {gold && <Field label="Ounces in a lot" {...decimal} {...bind("ounces")} />}

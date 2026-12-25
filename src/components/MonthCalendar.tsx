@@ -9,8 +9,12 @@ import { addDays, startOfWeek, type WeekStart } from "@/lib/day";
 import { addMonths, monthRange } from "@/lib/money";
 
 const TONES = {
-  up: "bg-ok-soft",
-  down: "bg-danger-soft",
+  /** What the trades of a day came to. */
+  up: "bg-up-soft",
+  down: "bg-down-soft border-down-edge!",
+  /** How they were taken. */
+  kept: "bg-ok-soft",
+  broken: "bg-warn-soft",
   /** From a little to the most of the month. */
   1: "bg-ink/18 text-ink",
   2: "bg-ink/38 text-ink",
@@ -19,6 +23,8 @@ const TONES = {
   /** Still to come. */
   planned: "border-dashed! border-ink-3!",
 };
+
+const MARKS: Record<string, string> = { up: "text-up-text", down: "text-down", kept: "text-ok-text", broken: "text-warn" };
 
 export type DayCell = {
   tone?: keyof typeof TONES;
@@ -76,7 +82,7 @@ export function MonthCalendar({ month, today, weekStart, title, note, cell, sele
                   } ${tone === undefined ? "" : TONES[tone]} ${date === today ? "border-accent" : "border-transparent"} ${chosen ? "outline-2 -outline-offset-1 outline-accent" : ""}`}
                 >
                   {Number(date.slice(8))}
-                  <span className={`flex min-h-3.5 items-center font-medium tracking-[-0.04em] ${tone === "up" ? "text-ok-text" : tone === "down" ? "text-danger" : ""}`}>{mark}</span>
+                  <span className={`flex min-h-3.5 items-center font-medium tracking-[-0.04em] ${MARKS[tone ?? ""] ?? ""}`}>{mark}</span>
                 </span>
               </button>
             );

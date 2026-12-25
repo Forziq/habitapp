@@ -1,10 +1,11 @@
 "use client";
 
-import { CalendarDays, ChartCandlestick, Coffee, List, NotebookPen, Sparkles } from "lucide-react";
+import { CalendarDays, ChartCandlestick, Check, CircleDashed, Coffee, List, NotebookPen, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
+import { useCalm } from "@/components/Calm";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -12,7 +13,8 @@ import { MonthCalendar } from "@/components/MonthCalendar";
 import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { monthName } from "@/lib/dates";
-import { dayPath, formatPnl, NO_TRADE_LABELS, shortPnl, type TradingSide } from "@/lib/trading";
+import { dayPath, formatPnl, NO_TRADE_LABELS, shortPnl, shortR, type TradingSide } from "@/lib/trading";
+import { dayRules, dayRulesWords, type DayRules } from "@/lib/trading-calm";
 import type { WeekStart } from "@/lib/day";
 import type { DayView } from "@/server/services/trading-days";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
@@ -37,10 +39,16 @@ function resultsOf(trades: DayView["trades"], currency: string | null) {
   return [...sums.filter((sum) => sum.currency === currency), ...sums.filter((sum) => sum.currency !== currency)];
 }
 
+const RULE_MARKS: Record<DayRules["verdict"], ReactNode> = {
+  kept: <Check strokeWidth={2.6} className="size-3.5" />,
+  broken: <X strokeWidth={2.6} className="size-3.5" />,
+  unchecked: <CircleDashed className="size-3.5" />,
+};
+
 /** How many of a day's trades the panel lists: the rest are on the day's page. */
 const LISTED = { phone: 3, desk: 7 };
 
-/** The month's days, green or red with what each came to, and the one that's picked beside them. Or all of them as a list. */
+/** The month's days, each with how it went by the rules or what it came to, and the one that's picked beside them. Or all of them as a list. */
 export function Days({ currency, month, weekStart, onMonth, whole, ...list }: ListProps & { /** Of the stats: its amounts come first. */ currency: string | null; month: string; weekStart: WeekStart; onMonth: (month: string) => void; /** Today with every trade, for its wrap-up. */ whole: DayView }) {
   const { today, days } = list;
   const [asList, setAsList] = useState(false);
@@ -52,6 +60,10 @@ export function Days({ currency, month, weekStart, onMonth, whole, ...list }: Li
   const sums = resultsOf(days.flatMap((day) => day.trades), currency);
   const traded = days.flatMap((day) => resultsOf(day.trades, currency).slice(0, 1));
   const up = traded.filter((net) => net.minor > 0).length;
+  const { calm, hidden } = useCalm();
+  const byRules = calm.calendar === "rules";
+  const judged = days.flatMap((day) => dayRules(day.trades, day.session.maxTrades) ?? []).filter(({ verdict }) => verdict !== "unchecked");
+  const keptDays = judged.filter(({ verdict }) => verdict === "kept").length;
   const Icon = asList ? CalendarDays : List;
 
   return (
@@ -71,8 +83,8 @@ export function Days({ currency, month, weekStart, onMonth, whole, ...list }: Li
           weekStart={weekStart}
           title={monthName(month, today)}
           note={
-            traded.length === 0 ? "No results yet" : (
-              <>{sums.map((sum) => <span key={sum.currency}><Pnl short {...sum} /> · </span>)}<span className="mono">{up}</span> of <span className="mono">{traded.length}</span> {traded.length === 1 ? "day" : "days"} up</>
+            byRules ? (judged.length === 0 ? "No rules checked yet" : <><span className="mono">{keptDays}</span> of <span className="mono">{judged.length}</span> {judged.length === 1 ? "day" : "days"} kept the rules</>) : traded.length === 0 ? "No results yet" : (
+              <>{!hidden && sums.map((sum) => <span key={sum.currency}><Pnl short {...sum} /> · </span>)}<span className="mono">{up}</span> of <span className="mono">{traded.length}</span> {traded.length === 1 ? "day" : "days"} up</>
             )
           }
           selected={selected}
@@ -82,6 +94,12 @@ export function Days({ currency, month, weekStart, onMonth, whole, ...list }: Li
             const day = byDate.get(date);
             const [net] = resultsOf(day?.trades ?? [], currency);
             const count = day?.trades.length ?? 0;
+            const rules = byRules && day ? dayRules(day.trades, day.session.maxTrades) : null;
+            if (rules) return { tone: rules.verdict === "unchecked" ? undefined : rules.verdict, mark: RULE_MARKS[rules.verdict], says: `${count} ${count === 1 ? "trade" : "trades"}, ${dayRulesWords(rules).toLowerCase()}` };
+            if (net && hidden) {
+              const { r } = netOf(day!.trades);
+              return { tone: net.minor > 0 ? "up" : net.minor < 0 ? "down" : undefined, mark: r === null ? `${count}×` : shortR(r), says: `${r === null ? (net.minor > 0 ? "Up" : net.minor < 0 ? "Down" : "Even") : shortR(r)}, ${count} ${count === 1 ? "trade" : "trades"}` };
+            }
             if (net) return { tone: net.minor > 0 ? "up" : net.minor < 0 ? "down" : undefined, mark: shortPnl(net.minor, net.currency), says: `${formatPnl(net.minor, net.currency)}, ${count} ${count === 1 ? "trade" : "trades"}` };
             const reason = day?.wrapUp?.noTradesReason;
             if (count === 0 && reason) return { mark: <Coffee className="size-3.5" />, says: `No trades: ${NO_TRADE_LABELS[reason].toLowerCase()}` };
@@ -102,7 +120,7 @@ export function Days({ currency, month, weekStart, onMonth, whole, ...list }: Li
 function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date: string; day: DayView | undefined; today: string; whole: DayView }) {
   const trades = day?.trades ?? [];
   const plans = day?.plans ?? [];
-  const [net] = netOf(trades).sums;
+  const { sums: [net], r } = netOf(trades);
   const isToday = date === today;
   const wrapUp = day?.wrapUp;
   const href = dayPath(side, date);
@@ -111,7 +129,7 @@ function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date:
     <section aria-label={dayTitle(date, today)} className="min-w-0 border-t border-line py-2 desk:border-l desk:border-t-0">
       <div className="flex items-center justify-between gap-3 px-4">
         <h3 className="font-semibold"><DayLink side={side} date={date} today={today} /></h3>
-        {net && <Pnl short {...net} />}
+        {net && <Pnl short {...net} r={r} sum />}
       </div>
       <ul aria-label={dayTitle(date, today)}>
         {plans.map((plan) => <PlanListRow key={`plan-${plan.id}`} plan={plan} />)}
@@ -183,14 +201,14 @@ function DayGroup({ day, today }: { day: DayView; today: string }) {
   const href = dayPath(side, date);
   const title = dayTitle(date, today);
   const above = date === today;
-  const [net] = netOf(trades).sums;
+  const { sums: [net], r } = netOf(trades);
   const line = (words: string) => <span className="line-clamp-2">{words}</span>;
   const wrapped = wrapUp && !wrapUp.noTradesReason && (wrapUp.comment || (wrapUp.screenshots.length > 0 ? "Screenshots" : null));
   return (
     <Section
       label={title}
       title={<DayLink side={side} date={date} today={today} />}
-      aside={net && <Pnl short {...net} className="text-sm" />}
+      aside={net && <Pnl short {...net} r={r} sum className="text-sm" />}
     >
       <ListGroup label={title}>
         {!above && (session.plan || session.bias || session.mood) && <ListRow href={href} chevron={false} leading={<Mark Icon={NotebookPen} />} title={line(session.plan ?? "Session")} subtitle={sessionLine(session) || undefined} />}

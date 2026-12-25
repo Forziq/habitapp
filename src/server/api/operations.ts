@@ -12,7 +12,8 @@ import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine, TRADING_SIDES } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, SOL_CURRENCY, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine, TRADING_SIDES } from "@/lib/trading";
+import { netWithoutBest, winRange, type FormSpan } from "@/lib/trading-calm";
 import { POSITION_STATUSES } from "@/lib/positions/types";
 import { VENUES } from "@/lib/solana/parser/types";
 import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
@@ -83,6 +84,7 @@ import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
+import { getRecentForm } from "@/server/services/trading-form";
 import { daySide, type Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 import { getWrapped } from "@/server/services/wrapped";
@@ -631,6 +633,7 @@ const tradeRow = z.object({
   pips: z.number().nullable().describe("Forex pairs only."),
   outcome: z.enum(["win", "loss", "breakeven"]).nullable(),
   setup: z.string().nullable(),
+  rules: z.enum(["kept", "broken"]).nullable().describe("What the rules marked on it say. null: none was marked."),
   screenshots: z.number().int(),
   reviewed: z.boolean().describe("Claude has reviewed it."),
   reviewQueued: z.boolean(),
@@ -800,6 +803,13 @@ function apiLine({ trades, wins, losses, breakevens, winRate, net, expectancy, a
   };
 }
 const apiGroups = (groups: StatGroup[], currency: string) => groups.map((g) => ({ ...apiLine(g, currency), label: g.label, enough: g.enough }));
+
+const formSpan = z.object({
+  avgR: z.number().nullable(),
+  average: moneyText.describe("Mean net P&L per trade."),
+  winRate: z.number().nullable(),
+  rules: z.object({ kept: z.number().int(), marked: z.number().int() }).describe("Trades that kept every marked rule, of those with one marked."),
+});
 
 const importRow = z.object({
   row: z.number().int().describe("As in a spreadsheet: the header is row 1."),
@@ -3017,6 +3027,15 @@ export const operations: Operation[] = [
       byMood: z.array(statGroup),
       byRules: z.array(statGroup).describe("Trades where every marked rule was kept, against those where one was broken. Trades without a marked rule are in neither."),
       brokenRules: z.array(z.object({ name: z.string(), trades: z.number().int() })).describe("How often each rule was broken."),
+      winRange: z.object({ low: z.number(), high: z.number() }).nullable().describe("Where the win rate is likely to be, 0 to 1 (95%). Give this and not the bare rate: with few trades it's wide."),
+      withoutBest: z.object({ trade: z.string(), best: moneyText, rest: moneyText }).nullable().describe("The best trade, and the net without it."),
+      recent: z
+        .object({
+          losingRun: z.object({ losses: z.number().int(), normal: z.number().int().nullable().describe("The run to expect in 50 trades at this win rate. null: too few trades to say.") }).nullable(),
+          compare: z.object({ size: z.number().int(), trades: z.number().int(), last: formSpan.nullable(), before: formSpan.nullable() }).nullable().describe("The last so many trades against as many before. null inside: not enough trades yet."),
+          biggerThanUsual: z.array(z.object({ tradeId: id, times: z.number(), after: z.enum(["win", "loss"]).nullable() })).describe("Trades that risked more than usual, and how the trade before each ended."),
+        })
+        .describe("Of every trade of this kind and side, not only the range. A part is null or empty when Egor switched it off in Settings → Trading."),
       solana: z
         .object({
           eurNet: euroText,
@@ -3033,6 +3052,10 @@ export const operations: Operation[] = [
       // Without trades there's no currency, and every amount is nothing.
       const currency = range.currency ?? "USD";
       const groups = (list: StatGroup[]) => apiGroups(list, currency);
+      const best = netWithoutBest(stats.curve);
+      const recent = getRecentForm({ side: currency === SOL_CURRENCY ? "solana" : "futures_forex", kind: range.kind ?? "live", currency: range.currency });
+      const { compare } = recent;
+      const spanText = ({ average, ...one }: FormSpan) => ({ ...one, average: minorToDecimal(average, currency) });
       return {
         ...range,
         open: stats.open,
@@ -3044,6 +3067,9 @@ export const operations: Operation[] = [
         byMood: groups(stats.byMood),
         byRules: groups(stats.byRules),
         brokenRules: stats.brokenRules,
+        winRange: winRange(stats.overall.wins, stats.overall.losses),
+        withoutBest: best && { trade: best.name, best: minorToDecimal(best.best, currency), rest: minorToDecimal(best.rest, currency) },
+        recent: { losingRun: recent.run, compare: compare && { ...compare, last: compare.last && spanText(compare.last), before: compare.before && spanText(compare.before) }, biggerThanUsual: Object.entries(recent.sizes).map(([tradeId, note]) => ({ tradeId: Number(tradeId), ...note })) },
         solana: solana && { eurNet: solana.eurNet, otherFees: solana.otherFees, byHold: groups(solana.byHold), byAge: groups(solana.byAge), byVenue: groups(solana.byVenue) },
       };
     },

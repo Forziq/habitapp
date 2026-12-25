@@ -3,6 +3,7 @@
 import type { JobRef } from "@/lib/ai";
 import { practiceRules, type PracticeRules } from "@/lib/practice-rules";
 import type { TradingSide } from "@/lib/trading";
+import type { SizeNote } from "@/lib/trading-calm";
 import { removeImage } from "@/server/media";
 import { uploadUrl } from "@/server/media-links";
 import { reportError } from "@/server/report-error";
@@ -14,6 +15,7 @@ import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
+import * as form from "@/server/services/trading-form";
 import type { NewImage } from "@/server/services/trading-shared";
 import * as aiQueue from "@/server/services/ai-queue";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
@@ -134,6 +136,11 @@ export async function removeFirmRules(accountId: number, removed: boolean): Prom
 /** What a trade being written would do to its practice account. Null for any other account. */
 export async function checkTrade(input: Parameters<typeof practice.checkTrade>[0]): Promise<ActionResult<practice.TradeCheck | null>> {
   return askService(() => practice.checkTrade(input));
+}
+
+/** Whether a trade risks more than usual, before it's taken. */
+export async function checkSize(input: Parameters<typeof form.checkSize>[0]): Promise<ActionResult<SizeNote | null>> {
+  return askService(() => form.checkSize(input));
 }
 
 export async function savePracticeRules(id: number, rules: PracticeRules, thisAttempt: boolean): Promise<ActionResult> {

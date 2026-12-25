@@ -185,7 +185,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
             {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}
           </Field>
         )}
-        {!isMissedPlan(status) && status !== "filled" && <StopLine accountId={chosen?.practice ? chosen.id : null} instrument={values.instrument} direction={direction} entryPrice={typedPrice(values.entryPrice)} stopPrice={typedPrice(values.stopPrice)} size={typedPrice(values.size)} />}
+        {!isMissedPlan(status) && status !== "filled" && <StopLine accountId={chosen?.practice ? chosen.id : null} market={{ source, kind, accountId: chosen?.id ?? null }} instrument={values.instrument} direction={direction} entryPrice={typedPrice(values.entryPrice)} stopPrice={typedPrice(values.stopPrice)} size={typedPrice(values.size)} />}
         <datalist id="plan-setups">
           {lists.setups.map((setup) => (
             <option key={setup.id} value={setup.name} />
@@ -212,6 +212,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
       </form>
       <PositionSizeSheet
         open={sizing}
+        kind={kind}
         accountId={chosen?.practice ? chosen.id : null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}

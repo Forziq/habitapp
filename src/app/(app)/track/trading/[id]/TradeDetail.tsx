@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
+import { MoneyToggle, useCalm } from "@/components/Calm";
 import { Card } from "@/components/Card";
 import { chipClass } from "@/components/Chip";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
@@ -19,6 +20,7 @@ import { useToast } from "@/components/Toast";
 import { capitalise, fullDate, longDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import { DETAIL_LABELS, formatR, journalPath, KIND_LABELS, SIDE_LABELS, sideOf, tradeName, type RuleResult } from "@/lib/trading";
+import { isPlannedLoss, rulesKept, type SizeNote } from "@/lib/trading-calm";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
@@ -31,10 +33,10 @@ import { PlanFacts, PlanWords } from "../PlanFacts";
 import { HeldThrough, PlanBadge, NOT_COUNTED } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
 import { Fills, OldReflection, SolanaNumbers, SolanaRates, SolanaResult } from "../Solana";
-import { Fact, NetFigure } from "../shared";
+import { Fact, NetFigure, SizeLine } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
-type Props = { today: string; now: number; trade: TradeView; lists: TradingLists; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
+type Props = { today: string; now: number; trade: TradeView; /** It risked more than usual. */ sizeNote: SizeNote | null; lists: TradingLists; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
 
 /** What was saved on the plan and on the trade together, in the order it was added. */
 function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & { fromPlan?: boolean })[] {
@@ -42,7 +44,9 @@ function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & {
 }
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
-export function TradeDetail({ today, now, trade, lists, linked }: Props) {
+export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Props) {
+  const { calm, hidden } = useCalm();
+  const planned = calm.plannedLoss && isPlannedLoss({ ...trade, rules: rulesKept(trade.rules.length === 0 ? null : trade.rules.filter(({ result }) => result === "broken").map(({ name }) => name)) });
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -143,17 +147,20 @@ export function TradeDetail({ today, now, trade, lists, linked }: Props) {
               {trade.netMinor === null ? (
                 <p className="text-[2.25rem] font-semibold leading-tight tracking-[-0.02em]">{open ? "Still open" : "No P&L"}</p>
               ) : (
-                <NetFigure minor={trade.netMinor} currency={trade.currency} className="leading-none!" />
+                <NetFigure minor={trade.netMinor} currency={trade.currency} r={trade.r} className={`leading-none! ${planned ? "text-ink!" : ""}`} />
               )}
               <p className="mt-2 flex flex-wrap gap-x-1.5 text-sm text-ink-2">
                 {[
-                  trade.r !== null && <span key="r" className="mono">{formatR(trade.r)}</span>,
+                  trade.r !== null && !(hidden && trade.netMinor !== null) && <span key="r" className="mono">{formatR(trade.r)}</span>,
                   trade.pips?.result != null && <span key="pips" className="mono">{formatPips(trade.pips.result)}</span>,
-                  trade.netMinor !== null && <span key="fees">after <span className="mono">{trade.fees} {trade.currency}</span> fees</span>,
+                  trade.netMinor !== null && !hidden && <span key="fees">after <span className="mono">{trade.fees} {trade.currency}</span> fees</span>,
                 ].filter(Boolean).flatMap((part, i) => (i === 0 ? [part] : [<span key={`dot-${i}`}>·</span>, part]))}
               </p>
             </div>
           )}
+          {planned && <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2"><Badge>Planned loss</Badge>Kept the rules and the stop</p>}
+          {sizeNote && <SizeLine note={sizeNote} />}
+          {trade.netMinor !== null && <MoneyToggle className="-my-2 -ml-3.5 self-start" />}
           {trade.heldNews.length > 0 && <div><HeldThrough news={trade.heldNews} /></div>}
           {read("pnl") && <span><Badge tone="accent">From screenshot</Badge></span>}
           {trade.pnlAuto && <p className="text-small text-ink-2">Worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}

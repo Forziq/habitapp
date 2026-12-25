@@ -1,4 +1,4 @@
-import { Activity, Bell, Calendar, Database, KeyRound, Palette, Plug, Sparkles, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Calendar, ChartCandlestick, Database, KeyRound, Palette, Plug, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,6 +8,8 @@ import type { SettingsView as SettingsData } from "@/server/queries";
 import { GeneralSection } from "./GeneralSection";
 import { RowIcon } from "./ui";
 
+/** What the trading pages show first. */
+const LEADS = { rules: "Rules first", r: "R first", money: "Money first" };
 const THEMES = { system: "Device", light: "Light", dark: "Dark" };
 
 /** One page of groups, each row saying its current value. On desktop it is the General pane and the nav beside it opens the rest. */
@@ -30,6 +32,7 @@ export function SettingsView({ now, demo, settings, passkeys, notifications, cal
           {row("/settings/notifications", Bell, "Notifications", notifications.devices.length === 0 || kinds === 0 ? "Off" : "On")}
           {row("/settings/calendar", Calendar, "Calendars", calendars.length || "None")}
           {row("/settings/ai", Sparkles, "AI", ai.on ? "On" : ai.queued > 0 ? `${ai.queued} queued` : "")}
+          {row("/settings/trading", ChartCandlestick, "Trading", LEADS[settings.tradingLead])}
           {row("/settings/solana", Wallet, "Solana wallet", solana ? "On" : "None")}
         </ListGroup>
       </Section>

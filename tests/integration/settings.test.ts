@@ -1,5 +1,6 @@
 import { DEFAULT_NEWS_FILTER } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING } from "@/lib/position-size";
+import { DEFAULT_CALM_SETTINGS } from "@/lib/trading-calm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, settings, users } from "@/db/schema";
@@ -43,6 +44,7 @@ describe("settings through the API", () => {
       tradingSide: "futures_forex",
       newsFilter: DEFAULT_NEWS_FILTER,
       positionSizing: DEFAULT_POSITION_SIZING,
+      ...DEFAULT_CALM_SETTINGS,
       sleepWakeDefault: "09:00",
       sleepFallAsleepMin: 15,
       sleepAllowanceMin: 10,

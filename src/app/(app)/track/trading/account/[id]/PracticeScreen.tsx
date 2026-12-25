@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
+import { MoneyToggle } from "@/components/Calm";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { ListGroup } from "@/components/ListGroup";
@@ -85,7 +86,7 @@ export function PracticeScreen({ practice: { account, history }, trades, lists, 
         </div>
         <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
           {status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={charted(account)} days={status.days} /></div></Section>}
-          <Section label="Latest trades">
+          <Section label="Latest trades" aside={trades.length > 0 && <MoneyToggle className="on-field -my-3 -mr-3" />}>
             {trades.length > 0 ? (
               <ListGroup label="Latest trades">{trades.map((trade) => <TradeListRow key={trade.id} trade={trade} showDay hideKind />)}</ListGroup>
             ) : (
