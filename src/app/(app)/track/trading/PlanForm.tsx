@@ -29,6 +29,7 @@ import {
 import { createPlan, updatePlan } from "@/server/actions/trading";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradingLists } from "@/server/services/trading";
+import { InstrumentField, keepInstrument, usualSource } from "./InstrumentField";
 import { PickedShots, useNewShots } from "./NewShots";
 import { OutcomeFields } from "./PlanStatus";
 import { PositionSizeSheet, type SizedTrade } from "./PositionSize";
@@ -77,7 +78,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
   const upload = useNewShots();
   const [error, setError] = useState<string>();
   const [kind, setKind] = useState<PlanKind>(plan?.kind ?? startKind);
-  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(plan?.source ?? (sized ? "forex" : "futures"));
+  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(plan?.source ?? (sized ? "forex" : usualSource(lists.instruments)));
   const [direction, setDirection] = useState<Direction | null>(plan?.direction ?? sideOf(typedPrice(sized?.entryPrice ?? ""), typedPrice(sized?.stopPrice ?? "")));
   const [status, setStatus] = useState<PlanStatus>(plan?.status ?? "watching");
   const [priceAfter, setPriceAfter] = useState<PriceAfter | null>(plan?.priceAfter ?? null);
@@ -157,6 +158,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
   function moveTo(nextKind: PlanKind, nextSource: typeof source) {
     setKind(nextKind);
     setSource(nextSource);
+    setValues((all) => ({ ...all, instrument: keepInstrument(lists.instruments, all.instrument, nextSource) }));
     if (!plan) setAccountId(practiceFor(lists, nextKind, nextSource));
     else if (chosen?.practice && nextKind !== "paper") setAccountId("");
   }
@@ -171,7 +173,7 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
         <SegmentedControl name="plan-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => moveTo(kind, value)} />
         <SegmentedControl name="plan-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+          <InstrumentField id="plan-instrument" instruments={lists.instruments} source={source} value={values.instrument} onChange={(instrument) => setValues((all) => ({ ...all, instrument }))} />
           <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
           <Field label="Entry price" {...decimal} {...bind("entryPrice")} />
           <Field label="Stop" {...decimal} {...bind("stopPrice")} />
@@ -213,7 +215,8 @@ function PlanForm({ plan, sized, kind: startKind, lists, day, today, onClose, sa
       <PositionSizeSheet
         open={sizing}
         kind={kind}
-        accountId={chosen?.practice ? chosen.id : null}
+        instruments={lists.instruments}
+        accountId={chosen?.id ?? null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
         onUse={(used) => setValues((all) => ({ ...all, ...used }))}

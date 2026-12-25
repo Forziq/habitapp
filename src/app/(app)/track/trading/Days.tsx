@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChartCandlestick, Check, CircleDashed, Coffee, List, NotebookPen, Sparkles, X } from "lucide-react";
+import { CalendarDays, CalendarOff, ChartCandlestick, Check, CircleDashed, Coffee, List, NotebookPen, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { MonthCalendar } from "@/components/MonthCalendar";
 import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { monthName } from "@/lib/dates";
+import { marketClosed, type MarketClosed } from "@/lib/market-days";
 import { dayPath, formatPnl, NO_TRADE_LABELS, shortPnl, shortR, type TradingSide } from "@/lib/trading";
 import { dayRules, dayRulesWords, type DayRules } from "@/lib/trading-calm";
 import type { WeekStart } from "@/lib/day";
@@ -44,6 +45,8 @@ const RULE_MARKS: Record<DayRules["verdict"], ReactNode> = {
   broken: <X strokeWidth={2.6} className="size-3.5" />,
   unchecked: <CircleDashed className="size-3.5" />,
 };
+
+const closedWords = ({ why, name }: MarketClosed) => `Market closed${why === "holiday" ? `, ${name}` : ""}`;
 
 /** How many of a day's trades the panel lists: the rest are on the day's page. */
 const LISTED = { phone: 3, desk: 7 };
@@ -105,6 +108,8 @@ export function Days({ currency, month, weekStart, onMonth, whole, ...list }: Li
             if (count === 0 && reason) return { mark: <Coffee className="size-3.5" />, says: `No trades: ${NO_TRADE_LABELS[reason].toLowerCase()}` };
             const plans = day?.plans.length ?? 0;
             if (count + plans > 0) return { mark: "•", says: [count > 0 && `${count} without a result`, plans > 0 && `${plans} planned`].filter(Boolean).join(", ") };
+            const closed = list.side === "solana" ? null : marketClosed(date);
+            if (closed) return { tone: "closed", mark: closed.why === "holiday" && <CalendarOff strokeWidth={1.8} className="size-3.5" />, says: closedWords(closed) };
             return { says: date > today ? "Still to come" : "No trades" };
           }}
         >
@@ -125,6 +130,7 @@ function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date:
   const wrapUp = day?.wrapUp;
   const href = dayPath(side, date);
   const review = day?.review;
+  const closed = side === "solana" ? null : marketClosed(date);
   return (
     <section aria-label={dayTitle(date, today)} className="min-w-0 border-t border-line py-2 desk:border-l desk:border-t-0">
       <div className="flex items-center justify-between gap-3 px-4">
@@ -135,12 +141,12 @@ function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date:
         {plans.map((plan) => <PlanListRow key={`plan-${plan.id}`} plan={plan} />)}
         {trades.slice(0, LISTED.desk).map((trade, i) => <Listed key={trade.id} hidden={i >= LISTED.phone}><TradeListRow trade={trade} hideKind /></Listed>)}
         {trades.length > LISTED.phone && <ListRow className={trades.length > LISTED.desk ? "" : "desk:hidden"} href={href} title={<span className="text-[0.9375rem] text-accent">All <span className="mono">{trades.length}</span> trades of the day</span>} />}
-        {trades.length + plans.length === 0 && !isToday && (
+        {trades.length + plans.length === 0 && (!isToday || closed) && (
           <ListRow
             {...(date < today && { href, chevron: false })}
-            leading={<Mark Icon={Coffee} />}
-            title={date > today ? "Still to come" : "No trades"}
-            subtitle={wrapUp?.noTradesReason ? [NO_TRADE_LABELS[wrapUp.noTradesReason], wrapUp.comment].filter(Boolean).join(" · ") : undefined}
+            leading={<Mark Icon={closed ? CalendarOff : Coffee} />}
+            title={closed ? "Market closed" : date > today ? "Still to come" : "No trades"}
+            subtitle={closed ? `${closed.name}, no trades` : wrapUp?.noTradesReason ? [NO_TRADE_LABELS[wrapUp.noTradesReason], wrapUp.comment].filter(Boolean).join(" · ") : undefined}
           />
         )}
         {!isToday && wrapUp?.comment && !wrapUp.noTradesReason && <ListRow href={href} leading={<Mark Icon={NotebookPen} />} title={<span className="line-clamp-2">{wrapUp.comment}</span>} subtitle="Wrap-up" />}

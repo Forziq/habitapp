@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { dublinParts } from "../../src/lib/day";
-import { copy, createToken, png, pressPaste, revokeInUi } from "./helpers";
+import { copy, createToken, pickInstrument, png, pressPaste, revokeInUi } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -34,7 +34,7 @@ test("plan the session, log a trade, add a screenshot and a comment", async ({ p
   const form = page.getByRole("dialog", { name: "Log a trade" });
   // It starts in paper, so that's what a trade is.
   await expect(form.getByRole("radio", { name: "Paper" })).toBeChecked();
-  await form.getByLabel("Instrument").fill("MES");
+  await pickInstrument(form, "MES");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Contracts").fill("1");
   await form.getByLabel("Entry time").fill("2026-01-05T14:35");
@@ -77,7 +77,7 @@ test("log a forex backtest with a screenshot, comment on it, and find it under B
   await expect(form.getByRole("radio", { name: "Backtest" })).toBeChecked();
   await form.getByRole("radio", { name: "Forex" }).check({ force: true });
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
-  await form.getByLabel("Instrument").fill("EURUSD");
+  await pickInstrument(form, "EURUSD");
   await form.getByLabel("Lots").fill("0.50");
   await form.getByLabel("Entry time on the chart").fill("2024-03-05T10:00");
   await form.getByLabel(/^Exit time/).fill("2024-03-05T11:00");
@@ -118,7 +118,7 @@ test("a planned trade that never fills, on a day without trades", async ({ page 
   const form = page.getByRole("dialog", { name: "Plan a trade" });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form.getByRole("alert")).toContainText("Fill in at least one thing");
-  await form.getByLabel("Instrument").fill("NQ");
+  await pickInstrument(form, "NQ");
   await form.getByLabel("Entry price").fill("21400");
   await form.getByLabel("Why I believe in this trade").fill("It held twice.");
   await form.getByLabel("Status").selectOption("order_placed");
@@ -194,7 +194,7 @@ test("a trade saved as a screenshot needs details, and a plan fills the trade fo
   await page.goto("/track/trading");
   await page.getByRole("button", { name: "Add plan" }).click();
   const plan = page.getByRole("dialog", { name: "Plan a trade" });
-  await plan.getByLabel("Instrument").fill("ES");
+  await pickInstrument(plan, "ES");
   await plan.getByRole("radio", { name: "Short" }).check({ force: true });
   await plan.getByLabel("Entry price").fill("6040");
   await plan.getByLabel("Contracts").fill("1");
@@ -265,7 +265,7 @@ test("log a trade and see it on the clock, then ask for the day's review and tak
   await page.goto("/track/trading");
   await page.getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
-  await form.getByLabel("Instrument").fill("MGC");
+  await pickInstrument(form, "MGC");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Contracts").fill("1");
   await form.getByLabel("Entry time").fill(minutesAgo(12));
@@ -421,7 +421,7 @@ test("size a planned trade, and find the balance remembered", async ({ page }) =
   const plan = page.getByRole("dialog", { name: "Plan a trade" });
   await plan.getByRole("radio", { name: "Forex" }).check({ force: true });
   await plan.getByRole("radio", { name: "Long" }).check({ force: true });
-  await plan.getByLabel("Instrument").fill("EURUSD");
+  await pickInstrument(plan, "EURUSD");
   await plan.getByLabel("Entry price").fill("1.0690");
   // The remembered values come in late, as on a slow connection.
   await page.route("**/track/trading", async (route) => {
@@ -432,7 +432,7 @@ test("size a planned trade, and find the balance remembered", async ({ page }) =
 
   const sheet = page.getByRole("dialog", { name: "Position size" });
   const field = (name: string) => sheet.getByRole("textbox", { name, exact: true });
-  await expect(field("Instrument")).toHaveValue("EURUSD");
+  await expect(sheet.getByLabel("Instrument")).toHaveValue("EURUSD");
   await expect(sheet.getByText("Add the entry and the stop.")).toBeVisible();
   await field("Stop").fill("1.0710");
   await expect(sheet.getByText("Above the entry of a long")).toBeVisible();
@@ -456,7 +456,7 @@ test("size a planned trade, and find the balance remembered", async ({ page }) =
   await page.reload();
   await page.getByRole("button", { name: "Position size" }).click();
   await expect(field("Balance")).toHaveValue("10000");
-  await field("Instrument").fill("GBPJPY");
+  await pickInstrument(sheet, "GBPJPY");
   await sheet.getByText("Pips", { exact: true }).click();
   await field("Pips to the stop").fill("50");
   await expect(sheet.getByText("0.34", { exact: true })).toBeVisible();
@@ -472,7 +472,7 @@ test("a size from the Trading page becomes a plan, and the next plan starts empt
   const field = (name: string) => sheet.getByRole("textbox", { name, exact: true });
   const start = sheet.getByRole("button", { name: /^Use (these|0\.20) lots$/ });
   await expect(start).toBeDisabled();
-  await field("Instrument").fill("GBPUSD");
+  await pickInstrument(sheet, "GBPUSD");
   await field("Entry price").fill("1.2700");
   await field("Stop").fill("1.2750");
   await sheet.getByLabel("Account currency").selectOption("USD");
@@ -525,7 +525,7 @@ test("add a prop firm's rules to an account, and a loss takes off what's left", 
   const now = minutesAgo(0);
   // A real account only counts live trades, so that's what a new one is.
   await expect(form.getByRole("radio", { name: "Live" })).toBeChecked();
-  await form.getByLabel("Instrument").fill("MES");
+  await pickInstrument(form, "MES");
   await form.getByLabel("Entry time").fill(now);
   await form.getByLabel(/^Exit time/).fill(now);
   await form.getByLabel(/^P&L before fees/).fill("-350");
@@ -584,7 +584,7 @@ test("a practice account: lose it, see why, start again, pass, get funded and ta
   // The form says beforehand what the stop would do.
   await hero.getByRole("button", { name: "Log a trade" }).click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
-  await form.getByLabel("Instrument").fill("MES");
+  await pickInstrument(form, "MES");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Contracts").fill("10");
   await form.getByLabel("Entry price").fill("6000");
@@ -630,4 +630,11 @@ test("a practice account: lose it, see why, start again, pass, get funded and ta
   await expect(hero).toContainText("Stopped");
   await revokeInUi(page, "E2E practice");
   await api.dispose();
+});
+
+test("a bank holiday is marked closed, with nothing to explain", async ({ page }) => {
+  // The tests trade every day, so this is read from the calendar, which always knows.
+  await page.goto("/track/trading?month=2026-01");
+  await page.getByRole("button", { name: /^1 Jan 2026.*Market closed, New Year’s Day/ }).click();
+  await expect(page.getByRole("region", { name: "Thu 1 Jan" })).toContainText("New Year’s Day, no trades");
 });

@@ -219,8 +219,14 @@ const group = (key: string, trades: number, net: number, wins = Math.ceil(trades
 });
 
 describe("breakdowns", () => {
-  it("always has seven days", () => {
-    const days = weekdayGroups([group("1", 11, 500), group("4", 2, -20)]);
+  it("leaves the weekend out where the market is closed, unless there was a trade on it", () => {
+    const short = (groups: StatGroup[]) => weekdayGroups(groups, false).map((day) => day.short);
+    expect(short([group("1", 11, 500)])).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri"]);
+    expect(short([group("6", 1, 20)])).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sun"]);
+  });
+
+  it("always has seven days where it never closes", () => {
+    const days = weekdayGroups([group("1", 11, 500), group("4", 2, -20)], true);
     expect(days.map((day) => day.short)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
     expect(days[1]).toMatchObject({ trades: 11, net: 500, enough: true });
     expect(days[0]).toMatchObject({ trades: 0, winRate: null });
@@ -238,7 +244,7 @@ describe("breakdowns", () => {
   it("says when groups are too small to judge", () => {
     expect(fewNote(plainGroups([group("a", 12, 1), group("b", 30, 1)]))).toBeNull();
     expect(fewNote(plainGroups([group("a", 12, 1), group("b", 3, 1)]))).toBe("some");
-    expect(fewNote(weekdayGroups([group("1", 9, 1)]))).toBe("all");
+    expect(fewNote(weekdayGroups([group("1", 9, 1)], true))).toBe("all");
   });
 
   it("knows when nothing was ever marked", () => {
@@ -258,7 +264,7 @@ describe("breakdowns", () => {
   });
 
   it("turns names that don't fit under a column into rows", () => {
-    expect(fitsColumns(weekdayGroups([]), 322)).toBe(true);
+    expect(fitsColumns(weekdayGroups([], true), 322)).toBe(true);
     expect(fitsColumns(plainGroups([group("Opening pullback", 7, 1), group("Range break", 5, 1), group("Level retest", 4, 1)]), 322)).toBe(false);
   });
 });

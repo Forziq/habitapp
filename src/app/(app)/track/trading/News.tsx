@@ -14,7 +14,7 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { hoursAndMinutes, instantParts, relativeDay, timeAgo } from "@/lib/dates";
 import type { WeekStart } from "@/lib/day";
-import { everything, inView, NEWS_CURRENCIES, NEWS_IMPACT_LABELS, NEWS_IMPACTS, NEWS_TYPE_LABELS, NEWS_TYPES, NEWS_VIEW_LABELS, NEWS_VIEWS, passes, type NewsEvent, type NewsFilter, type NewsImpact, type NewsView } from "@/lib/news";
+import { dayNews, everything, inView, NEWS_CURRENCIES, NEWS_IMPACT_LABELS, NEWS_IMPACTS, NEWS_TYPE_LABELS, NEWS_TYPES, NEWS_VIEW_LABELS, NEWS_VIEWS, passes, type NewsEvent, type NewsFilter, type NewsImpact, type NewsView } from "@/lib/news";
 import { RULE_LABELS, roomToday, shortMoney, STAGE_LABELS } from "@/lib/prop-firm";
 import type { ClockEvent } from "@/lib/trade-charts";
 import { updateSettings } from "@/server/actions/settings";
@@ -53,10 +53,8 @@ export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { ne
   const [open, setOpen] = useState(false);
   const today = instantParts(new Date(now).toISOString()).date;
   const wanted = news.events.filter((event) => passes(event, filter));
-  const next = wanted.find((event) => event.time !== null && Date.parse(event.at) > now);
-  const out = wanted.filter((event) => event.time !== null && event.date === today && Date.parse(event.at) <= now).reverse();
-  const nextToday = next?.date === today ? next : undefined;
-  const listed = [...(nextToday ? [nextToday] : []), ...out].slice(0, ON_PAGE);
+  const { next, holidays, listed: ofToday } = dayNews(wanted, today, now);
+  const listed = ofToday.slice(0, ON_PAGE);
 
   function apply(chosen: NewsFilter) {
     start(async () => {
@@ -71,8 +69,9 @@ export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { ne
     <Section label={name} node="filled" aside={<Button variant="ghost" size="small" onClick={() => setOpen(true)} className="on-field -my-3 -mr-3">All news</Button>}>
       <ul aria-label={name} className="glass overflow-hidden rounded-panel py-1">
         {accounts.map((account) => <RoomRow key={account.id} account={account} />)}
+        {holidays.length > 0 && <HolidayRow holidays={holidays} />}
         {listed.map((event, i) => <NewsRow key={`${event.at} ${event.title}`} event={event} now={now} next={event === next} className={i > 0 ? "max-desk:hidden" : ""} />)}
-        {listed.length === 0 && (
+        {listed.length + holidays.length === 0 && (
           <li className="border-t border-line px-(--row-x) py-3 first:border-t-0">
             <p className="font-medium">{news.fetchedAt === null ? "The calendar hasn’t come in yet" : "No news today"}</p>
             {news.fetchedAt !== null && <NextLine next={next} today={today} />}
@@ -81,6 +80,18 @@ export function NewsCard({ news, filter: saved, weekStart, now, accounts }: { ne
       </ul>
       <NewsSheet open={open} onClose={() => setOpen(false)} news={news} wanted={wanted} filter={filter} onApply={apply} weekStart={weekStart} now={now} today={today} next={next} />
     </Section>
+  );
+}
+
+/** Today's bank holidays in one row: the banks of each currency that are shut. */
+function HolidayRow({ holidays }: { holidays: NewsEvent[] }) {
+  return (
+    <ListRow
+      leading={<span className="grid size-10 place-items-center rounded-field bg-row"><ImpactIcon impact="holiday" /></span>}
+      title="Bank holiday"
+      subtitle={[...new Set(holidays.map(({ currency }) => currency))].join(" · ")}
+      after={<span className="text-small shrink-0 text-ink-2">All day</span>}
+    />
   );
 }
 

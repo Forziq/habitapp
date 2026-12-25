@@ -1,5 +1,5 @@
 // What the cockpit (Today) shows (§3), gathered from the other services.
-import { addDays, weekdayIndex } from "@/lib/day";
+import { addDays } from "@/lib/day";
 import { newYorkOpen, sleepBy, type DayInput } from "@/lib/your-day";
 import type { Settings } from "@/db/schema";
 import { classesBetween, nextClass, type ClassOnDay } from "./classes";
@@ -17,13 +17,13 @@ import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
 import { topCandidates, topThree } from "./top-tasks";
 import { tradingToday } from "./trading";
+import { closedOn } from "./trading-shared";
 import { eventsBetween, type EventOnDay } from "./calendars";
 import { currentDayRange } from "./settings";
 
 /** Everything on "Your day" but the clock, which the screen keeps itself. */
 export type DayPlan = Omit<DayInput, "clock">;
 
-const isWeekday = (date: string) => weekdayIndex(date) < 5;
 const isTimed = (event: EventOnDay) => event.start !== null || event.end !== null;
 
 function dayPlan(today: string, habits: HabitCard[], classes: ClassOnDay[], events: EventOnDay[], settings: Settings, wake: string | null, trading: boolean): DayPlan {
@@ -60,7 +60,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
   const wake = wakeWeek().next;
   const health = healthOn(today);
   return {
-    day: dayPlan(today, habits, classes, events, settings, alarm?.alarmDate === today ? alarm.alarmTime : wakeTimeFor(today), trading.active && isWeekday(today)),
+    day: dayPlan(today, habits, classes, events, settings, alarm?.alarmDate === today ? alarm.alarmTime : wakeTimeFor(today), trading.active && closedOn(today, "futures_forex") === null),
     top,
     candidates: topCandidates(),
     /** Open tasks due by today that aren't in the Top 3. */

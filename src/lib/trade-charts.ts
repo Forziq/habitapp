@@ -440,9 +440,9 @@ const merged = (key: string, label: string, members: Pick<StatGroup, "trades" | 
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-/** All seven days, traded or not. */
-export function weekdayGroups(groups: StatGroup[]): BreakGroup[] {
-  return WEEKDAYS.map((day, i) => ({ ...merged(String(i), day, groups.filter((one) => one.key === String(i))), short: day.slice(0, 3) }));
+/** Every day of the week, traded or not. weekend: the market has one. Without it, a weekend day is only there for a trade that was taken on it. */
+export function weekdayGroups(groups: StatGroup[], weekend: boolean): BreakGroup[] {
+  return WEEKDAYS.map((day, i) => ({ ...merged(String(i), day, groups.filter((one) => one.key === String(i))), short: day.slice(0, 3) })).filter((one, i) => weekend || i < 5 || one.trades > 0);
 }
 
 /** Up to six hours stay as they are; more become six blocks of four. */

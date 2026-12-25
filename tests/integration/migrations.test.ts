@@ -724,3 +724,27 @@ describe("0038_trading_results", () => {
     });
   });
 });
+
+describe("0039_instruments_and_task_images", () => {
+  it("starts the list with what was traded and planned, each once", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0039").forEach((file) => apply(db, file));
+    const trade = db.prepare("INSERT INTO trades (source, instrument, entry_at, dedupe_key, updated_at, deleted_at) VALUES (?, ?, 1, ?, 1, ?)");
+    trade.run("forex", "GBPJPY", "a", null);
+    trade.run("forex", "gbpjpy ", "b", null);
+    trade.run("futures", null, "c", null);
+    trade.run("futures", "NQ", "d", 5);
+    trade.run("solana", "WIF", "e", null);
+    db.prepare("INSERT INTO trade_plans (day, source, instrument, updated_at) VALUES ('2026-12-24', 'futures', 'MES', 1)").run();
+    const before = db.prepare("SELECT * FROM trades").all();
+
+    apply(db, files.find((file) => file.startsWith("0039"))!);
+
+    expect(db.prepare("SELECT name, source, archived FROM trading_instruments ORDER BY name").all()).toEqual([
+      { name: "GBPJPY", source: "forex", archived: 0 },
+      { name: "MES", source: "futures", archived: 0 },
+    ]);
+    expect(db.prepare("SELECT * FROM trades").all()).toEqual(before);
+  });
+});

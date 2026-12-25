@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickInstrument } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -45,7 +46,7 @@ test("a losing day is written about before its result, and can be shown either w
   await page.getByRole("button", { name: "Log a trade" }).first().click();
   const form = page.getByRole("dialog", { name: "Log a trade" });
   await form.getByRole("radio", { name: "Paper" }).check({ force: true });
-  await form.getByLabel("Instrument").fill("MES");
+  await pickInstrument(form, "MES");
   await form.getByRole("radio", { name: "Long" }).check({ force: true });
   await form.getByLabel("Contracts").fill("1");
   await form.getByLabel("Entry time").fill(`${DAY}T14:35`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NEWS_FILTER, everything, inView, newsType, passes, readFeed } from "@/lib/news";
+import { dayNews, DEFAULT_NEWS_FILTER, everything, inView, newsType, passes, readFeed } from "@/lib/news";
 
 const raw = (more: object = {}) => ({ title: "Final GDP q/q", country: "USD", date: "2026-12-23T08:30:00-05:00", impact: "High", forecast: "4.3%", previous: "", ...more });
 
@@ -66,5 +66,32 @@ describe("the filter", () => {
     const on = (date: string, view: "today" | "tomorrow" | "week") => inView({ date }, view, "2026-12-23", "monday");
     expect([on("2026-12-23", "today"), on("2026-12-24", "today"), on("2026-12-24", "tomorrow")]).toEqual([true, false, true]);
     expect(["2026-12-20", "2026-12-21", "2026-12-27", "2026-12-28"].map((date) => on(date, "week"))).toEqual([false, true, true, false]);
+  });
+});
+
+describe("the day on the card", () => {
+  const events = readFeed([
+    raw({ title: "Tokyo CPI", date: "2026-12-25T01:00:00Z" }),
+    raw({ title: "Governor Speaks", date: "2026-12-25T07:02:00Z" }),
+    raw({ title: "Bank Holiday", impact: "Holiday", date: "2026-12-25T13:00:00Z" }),
+    raw({ title: "Home Sales", date: "2026-12-25T15:00:00Z" }),
+    raw({ title: "GDP", date: "2026-12-28T13:30:00Z" }),
+  ]);
+  const on = (now: string) => dayNews(events, now.slice(0, 10), Date.parse(now));
+  const titles = (list: { title: string }[]) => list.map(({ title }) => title);
+
+  it("has the bank holidays, which have no time and are neither next nor out", () => {
+    const { holidays, listed, next } = on("2026-12-25T12:00:00Z");
+    expect(titles(holidays)).toEqual(["Bank Holiday"]);
+    expect(titles(listed)).toEqual(["Home Sales", "Governor Speaks", "Tokyo CPI"]);
+    expect(next?.title).toBe("Home Sales");
+  });
+
+  it("keeps them all day, and looks ahead when nothing else is left", () => {
+    const { holidays, listed, next } = on("2026-12-25T22:00:00Z");
+    expect(holidays).toHaveLength(1);
+    expect(titles(listed)).toEqual(["Governor Speaks", "Home Sales", "Tokyo CPI"]);
+    expect(next?.title).toBe("GDP");
+    expect(on("2026-12-26T12:00:00Z")).toMatchObject({ holidays: [], listed: [] });
   });
 });

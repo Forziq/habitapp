@@ -31,7 +31,7 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const shape = solana ? "stems" : "bars";
 
   const setup: Chart = { name: "Setup", groups: isUnmarked(stats.bySetup) ? null : plainGroups(stats.bySetup), none: { Icon: Tag, text: "No setups yet. Add one on a trade’s page." } };
-  const when: Tab = { name: "When", charts: [{ name: "Weekday", groups: weekdayGroups(stats.byWeekday) }, { name: "Hour", groups: hourGroups(stats.byHour) }] };
+  const when: Tab = { name: "When", charts: [{ name: "Weekday", groups: weekdayGroups(stats.byWeekday, solana !== null) }, { name: "Hour", groups: hourGroups(stats.byHour) }] };
   const you: Tab = {
     name: "You",
     charts: [

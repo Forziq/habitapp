@@ -16,6 +16,7 @@ import {
   trades,
   tradingAccounts,
   tradingDays,
+  tradingInstruments,
   tradingRules,
   tradingSessions,
   type Trade,
@@ -24,6 +25,7 @@ import {
 import { tradePips, type Pips } from "@/lib/forex";
 import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
+import type { MarketClosed } from "@/lib/market-days";
 import type { HeldNews } from "@/lib/news";
 import type { NotCounted } from "@/lib/prop-engine";
 import { fillable, fromScreenshot, markFilled, marksAfterEdit } from "@/lib/field-marks";
@@ -71,6 +73,7 @@ import {
   attachImages,
   checkRange,
   checkTimes,
+  closedOn,
   coachReview,
   commentsOf,
   commentText,
@@ -932,6 +935,8 @@ export function startSession(input: SessionInput, images: NewImage[] = []): Sess
 export type TradingToday = {
   /** The futures and forex side is in use: a trade, plan, session or wrap-up exists. The strip stays hidden until then. */
   active: boolean;
+  /** The futures and forex market is shut today, and why. */
+  closed: MarketClosed | null;
   session: SessionView;
   planDone: boolean;
   /** Net P&L of today's closed trades, live and paper apart, per currency. */
@@ -964,6 +969,7 @@ export function tradingToday(now = new Date()): TradingToday {
   const onChain = tradesOn(day, "solana");
   return {
     active,
+    closed: closedOn(day, "futures_forex"),
     session,
     planDone: !!session.plan,
     net: nets("futures_forex").map((n) => ({ kind: n.kind, currency: n.currency, net: minorToDecimal(n.net, n.currency), netMinor: n.net })),
@@ -1052,7 +1058,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
 
 // Lists: accounts, setups, tags, emotions, rules -------------------------------------------------
 
-export const LIST_KINDS = ["account", "setup", "tag", "emotion", "rule"] as const;
+export const LIST_KINDS = ["account", "instrument", "setup", "tag", "emotion", "rule"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
 
 /** side: the one half of the journal it is for. null: both. */
@@ -1060,6 +1066,8 @@ type Sided = { side: TradingSide | null };
 
 export type TradingLists = {
   accounts: (Named & { source: (typeof LOGGED_SOURCES)[number]; currency: string; practice: boolean; /** The practice account a new paper trade goes to. */ active: boolean; /** Its rules look at open profit and loss. */ wantsRange: boolean; archived: boolean })[];
+  /** What he trades on futures and forex. */
+  instruments: (Named & { source: (typeof LOGGED_SOURCES)[number]; archived: boolean })[];
   setups: (Named & Sided & { archived: boolean })[];
   tags: (TagView & Sided & { archived: boolean })[];
   emotions: (Named & { archived: boolean })[];
@@ -1074,6 +1082,7 @@ export function tradingLists(includeArchived = false, side?: TradingSide): Tradi
   const sided = <T extends Sided & { archived: boolean }>(rows: T[]) => live(side ? rows.filter((r) => r.side === null || r.side === side) : rows);
   return {
     accounts: live(db.select({ id: tradingAccounts.id, name: tradingAccounts.name, source: tradingAccounts.source, currency: tradingAccounts.currency, practice: tradingAccounts.practice, archived: tradingAccounts.archived }).from(tradingAccounts).orderBy(asc(tradingAccounts.name)).all()).map((account) => ({ ...account, active: active.includes(account.id), wantsRange: account.practice && seesOpenProfit(account.id) })),
+    instruments: live(db.select({ id: tradingInstruments.id, name: tradingInstruments.name, source: tradingInstruments.source, archived: tradingInstruments.archived }).from(tradingInstruments).orderBy(asc(tradingInstruments.name)).all()),
     setups: sided(db.select({ id: setups.id, name: setups.name, side: setups.side, archived: setups.archived }).from(setups).orderBy(asc(setups.name)).all()),
     tags: sided(db.select({ id: tradeTags.id, name: tradeTags.name, side: tradeTags.side, polarity: tradeTags.polarity, archived: tradeTags.archived }).from(tradeTags).orderBy(asc(tradeTags.id)).all()),
     emotions: live(db.select({ id: emotions.id, name: emotions.name, archived: emotions.archived }).from(emotions).orderBy(asc(emotions.id)).all()),
@@ -1081,23 +1090,32 @@ export function tradingLists(includeArchived = false, side?: TradingSide): Tradi
   };
 }
 
+/** Always in capitals, so "gbpjpy" and "GBPJPY" are one. */
+const instrumentName = z.string().trim().min(1, "Give the instrument a name.").max(40).transform((value) => value.toUpperCase());
+
 export const listItemInput = z.strictObject({
   kind: z.enum(LIST_KINDS),
   name,
   polarity: z.enum(TAG_POLARITIES).optional().describe("Tags only."),
-  source: z.enum(LOGGED_SOURCES).optional().describe("Accounts only. Default futures."),
+  source: z.enum(LOGGED_SOURCES).optional().describe("Accounts and instruments only. Default futures."),
   currency: typedCurrency.optional().describe("Accounts only. Default USD."),
   description: z.string().trim().max(300).optional().describe("Rules only."),
   side: z.enum(TRADING_SIDES).nullable().default(null).describe("Setups, tags and rules: the one half of the journal it's for. null: both."),
 });
 
-const TABLES = { account: tradingAccounts, setup: setups, tag: tradeTags, emotion: emotions, rule: tradingRules } as const;
+const TABLES = { account: tradingAccounts, instrument: tradingInstruments, setup: setups, tag: tradeTags, emotion: emotions, rule: tradingRules } as const;
 
 export function addListItem(input: z.input<typeof listItemInput>): { kind: ListKind; id: number; name: string } {
-  const { kind, name: value, polarity, source, currency, description, side } = parseInput(listItemInput, input);
+  const { kind, polarity, source, currency, description, side, ...given } = parseInput(listItemInput, input);
+  const value = kind === "instrument" ? parseInput(instrumentName, given.name) : given.name;
   const table = TABLES[kind];
   const known = getDb().select().from(table).where(sql`lower(${table.name}) = lower(${value})`).get();
   if (known) {
+    // Archived before: adding it again brings it back.
+    if (kind === "instrument" && known.archived) {
+      getDb().update(tradingInstruments).set({ archived: false, source: source ?? "futures" }).where(eq(tradingInstruments.id, known.id)).run();
+      return { kind, id: known.id, name: known.name };
+    }
     // It's there for the other half of the journal, where he can't see it from here: now it's for both.
     if (isSided(kind) && "side" in known && known.side !== null && known.side !== side && !known.archived) {
       setListItemSide(kind, known.id, null);
@@ -1110,6 +1128,9 @@ export function addListItem(input: z.input<typeof listItemInput>): { kind: ListK
   switch (kind) {
     case "account":
       row = db.insert(tradingAccounts).values({ name: value, source: source ?? "futures", currency: currency ?? "USD" }).returning({ id: tradingAccounts.id }).get();
+      break;
+    case "instrument":
+      row = db.insert(tradingInstruments).values({ name: value, source: source ?? "futures" }).returning({ id: tradingInstruments.id }).get();
       break;
     case "tag":
       if (!polarity) throw invalid("A tag needs a polarity: mistake or positive.");
@@ -1133,6 +1154,27 @@ export function archiveListItem(kind: ListKind, itemId: number, archived: boolea
   const table = TABLES[kind];
   const result = getDb().update(table).set({ archived }).where(eq(table.id, itemId)).run();
   if (result.changes === 0) throw notFound("Unknown item.");
+}
+
+export const instrumentPatch = z.strictObject({
+  id,
+  name: instrumentName.optional().describe("A new name. Trades that have the old one keep it."),
+  source: z.enum(LOGGED_SOURCES).optional().describe("The market it's traded on."),
+  archived: z.boolean().optional().describe("true takes it out of the pickers, false puts it back."),
+});
+
+/** Changes one of the instruments on the list. Fields left out stay as they are. */
+export function updateInstrument(input: z.input<typeof instrumentPatch>): TradingLists["instruments"][number] {
+  const { id: instrumentId, ...changes } = defined(parseInput(instrumentPatch, input));
+  if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
+  const db = getDb();
+  if (changes.name) {
+    const taken = db.select({ id: tradingInstruments.id }).from(tradingInstruments).where(and(eq(tradingInstruments.name, changes.name), ne(tradingInstruments.id, instrumentId))).get();
+    if (taken) throw new ServiceError("conflict", `There's already one called “${changes.name}”.`);
+  }
+  const row = db.update(tradingInstruments).set(changes).where(eq(tradingInstruments.id, instrumentId)).returning().get();
+  if (!row) throw notFound("Unknown instrument.");
+  return { id: row.id, name: row.name, source: row.source, archived: row.archived };
 }
 
 const SIDED = { setup: setups, tag: tradeTags, rule: tradingRules } as const;

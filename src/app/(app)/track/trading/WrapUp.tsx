@@ -82,17 +82,18 @@ export function WrapUpCard({ day, isToday }: { day: DayView; isToday: boolean })
   return (
     <Section label="Wrap-up" aside={written && <Button variant="ghost" size="small" onClick={() => setAsked("write")} className="-my-3 -mr-3">Edit</Button>}>
       <Card className="flex flex-col gap-4 p-5">
-        {wrapUp?.noTradesReason && <p className="font-medium">No trades: {NO_TRADE_LABELS[wrapUp.noTradesReason].toLowerCase()}</p>}
+        {day.closed && day.session.trades === 0 && <p className="font-medium">Market closed, no trades</p>}
+        {wrapUp?.noTradesReason && !day.closed && <p className="font-medium">No trades: {NO_TRADE_LABELS[wrapUp.noTradesReason].toLowerCase()}</p>}
         {wrapUp?.comment && <p className="whitespace-pre-line wrap-anywhere">{wrapUp.comment}</p>}
         {wrapUp && <ShotGrid shots={wrapUp.screenshots} />}
-        {(!written || day.session.trades === 0) && (
+        {(!written || (day.session.trades === 0 && !day.closed)) && (
           <div className="flex flex-wrap gap-3">
             {!written && (
               <Button variant="quiet" onClick={() => setAsked("write")} className="flex-1">
                 <NotebookPen aria-hidden strokeWidth={1.8} className="size-4.5" />Wrap up the day
               </Button>
             )}
-            {day.session.trades === 0 && <Button variant="quiet" onClick={() => setAsked("none")} className="flex-1">{wrapUp?.noTradesReason ? "Change the reason" : isToday ? "No trades today" : "No trades this day"}</Button>}
+            {day.session.trades === 0 && !day.closed && <Button variant="quiet" onClick={() => setAsked("none")} className="flex-1">{wrapUp?.noTradesReason ? "Change the reason" : isToday ? "No trades today" : "No trades this day"}</Button>}
           </div>
         )}
       </Card>
@@ -113,7 +114,7 @@ export function WrapUpRows({ day }: { day: DayView }) {
   return (
     <>
       <ul aria-label="How today ends" className="border-t border-line first:border-t-0">
-        {day.session.trades === 0 && (
+        {day.session.trades === 0 && !day.closed && (
           <ListRow leading={<Mark Icon={Coffee} />} onClick={() => setAsked("none")} disclosure title="No trades today" subtitle={wrapUp?.noTradesReason ? NO_TRADE_LABELS[wrapUp.noTradesReason] : "Say why, in one tap"} />
         )}
         <ListRow

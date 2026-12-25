@@ -9,9 +9,12 @@ import { useToast } from "@/components/Toast";
 import { shortDate } from "@/lib/dates";
 import { typedPrice } from "@/lib/forex";
 import { ACCOUNT_CURRENCIES, dailyRate, DEFAULT_POSITION_SIZING, isGold, parseSized, positionSize, PROBLEMS, sideOf, type PositionSizing, type Size } from "@/lib/position-size";
-import type { Direction, TradeKind } from "@/lib/trading";
+import { formatMoney } from "@/lib/money";
+import { minorToDecimal, type Direction, type TradeKind } from "@/lib/trading";
 import { updateSettings } from "@/server/actions/settings";
 import { startSizing } from "@/server/actions/trading";
+import type { TradingLists } from "@/server/services/trading";
+import { InstrumentField } from "./InstrumentField";
 import { StopLine } from "./StopLine";
 import type { SizingStart } from "@/server/services/position-size";
 
@@ -25,7 +28,8 @@ type Props = {
   onClose: () => void;
   from?: From;
   onUse: (sized: SizedTrade) => void;
-  /** The practice account the trade would go to. */
+  instruments: TradingLists["instruments"];
+  /** The account the trade would go to. */
   accountId?: number | null;
   /** What the trade is: live and paper sizes are told apart. */
   kind: TradeKind;
@@ -39,13 +43,16 @@ export function PositionSizeSheet(props: Props) {
   return <Calculator key={useOpenKey(props.open)} {...props} />;
 }
 
-function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Props) {
+function Calculator({ open, onClose, from, onUse, instruments, accountId = null, kind }: Props) {
   const toast = useToast();
   const [start, setStart] = useState<SizingStart | null>(null);
   const loading = useRef<Promise<SizingStart | null>>(null);
   const [by, setBy] = useState<"prices" | "distance">("prices");
   // Only what was typed here, so what is remembered can still come in underneath.
   const [typed, setTyped] = useState<Partial<Record<"instrument" | "entryPrice" | "stopPrice" | "distance" | "balance" | "risk" | "ounces" | "rate", string>> & Partial<Pick<PositionSizing, "currency" | "riskIn">>>({});
+
+  /** Another account than the trade's, or null for a balance of his own. */
+  const [picked, setPicked] = useState<number | null>();
 
   useEffect(() => {
     if (!open) return;
@@ -59,6 +66,9 @@ function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Prop
   }, [open]);
 
   const saved = start?.saved ?? DEFAULT_POSITION_SIZING;
+  // Practice accounts take paper trades only, and the real ones live ones.
+  const accounts = (start?.accounts ?? []).filter((one) => kind !== "backtest" && one.practice === (kind === "paper"));
+  const account = picked === null ? undefined : (accounts.find((one) => one.accountId === (picked ?? accountId)) ?? accounts[0]);
   const values = {
     instrument: from?.instrument ?? "",
     entryPrice: from?.entryPrice ?? "",
@@ -68,6 +78,12 @@ function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Prop
     ...saved,
     ...typed,
     balance: typed.balance ?? saved.balance ?? "",
+    ...(account && {
+      currency: account.currency,
+      balance: minorToDecimal(account.balance, account.currency),
+      // An amount kept in euro says nothing about a dollar account.
+      risk: typed.risk ?? (saved.riskIn === "amount" && (typed.riskIn ?? saved.riskIn) === "amount" && saved.currency !== account.currency ? "" : saved.risk),
+    }),
   };
   const { currency, riskIn } = values;
   const bind = (key: Exclude<keyof typeof values, "currency" | "riskIn">) => ({
@@ -107,9 +123,11 @@ function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Prop
     const before = (await loading.current)?.saved;
     if (!before) return;
     const risk = typed.risk === undefined ? null : typedPrice(typed.risk);
+    // An account brings its own balance, so only a typed one is kept. An amount to risk is in the currency it was typed for.
+    const kept = account ? (risk && riskIn === "amount" ? (account.currency as PositionSizing["currency"]) : before.currency) : (typed.currency ?? before.currency);
     const next: PositionSizing = {
-      currency: typed.currency ?? before.currency,
-      balance: typed.balance === undefined ? before.balance : typedPrice(typed.balance),
+      currency: kept,
+      balance: account ? (kept === before.currency ? before.balance : null) : typed.balance === undefined ? before.balance : typedPrice(typed.balance),
       // An amount or a percentage without its number isn't a choice yet.
       ...(risk ? { riskIn, risk } : { riskIn: before.riskIn, risk: before.risk }),
       ounces: typedPrice(typed.ounces ?? "") ?? before.ounces,
@@ -145,9 +163,9 @@ function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Prop
             {size ? <Result size={size} currency={currency} gold={gold} /> : "problem" in result && <p className="text-sm text-ink-2">{PROBLEMS[result.problem]}</p>}
           </div>
         </div>
-        {open && prices && lots && <StopLine accountId={accountId} market={{ source: "forex", kind, accountId }} instrument={values.instrument} direction={sideOf(entry, stop)} entryPrice={entry} stopPrice={stop} size={lots} />}
+        {open && prices && lots && <StopLine accountId={account?.practice ? account.accountId : null} market={{ source: "forex", kind, accountId: account?.accountId ?? null }} instrument={values.instrument} direction={sideOf(entry, stop)} entryPrice={entry} stopPrice={stop} size={lots} />}
         <div className={gold ? "grid grid-cols-2 gap-3" : ""}>
-          <Field label="Instrument" strong placeholder="EURUSD or XAUUSD" autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+          <InstrumentField id="size-instrument" instruments={instruments} source="forex" value={values.instrument} onChange={(instrument) => setTyped((all) => ({ ...all, rate: "", instrument }))} />
           {gold && <Field label="Ounces in a lot" {...decimal} {...bind("ounces")} />}
         </div>
         <SegmentedControl name="size-by" legend="Stop from" hideLegend options={[{ value: "prices", label: "Entry and stop" }, { value: "distance", label: gold ? "Distance" : "Pips" }]} value={by} onChange={setBy} />
@@ -159,11 +177,29 @@ function Calculator({ open, onClose, from, onUse, accountId = null, kind }: Prop
         ) : (
           <Field label={gold ? `Distance to the stop (${sized.quote})` : "Pips to the stop"} {...decimal} {...bind("distance")} />
         )}
+        {accounts.length > 0 && (
+          <div>
+            <Field
+              as="select"
+              id="size-account"
+              label="Account"
+              value={account?.accountId ?? ""}
+              onChange={(e) => {
+                setPicked(e.target.value ? Number(e.target.value) : null);
+                setTyped((all) => ({ ...all, rate: "" }));
+              }}
+            >
+              {accounts.map((one) => <option key={one.accountId} value={one.accountId}>{one.name} · {one.stage}</option>)}
+              <option value="">Another balance</option>
+            </Field>
+            {account && <p className="text-small mt-1.5 text-ink-2">Balance now <span className="mono text-ink">{formatMoney(account.balance, account.currency)}</span></p>}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Balance" {...decimal} {...bind("balance")} />
-          <Field as="select" id="size-currency" label="Account currency" value={currency} onChange={(e) => setTyped((all) => ({ ...all, rate: "", currency: e.target.value as PositionSizing["currency"] }))}>
+          {!account && <Field label="Balance" {...decimal} {...bind("balance")} />}
+          {!account && <Field as="select" id="size-currency" label="Account currency" value={currency} onChange={(e) => setTyped((all) => ({ ...all, rate: "", currency: e.target.value as PositionSizing["currency"] }))}>
             {ACCOUNT_CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
-          </Field>
+          </Field>}
           <Field label="Risk" {...decimal} {...bind("risk")} />
           <SegmentedControl
             name="size-risk-in"

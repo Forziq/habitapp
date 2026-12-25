@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { dayMonth, shortDate } from "../../src/lib/dates";
 import { addDays, dayFor } from "../../src/lib/day";
-import { openNewTask } from "./helpers";
+import { copy, openNewTask, png, pressPaste } from "./helpers";
 
 const today = () => dayFor(new Date(), 4);
 
@@ -138,4 +138,35 @@ test("search adds with a date when nothing matches", async ({ page }) => {
   await page.waitForTimeout(400); // until the search has come back empty
   await page.getByRole("combobox", { name: /^Search/ }).press("Enter");
   await expect(page.getByText("Added to the Inbox · Tomorrow")).toBeVisible();
+});
+
+test("pictures go with a task's notes, chosen or pasted", async ({ page }) => {
+  await page.goto("/tasks/inbox");
+  await openNewTask(page);
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Title").fill("Hang the shelf");
+  await dialog.getByLabel("Choose pictures").setInputFiles({ name: "wall.png", mimeType: "image/png", buffer: await png() });
+  await expect(dialog.getByRole("img", { name: "Picture 1 to add" })).toBeVisible();
+  await copy(page);
+  await dialog.getByLabel("Notes").focus();
+  await pressPaste(page);
+  await expect(dialog.getByRole("img", { name: "Picture 2 to add" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: /^Hang the shelf/ }).click();
+  const pictures = panel(page).getByRole("group", { name: "Pictures" }).getByRole("img");
+  await expect(pictures).toHaveCount(2);
+  await panel(page).getByLabel("Notes").focus();
+  await pressPaste(page);
+  await expect(pictures).toHaveCount(3);
+  await pictures.first().click();
+  const viewer = page.getByRole("dialog", { name: "Picture" });
+  await expect(viewer.getByRole("img", { name: "Picture, larger" })).toBeVisible();
+  await viewer.getByRole("button", { name: "Delete picture" }).click();
+  await expect(viewer).toBeHidden();
+  await expect(pictures).toHaveCount(2);
+  await page.reload();
+  await page.getByRole("button", { name: /^Hang the shelf/ }).click();
+  await expect(pictures).toHaveCount(2);
 });

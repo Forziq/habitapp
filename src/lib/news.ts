@@ -138,6 +138,22 @@ export function inView(event: Pick<NewsEvent, "date">, view: NewsView, today: st
   return event.date >= start && event.date <= addDays(start, 6);
 }
 
+/**
+ * The day on the news card, of the events the filter lets through. next: the first still to come, today or later.
+ * listed: today's, that one first. Without a time an event is neither next nor out: a speech can come at any
+ * moment, and a holiday is all day.
+ */
+export function dayNews(events: NewsEvent[], today: string, now: number): { next: NewsEvent | undefined; holidays: NewsEvent[]; listed: NewsEvent[] } {
+  const next = events.find((event) => event.time !== null && Date.parse(event.at) > now);
+  const ofToday = events.filter((event) => event.date === today);
+  const out = ofToday.filter((event) => event.time !== null && Date.parse(event.at) <= now).reverse();
+  return {
+    next,
+    holidays: ofToday.filter((event) => event.impact === "holiday"),
+    listed: [...(next?.date === today ? [next] : []), ...ofToday.filter((event) => event.time === null && event.impact !== "holiday"), ...out],
+  };
+}
+
 /** An event that came out while a trade was open. */
 export type HeldNews = { title: string; currency: string; impact: "high" | "medium"; /** ISO. */ at: string; /** HH:MM in Dublin. */ time: string };
 

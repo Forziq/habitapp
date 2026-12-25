@@ -55,7 +55,7 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
   const tags = (polarity: TagPolarity) => lists.tags.filter((tag) => tag.polarity === polarity);
   const sections: { name: string; note?: string; items: Item[]; add: Adding }[] = [
     // The wallet is the only account on Solana, and it's in Settings.
-    ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${a.practice ? "Practice · " : ""}${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }]),
+    ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${a.practice ? "Practice · " : ""}${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }, { name: "Instruments", note: "What you pick from when you log or plan a trade.", items: lists.instruments.map((one) => ({ ...one, note: SOURCE_LABELS[one.source] })), add: { kind: "instrument" as const, title: "Add an instrument" } }]),
     { name: "Rules", note: "Mark each one followed or broken on a trade.", items: lists.rules.map((r) => ({ ...r, note: r.description ?? undefined })), add: { kind: "rule", title: "Add a rule" } },
     { name: "Setups", items: lists.setups, add: { kind: "setup", title: "Add a setup" } },
     { name: "Mistakes", items: tags("mistake"), add: { kind: "tag", polarity: "mistake", title: "Add a mistake tag" } },
@@ -86,7 +86,7 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
   return (
     <div className="flex flex-col gap-6 desk:max-w-180">
       <PageHeader
-        title={side === "solana" ? "Tags and rules" : "Accounts, tags and rules"}
+        title={side === "solana" ? "Tags and rules" : "Accounts, instruments and rules"}
         back={{ href: journalPath(side), label: SIDE_LABELS[side] }}
         actions={<IconButton label={add.title} onClick={() => setAdding(add)} icon={plus} />}
         desktopActions={<Button size="small" onClick={() => setAdding(add)}>{plus}{add.title}</Button>}
@@ -126,7 +126,8 @@ function AddForm({ adding, here, onDone }: { adding: Adding; here: TradingSide; 
         kind: adding.kind,
         name: text("name"),
         ...(adding.polarity && { polarity: adding.polarity }),
-        ...(adding.kind === "account" && { source: text("source") as (typeof LOGGED_SOURCES)[number], currency: text("currency") }),
+        ...((adding.kind === "account" || adding.kind === "instrument") && { source: text("source") as (typeof LOGGED_SOURCES)[number] }),
+        ...(adding.kind === "account" && { currency: text("currency") }),
         ...(isSided(adding.kind) && { side: use === "both" ? null : use }),
         ...(adding.kind === "rule" && text("description") && { description: text("description") }),
       });
@@ -135,17 +136,21 @@ function AddForm({ adding, here, onDone }: { adding: Adding; here: TradingSide; 
     });
   }
 
+  const market = (
+    <Field as="select" id="item-source" name="source" label="Market">
+      {LOGGED_SOURCES.map((source) => (
+        <option key={source} value={source}>{SOURCE_LABELS[source]}</option>
+      ))}
+    </Field>
+  );
   return (
     <form id={FORM_ID} onSubmit={save} className="flex flex-col gap-4">
       {error && <FieldError>{error}</FieldError>}
-      <Field id="item-name" name="name" label="Name" strong required maxLength={60} autoComplete="off" />
+      <Field id="item-name" name="name" label="Name" strong required maxLength={adding.kind === "instrument" ? 40 : 60} autoCapitalize={adding.kind === "instrument" ? "characters" : undefined} autoComplete="off" />
+      {adding.kind === "instrument" && market}
       {adding.kind === "account" && (
         <div className="grid grid-cols-2 gap-3">
-          <Field as="select" id="item-source" name="source" label="Market">
-            {LOGGED_SOURCES.map((source) => (
-              <option key={source} value={source}>{SOURCE_LABELS[source]}</option>
-            ))}
-          </Field>
+          {market}
           <Field id="item-currency" name="currency" label="Currency" required maxLength={3} defaultValue="USD" autoCapitalize="characters" autoComplete="off" />
         </div>
       )}

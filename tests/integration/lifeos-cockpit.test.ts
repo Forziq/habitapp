@@ -110,8 +110,9 @@ describe("New York's opening time", () => {
     expect(open(TODAY)).toBe("14:30");
     expect(open("2027-03-15")).toBe("13:30");
     expect(open("2027-03-29")).toBe("14:30");
-    // A Saturday in between: no session.
+    // A Saturday in between, and a US bank holiday: no session.
     expect(open("2027-03-20")).toBeNull();
+    expect(open("2026-12-25")).toBeNull();
     expect(settingsFor(ownerId).tradingOpenTime).toBe("14:30");
   });
 });

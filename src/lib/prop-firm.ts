@@ -1,6 +1,7 @@
 // A prop firm account (§6): how far the target is, and how much can still be lost before a rule is
 // broken. Every rule is a number Egor copies from his firm's page. Money is in minor units, after fees.
-import { addDays, TIME_ZONE, weekdayIndex, zonedParts } from "./day";
+import { addDays, TIME_ZONE, zonedParts } from "./day";
+import { marketClosed } from "./market-days";
 import { formatMoney } from "./money";
 import type { StageRules } from "./practice-rules";
 import { replayStage, type PayoutBlocker, type Consistency, type RuleKey, type StageDay, type StageStatus } from "./prop-engine";
@@ -55,7 +56,7 @@ export function propDay(at: Date, startsAt: string, timeZone = TIME_ZONE): strin
   return time < startsAt ? addDays(date, -1) : date;
 }
 
-export const isTradingDay = (day: string): boolean => weekdayIndex(day) < 5;
+export const isTradingDay = (day: string): boolean => marketClosed(day) === null;
 
 const FLOOR_OF = { static: "fixed", end_of_day: "end_of_day", intraday: "every_high" } as const;
 

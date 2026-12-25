@@ -11,6 +11,7 @@ import type { ListItem } from "@/server/services/lists";
 import type { EditScope, TaskItem } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
 import { StuckButton } from "./StuckButton";
+import { TaskImages } from "./TaskImages";
 import { TaskFields, draftChanges, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
 
 const SAVE_DELAY_MS = 500;
@@ -133,6 +134,7 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
             <AskClaudeSplit task={task} />
           </>
         }
+        pictures={<TaskImages task={task} />}
         modules={modules}
       />
       <div className="flex gap-2.5">

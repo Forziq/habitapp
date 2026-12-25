@@ -3,12 +3,13 @@ import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
+import type { MarketClosed } from "@/lib/market-days";
 import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind, type TradeSource, type TradingSide } from "@/lib/trading";
 import { queueJobRow, requeueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
 import { getSession, listTrades, tradesOn, type SessionView, type TradeRow } from "./trading";
-import { attachImages, coachReview, daySide, requirePastDay, reviewState, screenshotsOf, TEXT_MAX, tradingDay, type CoachInput, type NewImage, type ReviewState, type Screenshot } from "./trading-shared";
+import { attachImages, closedOn, coachReview, daySide, requirePastDay, reviewState, screenshotsOf, TEXT_MAX, tradingDay, type CoachInput, type NewImage, type ReviewState, type Screenshot } from "./trading-shared";
 import { calendarDate, defined } from "./validation";
 
 export type WrapUp = {
@@ -27,6 +28,8 @@ export type DayReview = { /** The day's row, which its job points at. */ id: num
 export type DayView = {
   date: string;
   side: TradingSide;
+  /** A weekend or a US bank holiday: no trades, and nothing to explain. Null on a trading day. */
+  closed: MarketClosed | null;
   /** trades counts the live and paper ones; backtests and plans don't count. */
   session: SessionView;
   plans: PlanRow[];
@@ -80,6 +83,7 @@ export function getTradingDay(date?: string, side: TradingSide = "futures_forex"
   return {
     date: day,
     side,
+    closed: closedOn(day, side),
     session,
     // Plans are for futures and forex: nothing on the Solana side is planned as a trade.
     plans: side === "solana" ? [] : listPlans({ from: day, to: day }).plans,
@@ -166,6 +170,7 @@ export function journalDays({ from, to, side = "futures_forex", source, kind, ta
     return {
       date,
       side,
+      closed: closedOn(date, side),
       session,
       plans: plans.filter((plan) => plan.day === date),
       trades: trades.filter((trade) => trade.day === date),

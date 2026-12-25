@@ -30,6 +30,7 @@ export type PropInput = z.input<typeof propInput>;
 type AccountName = { id: number; name: string; currency: string };
 
 export type PropAccount = AccountName & {
+  source: "futures" | "forex";
   firm: string;
   stage: PropStage;
   rules: PropRules;
@@ -50,7 +51,7 @@ function rulesOf(row: PropAccountRow): PropRules {
   return { sizeMinor, targetMinor, dailyLossMinor, drawdownMinor, drawdownKind, floorStopsMinor, consistencyPercent };
 }
 
-function toAccount(account: AccountName, row: PropAccountRow, now: Date): PropAccount {
+function toAccount(account: AccountName & Pick<PropAccount, "source">, row: PropAccountRow, now: Date): PropAccount {
   const today = propDay(now, row.dayStartsAt);
   // Real accounts take live trades; paper goes to practice accounts. A result counts when the trade closes. Without an exit time, its entry is the closest there is.
   const closedAt = sql<number>`coalesce(${trades.exitAt}, ${trades.entryAt})`;
@@ -78,7 +79,7 @@ function toAccount(account: AccountName, row: PropAccountRow, now: Date): PropAc
   };
 }
 
-const accountColumns = { id: tradingAccounts.id, name: tradingAccounts.name, currency: tradingAccounts.currency };
+const accountColumns = { id: tradingAccounts.id, name: tradingAccounts.name, currency: tradingAccounts.currency, source: tradingAccounts.source };
 
 /** The accounts with a firm's rules, by name. Archived ones are left out. */
 export function listPropAccounts(now = new Date()): PropAccount[] {
@@ -96,14 +97,14 @@ export type AccountDetail = AccountName & { source: "futures" | "forex"; archive
 
 export function getTradingAccount(accountId: number, now = new Date()): AccountDetail {
   const found = getDb()
-    .select({ account: accountColumns, source: tradingAccounts.source, archived: tradingAccounts.archived, practice: tradingAccounts.practice, row: propAccounts })
+    .select({ account: accountColumns, archived: tradingAccounts.archived, practice: tradingAccounts.practice, row: propAccounts })
     .from(tradingAccounts)
     .leftJoin(propAccounts, and(eq(propAccounts.accountId, tradingAccounts.id), isNull(propAccounts.deletedAt)))
     .where(eq(tradingAccounts.id, accountId))
     .get();
   if (!found) throw notFound("Unknown trading account.");
-  const { account, source, archived, practice, row } = found;
-  return { ...account, source, archived, practice, prop: row && toAccount(account, row, now) };
+  const { account, archived, practice, row } = found;
+  return { ...account, archived, practice, prop: row && toAccount(account, row, now) };
 }
 
 /** Sets the firm's rules for an account, or replaces them. */

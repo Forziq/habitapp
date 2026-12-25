@@ -19,6 +19,7 @@ import { monthName, shortDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import { DETAIL_LABELS, formatPnl, journalPath, PLAN_STATUS_LABELS, shortR, SIDE_LABELS, SOURCE_LABELS, tradeName } from "@/lib/trading";
 import type { JournalViewData, StatsRange } from "@/server/queries";
+import { Balances } from "./Balances";
 import { Breakdowns } from "./Breakdowns";
 import { Clock, growNext } from "./charts/Clock";
 import { LevelTile } from "./charts/marks";
@@ -69,7 +70,7 @@ export function JournalView(props: JournalViewData) {
   }
 
   const importCsv: MenuItem = { label: "Import a CSV", icon: FileUp, onSelect: () => router.push(`${PATH}/import`) };
-  const listsItem: MenuItem = { label: "Accounts, tags and rules", icon: Tags, onSelect: () => router.push(`${PATH}/lists`) };
+  const listsItem: MenuItem = { label: "Accounts, instruments and rules", icon: Tags, onSelect: () => router.push(`${PATH}/lists`) };
   const menu: MenuItem[] = backtests
     ? [importCsv, listsItem]
     : [importCsv, { label: "Backtests", icon: History, onSelect: () => router.push(`${PATH}?kind=backtest`) }, listsItem, { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) }];
@@ -104,6 +105,7 @@ export function JournalView(props: JournalViewData) {
         open={sizing}
         onClose={() => setSizing(false)}
         kind={mode}
+        instruments={lists.instruments}
         accountId={(mode === "paper" && lists.accounts.find((account) => account.active && account.source === "forex")?.id) || null}
         onUse={(used) => {
           setSized(used);
@@ -139,6 +141,8 @@ export function JournalView(props: JournalViewData) {
 
   const { session } = current;
   const written = isPlanned(session);
+  /** Shut, and nothing on it: there's no session to plan and no day to draw. */
+  const shut = current.closed !== null && current.trades.length === 0;
   const open = current.trades.filter((trade) => trade.open && trade.missing.length === 0).length;
   const untimed = current.trades.filter((trade) => trade.entryAt === null).length;
   const [asked, ...more] = unanswered;
@@ -148,20 +152,21 @@ export function JournalView(props: JournalViewData) {
       {header}
 
       <div className={`${HERO} ${mode === "paper" ? PRACTICE : ""}`}>
-        <section aria-label="Today’s session" className="desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2.3fr)] desk:grid-rows-[auto_1fr]">
+        <Balances accounts={props.balances} />
+        <section aria-label="Today’s session" className={shut ? "" : "desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2.3fr)] desk:grid-rows-[auto_1fr]"}>
           <div className="flex flex-col gap-3.5 p-5 pb-3.5 desk:p-6 desk:pb-3.5">
             <div className="flex min-h-6 items-center justify-between gap-3">
               <h2 className="eyebrow flex flex-wrap items-center gap-x-2.5 gap-y-1">Today’s session{mode === "paper" && <Badge tone="dashed" className="tracking-normal normal-case">Paper money</Badge>}</h2>
-              <SessionLink written={written} session={session} />
+              {(!shut || written) && <SessionLink written={written} session={session} />}
             </div>
-            <DayResult isToday trades={current.trades} session={session} none={current.trades.length > 0 ? "No result yet" : "No trades yet"}>
+            <DayResult isToday trades={current.trades} session={session} closed={current.closed} none={current.trades.length > 0 ? "No result yet" : "No trades yet"}>
               {open > 0 && <> · <span className="mono">{open}</span> still open</>}
             </DayResult>
             <Heads recent={props.recent} trades={current.trades} />
           </div>
-          <div className="flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1">
+          {!shut && <div className="flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1">
             <Clock trades={current.trades} news={clockEvents(props.news, props.newsFilter)} maxTrades={session.maxTrades} now={now} />
-          </div>
+          </div>}
           <div className="flex flex-col gap-3.5 p-5 pt-3.5 desk:p-6 desk:pt-0">
             {untimed > 0 && <LeftOut><span className="mono">{untimed}</span> without a time, not on the clock</LeftOut>}
             {(session.plan || sessionLine(session) || session.screenshots.length > 0) && (
@@ -173,7 +178,7 @@ export function JournalView(props: JournalViewData) {
                 <ShotStack shots={session.screenshots} />
               </div>
             )}
-            <div className="mt-auto grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_48px] gap-2">
+            <div className="mt-auto grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_48px] gap-2 desk:max-w-100">
               <Button onClick={() => setLogging(true)} className="px-2!">Log a trade</Button>
               <Button variant="quiet" onClick={() => { setSized(undefined); setPlanning(true); }} className="px-2!">Add plan</Button>
               <IconButton label="Position size" onClick={() => setSizing(true)} className="size-12!" icon={<Calculator aria-hidden strokeWidth={1.8} className="size-5" />} />

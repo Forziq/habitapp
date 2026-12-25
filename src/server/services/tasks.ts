@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { focusSessions, inboxItems, lists, stuckLogs, subtasks, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
+import { focusSessions, inboxItems, lists, stuckLogs, subtasks, taskImages, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
 import { addDays, daysBetween } from "@/lib/day";
 import { ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
@@ -12,6 +12,7 @@ import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-row
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
+import { copyTaskImages, forgetFiles, imagesOfTasks, type TaskImage } from "./task-images";
 import { noteMove } from "./task-moves";
 import { REMINDER_OFFSETS, calendarDate, defined, id, idList, timeOfDay } from "./validation";
 
@@ -32,6 +33,8 @@ export type TaskItem = {
   listName: string;
   title: string;
   notes: string;
+  /** Pictures that go with the notes, oldest first. */
+  images: TaskImage[];
   priority: number;
   dueDate: string | null;
   dueTime: string | null;
@@ -194,7 +197,7 @@ const taskColumns = {
   mediaId: tasks.mediaId,
 };
 
-type TaskRow = { completedAt: Date | null; mediaId: number | null } & Omit<TaskItem, "completed" | "subtasks" | "splitQueued" | "book">;
+type TaskRow = { completedAt: Date | null; mediaId: number | null } & Omit<TaskItem, "completed" | "subtasks" | "images" | "splitQueued" | "book">;
 
 function toItems(rows: TaskRow[]): TaskItem[] {
   if (rows.length === 0) return [];
@@ -210,8 +213,10 @@ function toItems(rows: TaskRow[]): TaskItem[] {
   }
   const splitting = targetsWithOpenJob("split_task", "tasks", rows.map((row) => row.id));
   const books = bookRefs(rows.map((row) => row.mediaId));
+  const images = imagesOfTasks(rows.map((row) => row.id));
   return rows.map(({ completedAt, mediaId, ...rest }) => ({
     ...rest,
+    images: images.get(rest.id) ?? [],
     completed: completedAt !== null,
     subtasks: steps.get(rest.id) ?? [],
     splitQueued: splitting.has(rest.id),
@@ -280,7 +285,7 @@ function laterInSeries(task: Task) {
     .all();
 }
 
-/** Adds the task that follows a completed one, with its checklist unticked. null if there is nothing to add. */
+/** Adds the task that follows a completed one, with its pictures and its checklist unticked. null if there is nothing to add. */
 function addNextInSeries(task: Task): TaskItem | null {
   if (task.seriesId === null || task.seriesDate === null || laterInSeries(task).length > 0) return null;
   const { rule, listId, title, notes, priority, dueTime, reminderOffsetMin } = getSeries(task.seriesId);
@@ -292,6 +297,7 @@ function addNextInSeries(task: Task): TaskItem | null {
     .returning({ id: tasks.id })
     .get();
   saveSubtasks(next.id, getTask(task.id).subtasks.map((step) => ({ title: step.title })));
+  copyTaskImages(task.id, next.id);
   if (own.energy === null) queueEnergyTag(next.id, null);
   return getTask(next.id);
 }
@@ -316,7 +322,9 @@ function purgeDeletedTasks(): void {
   db.update(inboxItems).set({ taskId: null }).where(inArray(inboxItems.taskId, purged)).run();
   db.update(focusSessions).set({ taskId: null }).where(inArray(focusSessions.taskId, purged)).run();
   db.update(stuckLogs).set({ taskId: null }).where(inArray(stuckLogs.taskId, purged)).run();
+  const keys = db.select({ key: taskImages.key }).from(taskImages).where(inArray(taskImages.taskId, purged)).all().map((row) => row.key);
   db.delete(tasks).where(lt(tasks.deletedAt, before)).run();
+  void forgetFiles(keys);
   db.delete(subtasks).where(lt(subtasks.deletedAt, before)).run();
   const inUse = db.select({ id: tasks.seriesId }).from(tasks).where(isNotNull(tasks.seriesId));
   db.delete(taskSeries).where(notInArray(taskSeries.id, inUse)).run();

@@ -57,6 +57,7 @@ import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks"
 import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
+import { accountBalances } from "@/server/services/balances";
 import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
@@ -302,6 +303,8 @@ export async function getJournalView({ backtests, month: asked, range, source, t
     sources: LOGGED_SOURCES,
     /** Practice accounts in Paper mode, real ones in Live. */
     propAccounts: backtests ? [] : mode === "paper" ? listPracticeAccounts() : listPropAccounts(),
+    /** What the accounts of this mode hold now. */
+    balances: backtests ? [] : accountBalances(mode),
     news: storedNews(),
     newsFilter: s.newsFilter,
     reviews: latestReviews("futures_forex", kind),

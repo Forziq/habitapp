@@ -408,6 +408,22 @@ export const tasks = sqliteTable(
   ],
 );
 
+/** A picture in a task's notes, in blob storage. The next one of a repeating task shares the file, so a key can be in more than one row. */
+export const taskImages = sqliteTable(
+  "task_images",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("task_images_task_idx").on(t.taskId), index("task_images_key_idx").on(t.key)],
+);
+
 /** Each time a task that was due, or overdue, got a later date. The reviews see what was carried over and what keeps being put off. */
 export const taskMoves = sqliteTable(
   "task_moves",
@@ -934,6 +950,15 @@ export const propAccounts = sqliteTable("prop_accounts", {
 
 /** Which side of the journal picks from it. Null: both. */
 const listSide = () => text("side", { enum: TRADING_SIDES });
+
+/** What Egor trades, for the pickers. A trade keeps its instrument as text, so nothing here changes one that's logged. */
+export const tradingInstruments = sqliteTable("trading_instruments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  source: text("source", { enum: LOGGED_SOURCES }).notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
 
 /** What the trade was: a named setup ("Opening range break"). */
 export const setups = sqliteTable("setups", {

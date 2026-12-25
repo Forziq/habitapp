@@ -7,8 +7,10 @@ import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags,
 import { TARGET_OF } from "@/lib/ai-queue";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { forexPnl } from "@/lib/forex";
+import { marketClosed, type MarketClosed } from "@/lib/market-days";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
 import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide } from "@/lib/trading";
+import { env } from "@/server/env";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
 import { invalid, parseInput } from "./errors";
@@ -26,6 +28,11 @@ export function dayEndHour(): number {
 /** The app day a moment belongs to, ending at the day-end hour. */
 export function tradingDay(at: Date): string {
   return dayFor(at, dayEndHour());
+}
+
+/** Why there's no trading that day: a weekend or a US bank holiday. Null on other days, and always for Solana, which never closes. */
+export function closedOn(day: string, side: TradingSide): MarketClosed | null {
+  return side === "solana" || env.tradesEveryDay ? null : marketClosed(day);
 }
 
 export function requirePastDay(day: string): string {

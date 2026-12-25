@@ -1,13 +1,29 @@
 "use server";
 
 import type { ReadingPrompt } from "@/lib/media";
+import { uploadUrl } from "@/server/media-links";
 import { finishTask } from "@/server/services/reading";
+import * as taskImages from "@/server/services/task-images";
 import * as tasks from "@/server/services/tasks";
 import type { TaskItem } from "@/server/services/tasks";
-import { runService, runServiceFor, type ActionResult } from "./result";
+import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
-export async function createTask(input: tasks.TaskInput): Promise<ActionResult> {
-  return runService(() => tasks.createTask(input));
+export async function createTask(input: tasks.TaskInput): Promise<ActionResult<{ id: number }>> {
+  return runServiceFor(() => ({ id: tasks.createTask(input).id }));
+}
+
+/** A signed link the browser uploads pictures for a task's notes to. */
+export async function taskImageUploadUrl(taskId: number): Promise<ActionResult<{ url: string }>> {
+  return askService(() => ({ url: uploadUrl({ kind: "task", taskId: tasks.requireTaskItem(taskId).id }) }));
+}
+
+/** After an upload, which is a request of its own: refreshes the screens too. */
+export async function readTaskImages(taskId: number): Promise<ActionResult<taskImages.TaskImage[]>> {
+  return runServiceFor(() => tasks.requireTaskItem(taskId).images);
+}
+
+export async function removeTaskImage(imageId: number): Promise<ActionResult> {
+  return runService(() => taskImages.removeTaskImage(imageId));
 }
 
 export async function quickAddTask(text: string, defaults?: { listId?: number; dueDate?: string | null }): Promise<ActionResult<TaskItem>> {

@@ -473,7 +473,7 @@ async function sizePosition(page: Page) {
   await openDialog(page, "Plan a trade", click(page, "button", "Add plan"));
   const plan = page.getByRole("dialog", { name: "Plan a trade" });
   await plan.getByText("Forex", { exact: true }).click();
-  await plan.getByLabel("Instrument").fill("GBPJPY");
+  await plan.getByLabel("Instrument").selectOption("GBPJPY");
   await plan.getByLabel("Entry price").fill("206.40");
   await plan.getByLabel("Stop").fill("205.90");
   await openDialog(page, "Position size", click(page, "button", "Work out the lots"));
@@ -485,7 +485,7 @@ async function sizeGold(page: Page) {
   await openDialog(page, "Position size", click(page, "button", "Position size"));
   const sheet = page.getByRole("dialog", { name: "Position size" });
   await expect(sheet.getByLabel("Balance")).toHaveValue("10000");
-  await sheet.getByLabel("Instrument").fill("XAUUSD");
+  await sheet.getByLabel("Instrument").selectOption("XAUUSD");
   await sheet.getByText("Distance", { exact: true }).click();
   await sheet.getByLabel(/^Distance to the stop/).fill("25");
   await sheet.getByLabel("Risk", { exact: true }).fill("0.1");

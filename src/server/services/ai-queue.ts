@@ -381,9 +381,9 @@ function candidatesFor({ id: itemId, text, note, linked }: BrainForJob): Candida
 }
 
 /** The photo or screenshots that go with a job, in the order the instructions give. */
-export function jobImages({ item, trade, plan, day, shot }: Omit<JobTarget, "brain">): string[] {
+export function jobImages({ task, item, trade, plan, day, shot }: Omit<JobTarget, "brain">): string[] {
   const shots = [trade?.screenshots, trade?.plan?.screenshots, plan?.screenshots, day?.session.screenshots, day?.wrapUp?.screenshots];
-  return [...(item?.photo ? [item.photo.key] : []), ...(shot?.photo ? [shot.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
+  return [...(task?.images.map((image) => image.key) ?? []), ...(item?.photo ? [item.photo.key] : []), ...(shot?.photo ? [shot.photo.key] : []), ...shots.flatMap((group) => group?.map((shot) => shot.key) ?? [])];
 }
 
 function finish(jobId: number, result: string): AiJobView {

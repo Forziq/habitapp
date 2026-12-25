@@ -75,6 +75,10 @@ export const env = {
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";
   },
+  /** Only the tests set it: a weekend or a holiday is then a day like any other, so they pass on every day. */
+  get tradesEveryDay(): boolean {
+    return process.env.TRADES_EVERY_DAY === "1";
+  },
   /** The public demo, which holds made-up data only: see demo.ts. */
   get demo(): boolean {
     return process.env.DEMO_MODE === "1";

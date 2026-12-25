@@ -274,6 +274,13 @@
       "when": 1798161128434,
       "tag": "0038_trading_results",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798207852737,
+      "tag": "0039_instruments_and_task_images",
+      "breakpoints": true
     }
   ]
 }

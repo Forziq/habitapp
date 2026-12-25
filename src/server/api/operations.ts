@@ -223,6 +223,7 @@ const taskOutput = z.object({
   listName: z.string(),
   title: z.string(),
   notes: z.string(),
+  images: z.array(z.object({ id, key: z.string(), width: z.number().int(), height: z.number().int(), thumb: z.string(), full: z.string() })).describe("Pictures that go with the notes. The links open for about 10 minutes."),
   priority: z.number().int(),
   dueDate: z.string().nullable(),
   dueTime: z.string().nullable(),
@@ -655,6 +656,8 @@ const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_se
 const listSide = z.enum(TRADING_SIDES).nullable().describe("The half of the journal it is for. null: both.");
 const sideOutput = z.enum(TRADING_SIDES).describe("Which half of the journal it's of: futures_forex or solana.");
 
+const instrumentOutput = z.object({ id, name: z.string(), source: z.enum(LOGGED_SOURCES), archived: z.boolean() });
+
 const sessionOutput = z.object({
   date: calendarDate,
   side: sideOutput,
@@ -669,6 +672,10 @@ const sessionOutput = z.object({
 const dayOutput = z.object({
   date: calendarDate,
   side: sideOutput,
+  closed: z
+    .object({ why: z.enum(["weekend", "holiday"]), name: z.string() })
+    .nullable()
+    .describe("The futures and forex market is shut: a weekend or a US bank holiday. No trades is then normal, so don't ask why. null on a trading day, and for Solana."),
   session: sessionOutput,
   plans: z.array(planRow),
   trades: z.array(tradeRow),
@@ -1140,7 +1147,7 @@ const practiceMoment = z.object({
   broke: z.array(z.object({ rule: z.enum(RULE_KEYS), does: z.enum(["end", "pause", "warn"]), day: calendarDate, tradeId: id.nullable(), over: z.number().nullable(), openLoss: z.boolean() })),
 }) satisfies z.ZodType<practice.PracticeMoment>;
 
-type PropFacts = Omit<PropAccount, "rules" | "startedOn" | "dayStartsAt"> & { rules: Pick<PropAccount["rules"], "drawdownKind"> };
+type PropFacts = Omit<PropAccount, "source" | "rules" | "startedOn" | "dayStartsAt"> & { rules: Pick<PropAccount["rules"], "drawdownKind"> };
 
 function toProp({ id: accountId, name, firm, stage, currency, today, rules, status, payoutDates, nextPayout, unfinished }: PropFacts): z.output<typeof propOutput> {
   const amount = (minor: number) => minorToDecimal(minor, currency);
@@ -3106,7 +3113,7 @@ export const operations: Operation[] = [
   operation({
     name: "get_position_size",
     title: "Work out a position size",
-    description: "How many lots of a forex pair or gold to trade so that hitting the stop loses no more than the risk, rounded down to 0.01. Give the entry and the stop, or the distance. Balance, currency and risk are the ones Egor last used unless given. It only calculates: nothing is saved.",
+    description: "How many lots of a forex pair or gold to trade so that hitting the stop loses no more than the risk, rounded down to 0.01. Give the entry and the stop, or the distance. The balance is that of the account he trades now, worked out from its trades; the risk is the one he last used unless given. It only calculates: nothing is saved.",
     method: "GET",
     path: "/trading/position-size",
     input: sizeInput,
@@ -3114,6 +3121,7 @@ export const operations: Operation[] = [
       lots: z.number().describe("0: even 0.01 lots would lose more than the risk (see smallestRisk)."),
       units: z.number().describe("Units of the base currency, or ounces of gold."),
       currency: z.string().describe("The account's, which the amounts are in."),
+      account: z.object({ id, name: z.string(), balance: z.string() }).nullable().describe("The account whose balance was used. null: a typed one."),
       riskAsked: z.number(),
       riskTaken: z.number().describe("What these lots lose at the stop, before spread and fees."),
       smallestRisk: z.number().describe("What 0.01 lots would lose."),
@@ -3441,13 +3449,14 @@ export const operations: Operation[] = [
   }),
   operation({
     name: "list_trading_lists",
-    title: "List trading accounts, setups, tags, emotions and rules",
-    description: "The names add_trade and update_trade take, plus saved CSV templates. A setup, tag or rule with a side is only for that half of the journal.",
+    title: "List trading accounts, instruments, setups, tags, emotions and rules",
+    description: "The names add_trade and update_trade take, plus saved CSV templates. instruments is what he picks from when he logs a trade: add_trading_instrument and update_trading_instrument change it. A setup, tag or rule with a side is only for that half of the journal.",
     method: "GET",
     path: "/trading/lists",
     input: z.strictObject({}),
     output: z.object({
       accounts: z.array(named.extend({ source: z.enum(LOGGED_SOURCES), currency: z.string(), practice: z.boolean().describe("Takes paper trades only."), active: z.boolean().describe("The practice account new paper trades go to.") })),
+      instruments: z.array(instrumentOutput),
       setups: z.array(named.extend({ side: listSide })),
       tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES), side: listSide })),
       emotions: z.array(named),
@@ -3455,9 +3464,10 @@ export const operations: Operation[] = [
       templates: z.array(named),
     }),
     run: () => {
-      const { accounts, setups, tags, emotions, rules } = trading.tradingLists();
+      const { accounts, instruments, setups, tags, emotions, rules } = trading.tradingLists();
       return {
         accounts: accounts.map(({ id: accountId, name, source, currency, practice: isPractice, active }) => ({ id: accountId, name, source, currency, practice: isPractice, active })),
+        instruments,
         setups: setups.map(({ id: setupId, name, side }) => ({ id: setupId, name, side })),
         tags: tags.map(({ id: tagId, name, polarity, side }) => ({ id: tagId, name, polarity, side })),
         emotions: emotions.map(({ id: emotionId, name }) => ({ id: emotionId, name })),
@@ -3465,6 +3475,34 @@ export const operations: Operation[] = [
         templates: tradeImport.listTemplates().map(({ id: templateId, name }) => ({ id: templateId, name })),
       };
     },
+    module: "trading",
+  }),
+  operation({
+    name: "add_trading_instrument",
+    title: "Add a trading instrument",
+    description: "Put an instrument on the list Egor picks from when he logs or plans a trade, such as GBPJPY, XAUUSD or MES. Only when he asks. One that was archived comes back.",
+    method: "POST",
+    path: "/trading/instruments",
+    input: z.strictObject({ name: z.string().trim().min(1).max(40), source: z.enum(LOGGED_SOURCES).describe("The market: futures or forex. Gold as XAUUSD is forex.") }),
+    output: z.object({ instrument: z.object({ id, name: z.string() }) }),
+    run: ({ name, source }) => {
+      const { id: instrumentId, name: saved } = trading.addListItem({ kind: "instrument", name, source });
+      return { instrument: { id: instrumentId, name: saved } };
+    },
+    log: ({ instrument }) => ({ action: "create", entity: "trading_list", entityId: instrument.id, summary: `Added the instrument ${instrument.name}` }),
+    module: "trading",
+  }),
+  operation({
+    name: "update_trading_instrument",
+    title: "Change a trading instrument",
+    description: "Rename an instrument on Egor's list, move it to the other market, take it out of the pickers (archived: true) or put it back. Ids are in list_trading_lists. Trades that have it don't change.",
+    method: "PATCH",
+    path: "/trading/instruments/{id}",
+    idempotent: true,
+    input: trading.instrumentPatch,
+    output: z.object({ instrument: instrumentOutput }),
+    run: (input) => ({ instrument: trading.updateInstrument(input) }),
+    log: ({ instrument }) => ({ action: instrument.archived ? "archive" : "update", entity: "trading_list", entityId: instrument.id, summary: `${instrument.archived ? "Archived" : "Changed"} the instrument ${instrument.name}` }),
     module: "trading",
   }),
   operation({

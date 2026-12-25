@@ -1,14 +1,31 @@
 import type { ReactNode } from "react";
 import { MoneyToggle, useCalm } from "@/components/Calm";
+import { shortDate } from "@/lib/dates";
+import { nextMarketDay, type MarketClosed } from "@/lib/market-days";
 import { shortR, tradeName } from "@/lib/trading";
 import { dayRules, type RecentForm } from "@/lib/trading-calm";
 import type { SessionView, TradeRow } from "@/server/services/trading";
 import { Lead, netOf, OverBadge, Pnl, rulesLeft, RunLine, SizeLine, TradeCount, useLead } from "./shared";
 
-type Props = { trades: TradeRow[]; session: SessionView; isToday: boolean; /** Without a result to show. */ none: string; /** After the number of trades. */ children?: ReactNode };
+type Props = { trades: TradeRow[]; session: SessionView; isToday: boolean; /** The market was shut, and why. */ closed?: MarketClosed | null; /** Without a result to show. */ none: string; /** After the number of trades. */ children?: ReactNode };
 
 /** What a day came to: the rules, R or money first (Settings → Trading), and the rest on a line under it. */
-export function DayResult({ trades, session, isToday, none, children }: Props) {
+export function DayResult({ trades, session, isToday, closed, none, children }: Props) {
+  if (closed && trades.length === 0) return <ClosedDay closed={closed} opens={isToday ? nextMarketDay(session.date) : null} />;
+  return <Result trades={trades} session={session} isToday={isToday} none={none}>{children}</Result>;
+}
+
+/** In place of a result, on a weekend or a US bank holiday. */
+function ClosedDay({ closed, opens }: { closed: MarketClosed; opens: string | null }) {
+  return (
+    <div>
+      <p className="text-[1.75rem] font-semibold leading-9 tracking-[-0.02em]">Market closed</p>
+      <p className="mt-2 text-sm text-ink-2">{closed.name}, no trades{opens && <> · opens {shortDate(opens)}</>}</p>
+    </div>
+  );
+}
+
+function Result({ trades, session, isToday, none, children }: Omit<Props, "closed">) {
   const { hidden } = useCalm();
   const { sums, r } = netOf(trades);
   const rules = dayRules(trades, session.maxTrades);

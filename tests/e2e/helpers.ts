@@ -59,3 +59,13 @@ export async function revokeInUi(page: Page, name: string) {
   await page.getByRole("alertdialog", { name: `Revoke ${name}?` }).getByRole("button", { name: "Revoke token" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("Revoked");
 }
+
+/** Picks an instrument in a trade's form, and adds it to the list first when it isn't there yet. */
+export async function pickInstrument(form: Locator, name: string) {
+  const field = form.getByRole("combobox", { name: "Instrument" });
+  if ((await field.locator("option").allTextContents()).includes(name)) return void (await field.selectOption(name));
+  await field.selectOption({ label: "Add another…" });
+  await form.getByLabel("New instrument").fill(name);
+  await form.getByRole("button", { name: "Add to my list" }).click();
+  await expect(field).toHaveValue(name);
+}

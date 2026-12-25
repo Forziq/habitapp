@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, ChevronRight } from "lucide-react";
+import { CalendarOff, Check, CircleAlert, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
@@ -8,7 +8,8 @@ import { useCalm } from "@/components/Calm";
 import { Sheet } from "@/components/Sheet";
 import { journalPath, KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, SOL_CURRENCY, formatPnl, tradeName } from "@/lib/trading";
 import { RULE_LABELS, shortMoney } from "@/lib/prop-firm";
-import { instantParts } from "@/lib/dates";
+import { instantParts, shortDate } from "@/lib/dates";
+import { nextMarketDay } from "@/lib/market-days";
 import type { PracticeAccount } from "@/server/services/practice";
 import type { PropAccount } from "@/server/services/prop-firms";
 import type { PlanRow } from "@/server/services/trade-plans";
@@ -21,14 +22,25 @@ type Props = { trading: TradingToday; /** Futures and forex are in use: without 
 
 /** Whether today's plan is written, when New York opens, what each prop firm account can still lose, and plans still waiting. */
 export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: Props) {
-  const { session, planDone, net, openPlans, solana } = trading;
+  const { session, planDone, net, openPlans, solana, closed } = trading;
+  const shut = closed !== null && session.trades === 0;
   const count = session.maxTrades ? `${session.trades} of ${session.maxTrades} trades` : session.trades > 0 ? `${session.trades} ${session.trades === 1 ? "trade" : "trades"}` : null;
   const { hidden } = useCalm();
   const result = hidden ? [] : net.map((one) => `${formatPnl(one.netMinor, one.currency)}${one.kind === "live" ? "" : ` ${KIND_LABELS[one.kind].toLowerCase()}`}`);
   const Icon = planDone ? Check : CircleAlert;
   return (
     <section aria-label="Trading" className="flex flex-col gap-2">
-      {main && <div className={`flex items-center gap-3 rounded-[14px] border border-(--hairline) py-2.5 pl-3.5 pr-2.5 ring-1 ring-(--outline) desk:rounded-[18px] desk:py-3.5 desk:pl-4.5 desk:pr-3.5 ${planDone ? "bg-ok-soft" : "bg-warn-soft"}`}>
+      {main && shut && (
+        <Link href="/track/trading" className="row pressable flex min-h-14 items-center gap-3 rounded-[14px] px-3.5 py-2 desk:rounded-[18px] desk:py-3.5">
+          <CalendarOff aria-hidden strokeWidth={1.8} className="size-6 shrink-0 text-ink-2" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9375rem] font-medium">Market closed</span>
+            <span className="text-small block text-ink-2">{closed.name} · opens {shortDate(nextMarketDay(session.date))}</span>
+          </span>
+          <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
+        </Link>
+      )}
+      {main && !shut && <div className={`flex items-center gap-3 rounded-[14px] border border-(--hairline) py-2.5 pl-3.5 pr-2.5 ring-1 ring-(--outline) desk:rounded-[18px] desk:py-3.5 desk:pl-4.5 desk:pr-3.5 ${planDone ? "bg-ok-soft" : "bg-warn-soft"}`}>
         <Icon aria-hidden strokeWidth={2} className={`size-6 shrink-0 ${planDone ? "text-ok-text" : "text-warn"}`} />
         <Link href="/track/trading" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg">
           <span className="text-[0.9375rem] font-medium">

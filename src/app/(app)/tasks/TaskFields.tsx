@@ -116,13 +116,15 @@ type Props = {
   /** Goes right under the title. */
   titleNote?: ReactNode;
   checklist: ReactNode;
+  /** Go with the notes, right under them. */
+  pictures: ReactNode;
   /** Class modules, for an assignment. */
   modules?: ModuleOption[];
   /** The book it is about now. */
   book?: BookRef | null;
 };
 
-export function TaskFields({ draft, onChange, lists, today, isNew = false, fixedRule, onTitleBlur, titleNote, checklist, modules = [], book = null }: Props) {
+export function TaskFields({ draft, onChange, lists, today, isNew = false, fixedRule, onTitleBlur, titleNote, checklist, pictures, modules = [], book = null }: Props) {
   return (
     <>
       <Field
@@ -164,6 +166,7 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, fixed
       <AssignmentFields draft={draft} modules={modules} onChange={onChange} />
       <BookField id="task-book" value={draft.bookId} linked={book} note="Completing it asks what you read." onChange={(bookId) => onChange({ bookId })} />
       <Field as="textarea" id="task-notes" label="Notes" rows={2} maxLength={2000} placeholder="Optional" value={draft.notes} onChange={(e) => onChange({ notes: e.target.value })} />
+      {pictures}
     </>
   );
 }

@@ -16,6 +16,7 @@ import { createTrade, updateTrade } from "@/server/actions/trading";
 import { SolanaForm } from "./Solana";
 import type { PlanRow } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
+import { InstrumentField, keepInstrument, usualSource } from "./InstrumentField";
 import { PickedShots, useNewShots } from "./NewShots";
 import { PositionSizeSheet } from "./PositionSize";
 import { StopLine } from "./StopLine";
@@ -84,7 +85,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
   const [shots, setShots] = useState<File[]>([]);
   const [error, setError] = useState<string>();
   const [direction, setDirection] = useState<Direction | null>(start?.direction ?? null);
-  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>((start ?? account)?.source === "forex" ? "forex" : "futures");
+  const [source, setSource] = useState<(typeof LOGGED_SOURCES)[number]>(start?.source === "futures" || start?.source === "forex" ? start.source : (account?.source ?? usualSource(lists.instruments)));
   const [tags, setTags] = useState<string[]>([]);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [values, setValues] = useState({
@@ -120,7 +121,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
   function moveTo(nextKind: TradeKind, nextSource: typeof source) {
     setKind(nextKind);
     setSource(nextSource);
-    setValues((all) => ({ ...all, accountId: trade ? (chosen?.practice && nextKind !== "paper" ? "" : all.accountId) : String(startAccount(lists.accounts, nextKind, nextSource)) }));
+    setValues((all) => ({ ...all, instrument: keepInstrument(lists.instruments, all.instrument, nextSource), accountId: trade ? (chosen?.practice && nextKind !== "paper" ? "" : all.accountId) : String(startAccount(lists.accounts, nextKind, nextSource)) }));
   }
 
   const forex = source === "forex";
@@ -205,7 +206,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
         <SegmentedControl name="trade-source" legend="Market" hideLegend options={LOGGED_SOURCES.map((value) => ({ value, label: SOURCE_LABELS[value] }))} value={source} onChange={(value) => moveTo(kind, value)} />
         <SegmentedControl name="trade-direction" legend="Direction" hideLegend options={DIRECTIONS.map((value) => ({ value, label: DIRECTION_LABELS[value] }))} value={direction} onChange={setDirection} />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Instrument" strong placeholder={forex ? "EURUSD" : "MES"} autoCapitalize="characters" autoComplete="off" {...bind("instrument")} />
+          <InstrumentField id="trade-instrument" instruments={lists.instruments} source={source} value={values.instrument} onChange={(instrument) => setValues((all) => ({ ...all, instrument }))} />
           <Field label={forex ? "Lots" : "Contracts"} {...decimal} {...bind("size")} />
         </div>
         {forex && <Button variant="ghost" size="small" onClick={() => setSizing(true)} className="-my-2 -ml-3 self-start"><Calculator aria-hidden strokeWidth={1.8} className="size-4.5" />Work out the lots</Button>}
@@ -259,7 +260,8 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
       <PositionSizeSheet
         open={sizing}
         kind={kind}
-        accountId={chosen?.practice ? chosen.id : null}
+        instruments={lists.instruments}
+        accountId={chosen?.id ?? null}
         onClose={() => setSizing(false)}
         from={{ instrument: values.instrument, entryPrice: values.entryPrice, stopPrice: values.stopPrice, direction }}
         onUse={(sized) => setValues((all) => ({ ...all, ...sized }))}

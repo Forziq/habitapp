@@ -51,6 +51,7 @@ export default defineConfig({
       APP_URL: `http://localhost:${PORT}`,
       RP_ID: "localhost",
       TZ: "Europe/Dublin",
+      TRADES_EVERY_DAY: "1",
       OPENROUTER_URL: "http://localhost:3202",
       OPENROUTER_API_KEY: "fake-key",
       OPENROUTER_MODEL: "fake/vision-1",

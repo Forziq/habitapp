@@ -32,15 +32,16 @@ export function useNewShots() {
   };
 }
 
-/** Pictures that go up when the form is saved. */
-export function PickedShots({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+/** Pictures that go up when the form is saved. noun: what they are called there. */
+export function PickedShots({ files, onChange, noun = "screenshot" }: { files: File[]; onChange: (files: File[]) => void; noun?: "screenshot" | "picture" }) {
+  const name = noun.replace(/^./, (letter) => letter.toUpperCase());
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div role="group" aria-label="Screenshots" className="grid grid-cols-3 gap-3">
+    <div role="group" aria-label={`${name}s`} className="grid grid-cols-3 gap-3">
       {files.map((file, index) => (
         <div key={`${file.name}-${file.lastModified}-${index}`} className="relative">
-          <Preview file={file} alt={`Screenshot ${index + 1} to add`} />
-          <button type="button" aria-label={`Remove screenshot ${index + 1}`} onClick={() => onChange(files.filter((_, i) => i !== index))} className="absolute -right-3 -top-3 grid size-11 place-items-center">
+          <Preview file={file} alt={`${name} ${index + 1} to add`} />
+          <button type="button" aria-label={`Remove ${noun} ${index + 1}`} onClick={() => onChange(files.filter((_, i) => i !== index))} className="absolute -right-3 -top-3 grid size-11 place-items-center">
             <span className="grid size-7 place-items-center rounded-full bg-ink text-surface"><X aria-hidden strokeWidth={2.2} className="size-4" /></span>
           </button>
         </div>
@@ -50,7 +51,7 @@ export function PickedShots({ files, onChange }: { files: File[]; onChange: (fil
         type="file"
         accept="image/*"
         multiple
-        aria-label="Choose screenshots"
+        aria-label={`Choose ${noun}s`}
         className="hidden"
         onChange={(e) => {
           onChange([...files, ...(e.target.files ?? [])]);
@@ -64,9 +65,9 @@ export function PickedShots({ files, onChange }: { files: File[]; onChange: (fil
           className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-field border border-dashed border-ink-3 px-3 text-sm font-medium transition-colors duration-fast hover:border-accent"
         >
           <ImagePlus aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />
-          Add screenshots
+          Add {noun}s
         </button>
-        <PasteButton size="small" label="Paste screenshots" onImages={(pasted) => onChange([...files, ...pasted])} />
+        <PasteButton size="small" label={`Paste ${noun}s`} onImages={(pasted) => onChange([...files, ...pasted])} />
       </div>
     </div>
   );

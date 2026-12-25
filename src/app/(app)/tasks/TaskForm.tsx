@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarArrowDown } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Checklist, SavedChecklist, checklistInput } from "@/components/Checklist";
@@ -14,6 +15,8 @@ import type { ListItem } from "@/server/services/lists";
 import type { EditScope, Subtask, TaskItem, TaskPatch } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
 import { StuckButton } from "./StuckButton";
+import { PickedShots } from "../track/trading/NewShots";
+import { sendTaskImages, TaskImages } from "./TaskImages";
 import { TaskFields, draftChanges, draftInput, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
 
 /** The Sheet's primary action submits this form. */
@@ -33,8 +36,10 @@ type NewProps = {
 /** Dates and the rest typed in the title move to their own fields when the title is left. */
 function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
   const toast = useToast();
+  const router = useRouter();
   const [draft, setDraft] = useState(() => taskDraft({ listId: lists[0].id, ...defaults }));
   const [steps, setSteps] = useState<Subtask[]>([]);
+  const [pictures, setPictures] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   /** What was moved out of the title, the title that was left, and the draft from before. */
   const [moved, setMoved] = useState<{ words: string; title: string; from: TaskDraft } | null>(null);
@@ -77,9 +82,16 @@ function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
     if (saving) return;
     setSaving(true);
     const result = await createTask({ ...draftInput({ ...draft, ...(await readTitle())?.fields }), subtasks: checklistInput(steps) });
+    if (!result.ok) {
+      setSaving(false);
+      return void toast(result.error, { tone: "error" });
+    }
+    // The task is there whatever happens to its pictures, so the form doesn't add it a second time.
+    const problem = await sendTaskImages(result.data.id, pictures);
     setSaving(false);
-    if (result.ok) onDone();
-    else toast(result.error, { tone: "error" });
+    if (problem) toast(`Task added, but not every picture: ${problem}`, { tone: "error" });
+    if (pictures.length > 0) router.refresh();
+    onDone();
   }
 
   const note = reading ? (
@@ -115,6 +127,7 @@ function NewTaskForm({ lists, today, onDone, defaults, modules }: NewProps) {
         titleNote={note}
         modules={modules}
         checklist={<Checklist steps={steps} onChange={setSteps} />}
+        pictures={<PickedShots noun="picture" files={pictures} onChange={setPictures} />}
       />
     </form>
   );
@@ -172,6 +185,7 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules 
             <AskClaudeSplit task={task} />
           </>
         }
+        pictures={<TaskImages task={task} />}
         book={task.book}
         modules={modules}
       />

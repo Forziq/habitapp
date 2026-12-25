@@ -251,7 +251,7 @@ function Marks({ trade, lists, onSetup }: { trade: TradeView; lists: TradingList
       <Section label="Rules" aside={broken > 0 && <Badge tone="danger">{broken} broken</Badge>} className="max-desk:order-5">
         <Card className="flex flex-col divide-y divide-line px-5 py-1">
           {ruleNames.length === 0 ? (
-            <p className="py-4 text-sm text-ink-2">Add your rules under {trade.solana ? "Tags and rules" : "Accounts, tags and rules"} to mark them here.</p>
+            <p className="py-4 text-sm text-ink-2">Add your rules under {trade.solana ? "Tags and rules" : "Accounts, instruments and rules"} to mark them here.</p>
           ) : (
             ruleNames.map((rule) => (
               <div key={rule} className="py-4">

@@ -22,6 +22,8 @@ const TONES = {
   4: "bg-ink text-ground",
   /** Still to come. */
   planned: "border-dashed! border-ink-3!",
+  /** Nothing happens on it. */
+  closed: "bg-fill",
 };
 
 const MARKS: Record<string, string> = { up: "text-up-text", down: "text-down", kept: "text-ok-text", broken: "text-warn" };

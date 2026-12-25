@@ -62,7 +62,7 @@ describe("opening the calculator", () => {
 
   it("opens without rates when they can't be had", async () => {
     answer.mockRejectedValue(new Error("offline"));
-    expect(await sizingStart()).toEqual({ saved: DEFAULT_POSITION_SIZING, daily: null });
+    expect(await sizingStart()).toEqual({ saved: DEFAULT_POSITION_SIZING, daily: null, accounts: [] });
   });
 });
 

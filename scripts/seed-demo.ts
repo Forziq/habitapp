@@ -222,6 +222,7 @@ async function main() {
       .run();
   }
 
+  await seedTaskImage(taskIds.get("Book dentist")!);
   await seedTrading(ago, new Date(Date.now() - 3_600_000));
   await seedSolana(ago);
   await seedMoney(ago, ahead);
@@ -701,6 +702,16 @@ async function seedMedia(readHabit: number) {
   }
 }
 
+/** A picture in a task's notes. */
+async function seedTaskImage(taskId: number) {
+  const { storeImage } = await import("../src/server/media");
+  const { addTaskImage } = await import("../src/server/services/task-images");
+  const card = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#e8eef0"/><rect x="120" y="140" width="960" height="520" rx="36" fill="#ffffff"/><rect x="190" y="230" width="420" height="44" rx="10" fill="#2f5d62"/><rect x="190" y="320" width="620" height="28" rx="8" fill="#a9bcc0"/><rect x="190" y="376" width="540" height="28" rx="8" fill="#a9bcc0"/><circle cx="930" cy="300" r="74" fill="#7fb0a8"/></svg>`,
+  );
+  addTaskImage(taskId, await storeImage("task", card));
+}
+
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */
 async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const trading = await import("../src/server/services/trading");
@@ -714,6 +725,8 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const finishReview = (type: "review_trade" | "review_day", targetId: number, coach: { wentWrong: string; didWell: string; nextTime: string; headline?: string }) => completeJob({ id: requireOpenJob(type, targetId).id, ...coach });
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
   const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
+  for (const name of ["MES", "MNQ", "MGC"]) trading.addListItem({ kind: "instrument", name, source: "futures" });
+  for (const name of ["EURUSD", "GBPJPY", "XAUUSD"]) trading.addListItem({ kind: "instrument", name, source: "forex" });
   trading.addListItem({ kind: "rule", name: "Wait for the 5-minute close", side: "futures_forex", description: "No entries while the candle is still forming." });
   trading.addListItem({ kind: "rule", name: "Stop never moves away from the entry", side: "futures_forex" });
   const setups = ["Opening range break", "Pullback to VWAP"];

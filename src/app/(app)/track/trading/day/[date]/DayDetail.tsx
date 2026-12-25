@@ -67,9 +67,9 @@ export function DayDetail({ today, now, mode, day, lists, news, newsFilter }: Pr
         <div className="flex flex-col gap-3.5 p-5 pb-3.5 desk:p-6 desk:pb-3.5">
           <div className="flex min-h-6 items-center justify-between gap-3">
             <h2 className="eyebrow">Result</h2>
-            <Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{isPlanned(session) ? "Edit session" : "Plan the session"}</Button>
+            {(!day.closed || isPlanned(session)) && <Button variant="ghost" size="small" onClick={() => setEditing(true)} className="-my-3 -mr-3">{isPlanned(session) ? "Edit session" : "Plan the session"}</Button>}
           </div>
-          <DayResult isToday={isToday} trades={real} session={session} none={real.length > 0 ? "No result yet" : "No trades"}>{paper && " · paper"}</DayResult>
+          <DayResult isToday={isToday} trades={real} session={session} closed={day.closed} none={real.length > 0 ? "No result yet" : "No trades"}>{paper && " · paper"}</DayResult>
         </div>
         <div className="flex flex-col justify-end desk:col-start-2 desk:row-span-2 desk:row-start-1">
           {onChain ? <div className="px-5 desk:p-6"><DayThreadChart trades={[...trades].reverse()} maxTrades={session.maxTrades} past={!isToday} /></div> : real.length > 0 && <Clock trades={real} news={clockEvents(news, newsFilter)} maxTrades={session.maxTrades} now={isToday ? now : null} />}
