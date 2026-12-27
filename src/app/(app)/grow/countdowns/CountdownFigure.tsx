@@ -16,7 +16,7 @@ export function CountdownFigure({ countdown, today, now, className = "" }: { cou
   const clock = { now: live ? current : now, today };
   const one = { ...countdown, date: countdown.next, yearly: false };
   const words = countdownWords(one, clock);
-  if (!live || words === "Today") return <span className={`whitespace-nowrap ${words === "Today" ? "" : "mono"} font-medium ${className}`}>{words}</span>;
+  if (!live || words === "Today") return <span className={`${words.includes(", ") ? "text-right" : "whitespace-nowrap"} ${words === "Today" ? "" : "mono"} font-medium ${className}`}>{words.includes(", ") ? words.split(", ").map((part, i, all) => <span key={part} className="inline-block">{part}{i < all.length - 1 && <>,&nbsp;</>}</span>) : words}</span>;
   const { days, hours, minutes, seconds } = timeLeft(one, clock);
   return (
     <span className={`whitespace-nowrap font-medium ${className}`}>

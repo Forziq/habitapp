@@ -19,7 +19,7 @@ export function Countdowns({ countdowns, today, now, className }: { countdowns: 
                 <span className="line-clamp-2 text-[0.9375rem] font-medium wrap-anywhere">{one.name}</span>
                 <span className="small-mono text-ink-2">{[dayMonth(one.next), one.time].filter(Boolean).join(" ")}</span>
               </span>
-              <CountdownFigure countdown={one} today={today} now={now} className="shrink-0 text-xl" />
+              <CountdownFigure countdown={one} today={today} now={now} className="max-w-[55%] text-xl leading-6" />
             </button>
           </li>
         ))}

@@ -57,7 +57,7 @@ export function CalendarSection({ calendarUrl, settings }: { calendarUrl: string
                 <span className="mono row flex min-h-12 min-w-0 flex-1 items-center rounded-field px-3.5 text-sm"><span className="truncate">{masked(calendarUrl)}</span></span>
                 <IconButton label="Copy link" onClick={copy} icon={<Copy aria-hidden strokeWidth={1.8} className="size-4.5" />} className="size-12!" />
               </div>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Button href={calendarUrl} className="flex-1 px-3!">Add to Calendar</Button>
                 <Button variant="quiet" disabled={busy} onClick={() => setConfirming(true)} className="flex-1 px-3!">Make a new link</Button>
               </div>

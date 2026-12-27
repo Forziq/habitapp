@@ -79,7 +79,7 @@ input[type="number"]::-webkit-inner-spin-button { display: none; }
 
 dialog::backdrop { background: var(--scrim); }
 
-/* Motion. Pages open at once: only what is drawn (rings, bars, lines) and what floats has an entrance. */
+/* Motion. How pages change is in components/shell/page-motion.ts. Here: what is drawn (rings, bars, lines) and what floats. */
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet-up { from { transform: translateY(105%); } }
