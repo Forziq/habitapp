@@ -247,13 +247,17 @@ function barsOf(period: string, steps: GoalStep[], today: string, weekStart: Wee
 /** Days a pace needs before it says something. */
 const ESTIMATE_FROM = 7;
 
-/** When an amount gets there at the pace so far, or what a week would have to bring. Null when it's reached, over or not begun. */
+/**
+ * When a month's amount gets there at the pace so far, or what a week would have to bring. A year only
+ * gets the week: its date can be years away. Null when it's reached, over or not begun, and in the last
+ * week, when that would only repeat what is left.
+ */
 export function goalEstimate({ state, value, target, daysLeft }: GoalProgress, period: string, today: string): { by: string } | { perWeek: number } | null {
   if (state !== "open") return null;
   const { from } = periodRange(period);
   const days = daysBetween(from, today) + 1;
-  if (days >= ESTIMATE_FROM && value > 0) return { by: addDays(from, Math.ceil((target * days) / value) - 1) };
-  return { perWeek: Math.ceil((target - value) / Math.max(1, daysLeft / 7)) };
+  if (isMonthPeriod(period) && days >= ESTIMATE_FROM && value > 0) return { by: addDays(from, Math.ceil((target * days) / value) - 1) };
+  return daysLeft > 7 ? { perWeek: Math.ceil((target - value) / (daysLeft / 7)) } : null;
 }
 
 /** What can come back every month or year: not a set of tasks, which is done once. */

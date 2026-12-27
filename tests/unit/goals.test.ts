@@ -128,7 +128,16 @@ describe("profit", () => {
   });
   it("says what a week would have to bring before that, or after a loss", () => {
     expect(at("2026-12-04", [step("2026-12-03", 10000)]).estimate).toEqual({ perWeek: 5000 });
-    expect(at("2026-12-25", [step("2026-12-03", -5000)]).estimate).toEqual({ perWeek: 35000 });
+    expect(at("2026-12-18", [step("2026-12-03", -5000)]).estimate).toEqual({ perWeek: 17500 });
+  });
+  it("leaves the week out in the last one, where it's all that is left", () => {
+    expect(at("2026-12-25", [step("2026-12-03", -5000)]).estimate).toBeNull();
+  });
+  it("only says what a week has to bring for a year", () => {
+    const year = (today: string) => goalEstimate(goalProgress({ source: PROFIT, period: "2026", target: 500000, steps: [step("2026-03-03", 60000)], today }), "2026", today);
+    // 22 October to 31 December is ten weeks and a day.
+    expect(year("2026-10-22")).toEqual({ perWeek: Math.ceil((440000 * 7) / 71) });
+    expect(year("2026-12-27")).toBeNull();
   });
   it("says nothing more once it's reached or over", () => {
     expect(at("2026-12-10", [step("2026-12-03", 30000)]).estimate).toBeNull();
