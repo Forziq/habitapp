@@ -69,7 +69,9 @@
 .scent-name { font-size: 2.875rem; line-height: 1; font-weight: 600; letter-spacing: -0.04em; text-wrap: balance; overflow-wrap: anywhere; outline: 0; }
 .scent-name[data-long] { font-size: 2.375rem; line-height: 1.05; }
 .scent-stand { display: grid; justify-items: center; gap: 6px; order: -1; }
-.scent-bottle { width: min(56vw, 230px); filter: drop-shadow(0 18px 24px rgb(5 8 20 / 0.22)); }
+.scent-bottle { width: min(56vw, 230px); filter: drop-shadow(0 18px 24px rgb(5 8 20 / 0.22)); animation: shadow-in 400ms 1.9s backwards; }
+/* Its shadow waits until the liquid has settled: with it, every frame of the opening would draw the shadow again. */
+@keyframes shadow-in { from { filter: none; } }
 .bottle-slosh { animation: slosh 1.9s var(--ease-soft); }
 @keyframes slosh { from { transform: translate(34px, 3px) rotate(-3deg); } 35% { transform: translate(-14px, 0) rotate(2deg); } 65% { transform: translate(7px, 0) rotate(-1deg); } }
 [data-phase="top"] .bottle-layer[data-phase="top"], [data-phase="heart"] .bottle-layer[data-phase="heart"], [data-phase="base"] .bottle-layer[data-phase="base"] { opacity: 0.38; }
@@ -120,4 +122,4 @@
   .scent-cards > *, .scent-cards[data-count="3"] > :last-child { grid-column: span 2; }
   .scent-cards:is([data-count="2"], [data-count="4"]) > *, .scent-cards[data-count="5"] > :nth-child(n + 4) { grid-column: span 3; }
 }
-@media (prefers-reduced-motion: reduce) { .bottle-slosh, .scent-plants { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .bottle-slosh, .scent-plants, .scent-bottle { animation: none !important; } }

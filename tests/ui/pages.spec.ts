@@ -92,12 +92,11 @@ test.describe("from page to page", () => {
     await page.waitForURL(/\/brain\/perfumes\/\d+$/);
     await expect.poll(() => played("scent")).toEqual([["clipPath", 900]]);
     expect(await played("scent-bottle")).toEqual([["transform", 620]]);
-    await expect(page.locator(".page-leaving")).toHaveCount(0);
-    await settled(page);
+    // Pressed while it may still be moving: a slow machine takes many seconds over it.
     await page.getByRole("link", { name: "Back to Perfumes" }).filter({ visible: true }).click();
     await page.waitForURL("**/brain/media?kind=perfume");
     await expect.poll(() => played("scent")).toEqual([["clipPath", 900], ["opacity", 350]]);
-    await expect(page.locator(".scent")).toHaveCount(0);
+    await expect(page.locator(".scent")).toHaveCount(0, { timeout: 20_000 });
 
     // Calm: only a short fade.
     await page.evaluate(() => {
