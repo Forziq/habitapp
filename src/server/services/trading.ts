@@ -1058,6 +1058,17 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
     }
   }
   const broken = brokenRulesOf(ids);
+  const marked = new Map<number, { name: string; polarity: TagPolarity }[]>();
+  if (ids.length) {
+    for (const { tradeId, ...tag } of db
+      .select({ tradeId: tradeTagLinks.tradeId, name: tradeTags.name, polarity: tradeTags.polarity })
+      .from(tradeTagLinks)
+      .innerJoin(tradeTags, eq(tradeTags.id, tradeTagLinks.tagId))
+      .where(inArray(tradeTagLinks.tradeId, ids))
+      .all()) {
+      marked.set(tradeId, [...(marked.get(tradeId) ?? []), tag]);
+    }
+  }
   const moods = new Map(
     db
       .select({ date: tradingSessions.date, side: tradingSessions.side, mood: tradingSessions.mood })
@@ -1076,6 +1087,8 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       broken: broken.get(trade.id) ?? null,
       entryAt: trade.entryAt,
       emotions: feelings.get(trade.id) ?? [],
+      tags: marked.get(trade.id) ?? [],
+      market: trade.source === "solana" ? null : trade.instrument,
       mood: trade.kind === "backtest" ? null : (moods.get(`${sideOf(trade.source)} ${tradingDay(trade.entryAt)}`) ?? null),
       pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
       ...(facts?.get(trade.id) ?? { outcome: null, holdSeconds: null, ageSeconds: null, venue: "unknown" as const, solIn: null }),

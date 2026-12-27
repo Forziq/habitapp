@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { csvMapping, csvTable, dedupeKey, detectPreset, mapRow, parseCsv, parseDateTime, PRESET_INFO } from "@/lib/trade-csv";
-import { formatPnl, formatR, minorToDecimal, netMinor, parseDecimal, parseMoney, tradeR, tradingStats, type StatTrade } from "@/lib/trading";
+import { formatPnl, formatR, marketSession, minorToDecimal, netMinor, parseDecimal, parseMoney, tradeR, tradingStats, type StatTrade } from "@/lib/trading";
 
 describe("parseDecimal and parseMoney", () => {
   it.each([
@@ -157,6 +157,39 @@ describe("tradingStats", () => {
     ]);
     expect(stats.byHour.map((g) => g.label)).toEqual(["00:00", "09:00", "14:00"]);
     expect(stats.bySetup[0].enough).toBe(false);
+  });
+
+  it("puts the dearest mistake first, and the best habit", () => {
+    const mistake = (name: string) => ({ name, polarity: "mistake" as const });
+    const good = (name: string) => ({ name, polarity: "positive" as const });
+    const stats = tradingStats([
+      trade(-100, { tags: [mistake("FOMO")] }),
+      trade(-900, { tags: [mistake("Oversized"), mistake("FOMO")] }),
+      trade(300, { tags: [mistake("Early exit"), good("Followed plan")] }),
+      trade(50, { tags: [good("Patient entry")] }),
+      trade(700),
+    ]);
+    expect(stats.byMistake.map((g) => [g.label, g.trades, g.net])).toEqual([
+      ["FOMO", 2, -1000],
+      ["Oversized", 1, -900],
+      ["Early exit", 1, 300],
+    ]);
+    expect(stats.byGood.map((g) => [g.label, g.net])).toEqual([["Followed plan", 300], ["Patient entry", 50]]);
+  });
+
+  it("groups by market and session, and leaves both out for a trade without a market", () => {
+    const at = (time: string) => ({ market: "GBPJPY", entryAt: new Date(`2026-12-21T${time}:00Z`) });
+    const stats = tradingStats([trade(10, at("15:45")), trade(20, at("09:00")), trade(30, at("02:00")), trade(40)]);
+    expect(stats.byMarket.map((g) => [g.label, g.net])).toEqual([["GBPJPY", 60]]);
+    expect(stats.bySession.map((g) => [g.label, g.net])).toEqual([["Asia", 30], ["London", 20], ["New York", 10]]);
+  });
+
+  it("goes by each city's own clock, also when only one has changed it", () => {
+    const session = (at: string) => marketSession(new Date(at));
+    // Winter: New York opens at 13:00 UTC and shuts at 22:00.
+    expect([session("2026-12-21T07:59:00Z"), session("2026-12-21T08:00:00Z"), session("2026-12-21T12:59:00Z"), session("2026-12-21T13:00:00Z"), session("2026-12-21T22:00:00Z")]).toEqual(["Asia", "London", "London", "New York", "Asia"]);
+    // 16 Mar 2026: America is on summer time already, Britain isn't.
+    expect([session("2026-03-16T07:59:00Z"), session("2026-03-16T08:00:00Z"), session("2026-03-16T12:00:00Z")]).toEqual(["Asia", "London", "New York"]);
   });
 
   it("counts a trade in each of its emotions, and groups by the session's mood", () => {

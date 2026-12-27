@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Heart, Smile, Tag, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Heart, Smile, Tag, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useCalm } from "@/components/Calm";
 import { Section } from "@/components/Section";
@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { AGE_NAMES, HOLD_NAMES } from "@/lib/solana/stats";
 import { hourGroups, isUnmarked, listedGroups, plainGroups, weekdayGroups, type BreakGroup } from "@/lib/trade-charts";
-import { formatPnl, formatSol, MIN_GROUP, shortR, SOL_CURRENCY, solFigure, type StatGroup, type TradingStats } from "@/lib/trading";
+import { formatPnl, formatSol, MARKET_SESSIONS, MIN_GROUP, shortR, SOL_CURRENCY, solFigure, type StatGroup, type TradingStats } from "@/lib/trading";
 import { luckOf, netWithoutBest, rWithoutBest } from "@/lib/trading-calm";
 import type { StatsResult } from "@/server/services/trading";
 import { FewNote, GroupChart } from "./charts/GroupChart";
@@ -16,7 +16,7 @@ import { RBars } from "./charts/RBars";
 import { Pnl, toneOf } from "./shared";
 
 type Chart = { name: string; groups: BreakGroup[] | null; /** In place of an empty chart. */ none?: { Icon: LucideIcon; text: string } };
-type Tab = { name: string; charts: Chart[] };
+type Tab = { name: string; charts: Chart[]; /** One line under the charts. */ note?: string };
 
 const moodShort = (label: string) => label.split(" ")[0];
 const withoutUnmarked = (groups: StatGroup[]) => groups.filter((one) => one.key !== "");
@@ -31,7 +31,17 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const shape = solana ? "stems" : "bars";
 
   const setup: Chart = { name: "Setup", groups: isUnmarked(stats.bySetup) ? null : plainGroups(stats.bySetup), none: { Icon: Tag, text: "No setups yet. Add one on a trade’s page." } };
-  const when: Tab = { name: "When", charts: [{ name: "Weekday", groups: weekdayGroups(stats.byWeekday, solana !== null) }, { name: "Hour", groups: hourGroups(stats.byHour) }] };
+  const market: Chart[] = stats.byMarket.length > 0 ? [{ name: "Market", groups: plainGroups(stats.byMarket) }] : [];
+  const session: Chart[] = stats.bySession.length > 0 ? [{ name: "Session", groups: listedGroups(stats.bySession, MARKET_SESSIONS.map((name) => [name, name] as const)) }] : [];
+  const mistakes: Tab = {
+    name: "Mistakes",
+    charts: [
+      { name: "What each mistake came to", groups: stats.byMistake.length > 0 ? plainGroups(stats.byMistake) : null, none: { Icon: TriangleAlert, text: "No mistakes marked yet. Tag them on a trade’s page." } },
+      ...(stats.byGood.length > 0 ? [{ name: "Done well", groups: plainGroups(stats.byGood) }] : []),
+    ],
+    note: stats.byMistake.some((one) => one.trades > 0) ? "A trade with two mistakes counts in both" : undefined,
+  };
+  const when: Tab = { name: "When", charts: [...session, { name: "Weekday", groups: weekdayGroups(stats.byWeekday, solana !== null) }, { name: "Hour", groups: hourGroups(stats.byHour) }] };
   const you: Tab = {
     name: "You",
     charts: [
@@ -44,8 +54,8 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const bought: Tab | null = solana && { name: "Bought", charts: [{ name: "Bought on", groups: plainGroups(solana.byVenue) }, setup] };
 
   const trades = <RBars results={stats.results} without={stats.overall.trades - stats.results.length} />;
-  const phoneTabs: Tab[] = held && age && bought ? [{ name: "Held", charts: [held] }, { name: "Age", charts: [age] }, bought, when, you] : [{ name: "Trades", charts: [] }, { name: "Setup", charts: [setup] }, when, you];
-  const deskTabs: Tab[] = held && age && bought ? [{ name: "Time", charts: [held, age] }, bought, when, you] : [{ name: "Setup", charts: [setup] }, when, you];
+  const phoneTabs: Tab[] = held && age && bought ? [{ name: "Held", charts: [held] }, { name: "Age", charts: [age] }, bought, when, you, mistakes] : [{ name: "Trades", charts: [] }, { name: "Setup", charts: [setup, ...market] }, when, you, mistakes];
+  const deskTabs: Tab[] = held && age && bought ? [{ name: "Time", charts: [held, age] }, bought, when, you, mistakes] : [{ name: "Setup", charts: [setup, ...market] }, when, you, mistakes];
   const draw = (tab: Tab) => <Charts tab={tab} currency={currency} shape={shape} />;
 
   return (
@@ -92,6 +102,7 @@ function Charts({ tab, currency, shape }: { tab: Tab; currency: string; shape: "
         )}
       </div>
       <FewNote charts={tab.charts.flatMap(({ groups }) => (groups ? [groups] : []))} />
+      {tab.note && <p className="text-small text-ink-2">{tab.note}</p>}
     </div>
   );
 }

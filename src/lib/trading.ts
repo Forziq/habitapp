@@ -1,7 +1,7 @@
 // The trading journal (§6): one trades model for every source. Money is kept in integer
 // minor units (cents, or lamports for SOL) and prices and sizes as decimal strings, so nothing is ever a float
 // until it is shown or turned into a ratio.
-import { dublinParts, weekdayIndex } from "./day";
+import { dublinParts, weekdayIndex, zonedParts } from "./day";
 
 /** Solana trades are built from a wallet's transactions; the others are logged or imported. */
 export const TRADE_SOURCES = ["futures", "forex", "solana"] as const;
@@ -324,6 +324,10 @@ export type StatTrade = {
   name?: string;
   /** The rules marked on it that were broken. null: no rule was marked. */
   broken?: string[] | null;
+  /** Its tags, by what they say about it. */
+  tags?: { name: string; polarity: TagPolarity }[];
+  /** Futures and forex only: what was traded. Left out: the market and the session say nothing. */
+  market?: string | null;
 };
 
 export type StatLine = {
@@ -376,6 +380,13 @@ export type TradingStats = {
   byHour: StatGroup[];
   byEmotion: StatGroup[];
   byMood: StatGroup[];
+  /** By mistake tag, the dearest first. A trade with two is in both, so they don't add up. */
+  byMistake: StatGroup[];
+  /** The same for what was done well, the best first. */
+  byGood: StatGroup[];
+  /** Futures and forex only, like the session. */
+  byMarket: StatGroup[];
+  bySession: StatGroup[];
   /** Two groups at most: kept, then broken. Trades without a marked rule are in neither. */
   byRules: StatGroup[];
   /** By the mood before the session: trades with a rule marked, and those that broke one. */
@@ -464,6 +475,21 @@ function moodRules(closed: StatTrade[]): TradingStats["moodRules"] {
   });
 }
 
+export const MARKET_SESSIONS = ["Asia", "London", "New York"] as const;
+export type MarketSession = (typeof MARKET_SESSIONS)[number];
+const OFFICE_HOURS = { from: 8, to: 17 };
+
+/** Which session a moment is in, by each city's own clock. While London and New York are both open it's New York; what is left is Asia. */
+export function marketSession(at: Date): MarketSession {
+  const open = (timeZone: string) => {
+    const { hour } = zonedParts(at, timeZone);
+    return hour >= OFFICE_HOURS.from && hour < OFFICE_HOURS.to;
+  };
+  return open("America/New_York") ? "New York" : open("Europe/London") ? "London" : "Asia";
+}
+
+const tagged = (polarity: TagPolarity) => (trade: StatTrade) => (trade.tags ?? []).filter((tag) => tag.polarity === polarity).map(({ name }) => ({ key: name, label: name }));
+
 /** Win rate, average R, expectancy and P&L by setup, weekday, hour (Dublin, at entry), emotion and mood. */
 export function tradingStats(all: StatTrade[]): TradingStats {
   const closed = all.filter((t) => t.net !== null);
@@ -495,6 +521,10 @@ export function tradingStats(all: StatTrade[]): TradingStats {
       (t) => [t.mood === null ? { key: "", label: "Not asked" } : { key: String(t.mood), label: `${t.mood} · ${MOOD_LABELS[t.mood]}` }],
       ["1", "2", "3", "4", "5", ""],
     ),
+    byMistake: group(closed, tagged("mistake")).sort((a, b) => a.net - b.net),
+    byGood: group(closed, tagged("positive")).sort((a, b) => b.net - a.net),
+    byMarket: group(closed, (t) => (t.market ? [{ key: t.market, label: t.market }] : [])),
+    bySession: group(closed, (t) => (t.market ? [marketSession(t.entryAt)].map((name) => ({ key: name, label: name })) : []), [...MARKET_SESSIONS]),
     byRules: group(closed, (t) => (t.broken ? [t.broken.length > 0 ? { key: "broken", label: "A rule broken" } : { key: "kept", label: "Rules kept" }] : []), ["kept", "broken"]),
     moodRules: moodRules(closed),
     brokenRules: brokenRules(closed),
