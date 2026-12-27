@@ -5,6 +5,7 @@ import { getDb } from "@/db/client";
 import { perfumeChanges, perfumeNotes, perfumes, type Perfume } from "@/db/schema";
 import { TAKE_MAX } from "@/lib/media";
 import { FACTS, FEELS, isKin, isVault, nameKey, perfumeTitle, PHASES, SHELVES, WEARS, type Fact, type FactBy, type NotesByPhase, type Phase, type Said, type Shelf, type VaultFound } from "@/lib/perfumes";
+import { dismissOpenJobs, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { conflict, invalid, notFound, parseInput } from "./errors";
 import { defined, stars } from "./validation";
 
@@ -62,6 +63,11 @@ export type PerfumeView = Omit<Perfume, "createdAt" | "deletedAt"> & {
   title: string;
   vault: boolean;
   notes: NotesByPhase;
+  /** In Claude's queue. */
+  queued: boolean;
+  /** Claude's reason, when it closed the last one without doing it. */
+  closed: string | null;
+  /** What Claude would change, waiting for his yes. */
   changes: ChangeView[];
 };
 
@@ -72,6 +78,7 @@ function withoutDates<T extends { createdAt: Date; deletedAt: Date | null }>(row
   return rest as Omit<T, "createdAt" | "deletedAt">;
 }
 
+const closedBy = (stopped: StoppedReview | undefined) => (stopped?.by === "claude" ? stopped.reason : null);
 const isLive = isNull(perfumes.deletedAt);
 const noNotes = (): NotesByPhase => ({ top: [], heart: [], base: [] });
 export const hasNotes = ({ notes }: Pick<PerfumeView, "notes">) => PHASES.some((phase) => notes[phase].length > 0);
@@ -85,11 +92,15 @@ function toViews(rows: Perfume[]): PerfumeView[] {
     notes.get(perfumeId)![phase].push({ name, family, said });
   }
   const changes = db.select().from(perfumeChanges).where(and(eq(perfumeChanges.status, "waiting"), inArray(perfumeChanges.perfumeId, ids))).orderBy(asc(perfumeChanges.id)).all();
+  const queued = targetsWithOpenJob("describe_perfume", "perfumes", ids);
+  const stopped = stoppedJobs("describe_perfume", "perfumes", ids);
   return rows.map((row) => ({
     ...withoutDates(row),
     title: perfumeTitle(row),
     vault: isVault(row.house),
     notes: notes.get(row.id) ?? noNotes(),
+    queued: queued.has(row.id),
+    closed: closedBy(stopped.get(row.id)),
     changes: changes.filter(({ perfumeId }) => perfumeId === row.id).map(({ id, field, before, after, source }) => ({ id, field, before, after, source })),
   }));
 }
@@ -209,7 +220,10 @@ export function sayNote(perfumeId: number, name: string, said: Said): void {
 /** Hidden, so Undo brings it back with everything he said about it. */
 export function deletePerfume(perfumeId: number): PerfumeView {
   const view = getPerfume(perfumeId);
-  getDb().update(perfumes).set({ deletedAt: new Date() }).where(eq(perfumes.id, perfumeId)).run();
+  getDb().transaction((tx) => {
+    tx.update(perfumes).set({ deletedAt: new Date() }).where(eq(perfumes.id, perfumeId)).run();
+    dismissOpenJobs("perfumes", perfumeId, "It was deleted.");
+  });
   return view;
 }
 

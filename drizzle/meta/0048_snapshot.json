@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "49f3895d-0dec-4b18-abbb-b62121c9cc28",
+  "id": "5e1e1169-ff02-45eb-b79f-87d7a83e5d60",
   "prevId": "5f2d48fa-9f30-4dba-9451-0be9ab867998",
   "tables": {
     "activity_log": {
@@ -4103,6 +4103,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "wanted_shape_seen": {
+          "name": "wanted_shape_seen",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "original_id": {
           "name": "original_id",

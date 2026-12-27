@@ -17,7 +17,7 @@ import { modelInfo } from "@/server/openrouter";
 import { completeJob, getJob, jobImages, MAX_SPLIT_STEPS, peekJob, releaseJob, requireOpenJob, type BrainForJob, type CompleteInput, type JobDetail } from "./ai-queue";
 import { ask, requireReady } from "./ai-spend";
 import { MOST_LINKS, MOST_STEPS } from "./brain";
-import { parseInput, ServiceError } from "./errors";
+import { invalid, parseInput, ServiceError } from "./errors";
 import type { ListItem } from "./lists";
 import { currentDay } from "./settings";
 import { MAX_TITLE } from "./tasks";
@@ -232,6 +232,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
 /** Does the open job on this target. If nothing comes of it, it goes back in the queue as it was. */
 export async function runJob(job: JobRef): Promise<RunResult> {
   const { type, targetId } = parseInput(jobRef, job);
+  if (type === "describe_perfume") throw invalid("Only Claude can do this one: it has to look at pictures.");
   requireReady();
   const before = requireOpenJob(type, targetId);
   if (type === "split_task") return proposeSteps(peekJob(before.id));

@@ -1,9 +1,11 @@
 // Adding a perfume the look-up found: its notes and Essence Vault's versions of it are fetched first, then all is saved at once.
 import { z } from "zod";
+import { getDb } from "@/db/client";
 import { isVault, SHELVES, type Shelf } from "@/lib/perfumes";
 import { perfumeDetails, vaultVersions } from "@/server/perfume-lookup";
 import { parseInput } from "./errors";
-import { addPerfume, type FoundPerfume, type PerfumeView } from "./perfumes";
+import { queueIfNeeded } from "./perfume-describe";
+import { addPerfume, type FoundPerfume, type PerfumeInput, type PerfumeView } from "./perfumes";
 
 /** It comes back from the browser or from Claude, so it's checked again. */
 export const foundPerfume = z.strictObject({
@@ -29,7 +31,10 @@ export async function fetchPerfume(input: FoundPerfume): Promise<FetchedPerfume>
 
 export function saveFetched(fetched: FetchedPerfume, shelf: Shelf): PerfumeView {
   const { name, house, strength, year, intense, number } = fetched;
-  return addPerfume({ name, house, strength, year, intense, number, shelf: parseInput(z.enum(SHELVES), shelf) }, fetched);
+  return getDb().transaction(() => queueIfNeeded(addPerfume({ name, house, strength, year, intense, number, shelf: parseInput(z.enum(SHELVES), shelf) }, fetched).id));
 }
+
+/** One neither database knows, as he typed it. Claude finds the rest. */
+export const addByHand = (input: PerfumeInput): PerfumeView => getDb().transaction(() => queueIfNeeded(addPerfume(input).id));
 
 export const addFoundPerfume = async (found: FoundPerfume, shelf: Shelf): Promise<PerfumeView> => saveFetched(await fetchPerfume(found), shelf);

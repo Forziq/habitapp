@@ -236,6 +236,8 @@ export const perfumes = sqliteTable(
     look: text("look", { mode: "json" }).$type<PerfumeLook>(),
     /** The bottle Claude would have picked if the library had it. */
     wantedShape: text("wanted_shape"),
+    /** He has read that it's missing. */
+    wantedShapeSeen: integer("wanted_shape_seen", { mode: "boolean" }).notNull().default(false),
     /** For one of Essence Vault's: the perfume it is inspired by. */
     originalId: integer("original_id").references((): AnySQLiteColumn => perfumes.id),
     /** How that one's bottle looks, for when it isn't on his shelves. */

@@ -71,6 +71,7 @@ import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
 import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
+import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import * as lists from "@/server/services/lists";
 import * as people from "@/server/services/people";
 import * as reading from "@/server/services/reading";
@@ -895,7 +896,21 @@ const aiJobOutput = z.object({
   error: z.string().nullable().describe("Why it was dismissed."),
 }) satisfies z.ZodType<aiQueue.AiJobView>;
 
-const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, or when the screenshot was added.") });
+const perfumeForJob = z.object({
+  id,
+  title: z.string(),
+  facts: z.object({ name: z.string(), house: z.string(), strength: z.string(), year: z.number().int().nullable(), perfumer: z.string(), family: z.string(), number: z.string().nullable(), top: z.array(z.string()), heart: z.array(z.string()), base: z.array(z.string()) }),
+  intense: z.boolean().describe("One of Essence Vault's Intense line."),
+  shape: z.enum(SHAPE_NAMES).nullable(),
+  look: perfumeLook.nullable(),
+  blank: z.array(z.enum(FACTS)),
+  redo: z.boolean(),
+  needsBottle: z.boolean(),
+  needsOriginalBottle: z.boolean(),
+  shapes: z.array(z.object({ key: z.string(), name: z.string(), about: z.string() })),
+});
+
+const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, the perfume, or when the screenshot was added.") });
 
 const queueOutput = z.object({
   total: z.number().int(),
@@ -2866,7 +2881,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, or something from Brain). Screenshots and photos come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, something from Brain, or a perfume). Screenshots and photos come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -2884,6 +2899,7 @@ export const operations: Operation[] = [
       review: z.object({ kind: z.enum(REVIEW_KINDS), period: z.string(), change: z.string().describe("The one thing he set out to change. Empty: nothing."), patterns: reviewPatterns }).nullable().describe("draft_lesson from a review."),
       lessons: z.array(z.string()).describe("draft_lesson: the lessons he took from the same record already."),
       brain: brainForJob.nullable().describe("expand_idea and find_connections."),
+      perfume: perfumeForJob.nullable().describe("describe_perfume."),
       candidates: z.array(brainCandidate).describe("find_connections: what it's most likely to belong with."),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
@@ -2894,11 +2910,11 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
-    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), brain: brainForJob.nullable(), skipped: z.array(z.string()) }),
+    output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), brain: brainForJob.nullable(), perfume: perfumeForJob.nullable(), skipped: z.array(z.string()) }),
     run: (input) => aiQueue.completeParsedJob(input),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,
