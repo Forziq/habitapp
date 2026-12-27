@@ -9,10 +9,8 @@ export const IPHONE_SHORTCUTS = [
 ] as const;
 export type IphoneShortcut = (typeof IPHONE_SHORTCUTS)[number];
 
-/** Its file on this site. It holds no secret: it asks for the token when it's added. */
+/**
+ * Its file on this site. It holds no secret: it asks for the token when it's added.
+ * Link to the file itself: iOS turned down shortcuts://import-shortcut with this address ("The shortcut URL provided was invalid").
+ */
 export const shortcutPath = (file: string) => `/shortcuts/${file}.shortcut`;
-
-/** Opens the Shortcuts app on "Add shortcut". */
-export function importLink(origin: string, { file, name }: Pick<IphoneShortcut, "file" | "name">): string {
-  return `shortcuts://import-shortcut?url=${encodeURIComponent(origin + shortcutPath(file))}&name=${encodeURIComponent(name)}`;
-}

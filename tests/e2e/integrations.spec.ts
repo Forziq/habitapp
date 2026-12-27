@@ -106,9 +106,8 @@ test.describe.serial("integrations", () => {
     const add = list.getByRole("link", { name: /^Add / });
     await expect(add).toHaveCount(5);
     for (const link of await add.all()) {
-      // What the Shortcuts app does with it, signed out.
-      const wanted = new URL(new URL((await link.getAttribute("href"))!).searchParams.get("url")!);
-      const file = await api.get(wanted.pathname, { maxRedirects: 0 });
+      // The file itself: iOS turns down a shortcuts:// link to one that isn't on iCloud.
+      const file = await api.get((await link.getAttribute("href"))!, { maxRedirects: 0 });
       expect(file.status()).toBe(200);
       expect((await file.body()).subarray(0, 4).toString()).toBe("AEA1");
     }

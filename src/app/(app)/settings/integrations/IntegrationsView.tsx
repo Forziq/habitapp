@@ -126,7 +126,7 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, clau
             )}
           </Section>
 
-          <ShortcutsSection origin={new URL(mcpUrl).origin} onMakeToken={() => void make("iPhone Shortcuts", "write")} busy={busy} />
+          <ShortcutsSection onMakeToken={() => void make("iPhone Shortcuts", "write")} busy={busy} />
 
           <RemindersSection now={now} {...reminders} />
 
