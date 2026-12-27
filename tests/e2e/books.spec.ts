@@ -14,7 +14,7 @@ const asks = (page: Page) => page.getByRole("dialog", { name: "What did you read
 test("a habit about a book asks what was read, and keeps it with the book", async ({ page }) => {
   // The book is found by its name, and its cover comes along.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Brain" }).click();
-  await page.getByRole("navigation", { name: "Shelves" }).getByRole("link", { name: /^Media/ }).click();
+  await page.getByRole("region", { name: "Media" }).getByRole("link", { name: "All of it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
   await page.goto("/brain/media?kind=book");
   await page.getByRole("button", { name: "Add a book" }).click();
