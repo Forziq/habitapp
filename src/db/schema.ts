@@ -16,6 +16,7 @@ import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import { BRAIN_KINDS, IDEA_SORTS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
+import type { Candle } from "@/lib/candles";
 import type { Drawing } from "@/lib/drawing";
 import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
@@ -2015,6 +2016,17 @@ export const learnVideos = sqliteTable(
   },
   (t) => [uniqueIndex("learn_videos_unique").on(t.playlistId, t.youtubeId)],
 );
+
+/** The market around a forex trade (lib/candles.ts). A trade whose times changed has another key, so it's fetched again. */
+export const tradeCandles = sqliteTable("trade_candles", {
+  tradeId: integer("trade_id").primaryKey().references(() => trades.id),
+  key: text("key").notNull(),
+  candles: text("candles", { mode: "json" }).$type<Candle[]>().notNull(),
+  tries: integer("tries").notNull(),
+  triedAt: integer("tried_at", { mode: "timestamp_ms" }).notNull(),
+  /** Null: the feed hadn't got them yet. */
+  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }),
+});
 
 /** A note at a moment of a video. What he took from the whole of it is a lesson in Brain. */
 export const learnMoments = sqliteTable(

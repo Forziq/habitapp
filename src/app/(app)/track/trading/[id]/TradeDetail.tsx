@@ -19,12 +19,15 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
 import { capitalise, fullDate, longDate } from "@/lib/dates";
+import { sizeWords } from "@/lib/candles";
 import { formatPips } from "@/lib/forex";
 import { DETAIL_LABELS, formatR, journalPath, KIND_LABELS, SIDE_LABELS, sideOf, tradeName, type RuleResult } from "@/lib/trading";
 import { isPlannedLoss, rulesKept, type SizeNote } from "@/lib/trading-calm";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
+import type { TradeCandles } from "@/server/services/candles";
 import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeView, TradingLists } from "@/server/services/trading";
+import { Candles, candlesFor } from "../charts/Candles";
 import { LevelTile } from "../charts/marks";
 import { FillsChart, PriceLevels } from "../charts/OneTrade";
 import { CoachSection } from "../Coach";
@@ -37,7 +40,7 @@ import { Fills, OldReflection, SolanaNumbers, SolanaRates, SolanaResult } from "
 import { Fact, NetFigure, SizeLine } from "../shared";
 import { ChipGroup, TradeSheet } from "../TradeForm";
 
-type Props = { today: string; now: number; trade: TradeView; /** It risked more than usual. */ sizeNote: SizeNote | null; lists: TradingLists; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
+type Props = { today: string; now: number; trade: TradeView; /** It risked more than usual. */ sizeNote: SizeNote | null; /** Null: no candles for it. */ market: TradeCandles | null; lists: TradingLists; /** What belongs with it in Brain and elsewhere. */ linked: ReactNode };
 
 /** What was saved on the plan and on the trade together, in the order it was added. */
 function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & { fromPlan?: boolean })[] {
@@ -45,7 +48,7 @@ function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & {
 }
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
-export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Props) {
+export function TradeDetail({ today, now, trade, sizeNote, market, lists, linked }: Props) {
   const { calm, hidden, locked } = useCalm();
   const planned = calm.plannedLoss && isPlannedLoss({ ...trade, rules: rulesKept(trade.rules.length === 0 ? null : trade.rules.filter(({ result }) => result === "broken").map(({ name }) => name)) });
   const router = useRouter();
@@ -169,7 +172,7 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
           {read("pnl") && <span><Badge tone="accent">From screenshot</Badge></span>}
           {trade.pnlAuto && <p className="text-small text-ink-2">Worked out from the prices. Edit the trade to type your broker&apos;s figure.</p>}
         </div>
-        {trade.solana ? <FillsChart solana={trade.solana} /> : <PriceLevels trade={trade} />}
+        {trade.solana ? <FillsChart solana={trade.solana} /> : <Market trade={trade} market={market} />}
         {trade.solana && <div className="px-5 pb-5 desk:hidden"><SolanaRates trade={trade} solana={trade.solana} now={now} /></div>}
         {trade.lesson && (
           <div className="border-t border-line px-5 pb-2 pt-4 desk:col-span-2 desk:px-6">
@@ -195,6 +198,23 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
 
       <TradeSheet open={editing} onClose={() => setEditing(false)} lists={lists} kind={trade.kind} trade={trade} />
       <ConfirmSheet open={removing} title="Remove this trade?" message={trade.solana ? "It leaves the journal and the stats. You can put it back in Settings, under Solana wallet." : "It leaves the journal and the stats."} confirmLabel="Remove" onConfirm={remove} onCancel={() => setRemoving(false)} />
+    </div>
+  );
+}
+
+/** The candles it was taken on, or what was planned beside what came of it. Candles show how it ended, so they wait for the wrap-up. */
+function Market({ trade, market }: { trade: TradeView; market: TradeCandles | null }) {
+  const { locked } = useCalm();
+  const [view, setView] = useState<"candles" | "levels">("candles");
+  const chart = locked ? null : candlesFor(trade, market);
+  if (!chart) return <PriceLevels trade={trade} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-2 desk:py-4">
+      <div className="flex items-center justify-between gap-3 px-5 desk:px-0 desk:pr-6">
+        <p className="text-small text-ink-2">{view === "candles" ? <><span className="mono">{sizeWords(chart.minutes)}</span> candles</> : "Planned and real"}</p>
+        <SegmentedControl small name="market-view" legend="Chart" hideLegend options={[{ value: "candles", label: "Candles" }, { value: "levels", label: "Levels" }]} value={view} onChange={setView} className="w-44" />
+      </div>
+      {view === "candles" ? <Candles chart={chart} trade={trade} /> : <PriceLevels trade={trade} />}
     </div>
   );
 }

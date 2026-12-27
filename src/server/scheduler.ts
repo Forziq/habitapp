@@ -4,6 +4,7 @@ import { notificationLog, settings, tasks } from "@/db/schema";
 import { appDayRange, dayFor } from "@/lib/day";
 import { dueNotifications, withinSoftCap, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
+import { refreshDueCandles } from "@/server/services/candles";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
 import { renewGoals } from "@/server/services/goals";
@@ -114,6 +115,7 @@ export function startScheduler(): void {
       void refreshDueNews();
       void refreshDueRates();
       void refreshDuePlaylist();
+      void refreshDueCandles();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

@@ -71,6 +71,7 @@ import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens, listWidgetTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
+import { candlesOf } from "@/server/services/candles";
 import { getLearning, videoPage } from "@/server/services/learning";
 import { getSetup, setupResults } from "@/server/services/setups";
 import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
@@ -383,7 +384,7 @@ export async function getTradeView(id: number) {
   const { today } = await getAppContext();
   try {
     const trade = getTrade(id);
-    return { today, now: Date.now(), trade, sizeNote: sizeNoteOf(id), lists: tradingLists(false, sideOf(trade.source)) };
+    return { today, now: Date.now(), trade, sizeNote: sizeNoteOf(id), market: candlesOf(id), lists: tradingLists(false, sideOf(trade.source)) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;

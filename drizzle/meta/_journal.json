@@ -365,6 +365,13 @@
       "when": 1798408950175,
       "tag": "0051_video_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1798409153033,
+      "tag": "0052_trade_candles",
+      "breakpoints": true
     }
   ]
 }

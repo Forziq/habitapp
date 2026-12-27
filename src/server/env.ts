@@ -95,6 +95,14 @@ export const env = {
   get youtubeImagesUrl(): string {
     return process.env.YOUTUBE_URL || "https://i.ytimg.com";
   },
+  /** Massive (formerly Polygon.io), for the candles around a forex trade. Null without a key: a trade shows its levels only. */
+  get massiveKey(): string | null {
+    return process.env.MASSIVE_API_KEY?.trim() || null;
+  },
+  /** Only the tests point this somewhere else. */
+  get massiveUrl(): string {
+    return process.env.MASSIVE_URL || "https://api.massive.com";
+  },
   /** Only the tests set it: a weekend or a holiday is then a day like any other, so they pass on every day. */
   get tradesEveryDay(): boolean {
     return process.env.TRADES_EVERY_DAY === "1";
