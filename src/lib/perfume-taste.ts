@@ -33,6 +33,18 @@ export function noteScores(perfumes: Rated[], except?: number): NoteScore[] {
     .sort((a, b) => b.average - a.average || b.count - a.count || a.name.localeCompare(b.name));
 }
 
+/** The same for kinds of smell: each perfume counts once for every family in it. */
+export function familyScores(perfumes: Rated[]): { family: ScentFamily; average: number; count: number }[] {
+  const seen = new Map<ScentFamily, number[]>();
+  for (const perfume of perfumes.filter(isRated)) {
+    for (const family of new Set(allNotes(perfume.notes).map((note) => noteLook(note).family))) seen.set(family, [...(seen.get(family) ?? []), perfume.rating!]);
+  }
+  return [...seen]
+    .filter(([, ratings]) => ratings.length >= PERFUMES_FOR_A_NOTE)
+    .map(([family, ratings]) => ({ family, average: ratings.reduce((sum, one) => sum + one, 0) / ratings.length, count: ratings.length }))
+    .sort((a, b) => b.average - a.average || b.count - a.count);
+}
+
 const SIDE = 3;
 /** The three he rates highest and lowest. Null until there is enough to tell them apart. */
 export function taste(perfumes: Rated[]): { highest: NoteScore[]; lowest: NoteScore[] } | null {

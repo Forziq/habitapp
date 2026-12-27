@@ -74,6 +74,10 @@ import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type Reading
 import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import * as lists from "@/server/services/lists";
 import * as people from "@/server/services/people";
+import { findPerfumes } from "@/server/perfume-lookup";
+import { addByHand, fetchPerfume, foundPerfume, saveFetched } from "@/server/services/perfume-add";
+import { getPerfumeTaste, perfumeTaste } from "@/server/services/perfume-taste";
+import * as perfumes from "@/server/services/perfumes";
 import * as reading from "@/server/services/reading";
 import * as reviews from "@/server/services/reviews";
 import type { TaskRef } from "@/server/services/task-moves";
@@ -97,7 +101,7 @@ import { getWrapped } from "@/server/services/wrapped";
 export type Caller = { token: ApiToken; source: Activity["source"] };
 type LogEntry = Pick<Activity, "action" | "entity" | "entityId" | "summary">;
 
-type Definition<I extends z.ZodObject, O extends z.ZodType> = {
+type Definition<I extends z.ZodObject, O extends z.ZodType, F = undefined> = {
   /** Also the MCP tool name. */
   name: string;
   title: string;
@@ -112,7 +116,9 @@ type Definition<I extends z.ZodObject, O extends z.ZodType> = {
   /** Path, query and body fields together. */
   input: I;
   output: O;
-  run: (input: z.output<I>) => z.output<O>;
+  /** Asks another server for what `run` needs, before the transaction it runs in. */
+  fetch?: (input: z.output<I>) => Promise<F>;
+  run: (input: z.output<I>, fetched: F) => z.output<O>;
   /** The activity log entry. Operations with one are writes, the others are read-only. */
   log?: (output: z.output<O>, input: z.output<I>) => LogEntry;
   /** A sentence for Siri: REST sends only this when the request accepts text/plain. */
@@ -125,15 +131,15 @@ type Definition<I extends z.ZodObject, O extends z.ZodType> = {
   guard?: (input: z.output<I>) => void;
 };
 
-export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "log" | "say" | "module" | "images" | "guard"> & {
+export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "fetch" | "log" | "say" | "module" | "images" | "guard"> & {
   scope: ApiToken["scope"];
   say?: (output: unknown) => string;
   images?: (output: unknown) => string[];
-  /** Checks the scope and the input, runs the service and logs a write, all or nothing. */
-  call: (input: unknown, caller: Caller) => unknown;
+  /** Checks the scope and the input, runs the service and logs a write, all or nothing. What had to be fetched for it comes first. */
+  call: (input: unknown, caller: Caller) => unknown | Promise<unknown>;
 };
 
-function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, images, module, guard, ...rest }: Definition<I, O>): Operation {
+function operation<I extends z.ZodObject, O extends z.ZodType, F = undefined>({ run, fetch, log, say, images, module, guard, ...rest }: Definition<I, O, F>): Operation {
   return {
     ...rest,
     scope: log ? "write" : "read",
@@ -148,12 +154,15 @@ function operation<I extends z.ZodObject, O extends z.ZodType>({ run, log, say, 
       const owner = typeof module === "function" ? module(input) : module;
       if (owner && source === "mcp") requireClaudeAccess(owner);
       if (source === "mcp") guard?.(input);
-      if (!log) return run(input);
-      return getDb().transaction(() => {
-        const output = run(input);
-        recordActivity({ source, tokenId: token.id, ...log(output, input) });
-        return output;
-      });
+      const finish = (fetched: F) => {
+        if (!log) return run(input, fetched);
+        return getDb().transaction(() => {
+          const output = run(input, fetched);
+          recordActivity({ source, tokenId: token.id, ...log(output, input) });
+          return output;
+        });
+      };
+      return fetch ? fetch(input).then(finish) : finish(undefined as F);
     },
   };
 }
@@ -909,6 +918,44 @@ const perfumeForJob = z.object({
   needsOriginalBottle: z.boolean(),
   shapes: z.array(z.object({ key: z.string(), name: z.string(), about: z.string() })),
 });
+
+const notesOutput = z.array(z.object({ name: z.string(), family: z.string().nullable(), said: z.union([z.literal(1), z.literal(0), z.literal(-1)]).describe("1: he likes it. -1: not for him.") }));
+const perfumeShape = {
+  id,
+  title: z.string().describe("With its line and number, e.g. Sauvage Intense, No. 197."),
+  name: z.string(),
+  house: z.string(),
+  strength: z.string(),
+  year: z.number().int().nullable(),
+  shelf: perfumes.perfumeOpinion.shape.shelf,
+  rating: z.number().nullable().describe("0.5 to 5 stars, in halves."),
+  take: z.string().describe("Egor's one line about it."),
+  intense: z.boolean().describe("One of Essence Vault's Intense line."),
+  number: z.string().nullable().describe("Essence Vault's number."),
+  originalId: id.nullable().describe("For one of Essence Vault's: the perfume it is inspired by."),
+  queued: z.boolean().describe("Waiting for Claude: see list_ai_queue."),
+};
+const perfumeRow = z.object(perfumeShape);
+const perfumeOutput = z.object({
+  ...perfumeShape,
+  perfumer: z.string(),
+  family: z.string(),
+  buyAgain: z.boolean().nullable(),
+  feel: z.array(z.string()),
+  wear: z.array(z.string()),
+  notes: z.object({ top: notesOutput, heart: notesOutput, base: notesOutput }),
+  shape: z.enum(SHAPE_NAMES).nullable(),
+  look: perfumeLook.nullable(),
+  vaultFound: z.array(z.object({ name: z.string(), number: z.string().nullable(), intense: z.boolean(), strength: z.string(), externalId: z.string() })).describe("Essence Vault's versions the look-up found."),
+  changes: z.array(z.object({ field: z.enum(FACTS), before: z.unknown(), after: z.unknown(), source: z.string() })).describe("What Claude would change. Egor answers in the app."),
+});
+const onePerfume = z.object({ perfume: perfumeOutput });
+const toRow = ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued }: perfumes.PerfumeView): z.output<typeof perfumeRow> => ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued });
+const toPerfume = (view: perfumes.PerfumeView): z.output<typeof onePerfume> => {
+  const { perfumer, family, buyAgain, feel, wear, notes, shape, look, vaultFound, changes } = view;
+  return { perfume: { ...toRow(view), perfumer, family, buyAgain, feel, wear, notes, shape, look, vaultFound, changes: changes.map(({ field, before, after, source }) => ({ field, before, after, source })) } };
+};
+const perfumeLog = (action: "create" | "update" | "delete", verb: string) => ({ perfume }: z.output<typeof onePerfume>): LogEntry => ({ action, entity: "perfume", entityId: perfume.id, summary: `${verb} the perfume “${perfume.title}”` });
 
 const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, the perfume, or when the screenshot was added.") });
 
@@ -2572,6 +2619,104 @@ export const operations: Operation[] = [
       const { name, ...at } = titleLog(output);
       return { action: "update", ...at, summary: `Changed ${name}` };
     },
+    module: "brain",
+  }),
+  operation({
+    name: "list_perfumes",
+    title: "List perfumes",
+    description: "Egor's perfumes by shelf, without their notes. To suggest one, read get_perfume_taste instead: it has everything in one answer.",
+    method: "GET",
+    path: "/perfumes",
+    input: z.strictObject({ shelf: perfumes.perfumeOpinion.shape.shelf.optional() }),
+    output: z.object({ perfumes: z.array(perfumeRow) }),
+    run: ({ shelf }) => ({ perfumes: perfumes.listPerfumes(shelf).map(toRow) }),
+    module: "brain",
+  }),
+  operation({
+    name: "get_perfume_taste",
+    title: "Get his taste in perfume",
+    description:
+      "Everything needed to suggest a perfume to Egor, in one answer: all of his with stars, line, notes, liked and disliked notes, taps, whether he'd buy it again and Essence Vault's versions, then his stars counted by note and by kind of smell. How he wants suggestions: parfum, extrait, eau de parfum and anything called Intense; lighter ones only if he asks or nothing stronger exists. Right beside each one, name its Essence Vault version when there is one: the Intense one first, with its number, and the usual one only if there is no Intense (find_perfume with the name and “Essence Vault” finds them). Give the reason for each from his own ratings and notes. Never suggest what he owns, nor anything he wouldn't buy again. Add one to To try only when he says so.",
+    method: "GET",
+    path: "/perfumes/taste",
+    input: z.strictObject({}),
+    output: perfumeTaste,
+    run: getPerfumeTaste,
+    module: "brain",
+  }),
+  operation({
+    name: "find_perfume",
+    title: "Look a perfume up",
+    description: "Find a perfume by name, house or both in ScentVerdict, or Scento when that has nothing. Essence Vault's are there too, with intense and number. Pass one result to add_perfume as found. unavailable: neither can be reached now.",
+    method: "GET",
+    path: "/perfumes/find",
+    input: z.strictObject({ q: z.string().trim().min(2).max(120).describe("Name, house or both, e.g. Dior Sauvage.") }),
+    output: z.object({ found: z.array(foundPerfume), unavailable: z.boolean() }),
+    fetch: ({ q }) => findPerfumes(q),
+    run: (_, found) => ({ found: found ?? [], unavailable: found === null }),
+    module: "brain",
+  }),
+  operation({
+    name: "get_perfume",
+    title: "Get a perfume",
+    description: "One perfume with its notes, what Egor said about it, its bottle and what Claude would change.",
+    method: "GET",
+    path: "/perfumes/{id}",
+    input: byId,
+    output: onePerfume,
+    run: ({ id: perfumeId }) => toPerfume(perfumes.getPerfume(perfumeId)),
+    module: "brain",
+  }),
+  operation({
+    name: "add_perfume",
+    title: "Add a perfume",
+    description: "Put a perfume on one of Egor's shelves, only when he says so. Best with found, one result of find_perfume: its notes and Essence Vault's versions come along. Without it give at least a name. It joins the AI queue by itself when something is still missing.",
+    method: "POST",
+    path: "/perfumes",
+    input: z.strictObject({ found: foundPerfume.optional(), ...perfumes.perfumeInput.shape, name: perfumes.perfumeFacts.shape.name.optional() }),
+    output: onePerfume,
+    fetch: async ({ found }) => (found ? fetchPerfume(found) : null),
+    run: ({ name, shelf = "tried", ...given }, fetched) => {
+      delete given.found;
+      if (fetched) {
+        const { id: perfumeId } = saveFetched(fetched, shelf);
+        const own = perfumes.perfumeOpinion.omit({ shelf: true }).partial().parse(given);
+        return toPerfume(Object.keys(own).length > 0 ? perfumes.updatePerfume(perfumeId, own) : perfumes.getPerfume(perfumeId));
+      }
+      if (!name) throw invalid("Give found or a name.");
+      return toPerfume(addByHand({ ...given, name, shelf }));
+    },
+    log: perfumeLog("create", "Added"),
+    module: "brain",
+  }),
+  operation({
+    name: "update_perfume",
+    title: "Update a perfume",
+    description: "Change what Egor asks for: its shelf, his stars, line or taps, or a fact he corrects. Fields left out stay as they are. For the perfumes in the AI queue use complete_ai_job instead, which never overwrites what is there.",
+    method: "PATCH",
+    path: "/perfumes/{id}",
+    idempotent: true,
+    input: z.strictObject({ id, ...perfumes.perfumePatch.shape }),
+    output: onePerfume,
+    run: ({ id: perfumeId, ...patch }) => toPerfume(perfumes.updatePerfume(perfumeId, patch)),
+    log: perfumeLog("update", "Changed"),
+    module: "brain",
+  }),
+  operation({
+    name: "delete_perfume",
+    title: "Delete a perfume",
+    description: "Take a perfume off the shelves. Only when Egor asks. It's kept in the database: the same call with undo brings it back with everything he said about it.",
+    method: "DELETE",
+    path: "/perfumes/{id}",
+    destructive: true,
+    input: z.strictObject({ id, undo: z.boolean().default(false) }),
+    output: onePerfume,
+    run: ({ id: perfumeId, undo }) => {
+      if (!undo) return toPerfume(perfumes.deletePerfume(perfumeId));
+      perfumes.restorePerfume(perfumeId);
+      return toPerfume(perfumes.getPerfume(perfumeId));
+    },
+    log: (output, { undo }) => perfumeLog(undo ? "update" : "delete", undo ? "Brought back" : "Deleted")(output),
     module: "brain",
   }),
   operation({

@@ -12,7 +12,7 @@ import { operations, type Operation } from "./operations";
 import { reportError } from "@/server/report-error";
 
 const INSTRUCTIONS =
-  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days, reading money screenshots, drafting lessons, expanding ideas): see list_ai_queue. What he writes about the books he reads is in get_reading_log; his films, shows, books and games are in list_media. Who he knows is found with search_people, several queries at once. His ideas, lessons and memories are found with search_brain. How a week or month went is in get_weekly_review and get_monthly_review, and a year's highlights in get_wrapped.";
+  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days, reading money screenshots, drafting lessons, expanding ideas, describing perfumes): see list_ai_queue. What he writes about the books he reads is in get_reading_log; his films, shows, books and games are in list_media. His perfumes, and how he wants one suggested, are in get_perfume_taste. Who he knows is found with search_people, several queries at once. His ideas, lessons and memories are found with search_brain. How a week or month went is in get_weekly_review and get_monthly_review, and a year's highlights in get_wrapped.";
 
 /** Screenshots and photos as image content, at most 1600 px. */
 async function imageContent(keys: string[]): Promise<ImageContent[]> {
@@ -21,7 +21,7 @@ async function imageContent(keys: string[]): Promise<ImageContent[]> {
 
 async function callTool(operation: Operation, input: unknown, token: ApiToken): Promise<CallToolResult> {
   try {
-    const result = operation.call(input, { token, source: "mcp" });
+    const result = await operation.call(input, { token, source: "mcp" });
     const images = await imageContent(operation.images?.(result) ?? []);
     return { content: [{ type: "text", text: JSON.stringify(result) }, ...images] };
   } catch (error) {
