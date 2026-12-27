@@ -68,11 +68,12 @@ import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { accountBalances } from "@/server/services/balances";
 import { activityTokens, listActivity } from "@/server/services/activity";
-import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens, listWidgetTokens } from "@/server/services/tokens";
+import { listAppPasswords, listExtensionTokens, listMt5Tokens, listRevokedTokens, listTokens, listWidgetTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { candlesOf } from "@/server/services/candles";
 import { getLearning, videoPage } from "@/server/services/learning";
+import { listMt5Accounts } from "@/server/services/mt5";
 import { getSetup, setupResults } from "@/server/services/setups";
 import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays, tradingLock } from "@/server/services/trading-days";
@@ -720,6 +721,13 @@ export async function getSolanaView() {
     today,
   };
 }
+
+/** Settings → Trading: MetaTrader 5's token, the accounts that were in touch and where their trades can go. */
+export async function getMetaTraderView() {
+  await requireUser();
+  return { now: Date.now(), address: new URL(env.appUrl).origin, tokens: listMt5Tokens(), connected: listMt5Accounts(), accounts: tradingLists().accounts.filter((one) => one.source === "forex" && !one.practice) };
+}
+export type MetaTraderData = Awaited<ReturnType<typeof getMetaTraderView>>;
 
 export async function getIntegrationsView() {
   const user = await requireUser();

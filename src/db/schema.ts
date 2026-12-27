@@ -772,7 +772,7 @@ export const apiTokens = sqliteTable("api_tokens", {
   clientId: text("client_id").references(() => oauthClients.id),
   // caldav: an app password for Apple Reminders. extension: the Chrome extension's, only for /api/ext.
   // Neither is any use for the API or MCP.
-  scope: text("scope", { enum: ["read", "write", "caldav", "extension", "countdowns"] }).notNull(),
+  scope: text("scope", { enum: ["read", "write", "caldav", "extension", "countdowns", "metatrader"] }).notNull(),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
@@ -2015,6 +2015,33 @@ export const learnVideos = sqliteTable(
     removed: integer("removed", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [uniqueIndex("learn_videos_unique").on(t.playlistId, t.youtubeId)],
+);
+
+/** A MetaTrader 5 account that was in touch, and the journal's account its trades go to. */
+export const mt5Accounts = sqliteTable(
+  "mt5_accounts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    login: text("login").notNull(),
+    server: text("server").notNull(),
+    currency: text("currency").notNull(),
+    /** Only a real one's trades are kept. */
+    mode: text("mode", { enum: ["real", "demo", "contest"] }).notNull(),
+    accountId: integer("account_id").references(() => tradingAccounts.id),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("mt5_accounts_unique").on(t.login, t.server)],
+);
+
+/** Which trade a MetaTrader position became, so it never comes in twice, also after he removed it. */
+export const mt5Positions = sqliteTable(
+  "mt5_positions",
+  {
+    mt5AccountId: integer("mt5_account_id").notNull().references(() => mt5Accounts.id),
+    position: text("position").notNull(),
+    tradeId: integer("trade_id").notNull().references(() => trades.id),
+  },
+  (t) => [primaryKey({ columns: [t.mt5AccountId, t.position] }), index("mt5_positions_trade_idx").on(t.tradeId)],
 );
 
 /** The market around a forex trade (lib/candles.ts). A trade whose times changed has another key, so it's fetched again. */

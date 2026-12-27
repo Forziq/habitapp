@@ -11,6 +11,7 @@ import { reportError } from "@/server/report-error";
 import { parseInput } from "@/server/services/errors";
 import { sizingStart, type SizingStart } from "@/server/services/position-size";
 import { removePropRules, savePropRules, type PropInput } from "@/server/services/prop-firms";
+import * as mt5 from "@/server/services/mt5";
 import * as practice from "@/server/services/practice";
 import * as playbook from "@/server/services/setups";
 import * as tradeImport from "@/server/services/trade-import";
@@ -20,6 +21,7 @@ import * as tradingDays from "@/server/services/trading-days";
 import * as form from "@/server/services/trading-form";
 import type { NewImage } from "@/server/services/trading-shared";
 import * as aiQueue from "@/server/services/ai-queue";
+import { createMt5Token } from "@/server/services/tokens";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
 /** What the position size calculator remembers, and the day's exchange rates. */
@@ -141,6 +143,15 @@ export async function updateSetup(input: Parameters<typeof playbook.updateSetup>
 
 export async function setupUploadUrl(setupId: number): Promise<ActionResult<{ url: string }>> {
   return runServiceFor(() => ({ url: uploadUrl({ kind: "setup", setupId: playbook.getSetup(setupId).id }) }));
+}
+
+/** Returns MetaTrader's token, which can only be shown this once. */
+export async function linkMetaTrader(): Promise<ActionResult<{ token: string }>> {
+  return runServiceFor(() => createMt5Token());
+}
+
+export async function setMt5Account(mt5AccountId: number, accountId: number): Promise<ActionResult> {
+  return runService(() => mt5.setMt5Account(mt5AccountId, accountId));
 }
 
 export async function saveFirmRules(accountId: number, input: PropInput): Promise<ActionResult> {

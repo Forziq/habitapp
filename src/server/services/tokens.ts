@@ -23,6 +23,7 @@ export type AppPasswordItem = Pick<TokenItem, "id" | "name" | "createdAt" | "las
 
 const TOKEN_PREFIX = "habit_";
 const WIDGET_PREFIX = "countdowns_";
+const MT5_PREFIX = "mt5_";
 // No look-alikes (0 O, 1 l I), because it may have to be typed by hand.
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 const PASSWORD_GROUPS = 5;
@@ -74,6 +75,13 @@ export function createWidgetToken(): { token: string } {
   return { token };
 }
 
+/** For MetaTrader 5: it can send closed trades and nothing else. */
+export function createMt5Token(): { token: string } {
+  const token = MT5_PREFIX + randomBytes(32).toString("base64url");
+  getDb().insert(apiTokens).values({ name: "MetaTrader 5", scope: "metatrader", tokenHash: hashToken(token) }).run();
+  return { token };
+}
+
 /** App passwords that still work, newest first. */
 export function listAppPasswords(): AppPasswordItem[] {
   return workingOnes("caldav");
@@ -88,7 +96,11 @@ export function listWidgetTokens(): AppPasswordItem[] {
   return workingOnes("countdowns");
 }
 
-function workingOnes(scope: "caldav" | "extension" | "countdowns"): AppPasswordItem[] {
+export function listMt5Tokens(): AppPasswordItem[] {
+  return workingOnes("metatrader");
+}
+
+function workingOnes(scope: "caldav" | "extension" | "countdowns" | "metatrader"): AppPasswordItem[] {
   return getDb()
     .select()
     .from(apiTokens)
@@ -158,6 +170,11 @@ export function verifyExtensionToken(token: string, now = new Date()): ApiToken 
 /** The same for a countdown widget's. */
 export function verifyWidgetToken(token: string, now = new Date()): ApiToken | null {
   return token.startsWith(WIDGET_PREFIX) ? verify(token, eq(apiTokens.scope, "countdowns"), now) : null;
+}
+
+/** The same for MetaTrader's. */
+export function verifyMt5Token(token: string, now = new Date()): ApiToken | null {
+  return token.startsWith(MT5_PREFIX) ? verify(token, eq(apiTokens.scope, "metatrader"), now) : null;
 }
 
 function verify(secret: string, kind: SQL, now: Date): ApiToken | null {
