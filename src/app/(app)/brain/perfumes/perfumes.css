@@ -93,6 +93,11 @@
 .skin-slider::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; border: 4px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--accent); box-shadow: 0 2px 10px rgb(5 8 20 / 0.4); }
 .skin-slider::-moz-range-thumb { width: 24px; height: 24px; border: 4px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--accent); }
 
+/* The ring goes around the handle: the slider itself is as wide as the card. */
+.skin-slider:focus-visible { outline: none; }
+.skin-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skin-slider:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .scent-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .scent-rail { position: relative; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--track), var(--ink-2)); }
 .scent-rail > i { position: absolute; top: -6px; width: 16px; height: 16px; margin-left: -8px; border: 3px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--ink); }

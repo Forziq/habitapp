@@ -101,6 +101,14 @@ describe("what Claude writes", () => {
     expect(getPerfume(id)).toMatchObject({ title: "Angel Intense, No. 544", shape: null, look: null, originalBottle: { shape: "facet" } });
   });
 
+  it("may say in simple words what it smells like, which only it writes", () => {
+    const { id } = found();
+    expect(INSTRUCTIONS.describe_perfume).toContain("simple English");
+    describeIt(id, { shape: "facet", look: LOOK, plain: "Like candyfloss at a fair, then chocolate." });
+    describeIt(id, { plain: "Candyfloss, then dark chocolate." });
+    expect(getPerfume(id)).toMatchObject({ plain: "Candyfloss, then dark chocolate.", changes: [] });
+  });
+
   it("may close it with a reason, which he sees", () => {
     const { id } = found();
     dismissJob(enqueueJob("describe_perfume", id).id, "No pictures of it anywhere.");

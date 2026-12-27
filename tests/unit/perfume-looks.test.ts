@@ -4,6 +4,8 @@ import { blend, scentColours, scentStyle } from "@/lib/perfume-colours";
 import { countedAs, noteLook } from "@/lib/perfume-notes";
 import { NOTE_PICTURES } from "@/lib/perfume-pictures";
 import { besideOf, bottleOf, SHAPES, vaultLook, VIAL } from "@/lib/perfume-shapes";
+import { matchTaste, type Judged } from "@/lib/perfume-match";
+import { inPlainWords, strengthInWords } from "@/lib/perfume-words";
 import { character, closest, compareNotes, noteScores, taste } from "@/lib/perfume-taste";
 import { perfumeLook, SHAPE_NAMES, type NotesByPhase, type Shelf } from "@/lib/perfumes";
 
@@ -158,5 +160,62 @@ describe("his taste", () => {
   it("compares two versions by the notes as they are counted", () => {
     const { both, mine, other } = compareNotes(notesOf(["Bergamot", "Sichuan Pepper"]), notesOf(["Pepper"], [], ["Oud"]));
     expect([both, mine, other].map((list) => list.map(({ name }) => name))).toEqual([["Pepper"], ["Bergamot"], ["Oud"]]);
+  });
+});
+
+describe("how well one fits his taste", () => {
+  const judged = (id: number, rating: number | null, notes: NotesByPhase, extra: Partial<Judged> = {}): Judged => ({ id, title: `P${id}`, shelf: "tried", rating, buyAgain: null, notes, ...extra });
+  const sea = notesOf(["Sea Water", "Bergamot"], ["Sage"], ["Incense"]);
+  const syrup = notesOf(["Black Cherry"], ["Almond"], ["Saffron", "Praline"]);
+  const all = [judged(1, 5, sea), judged(2, 4.5, sea), judged(3, 4, notesOf(["Bergamot"], ["Sage"], ["Cedar"])), judged(4, 1.5, syrup), judged(5, 2, syrup)];
+  const percent = (notes: NotesByPhase, perfumes = all) => matchTaste(notes, perfumes)!.percent;
+
+  it("says nothing before five are rated, or without notes", () => {
+    expect(matchTaste(sea, all.slice(1))).toBeNull();
+    expect(matchTaste(sea, [...all.slice(1), judged(6, 5, sea, { shelf: "try" })])).toBeNull();
+    expect(matchTaste(notesOf([]), all)).toBeNull();
+  });
+
+  it("is high for what he loves and low for what he doesn't, with the notes that say so", () => {
+    const good = matchTaste(sea, all)!;
+    const bad = matchTaste(syrup, all)!;
+    expect(good).toMatchObject({ verdict: "strong", unsure: false, known: 4, total: 4, cons: [] });
+    expect(good.pros.map(({ name }) => name)).toContain("Incense");
+    expect(good.closest[0]).toMatchObject({ id: 1, rating: 5, shared: 4 });
+    expect(bad).toMatchObject({ verdict: "unlikely", pros: [] });
+    expect(bad.cons.map(({ name }) => name)).toContain("Saffron");
+  });
+
+  it("follows the notes he likes or doesn't, and what he wouldn't buy again", () => {
+    const some = notesOf(["Bergamot"], ["Rose"], ["Cedar"]);
+    const said = (value: 1 | -1) => [...all, judged(7, null, { ...notesOf([]), heart: [{ name: "Rose", family: null, said: value }] })];
+    expect(percent(some, said(1))).toBeGreaterThan(percent(some));
+    expect(percent(some, said(-1))).toBeLessThan(percent(some));
+    expect(percent(sea, all.map((one) => (one.id === 1 ? { ...one, buyAgain: false } : one)))).toBeLessThan(percent(sea));
+  });
+
+  it("calls itself a guess when most of it is new to him", () => {
+    expect(matchTaste(notesOf(["Yuzu"], ["Peony", "Magnolia"], ["Papyrus"]), all)).toMatchObject({ unsure: true, known: 0, total: 4, pros: [], cons: [] });
+  });
+});
+
+describe("in plain words", () => {
+  it("says how it starts, turns and stays, when it suits, and what the odd words mean", () => {
+    const words = inPlainWords(notesOf(["Bergamot"], ["Cinnamon", "Lavender"], ["Ambroxan", "Vanilla"]))!;
+    expect(words.story).toBe("It starts fresh and zesty. Then it turns warm and spicy, with a few herbs. What stays on you is clean and soft, with some sweetness: a bit like fresh laundry on warm skin.");
+    expect(words.meanings.map(({ note }) => note.name)).toEqual(["Bergamot", "Ambroxan"]);
+  });
+
+  it("knows a light one from a heavy one, and does with one phase", () => {
+    expect(inPlainWords(notesOf(["Lemon"], ["Mint"], ["Musk"]))!.suits).toMatch(/^A light, fresh one/);
+    expect(inPlainWords(notesOf(["Cinnamon"], ["Praline"], ["Amber", "Vanilla"]))!.suits).toMatch(/^A warm, heavy one/);
+    expect(inPlainWords(notesOf([], [], ["Oud"]))!.story).toBe("What stays on you is dark and smoky: a bit like leather and a bonfire.");
+    expect(inPlainWords(notesOf(["Lemon"], ["Bergamot", "Mint"]))!.story).toBe("It starts fresh and zesty. It stays zesty for a while, with a few herbs coming in.");
+    expect(inPlainWords(notesOf([]))).toBeNull();
+  });
+
+  it("never speaks of hours, and says what a strength means", () => {
+    for (const name of SOME) expect(JSON.stringify(inPlainWords(notesOf([name], [name], [name])))).not.toMatch(/hour/i);
+    expect(["Extrait de parfum", "Parfum", "Eau de toilette", ""].map((strength) => strengthInWords(strength)?.split(":")[0].split(",")[0] ?? null)).toEqual(["the strongest kind", "very strong", "lighter", null]);
   });
 });

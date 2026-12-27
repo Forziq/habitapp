@@ -20,6 +20,8 @@ A soft neural field behind clear glass panels. Light is the default; there is a 
 
 The accent is a setting: five to pick from, or up to four of your own from a colour wheel. Only the hue is taken from the choice. `src/lib/accent.ts` works out a darker shade for light mode, a lighter one for dark mode and the text colour that goes on top, and tests hold them to WCAG AA. It is on the page before the first paint.
 
+One page changes the accent by itself: a perfume's. Its background, buttons, sidebar and tab bar take the colours of its notes, because that is what the page is about, and they go when you leave it. `src/lib/perfume-colours.ts` keeps the backgrounds at a fixed lightness and tests every note's colour, so words always read. Green, amber and red keep their meaning there.
+
 ## Type
 
 Lexend for words. DM Mono, with figures of equal width, for numbers, times, dates and amounts.

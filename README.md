@@ -38,6 +38,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - Ideas, lessons and memories, linked to trades, tasks, people or anything else. Ideas have categories of your own. One lesson comes back on Today every so often
 - People: facts, birthdays and gift ideas, found by any word, a typo or a group's other names
 - Films, shows, books and games, with a reading log that asks what you read when you tick the habit
+- Perfumes: a cabinet of drawn bottles in the real ones' colours, and a page for each that takes its colours from its notes and says in plain words what it smells like. A quick check shows how well one you don't have fits your taste, from your own stars
 
 ### Grow
 - Goals for a month, a year or several years. They fill themselves from habits, tasks, trades, money or workouts, or from steps of your own, and a big goal can hold smaller ones
@@ -61,6 +62,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - Zod for validation, and as the source of the OpenAPI document and the MCP tool schemas
 - The official MCP TypeScript SDK
 - node-ical for reading other calendars
+- Free public databases without a key, for details that are looked up: Open Library, TVmaze, Wikipedia, and for perfumes [ScentVerdict](https://scentverdict.com) (through its MCP server) and [Scento](https://www.scento.com)
 - Sentry for error reports (optional)
 - Vitest for unit and integration tests, Playwright for end-to-end and visual tests, axe and Lighthouse in CI
 
@@ -83,7 +85,7 @@ The look, its rules and where they live in the code: [docs/design.md](docs/desig
 
 ## How the MCP server works
 
-The server is at `/mcp` (Streamable HTTP, stateless). Every operation is defined once in `src/server/api/operations.ts`: a name, a description, a Zod schema for what goes in and comes out, and the service it calls. That one list becomes the 135 MCP tools, the REST routes and the OpenAPI document, so they can't drift apart.
+The server is at `/mcp` (Streamable HTTP, stateless). Every operation is defined once in `src/server/api/operations.ts`: a name, a description, a Zod schema for what goes in and comes out, and the service it calls. That one list becomes the 157 MCP tools, the REST routes and the OpenAPI document, so they can't drift apart.
 
 - **Access:** a token is read-only, or read and write. Read-only tokens don't see the tools that write. Each module (habits, money, people and so on) has its own switch in Settings, and a tool of a module that's off says so.
 - **Search first:** tools that look for something return one short line per result. Claude then asks for the one record it needs.

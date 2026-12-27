@@ -143,6 +143,28 @@ async function openTitle(page: Page, title: string) {
   await page.getByRole("heading", { level: 1, name: new RegExp(title) }).waitFor();
 }
 
+/** From the cabinet, by its name. */
+async function openPerfume(page: Page, title: string, { inside = false, black = false } = {}) {
+  await page.getByRole("link", { name: new RegExp(`^${title}`) }).filter({ visible: true }).first().click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await page.getByRole("heading", { level: 1, name: new RegExp(`^${title}`) }).waitFor();
+  if (inside) await page.getByRole("slider", { name: "Time on skin" }).fill("50");
+  if (black) await page.evaluate(() => (document.documentElement.dataset.dark = "black"));
+}
+
+async function checkPerfume(page: Page, query: string) {
+  await openDialog(page, "Check a perfume", () => page.getByRole("button", { name: "Check a perfume" }).filter({ visible: true }).first().click());
+  await page.getByLabel("Name, house or both").fill(query);
+  await page.getByRole("list", { name: "Found" }).getByRole("button").first().click();
+  await page.getByRole("region", { name: "Match" }).waitFor();
+}
+
+async function findPerfume(page: Page, query: string) {
+  await openDialog(page, "Add a perfume", () => page.getByRole("button", { name: "Add a perfume" }).filter({ visible: true }).first().click());
+  await page.getByLabel("Name, house or both").fill(query);
+  await page.getByRole("button", { name: "Add it for Claude" }).waitFor();
+}
+
 /** From People, by name. */
 async function openPerson(page: Page, name: string) {
   await page.getByRole("list", { name: "Everyone" }).getByRole("link", { name: new RegExp(name) }).click();
@@ -406,6 +428,14 @@ export const screens: ScreenEntry[] = [
   { id: "shows", path: "/brain/media?kind=show&status=done", signedIn: true },
   { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
+  { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
+  { id: "perfume", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour", { inside: true }) },
+  { id: "perfume-red", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Crystal Avenue") },
+  { id: "perfume-dark", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Cedar Room") },
+  { id: "perfume-pale", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "White Linen Day") },
+  { id: "perfume-empty", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Oud oil") },
+  { id: "perfume-vault", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour Intense") },
+  { id: "perfume-black", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Salt Chapel", { black: true }) },
   { id: "book", path: "/brain/media?kind=book&status=in_progress", signedIn: true, open: (page) => openTitle(page, "Atomic Habits") },
   { id: "book-read", path: "/brain/media?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
   { id: "book-new", path: "/brain/media?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
@@ -573,6 +603,11 @@ export const openStates: ScreenEntry[] = [
   { id: "person-edit", path: "/brain/people", signedIn: true, open: async (page) => { await openPerson(page, "Aoife"); await openDialog(page, /^Edit Aoife/, click(page, "button", "Edit")); } },
   { id: "people-groups", path: "/brain/people", signedIn: true, open: async (page) => { await click(page, "button", "More actions")(); await openDialog(page, "Groups", click(page, "menuitem", "Groups")); } },
   { id: "film-add", path: "/brain/media?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
+  { id: "perfume-check", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "dior sauvage") },
+  { id: "perfume-check-unsure", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "angel") },
+  { id: "perfume-add", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => findPerfume(page, "sauvage") },
+  { id: "perfume-add-unknown", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => findPerfume(page, "corner shop oud") },
+  { id: "perfume-edit", path: "/brain/media?kind=perfume", signedIn: true, open: async (page) => { await openPerfume(page, "Harbour Intense"); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); await openDialog(page, "Edit perfume", click(page, "menuitem", "Edit")); } },
   { id: "book-log", path: "/brain/media?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
   { id: "book-link", path: "/brain/media?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
   { id: "book-finish", path: "/brain/media?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
@@ -968,6 +1003,14 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "shows", path: "/brain/media?kind=show&status=done", signedIn: true },
   { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
+  { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
+  { id: "perfume", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour", { inside: true }) },
+  { id: "perfume-red", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Crystal Avenue") },
+  { id: "perfume-dark", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Cedar Room") },
+  { id: "perfume-pale", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "White Linen Day") },
+  { id: "perfume-empty", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Oud oil") },
+  { id: "perfume-vault", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour Intense") },
+  { id: "perfume-black", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Salt Chapel", { black: true }) },
   { id: "book", path: "/brain/media?kind=book&status=in_progress", signedIn: true, open: (page) => openTitle(page, "Atomic Habits") },
   { id: "book-read", path: "/brain/media?kind=book&status=done", signedIn: true, open: (page) => openTitle(page, "The Psychology of Money") },
   { id: "book-new", path: "/brain/media?kind=book&status=backlog", signedIn: true, open: (page) => openTitle(page, "Zen and the Art") },
@@ -1004,6 +1047,11 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "person-edit", path: "/brain/people", signedIn: true, open: async (page) => { await openPerson(page, "Aoife"); await openDialog(page, /^Edit Aoife/, click(page, "button", "Edit")); } },
   { id: "people-groups", path: "/brain/people", signedIn: true, open: async (page) => { await click(page, "button", "More actions")(); await openDialog(page, "Groups", click(page, "menuitem", "Groups")); } },
   { id: "film-add", path: "/brain/media?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
+  { id: "perfume-check", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "dior sauvage") },
+  { id: "perfume-check-unsure", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "angel") },
+  { id: "perfume-add", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => findPerfume(page, "sauvage") },
+  { id: "perfume-add-unknown", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => findPerfume(page, "corner shop oud") },
+  { id: "perfume-edit", path: "/brain/media?kind=perfume", signedIn: true, open: async (page) => { await openPerfume(page, "Harbour Intense"); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); await openDialog(page, "Edit perfume", click(page, "menuitem", "Edit")); } },
   { id: "book-log", path: "/brain/media?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
   { id: "book-link", path: "/brain/media?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
   { id: "book-finish", path: "/brain/media?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },

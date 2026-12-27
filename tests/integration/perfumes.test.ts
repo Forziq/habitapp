@@ -28,7 +28,7 @@ describe("half stars in Media", () => {
 describe("his shelves", () => {
   it("hold a perfume with its notes, on Tried unless he says otherwise", () => {
     const one = addPerfume(SAUVAGE);
-    expect(one).toMatchObject({ title: "Sauvage", shelf: "tried", rating: null, buyAgain: null, vault: false, feel: [], factsBy: { name: { by: "egor" }, top: { by: "egor" } } });
+    expect(one).toMatchObject({ title: "Sauvage", shelf: "tried", rating: null, buyAgain: null, vault: false, feel: [], factsBy: { name: { by: "owner" }, top: { by: "owner" } } });
     expect(one.notes.heart).toEqual([{ name: "Lavender", family: null, said: 0 }, { name: "Nutmeg", family: null, said: 0 }]);
     expect(one.factsBy.perfumer).toBeUndefined();
   });

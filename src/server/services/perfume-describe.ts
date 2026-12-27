@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { aiJobs, lists, perfumeChanges, perfumes, type Perfume } from "@/db/schema";
 import { SHAPES } from "@/lib/perfume-shapes";
-import { FACTS, nameKey, originalBottle, perfumeLook, SHAPE_NAMES, type Fact, type Phase } from "@/lib/perfumes";
+import { FACTS, nameKey, originalBottle, perfumeLook, PLAIN_MAX, SHAPE_NAMES, type Fact, type Phase } from "@/lib/perfumes";
 import { queueJobRow } from "./ai-queue-rows";
 import { invalid, notFound } from "./errors";
 import { getPerfume, isBlank, perfumeFacts, requirePerfume, writeFacts, type PerfumeView } from "./perfumes";
@@ -25,6 +25,7 @@ export const perfumeDescription = z.strictObject({
     .strictObject({ name: z.string().trim().min(1).max(40).describe("Two or three words, e.g. star-shaped."), description: z.string().trim().min(1).max(300).describe("What it looks like, in one line, for drawing it.") })
     .optional()
     .describe("Only when no shape comes near. Send the nearest in shape as well."),
+  plain: z.string().trim().min(1).max(PLAIN_MAX).optional().describe("What it smells like, for someone who knows nothing about perfume: two or three short sentences, with everyday things to compare it to. No perfume words (accord, sillage, dry-down) and no hours."),
   originalBottle: originalBottle.optional().describe("When perfume.needsOriginalBottle is true: the shape and colours of the original's bottle, which stands small beside this one."),
 });
 export type PerfumeDescription = z.input<typeof perfumeDescription>;
@@ -109,7 +110,7 @@ export type Described = { filled: Fact[]; asked: Fact[] };
 
 /** Writes what Claude found. Call inside a transaction. */
 export function describePerfume(perfumeId: number, description: z.output<typeof perfumeDescription>): Described {
-  const { facts, sources, shape, look, missingShape, originalBottle: original } = description;
+  const { facts, sources, shape, look, missingShape, plain, originalBottle: original } = description;
   const unnamed = (Object.keys(facts) as Fact[]).find((fact) => !sources[fact]);
   if (unnamed) throw invalid(`Name the source of ${unnamed} in sources.`);
   if (missingShape && !shape) throw invalid("Send the nearest shape along with missingShape.");
@@ -134,6 +135,8 @@ export function describePerfume(perfumeId: number, description: z.output<typeof 
       asked.push(fact);
     }
   }
+  // This is Claude's text and nobody else's, so a new one takes the old one's place.
+  if (plain) db.update(perfumes).set({ plain }).where(eq(perfumes.id, perfumeId)).run();
   if (perfume.vault && original) db.update(perfumes).set({ originalBottle: original }).where(eq(perfumes.id, perfumeId)).run();
   if (!perfume.vault && shape) {
     const wanted = missingShape?.name ?? null;

@@ -6,6 +6,7 @@ import { findPerfumes as lookUp } from "@/server/perfume-lookup";
 import * as aiQueue from "@/server/services/ai-queue";
 import { notFound } from "@/server/services/errors";
 import * as add from "@/server/services/perfume-add";
+import { checkFound as check, type Checked } from "@/server/services/perfume-check";
 import * as describe from "@/server/services/perfume-describe";
 import * as perfumes from "@/server/services/perfumes";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
@@ -18,6 +19,11 @@ export async function findPerfumes(text: string): Promise<ActionResult<perfumes.
     const asked = query.safeParse(text);
     return asked.success ? lookUp(asked.data) : [];
   });
+}
+
+/** Reads only: how well one that was found fits his taste. */
+export async function checkFound(found: perfumes.FoundPerfume): Promise<ActionResult<Checked>> {
+  return askService(() => check(found));
 }
 
 /** Returns the new perfume's id. */

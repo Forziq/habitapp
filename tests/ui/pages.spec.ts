@@ -75,6 +75,41 @@ test.describe("from page to page", () => {
     });
   }
 
+  test("a perfume's bottle glides from its shelf and its colours spread, and fade on the way back", async ({ page }) => {
+    await start(page, "/brain/media?kind=perfume");
+    // Every animation is written down as it starts, so a slow machine can't miss one.
+    await page.evaluate(() => {
+      const log: { on: string; properties: string[]; ms: number }[] = [];
+      (window as unknown as { played: typeof log }).played = log;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        log.push({ on: this.getAttribute("class") ?? "", properties: Object.keys((frames as Keyframe[])[0]), ms: Number((options as KeyframeAnimationOptions).duration) });
+        return animate.call(this, frames, options);
+      };
+    });
+    const played = (name: string) => page.evaluate((wanted) => (window as unknown as { played: { on: string; properties: string[]; ms: number }[] }).played.filter(({ on }) => on.split(" ").includes(wanted)).map(({ properties, ms }) => [...properties, ms]), name);
+    await page.getByRole("link", { name: /^Souk/ }).click();
+    await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+    await expect.poll(() => played("scent")).toEqual([["clipPath", 900]]);
+    expect(await played("scent-bottle")).toEqual([["transform", 620]]);
+    await expect(page.locator(".page-leaving")).toHaveCount(0);
+    await settled(page);
+    await page.getByRole("link", { name: "Back to Perfumes" }).filter({ visible: true }).click();
+    await page.waitForURL("**/brain/media?kind=perfume");
+    await expect.poll(() => played("scent")).toEqual([["clipPath", 900], ["opacity", 350]]);
+    await expect(page.locator(".scent")).toHaveCount(0);
+
+    // Calm: only a short fade.
+    await page.evaluate(() => {
+      document.documentElement.dataset.motion = "calm";
+      (window as unknown as { played: unknown[] }).played.length = 0;
+    });
+    await page.getByRole("link", { name: /^Souk/ }).click();
+    await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+    await expect.poll(async () => (await played("scent")).map(([property]) => property)).toEqual(["opacity"]);
+    expect((await played("scent-bottle")).flat()).not.toContain("transform");
+  });
+
   test("going back, Calm and Reduce Motion keep it quiet", async ({ page }) => {
     await start(page, "/track");
     await nav(page, "Brain").click();

@@ -2,16 +2,19 @@
 
 import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useOptimistic, useRef, useState, type ReactNode } from "react";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { BackLink, PhoneBar } from "@/components/PageHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { pressField } from "@/components/shell/press";
 import { nextSaid, PHASE_LABELS, PHASES, SAID_WORDS, SHELF_LABELS, SHELVES, type NoteView, type Phase, type Shelf } from "@/lib/perfumes";
 import { bottleOf, type BottleData } from "@/lib/perfume-shapes";
+import { strengthInWords, type InWords } from "@/lib/perfume-words";
 import { sayNote, updatePerfume } from "@/server/actions/perfumes";
 import type { PerfumeView } from "@/server/services/perfumes";
 import { RatingField } from "../../parts";
 import { Bottle } from "../Bottle";
+import { Meanings } from "../InWords";
 import { NoteTile } from "../parts";
 import { MissingShape, Suggestions } from "./Suggestions";
 import { PerfumeMenu } from "./PerfumeMenu";
@@ -23,7 +26,7 @@ const BACK = { href: "/brain/media?kind=perfume", label: "Perfumes" };
 const LONG_NAME = 14;
 
 /** One perfume in its own colours: what it is, what he makes of it, its bottle and its notes, and how they unfold on skin. */
-export function PerfumeScreen({ perfume, beside, children }: { perfume: PerfumeView; beside: BottleData | null; children: ReactNode }) {
+export function PerfumeScreen({ perfume, beside, words, children }: { perfume: PerfumeView; beside: BottleData | null; words: InWords | null; children: ReactNode }) {
   const { id, title, house, strength, year, notes, look, take, vault } = perfume;
   const save = useSave();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -35,6 +38,7 @@ export function PerfumeScreen({ perfume, beside, children }: { perfume: PerfumeV
   const phase = PHASES[Math.round(at / 50)];
   const known = PHASES.some((one) => notes[one].length > 0);
   const hasBottle = look !== null || vault;
+  const strengthSaid = strengthInWords(strength);
   const menu = <PerfumeMenu perfume={perfume} />;
 
   function move(next: Shelf) {
@@ -59,6 +63,7 @@ export function PerfumeScreen({ perfume, beside, children }: { perfume: PerfumeV
             {house && <p className="eyebrow text-ink-2!">{house}</p>}
             <h1 ref={heading} data-long={title.length > LONG_NAME ? "" : undefined} className="scent-name">{title}</h1>
             {(strength || year) && <p className="text-ink-2">{strength}{strength && year ? " · " : ""}{year && <span className="mono">{year}</span>}</p>}
+            {words && <p className="text-lg font-medium">{words.short}</p>}
             {shelf === "try" ? (
               <Button className="desk:self-start" onClick={() => move("tried")}><Check aria-hidden strokeWidth={2} className="size-4.5" />I’ve tried it</Button>
             ) : (
@@ -85,6 +90,17 @@ export function PerfumeScreen({ perfume, beside, children }: { perfume: PerfumeV
       </header>
       <MissingShape perfume={perfume} />
       <Suggestions perfume={perfume} />
+      {words && (
+        <section aria-label="In plain words" className="glass glass-strong grid gap-5 rounded-panel p-5 desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:gap-9 desk:p-6">
+          <div className="flex flex-col items-start gap-2.5">
+            <h2 className="text-lg font-semibold tracking-tight">In plain words</h2>
+            <p className="wrap-anywhere">{perfume.plain || words.story}</p>
+            {perfume.plain && <Badge tone="good">Added by Claude</Badge>}
+            <p className="text-sm text-ink-2">{words.suits}{strengthSaid && <> {strength} is {strengthSaid}.</>}</p>
+          </div>
+          <Meanings meanings={words.meanings} className="content-start" />
+        </section>
+      )}
       {known && <Skin notes={notes} at={at} onSlide={slide} />}
       {children}
     </div>

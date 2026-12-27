@@ -1,0 +1,169 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createToken, revokeInUi } from "./helpers";
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await page.getByLabel("Password").fill("e2e-test-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main" }).waitFor();
+});
+
+const CABINET = "/brain/media?kind=perfume";
+const LOOK = { glass: ["#cfe3f2", "#a9cbe6"], see: 0.85, liquid: "#7fb2dc", cap: ["#8d99a8", "#eef3f8"], label: null };
+
+/** Finds one by typing, puts it on a shelf and waits for its page. */
+async function add(page: Page, query: string, result: RegExp | null, shelf: string) {
+  await page.goto(CABINET);
+  await page.getByRole("button", { name: "Add a perfume" }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add a perfume" });
+  await sheet.getByLabel("Name, house or both").fill(query);
+  await sheet.getByRole("group", { name: "Where it goes" }).getByText(shelf, { exact: true }).click();
+  await (result ? sheet.getByRole("list", { name: "Found" }).getByRole("button", { name: result }) : sheet.getByRole("button", { name: "Add it for Claude" })).click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+}
+const back = (page: Page) => page.getByRole("link", { name: "Back to Perfumes" }).filter({ visible: true }).click();
+const accent = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent-light").trim());
+
+test("one that is found comes with its details, and Essence Vault's two versions beside it", async ({ page }) => {
+  await page.goto(CABINET);
+  const own = await accent(page);
+  await add(page, "dior sauvage edp", /^Sauvage Dior · Eau de parfum/, "Own it");
+  await expect(page.getByRole("heading", { level: 1, name: "Sauvage" })).toBeVisible();
+  const hero = page.getByRole("region", { name: "Sauvage", exact: true });
+  await expect(hero).toContainText("Eau de parfum · 2018");
+  await expect(hero.getByRole("button", { name: "Lavender, no opinion" })).toBeVisible();
+  // The page takes its perfume's colours.
+  expect(await accent(page)).not.toBe(own);
+
+  const versions = page.getByRole("region", { name: "Essence Vault versions" });
+  await expect(versions.getByRole("group").getByRole("button")).toHaveText([/^197INTENSEIntense/, /^197Usual/]);
+  await expect(versions.getByRole("button", { name: /Intense/ }).first()).toHaveAttribute("aria-pressed", "true");
+  await versions.getByRole("button", { name: "Put Sauvage Intense, No. 197 on To try" }).click();
+  await expect(versions).toContainText("In both");
+  await versions.getByRole("link", { name: "Open Sauvage Intense, No. 197" }).click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Sauvage Intense, No. 197" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Its other versions" })).toContainText("Original");
+
+  // It is on To try, so it has no stars until he has tried it.
+  await expect(page.getByRole("group", { name: "Rating" })).toHaveCount(0);
+  await page.getByRole("button", { name: "I’ve tried it" }).click();
+  await expect(page.getByRole("group", { name: "Rating" })).toBeVisible();
+
+  // The slider shows what's in the bottle.
+  await page.getByRole("slider", { name: "Time on skin" }).fill("100");
+  await expect(page.getByRole("radio", { name: "What’s in it" })).toBeChecked();
+
+  // Leaving puts his own accent back.
+  await back(page);
+  await page.waitForURL(`**${CABINET}`);
+  await expect.poll(() => accent(page)).toBe(own);
+  await expect(page.getByRole("region", { name: "Tried" })).toContainText("Sauvage Intense, No. 197");
+});
+
+test("stars go by halves, notes and taps are kept, and it moves from shelf to shelf", async ({ page }) => {
+  await add(page, "khamrah", /^Khamrah/, "Tried");
+  const rating = page.getByRole("group", { name: "Rating" });
+  await rating.getByRole("button", { name: "4 of 5" }).click();
+  await rating.getByRole("button", { name: "4 of 5, press again for a half" }).click();
+  await expect(rating.getByRole("button", { name: "3.5 of 5, press to clear" })).toBeVisible();
+  await page.getByRole("button", { name: "Cinnamon, no opinion" }).click();
+  await page.getByRole("button", { name: "Too sweet" }).click();
+  await expect(page.getByRole("button", { name: "Too sweet" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Would you buy it again?")).toHaveCount(0);
+  await page.getByRole("group", { name: "Shelf" }).getByText("Owned it", { exact: true }).click();
+  await page.getByRole("group", { name: "Would you buy it again?" }).getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole("button", { name: /^(3\.5 of 5|Cinnamon, liked|Too sweet)/ }).count();
+  }).toBe(3);
+  await back(page);
+  await page.getByRole("group", { name: "Shelf" }).getByRole("button", { name: /^Owned it/ }).click();
+  await page.waitForURL(`**${CABINET}&shelf=owned`);
+  await page.getByRole("link", { name: /^Khamrah/ }).click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "Owned it" })).toContainText("3.5 of 5 stars");
+  await expect(page.getByRole("region", { name: "Tried" })).toHaveCount(0);
+});
+
+test("one nobody knows waits for Claude, whose changes wait for him, and a missing shape is one task", async ({ page }) => {
+  await add(page, "corner shop oud", null, "Tried");
+  const id = Number(new URL(page.url()).pathname.split("/").at(-1));
+  await expect(page.getByText("No notes yet")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Details" })).toContainText("Queued for Claude");
+  await page.goto(CABINET);
+  await expect(page.getByRole("link", { name: /^corner shop oud/ })).toContainText("For Claude");
+
+  // Claude does its part twice, the second time after he asked for a redo.
+  const token = await createToken(page, "Perfumes", "Read and write");
+  const headers = { Authorization: `Bearer ${token}` };
+  const complete = async (perfume: object) => {
+    const { groups } = await (await page.request.get("/api/v1/ai-queue", { headers })).json();
+    const job = groups.flatMap((group: { jobs: { id: number; targetId: number }[]; type: string }) => (group.type === "describe_perfume" ? group.jobs : [])).find((one: { targetId: number }) => one.targetId === id);
+    const done = await page.request.post(`/api/v1/ai-queue/${job.id}/complete`, { headers, data: { perfume } });
+    expect(done.status()).toBe(200);
+  };
+  const star = { shape: "facet", look: LOOK, missingShape: { name: "star-shaped", description: "A five-pointed star." } };
+  await complete({ ...star, facts: { year: 2020, heart: ["Oud", "Rose"] }, sources: { year: "example.com", heart: "example.com" } });
+  await page.goto(`/brain/perfumes/${id}`);
+  await expect(page.getByRole("button", { name: "Oud, no opinion" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Details" })).toContainText("Added by Claude");
+  const notice = page.getByRole("region", { name: "New shape needed" });
+  await notice.getByRole("button", { name: "OK" }).click();
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Not right? Ask Claude to redo it" }).click();
+  await expect(page.getByRole("region", { name: "Details" })).toContainText("Queued for Claude");
+  await complete({ ...star, facts: { year: 2021, heart: ["Oud", "Amber"] }, sources: { year: "example.com", heart: "example.com" } });
+  await page.reload();
+  const suggests = page.getByRole("region", { name: "Claude suggests" });
+  await expect(suggests).toContainText("Claude would change 2 things");
+  await expect(page.getByRole("button", { name: "Rose, no opinion" })).toBeVisible();
+  await suggests.getByRole("listitem").filter({ hasText: "Came out" }).getByRole("button", { name: "Keep mine" }).click();
+  await expect(suggests).toContainText("Claude would change 1 thing");
+  await suggests.getByRole("button", { name: "Replace all" }).click();
+  await expect(suggests).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Amber, no opinion" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Details" })).toContainText("2020");
+
+  const { tasks } = await (await page.request.get("/api/v1/tasks?search=star-shaped", { headers })).json();
+  expect(tasks.map((task: { title: string }) => task.title)).toEqual(["Draw a star-shaped bottle for corner shop oud"]);
+  await revokeInUi(page, "Perfumes");
+
+  // Deleted, and back with everything.
+  await page.goto(`/brain/perfumes/${id}`);
+  await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.waitForURL(`**${CABINET}`);
+  await expect(page.getByRole("link", { name: /^corner shop oud/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^corner shop oud/ })).toBeVisible();
+});
+
+test("one can be checked against his taste without saving it, then put on To try", async ({ page }) => {
+  const token = await createToken(page, "Rate", "Read and write");
+  const headers = { Authorization: `Bearer ${token}` };
+  for (const [i, rating] of [5, 4.5, 4, 2, 1].entries()) {
+    const added = await page.request.post("/api/v1/perfumes", { headers, data: { name: `Rated ${i}`, rating, top: ["Coconut"], heart: ["Honey"], base: rating > 3 ? ["Patchouli"] : ["Oud"] } });
+    expect(added.status()).toBe(200);
+  }
+  await revokeInUi(page, "Rate");
+  await page.goto(CABINET);
+  await page.getByRole("button", { name: "Check a perfume" }).filter({ visible: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Check a perfume" });
+  await sheet.getByLabel("Name, house or both").fill("angel mugler");
+  await sheet.getByRole("list", { name: "Found" }).getByRole("button", { name: /^Angel/ }).click();
+  await expect(sheet.getByRole("img", { name: /per cent match/ })).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "In plain words" })).toContainText("It starts sweet");
+  await expect(sheet.getByRole("region", { name: "Speaks for it" })).toContainText("Patchouli");
+  await sheet.getByRole("button", { name: "Put it on To try" }).click();
+  await expect(sheet).toBeHidden();
+  await page.getByRole("region", { name: "To try" }).getByRole("link", { name: /^Angel/ }).click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await expect(page.getByRole("region", { name: "In plain words" })).toContainText("damp earth and old wood");
+});

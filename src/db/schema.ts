@@ -234,6 +234,8 @@ export const perfumes = sqliteTable(
     wear: text("wear", { mode: "json" }).$type<Wear[]>().notNull().default([]),
     shape: text("shape", { enum: SHAPE_NAMES }),
     look: text("look", { mode: "json" }).$type<PerfumeLook>(),
+    /** What it smells like in simple words, by Claude. Without it the app works one out from the notes. */
+    plain: text("plain").notNull().default(""),
     /** The bottle Claude would have picked if the library had it. */
     wantedShape: text("wanted_shape"),
     /** He has read that it's missing. */

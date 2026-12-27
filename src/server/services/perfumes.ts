@@ -189,7 +189,7 @@ export function addPerfume(input: PerfumeInput, found?: FoundPerfume & { details
       .returning({ id: perfumes.id })
       .get();
     const { notes, ...more }: Partial<FoundDetails> = found?.details ?? {};
-    writeFacts(id, { name, house, strength: strength || more.strength || "", year: year ?? more.year ?? null, perfumer: more.perfumer ?? perfumer, family, number, top: notes?.top ?? top, heart: notes?.heart ?? heart, base: notes?.base ?? base }, { by: found ? "lookup" : "egor" });
+    writeFacts(id, { name, house, strength: strength || more.strength || "", year: year ?? more.year ?? null, perfumer: more.perfumer ?? perfumer, family, number, top: notes?.top ?? top, heart: notes?.heart ?? heart, base: notes?.base ?? base }, { by: found ? "lookup" : "owner" });
     return getPerfume(id);
   });
 }
@@ -204,7 +204,7 @@ export function updatePerfume(perfumeId: number, patch: PerfumePatch): PerfumeVi
   return getDb().transaction((tx) => {
     const own = defined({ shelf, rating, take, buyAgain, feel, wear, intense });
     if (Object.keys(own).length > 0) tx.update(perfumes).set(own).where(eq(perfumes.id, perfumeId)).run();
-    if (Object.keys(facts).length > 0) writeFacts(perfumeId, facts, { by: "egor" });
+    if (Object.keys(facts).length > 0) writeFacts(perfumeId, facts, { by: "owner" });
     return getPerfume(perfumeId);
   });
 }

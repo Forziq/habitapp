@@ -75,7 +75,9 @@ import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import * as lists from "@/server/services/lists";
 import * as people from "@/server/services/people";
 import { findPerfumes } from "@/server/perfume-lookup";
+import { inPlainWords } from "@/lib/perfume-words";
 import { addByHand, fetchPerfume, foundPerfume, saveFetched } from "@/server/services/perfume-add";
+import { checkPerfume, perfumeCheck } from "@/server/services/perfume-check";
 import { getPerfumeTaste, perfumeTaste } from "@/server/services/perfume-taste";
 import * as perfumes from "@/server/services/perfumes";
 import * as reading from "@/server/services/reading";
@@ -946,14 +948,15 @@ const perfumeOutput = z.object({
   notes: z.object({ top: notesOutput, heart: notesOutput, base: notesOutput }),
   shape: z.enum(SHAPE_NAMES).nullable(),
   look: perfumeLook.nullable(),
+  inWords: z.string().describe("What it smells like in simple words."),
   vaultFound: z.array(z.object({ name: z.string(), number: z.string().nullable(), intense: z.boolean(), strength: z.string(), externalId: z.string() })).describe("Essence Vault's versions the look-up found."),
   changes: z.array(z.object({ field: z.enum(FACTS), before: z.unknown(), after: z.unknown(), source: z.string() })).describe("What Claude would change. Egor answers in the app."),
 });
 const onePerfume = z.object({ perfume: perfumeOutput });
 const toRow = ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued }: perfumes.PerfumeView): z.output<typeof perfumeRow> => ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued });
 const toPerfume = (view: perfumes.PerfumeView): z.output<typeof onePerfume> => {
-  const { perfumer, family, buyAgain, feel, wear, notes, shape, look, vaultFound, changes } = view;
-  return { perfume: { ...toRow(view), perfumer, family, buyAgain, feel, wear, notes, shape, look, vaultFound, changes: changes.map(({ field, before, after, source }) => ({ field, before, after, source })) } };
+  const { perfumer, family, buyAgain, feel, wear, notes, shape, look, plain, vaultFound, changes } = view;
+  return { perfume: { ...toRow(view), perfumer, family, buyAgain, feel, wear, notes, shape, look, inWords: plain || (inPlainWords(notes)?.story ?? ""), vaultFound, changes: changes.map(({ field, before, after, source }) => ({ field, before, after, source })) } };
 };
 const perfumeLog = (action: "create" | "update" | "delete", verb: string) => ({ perfume }: z.output<typeof onePerfume>): LogEntry => ({ action, entity: "perfume", entityId: perfume.id, summary: `${verb} the perfume “${perfume.title}”` });
 
@@ -2654,6 +2657,18 @@ export const operations: Operation[] = [
     output: z.object({ found: z.array(foundPerfume), unavailable: z.boolean() }),
     fetch: ({ q }) => findPerfumes(q),
     run: (_, found) => ({ found: found ?? [], unavailable: found === null }),
+    module: "brain",
+  }),
+  operation({
+    name: "check_perfume",
+    title: "Check a perfume against his taste",
+    description: "How well one result of find_perfume fits Egor's taste, without saving it: 0 to 100 from his own stars, with the notes that speak for and against it, the closest he has rated and what it smells like in simple words. match is null when he has rated too few or its notes aren't known; unsure means most of its notes are new to him, so the figure is a guess.",
+    method: "POST",
+    path: "/perfumes/check",
+    input: z.strictObject({ found: foundPerfume }),
+    output: perfumeCheck,
+    fetch: ({ found }) => checkPerfume(found),
+    run: (_, checked) => checked,
     module: "brain",
   }),
   operation({

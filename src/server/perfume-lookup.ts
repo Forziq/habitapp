@@ -185,8 +185,25 @@ export async function findPerfumes(query: string): Promise<FoundPerfume[] | null
   return second ? best(second) : first && [];
 }
 
+type Asked = Pick<FoundPerfume, "source" | "externalId" | "name" | "house" | "strength">;
+/** What was read lately, so checking a perfume and then adding it asks once. */
+const read = new Map<string, FoundDetails>();
+const MOST_KEPT = 100;
+
 /** Its notes, from the database it was found in or else the other. null when neither has them. */
-export async function perfumeDetails(found: Pick<FoundPerfume, "source" | "externalId" | "name" | "house" | "strength">): Promise<FoundDetails | null> {
+export async function perfumeDetails(found: Asked): Promise<FoundDetails | null> {
+  const key = `${found.source}:${found.externalId}`;
+  const kept = read.get(key);
+  if (kept) return kept;
+  const details = await readDetails(found);
+  if (details) {
+    if (read.size >= MOST_KEPT) read.delete(read.keys().next().value!);
+    read.set(key, details);
+  }
+  return details;
+}
+
+async function readDetails(found: Asked): Promise<FoundDetails | null> {
   if (found.source === "scentverdict") {
     const notes = env.perfumesUrl ? await trying("reading ScentVerdict", () => verdictNotes(found.externalId)) : null;
     if (notes || !env.scentoUrl || isVault(found.house)) return notes;

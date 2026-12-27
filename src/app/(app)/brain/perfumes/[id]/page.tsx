@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getPerfumeView } from "@/server/queries";
 import { hasNotes, versionsToAdd } from "@/server/services/perfumes";
 import { besideOf, bottleOf } from "@/lib/perfume-shapes";
+import { inPlainWords } from "@/lib/perfume-words";
 import { isKin } from "@/lib/perfumes";
 import { Character, Closest, KnownNotes } from "./cards";
 import { Details } from "./Details";
@@ -34,7 +35,7 @@ export default async function PerfumePage({ params }: { params: Promise<{ id: st
     <Details key="details" perfume={perfume} />,
   ].filter((card) => !!card);
   return (
-    <PerfumeScreen perfume={perfume} beside={besideOf(perfume, all)}>
+    <PerfumeScreen perfume={perfume} beside={besideOf(perfume, all)} words={inPlainWords(perfume.notes)}>
       <div className="scent-cards" data-count={cards.length}>{cards}</div>
     </PerfumeScreen>
   );

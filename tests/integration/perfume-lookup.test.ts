@@ -3,9 +3,10 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { findPerfumes, fits, perfumeDetails, readVaultName, vaultVersions } from "@/server/perfume-lookup";
 import { addFoundPerfume } from "@/server/services/perfume-add";
-import { addPerfume } from "@/server/services/perfumes";
+import { checkFound } from "@/server/services/perfume-check";
+import { addPerfume, listPerfumes } from "@/server/services/perfumes";
 import { servePerfumes } from "../fake-perfumes";
-import { freshDb } from "./helpers";
+import { freshDb, newToken, rest } from "./helpers";
 
 let server: Server;
 let host: string;
@@ -129,5 +130,37 @@ describe("adding what was found", () => {
     const version = await addFoundPerfume(found, "try");
     expect(version).toMatchObject({ title: "Sauvage Intense, No. 197", vault: true, originalId: original.id });
     expect(version.vaultFound.map(({ intense }) => intense)).toEqual([false]);
+  });
+});
+
+describe("checking one against his taste", () => {
+  const rate = (name: string, rating: number, base: string[]) => addPerfume({ name, rating, top: ["Bergamot"], heart: ["Lavender"], base });
+
+  it("saves nothing, asks for the notes once, and says how many more he has to rate", async () => {
+    vi.stubEnv("PERFUMES_URL", `${host}/perfumes/mcp?check`);
+    const [found] = (await findPerfumes("khamrah"))!;
+    const before = asked.length;
+    const first = await checkFound(found);
+    expect(first).toMatchObject({ match: null, toRate: 5, onShelf: null, words: { short: expect.any(String) } });
+    expect(asked.length - before).toBe(1);
+    for (const [i, rating] of [5, 4.5, 4, 2, 1].entries()) rate(`P${i}`, rating, rating > 3 ? ["Vanilla", "Tonka Bean"] : ["Oud"]);
+    const { match, toRate } = await checkFound(found);
+    expect(toRate).toBe(0);
+    expect(match!.pros.map(({ name }) => name)).toContain("Vanilla");
+    expect(asked.length - before).toBe(1);
+    expect(listPerfumes()).toHaveLength(5);
+  });
+
+  it("knows one that is on his shelves already, and leaves its own stars out", async () => {
+    const [found] = (await findPerfumes("dior sauvage edp"))!;
+    const { id } = await addFoundPerfume(found, "own");
+    expect((await checkFound(found)).onShelf).toBe(id);
+  });
+
+  it("answers Claude the same, read only", async () => {
+    const [found] = (await findPerfumes("angel"))!;
+    const { status, body } = await rest("POST", "/perfumes/check", { token: newToken("read"), body: { found } });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ match: null, notes: { top: ["Cotton Candy", "Coconut"] }, inWords: expect.stringContaining("It starts sweet") });
   });
 });

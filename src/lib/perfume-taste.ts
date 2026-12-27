@@ -85,7 +85,7 @@ const LEANS: Record<ScentFamily, [warm: number, deep: number]> = {
 /** The dry-down is what stays, so it counts a little more. */
 const BASE_COUNTS = 1.3;
 
-function leanOf(notes: NotesByPhase): [number, number] {
+export function leanOf(notes: NotesByPhase): [number, number] {
   const sum = [0, 0];
   let weight = 0;
   for (const phase of PHASES) {

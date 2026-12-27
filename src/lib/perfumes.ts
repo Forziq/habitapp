@@ -53,6 +53,8 @@ export type PerfumeLook = z.output<typeof perfumeLook>;
 export const originalBottle = z.strictObject({ shape: z.enum(SHAPE_NAMES), look: perfumeLook });
 export type OriginalBottle = z.output<typeof originalBottle>;
 
+export const PLAIN_MAX = 400;
+
 /** What is known about a perfume, as opposed to what Egor thinks of it. */
 export const FACTS = ["name", "house", "strength", "year", "perfumer", "family", "number", "top", "heart", "base", "shape", "look"] as const;
 export type Fact = (typeof FACTS)[number];
@@ -60,7 +62,7 @@ export const FACT_LABELS: Record<Fact, string> = {
   name: "Name", house: "House", strength: "Strength", year: "Came out", perfumer: "Perfumer", family: "Family", number: "Number",
   top: PHASE_LABELS.top.name, heart: PHASE_LABELS.heart.name, base: PHASE_LABELS.base.name, shape: "Bottle shape", look: "Bottle colours",
 };
-export type FactBy = { by: "egor" | "lookup" | "claude"; /** Where Claude found it. */ source?: string };
+export type FactBy = { by: "owner" | "lookup" | "claude"; /** Where Claude found it. */ source?: string };
 export type FactsBy = Partial<Record<Fact, FactBy>>;
 
 export type NoteView = { name: string; /** What kind of smell the database says it is, for a note without a picture of its own. */ family: string | null; said: Said };

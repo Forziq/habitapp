@@ -38,6 +38,7 @@ CREATE TABLE `perfumes` (
 	`wear` text DEFAULT '[]' NOT NULL,
 	`shape` text,
 	`look` text,
+	`plain` text DEFAULT '' NOT NULL,
 	`wanted_shape` text,
 	`wanted_shape_seen` integer DEFAULT false NOT NULL,
 	`original_id` integer,
