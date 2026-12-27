@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Plus, SlidersHorizontal } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { BRAIN_ICONS } from "@/components/brain-icons";
@@ -118,9 +118,12 @@ function Ideas({ items, categories, sort: saved, openId }: { items: BrainRow[]; 
         </div>
       )}
       <div className="-my-2 flex flex-wrap items-center justify-between gap-2">
-        <select aria-label="Sort ideas" value={sort} onChange={(event) => pickSort(event.target.value as IdeaSort)} className="on-field min-h-11 rounded-field bg-transparent text-base font-medium text-ink-2">
-          {IDEA_SORTS.filter((one) => one !== "category" || categories.length > 0 || sort === "category").map((one) => <option key={one} value={one}>{IDEA_SORT_LABELS[one]}</option>)}
-        </select>
+        <div className="on-field relative">
+          <select aria-label="Sort ideas" value={sort} onChange={(event) => pickSort(event.target.value as IdeaSort)} className="min-h-11 appearance-none rounded-field bg-transparent pr-7 text-base font-medium text-ink-2">
+            {IDEA_SORTS.filter((one) => one !== "category" || categories.length > 0 || sort === "category").map((one) => <option key={one} value={one}>{IDEA_SORT_LABELS[one]}</option>)}
+          </select>
+          <ChevronDown aria-hidden strokeWidth={1.8} className="pointer-events-none absolute top-1/2 right-1 size-4.5 -translate-y-1/2 text-ink-2" />
+        </div>
         <Button variant="ghost" size="small" onClick={() => setEditing(true)} className="on-field -mr-3">
           {categories.length === 0 ? <><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add a category</> : <><SlidersHorizontal aria-hidden strokeWidth={1.8} className="size-4.5" />Edit categories</>}
         </Button>

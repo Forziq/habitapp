@@ -75,7 +75,7 @@ function Period({ today, part: { period, goal, net, currency, others }, title, b
       </h3>
       <div>
         <p className={`${big ? "figure-xl" : "figure-md"} tracking-[-0.03em] whitespace-nowrap`}>{formatMoney(net, currency)}</p>
-        {goal && <p className="mt-0.5 text-sm text-ink-2">of <Link href={goalHref(goal.id)} className="mono -my-3 inline-flex min-h-11 items-center underline decoration-ink-3 underline-offset-4">{goalAmount(goal.progress.target, goal.source)}</Link></p>}
+        {goal && <p className="mt-0.5 text-sm text-ink-2">of <Link href={goalHref(goal.id)} className="mono -my-3 inline-flex min-h-11 min-w-11 items-center underline decoration-ink-3 underline-offset-4">{goalAmount(goal.progress.target, goal.source)}</Link></p>}
         {others.map((one) => <p key={one.currency} className="text-small text-ink-2">Also <span className="mono">{signed(one.net, one.currency)}</span>, not added up</p>)}
       </div>
       {goal ? (

@@ -177,17 +177,17 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
 
         {long && (
           <div className="grid grid-cols-2 gap-3">
-            <Field as="select" id="goal-from" label="From" value={ends.first} onChange={(event) => setPeriod(longPeriod(event.target.value, ends.last))}>
-              {startMonths(month, ends.first).map((one) => <option key={one} value={one}>{monthName(one, one)} {one.slice(0, 4)}</option>)}
-            </Field>
-            <div className="grid grid-cols-[3fr_2fr] gap-2">
-              <Field as="select" id="goal-until-month" label="Until" value={ends.last.slice(5)} onChange={(event) => setPeriod(longPeriod(ends.first, `${ends.last.slice(0, 4)}-${event.target.value}`))}>
-                {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((one) => <option key={one} value={one}>{monthName(`2026-${one}`, "2026-01")}</option>)}
-              </Field>
-              <Field as="select" id="goal-until-year" label="Year" value={ends.last.slice(0, 4)} onChange={(event) => setPeriod(longPeriod(ends.first, `${event.target.value}-${ends.last.slice(5)}`))}>
-                {Array.from({ length: LAST_YEARS }, (_, i) => String(Number(ends.first.slice(0, 4)) + i)).map((one) => <option key={one} value={one}>{one}</option>)}
+            <div className="col-span-2">
+              <Field as="select" id="goal-from" label="From" value={ends.first} onChange={(event) => setPeriod(longPeriod(event.target.value, ends.last))}>
+                {startMonths(month, ends.first).map((one) => <option key={one} value={one}>{monthName(one, one)} {one.slice(0, 4)}</option>)}
               </Field>
             </div>
+            <Field as="select" id="goal-until-month" label="Until" value={ends.last.slice(5)} onChange={(event) => setPeriod(longPeriod(ends.first, `${ends.last.slice(0, 4)}-${event.target.value}`))}>
+              {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((one) => <option key={one} value={one}>{monthName(`2026-${one}`, "2026-01")}</option>)}
+            </Field>
+            <Field as="select" id="goal-until-year" label="Year" value={ends.last.slice(0, 4)} onChange={(event) => setPeriod(longPeriod(ends.first, `${event.target.value}-${ends.last.slice(5)}`))}>
+              {Array.from({ length: LAST_YEARS }, (_, i) => String(Number(ends.first.slice(0, 4)) + i)).map((one) => <option key={one} value={one}>{one}</option>)}
+            </Field>
           </div>
         )}
         {letGo > 0 && <p className="text-small text-ink-2">{letGo === 1 ? "One goal that is part of it no longer fits, and is let go." : `${letGo} goals that are part of it no longer fit, and are let go.`}</p>}
