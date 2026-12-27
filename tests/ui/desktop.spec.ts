@@ -1,4 +1,6 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { screens, showEntry } from "./screens";
 
 test("a task edits itself in the side panel and J, K and Esc move around", async ({ page }) => {
   await page.goto("/tasks/upcoming");
@@ -55,4 +57,17 @@ test("Today gives the Top 3 and the habits half the page each, side by side", as
   );
   expect(habits.x).toBeGreaterThan(top.x + top.width);
   for (const panel of [top, habits]) expect(panel.width).toBeGreaterThan(day.width * 0.45);
+});
+
+test("Today’s right column carries on under the habits, beside Next up", async ({ page }) => {
+  const box = async (part: Locator) => (await part.boundingBox())!;
+  const region = (name: string) => box(page.getByRole("region", { name, exact: true }));
+  for (const id of ["today", "today-morning"]) {
+    await showEntry(page, screens.find((entry) => entry.id === id)!);
+    const [habits, nextUp, quiet, spent] = [await region("Habits"), await region("Next up"), await region("Quiet"), await box(page.getByRole("main").getByRole("link", { name: /spent today/i }))];
+    for (const part of [spent, quiet]) expect(Math.abs(part.x - habits.x), id).toBeLessThan(2);
+    expect(nextUp.x + nextUp.width, id).toBeLessThan(habits.x);
+    // Before noon Your day comes between, so there it starts level with Next up.
+    expect(Math.round(spent.y - (id === "today" ? habits.y + habits.height + 24 : nextUp.y)), id).toBe(0);
+  }
 });

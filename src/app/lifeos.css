@@ -388,7 +388,11 @@ dialog, .solid {
   :is(.field-stop, .field-calm, .field-levels, .field-curves, .field-blob, .field-bands, .field-pools) { transition-duration: var(--fast) !important; }
 }
 
-/* The cockpit's desktop grid. Cockpit.tsx sets the areas, so a part that isn't there leaves no gap. */
+/* The cockpit's two desktop columns. Each part lies straight under the last one in its own column, however tall the
+   other column is, while the page keeps the phone's order for the keyboard and screen readers. */
+.cockpit-columns { display: contents; }
 @media (min-width: 1024px) {
-  .cockpit-grid { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: var(--areas); grid-template-rows: var(--rows); }
+  .cockpit-columns { display: flow-root; margin-bottom: -24px; }
+  .cockpit-columns > * { float: left; clear: left; width: calc(50% - 12px); margin-bottom: 24px; }
+  .cockpit-columns > .cockpit-right { float: right; clear: right; }
 }

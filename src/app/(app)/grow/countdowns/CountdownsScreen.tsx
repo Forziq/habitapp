@@ -50,7 +50,7 @@ export function CountdownsScreen({ today, now: serverNow, countdowns }: { today:
         {one.onCockpit && stateOf(one) !== "past" && <span className="mt-1 block"><Badge>On Today</Badge></span>}
       </>
     ),
-    after: <CountdownFigure countdown={one} today={today} now={now} className={`max-w-[45%] text-right ${stateOf(one) === "past" ? "text-sm text-ink-2" : "text-lg"}`} />,
+    after: <CountdownFigure countdown={one} today={today} now={now} className={`text-right ${stateOf(one) === "past" ? "text-sm text-ink-2" : "text-lg"}`} />,
     onClick: reordering ? undefined : () => setSheet({ countdown: one }),
   });
   return (

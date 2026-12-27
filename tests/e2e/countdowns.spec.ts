@@ -56,6 +56,26 @@ test("a countdown is on Today, at the top near its date, and a fourth is refused
   await expect(others).not.toContainText("Exam");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(others).toContainText("Exam");
+
+  // Live clocks are the widest, and stay inside their card.
+  for (const name of [/^Exam/, /^Summer/]) {
+    await others.getByRole("button", { name }).click();
+    await sheet.getByRole("radio", { name: "Live" }).check({ force: true });
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toBeHidden();
+  }
+  const roomBeside = (path: string) => page.getByRole("main").getByText(/^(\d+d )?\d\d:\d\d:\d\d$/).evaluateAll((clocks, padding) => clocks.map((clock) => {
+    const card = clock.closest("button")!.getBoundingClientRect();
+    return Math.round(card.right - clock.getBoundingClientRect().right) - padding;
+  }), path === "/" ? 16 : 0);
+  for (const path of ["/", "/grow/countdowns"]) {
+    for (const width of [360, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path);
+      await expect.poll(async () => (await roomBeside(path)).length, { message: `${path} at ${width}` }).toBe(3);
+      expect(Math.min(...await roomBeside(path)), `${path} at ${width}`).toBeGreaterThanOrEqual(0);
+    }
+  }
 });
 
 test("the widget's script is copied with a token that only reads countdowns", async ({ page, context }) => {

@@ -106,7 +106,7 @@ export function Habits({ habits, rewards, anyHabits, done, due, health, atRisk, 
     <Panel
       label="Habits"
       status={due === 0 ? "None due today" : done === due ? "Day closed" : `${due - done} left`}
-      className="self-start [grid-area:habits] max-desk:w-full"
+      className="cockpit-right max-desk:w-full"
       ring={<Ring spine="habits" index={1} done={done} total={due} label={due === 0 ? "No habits due today" : `Habits: ${done} of ${due} done`} halo={halo} />}
       action={anyHabits && <Link href="/habits" className={HEADING_ACTION}>Manage</Link>}
     >

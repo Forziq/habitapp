@@ -134,7 +134,7 @@ export function WeekPromptCard({ prompt, today }: { prompt: WeekPrompt; today: s
   }
 
   return (
-    <Section label="Wake-up times this week" node="none" className="[grid-area:prompt]">
+    <Section label="Wake-up times this week" node="none">
       <div className="glass flex flex-col gap-4 rounded-[20px] p-5 desk:rounded-3xl desk:p-6">
         <p className="text-sm text-ink-2">
           When do you want to be up? {prompt.defaultWake ? `Leave a day empty to use ${prompt.defaultWake}.` : "Leave a day empty if you don’t know yet."}

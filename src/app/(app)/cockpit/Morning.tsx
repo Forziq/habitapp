@@ -28,7 +28,7 @@ export function Morning({ alarm, sleepMinutes, classes }: Props) {
   const planned = alarm && alarm.cycles > 0 ? alarm.cycles * CYCLE_MINUTES : null;
   const slept = sleepMinutes ?? planned;
   return (
-    <Section label="This morning" className="[grid-area:morning]">
+    <Section label="This morning">
       <div className="glass flex flex-1 flex-col justify-center gap-4 rounded-[20px] p-5 desk:rounded-3xl desk:p-7">
         {slept !== null && (
           <p>

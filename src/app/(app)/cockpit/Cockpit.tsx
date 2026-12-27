@@ -2,7 +2,7 @@
 
 import { ChevronRight, Inbox, Moon, Plus } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useEffect, useOptimistic, useRef, useState, type CSSProperties } from "react";
+import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { useCapture } from "@/components/Capture";
 import { playPress, pressField } from "@/components/shell/press";
 import { NewHabitSheet, type HabitDraft } from "@/components/HabitForm";
@@ -41,12 +41,8 @@ import { WakeCard, WeekPromptCard } from "./Wake";
 /** From then on the cockpit offers the wind-down, or earlier if its reminder is. */
 const EVENING = "19:00";
 const NOON = "12:00";
-
-/** Desktop's rows of named areas with their heights, without those of parts that aren't on the page. */
-function grid(rows: ([areas: string, height: "auto" | "1fr"] | false | null)[]): CSSProperties {
-  const shown = rows.filter((row) => !!row);
-  return { "--areas": shown.map(([areas]) => `"${areas}"`).join(" "), "--rows": shown.map(([, height]) => height).join(" ") } as CSSProperties;
-}
+/** Parts that follow each other in one column. */
+const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
@@ -141,16 +137,12 @@ export function Cockpit(props: TodayViewData) {
 
   const { near, others } = countdowns;
   const parts = {
-    near: near.length > 0 && <Countdowns key="near" countdowns={near} today={today} now={minute} className="[grid-area:near]" />,
-    count: others.length > 0 && <Countdowns key="count" countdowns={others} today={today} now={minute} className="[grid-area:count]" />,
-    morning: hasMorning && <Morning key="morning" alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
-    day: (
-      <div key="day" className="[grid-area:day]">
-        <DayStrip day={plan} clock={clock} dayEndHour={dayEndHour} />
-      </div>
-    ),
+    near: near.length > 0 && <Countdowns countdowns={near} today={today} now={minute} />,
+    count: others.length > 0 && <Countdowns countdowns={others} today={today} now={minute} />,
+    morning: hasMorning && <Morning alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
+    day: <DayStrip day={plan} clock={clock} dayEndHour={dayEndHour} />,
     wind: evening && (
-      <Link key="wind" href="/wind-down" className="row pressable flex min-h-16 items-center gap-3.5 rounded-[14px] px-4 [grid-area:wind] desk:rounded-2xl desk:px-5">
+      <Link href="/wind-down" className="row pressable flex min-h-16 items-center gap-3.5 rounded-[14px] px-4 desk:rounded-2xl desk:px-5">
         <Moon aria-hidden strokeWidth={1.8} className="size-5 shrink-0 text-accent" />
         <span className="flex-1">
           <span className="block font-medium">Wind down</span>
@@ -159,10 +151,9 @@ export function Cockpit(props: TodayViewData) {
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 text-ink-3" />
       </Link>
     ),
-    top: <TopThree key="top" tasks={ordered} chosen={top.chosen} level={level} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
+    top: <TopThree tasks={ordered} chosen={top.chosen} level={level} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
     habits: (
       <Habits
-        key="habits"
         habits={habits.list}
         rewards={habits.rewards}
         anyHabits={anyHabits}
@@ -184,31 +175,25 @@ export function Cockpit(props: TodayViewData) {
       />
     ),
     next: (
-      <div key="next" className={`flex min-w-0 flex-col gap-5 [grid-area:next] desk:gap-6 ${hasMorning ? "desk:grid desk:grid-cols-2" : ""}`}>
-        <NextUp
-          today={today}
-          clock={clock}
-          classes={classes}
-          nextClass={nextClass}
-          assignments={assignments}
-          onOpenTask={setEditingId}
-          wake={<WakeCard wake={wake} wakeDefault={wakeDefault} wakeClass={wakeClass} today={today} />}
-        />
-        <div className="flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6">
-          {goal && <GoalLine goal={goal} today={today} />}
-          {money.active && <SpentToday spent={money} today={today} />}
-          {(trading.active || prop.length > 0 || trading.solana) && <TradingStrip trading={trading} main={trading.active || prop.length > 0} prop={prop} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
-          <Quiet birthdays={birthdays} allDay={allDay} lesson={lesson} />
-        </div>
+      <NextUp
+        today={today}
+        clock={clock}
+        classes={classes}
+        nextClass={nextClass}
+        assignments={assignments}
+        onOpenTask={setEditingId}
+        wake={<WakeCard wake={wake} wakeDefault={wakeDefault} wakeClass={wakeClass} today={today} />}
+      />
+    ),
+    goal: goal && <GoalLine goal={goal} today={today} />,
+    rest: (
+      <div className={`${COLUMN} cockpit-right`}>
+        {money.active && <SpentToday spent={money} today={today} />}
+        {(trading.active || prop.length > 0 || trading.solana) && <TradingStrip trading={trading} main={trading.active || prop.length > 0} prop={prop} open={day.tradingOpen} onPlan={tradingSheets.onPlan} onOpenPlan={tradingSheets.onOpenPlan} />}
+        <Quiet birthdays={birthdays} allDay={allDay} lesson={lesson} />
       </div>
     ),
   };
-
-  // Two columns on desktop: the habits run down the right, next to the Top 3 and what's around it.
-  const first = near.length > 0 && (["near near", "auto"] as [string, "auto"]);
-  const layout = hasMorning
-    ? grid([first, weekPrompt && ["prompt prompt", "auto"], ["morning habits", "auto"], ["top habits", "1fr"], others.length > 0 && ["count count", "auto"], ["day day", "auto"], ["next next", "auto"]])
-    : grid([first, weekPrompt && ["prompt prompt", "auto"], ["day day", "auto"], evening && ["wind wind", "auto"], ["top habits", "auto"], others.length > 0 && ["count habits", "auto"], ["next habits", "1fr"]]);
 
   return (
     <div className="flex flex-col gap-5 desk:max-w-280 desk:gap-6">
@@ -243,14 +228,36 @@ export function Cockpit(props: TodayViewData) {
         )}
       </header>
 
-      {/* One column with the spine on the phone, a grid of areas on desktop (lifeos.css). */}
-      <div style={layout} className="cockpit-grid relative flex flex-col gap-5">
+      {/* One column with the spine on the phone. On desktop the parts in .cockpit-columns stack in two (lifeos.css). */}
+      <div className="relative flex flex-col gap-5 desk:gap-6">
         <Spine ref={spine} />
         {parts.near}
         {weekPrompt && <WeekPromptCard prompt={weekPrompt} today={today} />}
-        {hasMorning
-          ? [parts.morning, parts.top, parts.habits, parts.count, parts.day, parts.next]
-          : [parts.day, parts.wind, parts.top, parts.habits, parts.count, parts.next]}
+        {hasMorning ? (
+          <>
+            <div className="cockpit-columns">
+              <div className={COLUMN}>{parts.morning}{parts.top}</div>
+              {parts.habits}
+            </div>
+            {parts.count}
+            {parts.day}
+            <div className="cockpit-columns">
+              <div className={COLUMN}>{parts.next}{parts.goal}</div>
+              {parts.rest}
+            </div>
+          </>
+        ) : (
+          <>
+            {parts.day}
+            {parts.wind}
+            <div className="cockpit-columns">
+              {parts.top}
+              {parts.habits}
+              <div className={COLUMN}>{parts.count}{parts.next}{parts.goal}</div>
+              {parts.rest}
+            </div>
+          </>
+        )}
       </div>
 
       <TopSheet key={chooserKey} open={choosing} onClose={() => setChoosing(false)} today={today} top={top} candidates={candidates} />

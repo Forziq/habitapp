@@ -41,7 +41,6 @@ export function TopThree({ tasks, chosen, level, today, moreDue, halo, onToggle,
       label="Top 3 today"
       status={tasks.length === 0 ? "Nothing picked yet" : done === tasks.length ? "All done, the rest is a bonus" : `${tasks.length - done} to go`}
       node="filled"
-      className="[grid-area:top]"
       ring={<Ring spine="top" index={0} done={done} total={tasks.length} label={tasks.length === 0 ? "No tasks picked" : `Top 3: ${done} of ${tasks.length} done`} halo={halo} />}
       action={<button type="button" onClick={onEdit} className={HEADING_ACTION}>{chosen ? "Edit" : "Choose"}</button>}
     >
