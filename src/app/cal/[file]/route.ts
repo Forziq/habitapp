@@ -30,11 +30,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
       dueDate: tasks.dueDate,
       dueTime: tasks.dueTime,
       reminderOffsetMin: tasks.reminderOffsetMin,
-      completedAt: tasks.completedAt,
       updatedAt: tasks.updatedAt,
     })
     .from(tasks)
-    .where(and(isNotNull(tasks.dueDate), isNull(tasks.deletedAt)))
+    // A finished task leaves the calendar, its alert with it. Undone, it comes back as the same event.
+    .where(and(isNotNull(tasks.dueDate), isNull(tasks.completedAt), isNull(tasks.deletedAt)))
     .orderBy(asc(tasks.dueDate), asc(tasks.id))
     .all();
 
@@ -42,7 +42,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const classes = classesForFeed(addDays(today, -CLASS_DAYS_BACK), addDays(today, CLASS_DAYS_AHEAD));
 
   const ics = buildCalendar(
-    rows.map(({ completedAt, dueDate, ...t }) => ({ ...t, dueDate: dueDate!, completed: completedAt !== null, url: taskUrl(t) })),
+    rows.map(({ dueDate, ...t }) => ({ ...t, dueDate: dueDate!, url: taskUrl(t) })),
     classes.map((item) => ({ ...item, url: classUrl(item.date) })),
     calendarHost(),
   );

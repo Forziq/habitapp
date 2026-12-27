@@ -9,7 +9,6 @@ const base: CalendarTask = {
   dueDate: "2026-12-11",
   dueTime: "15:00",
   reminderOffsetMin: 15,
-  completed: false,
   url: "https://habit.example/tasks/1?task=1",
   updatedAt,
 };
@@ -18,7 +17,6 @@ const tasks: CalendarTask[] = [
   base,
   { ...base, id: 2, title: "All day", dueTime: null, reminderOffsetMin: 0 },
   { ...base, id: 3, title: "Day before", dueTime: null, reminderOffsetMin: 1440 },
-  { ...base, id: 4, title: "Finished", completed: true },
   { ...base, id: 5, title: "Notes", notes: "a, b; c\nd" },
   { ...base, id: 6, title: "A very long title ".repeat(10) + "é".repeat(30) },
 ];
@@ -65,12 +63,6 @@ describe("buildCalendar", () => {
     expect(ics).toContain("TRIGGER:-PT15M");
     expect(ics).toContain("TRIGGER:PT9H");
     expect(ics).toContain("TRIGGER:-PT15H");
-  });
-
-  it("marks completed tasks and drops their alarm", () => {
-    const done = buildCalendar([{ ...base, completed: true }], [], "habit.example.com");
-    expect(done).toContain("SUMMARY:✓ Timed");
-    expect(done).not.toContain("VALARM");
   });
 
   it("has one event per class, named after its planned day, with no alarm", () => {

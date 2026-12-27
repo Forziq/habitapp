@@ -10,7 +10,6 @@ export type CalendarTask = {
   dueDate: string;
   dueTime: string | null;
   reminderOffsetMin: number | null;
-  completed: boolean;
   updatedAt: Date;
   /** Opens it in the app. */
   url: string;
@@ -74,11 +73,11 @@ function taskEvent(task: CalendarTask, host: string): string[] {
       `DTEND;VALUE=DATE:${compactDate(addDays(task.dueDate, 1))}`,
     );
   }
-  lines.push(`SUMMARY:${escapeText(task.completed ? `✓ ${task.title}` : task.title)}`);
+  lines.push(`SUMMARY:${escapeText(task.title)}`);
   if (task.notes) lines.push(`DESCRIPTION:${escapeText(task.notes)}`);
   lines.push(`URL:${task.url}`, "TRANSP:TRANSPARENT");
 
-  if (task.reminderOffsetMin !== null && !task.completed) {
+  if (task.reminderOffsetMin !== null) {
     // All-day tasks are reminded relative to 09:00, like the push reminders.
     const startOffset = task.dueTime ? 0 : minutesOf(ALL_DAY_REMINDER_TIME);
     lines.push(
@@ -93,7 +92,7 @@ function taskEvent(task: CalendarTask, host: string): string[] {
   return lines;
 }
 
-/** The feed of tasks and classes as an iCalendar document (CRLF line endings). */
+/** The feed of open tasks and classes as an iCalendar document (CRLF line endings). */
 export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], host: string): string {
   const lines = [
     "BEGIN:VCALENDAR",

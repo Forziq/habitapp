@@ -345,8 +345,22 @@ describe("calendar feed", () => {
     expect(await feed()).not.toMatch(/^RRULE:FREQ=(?!YEARLY)/m);
     tasks.completeTask(task.id);
     const after = await feed();
-    expect(after.match(/SUMMARY:.*/g)?.map((line) => line.trim())).toEqual(["SUMMARY:✓ Gym", "SUMMARY:Gym"]);
+    expect(after.match(/SUMMARY:.*/g)?.map((line) => line.trim())).toEqual(["SUMMARY:Gym"]);
     expect(after).toContain("20261221T190000");
     expect(getDb().select().from(tasksTable).where(and(isNull(tasksTable.deletedAt), isNull(tasksTable.completedAt))).all()).toHaveLength(1);
+  });
+
+  it("leaves out a task once it's done, and has the same event again if that is undone", async () => {
+    const user = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get();
+    getDb().insert(settings).values({ userId: user.id, calendarToken: "feed-token" }).run();
+    const task = tasks.createTask({ title: "Dentist", dueDate: "2026-12-15", dueTime: "15:00", reminderOffsetMin: 15 });
+    const feed = async () => (await calendarGet(new Request("http://localhost/cal/feed-token.ics"), { params: Promise.resolve({ file: "feed-token.ics" }) })).text();
+    const uid = `UID:task-${task.id}@`;
+    expect(await feed()).toContain(uid);
+    expect(await feed()).toContain("BEGIN:VALARM");
+    tasks.completeTask(task.id);
+    expect(await feed()).not.toContain("BEGIN:VEVENT");
+    tasks.reopenTask(task.id);
+    expect(await feed()).toContain(uid);
   });
 });
