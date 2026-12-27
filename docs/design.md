@@ -32,7 +32,7 @@ Lexend for words. DM Mono, with figures of equal width, for numbers, times, date
 
 ## Motion
 
-CSS transitions and the Web Animations API only. Charts draw once, the first time a page is seen. The Calm setting stops whatever moves by itself, and the device's reduced motion setting stops the rest.
+CSS transitions and the Web Animations API only. Pages glide sideways or sink into each other (a setting), and the first page of a visit is simply there, so nothing slows its first paint. Every page draws its own pattern of threads and nodes, and the old one glides into it. Charts draw once, the first time a page is seen. The Calm setting stops whatever moves by itself, and the device's reduced motion setting stops the rest.
 
 ## Rules that are tested
 

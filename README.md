@@ -30,24 +30,25 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - **Tasks:** lists, due dates, reminders, repeats, checklists and templates. Quick add takes plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - **Classes and grades:** a timetable with odd, even or numbered weeks that can follow the college's calendar link, and what the exam needs for the grade you aim for
 - **Sleep and body:** wake-up times and a bedtime alarm, then a week of sleep, steps and workouts from Apple Health beside the week before
-- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades. Results can stay quiet: rules or R before money, no green and red, and figures that tell skill from luck, each with its own switch. On days the market is closed it turns into a study desk: the next video of a YouTube playlist, notes from it, the next day's plan and a trade to look at again
+- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades. Results can stay quiet: rules or R before money, no green and red, and figures that tell skill from luck, each with its own switch. On a market day, balances and results can wait until the wrap-up is saved, while limits still warn. On days the market is closed it turns into a study desk: the next video of a YouTube playlist, notes from it, the next day's plan and a trade to look at again
 - **Trading, Solana:** from a wallet's public address it works out every Pump.fun and PumpSwap position on the chain, with fees and results in SOL and euro. Your notes stay through every rebuild
-- **Money:** expenses and income in lists you name yourself, bank statement import, subscriptions that remind you two days before, and an export as CSV or PDF
+- **Money:** expenses and income in lists you name yourself, bank statement import, subscriptions that remind you two days before, the profit from reselling and trading with a goal for it, and an export as CSV or PDF
 
 ### Brain
-- Ideas, lessons and memories, linked to trades, tasks, people or anything else. One lesson comes back on Today every so often
+- Ideas, lessons and memories, linked to trades, tasks, people or anything else. Ideas have categories of your own. One lesson comes back on Today every so often
 - People: facts, birthdays and gift ideas, found by any word, a typo or a group's other names
 - Films, shows, books and games, with a reading log that asks what you read when you tick the habit
 
 ### Grow
-- Goals for a year or a month that fill themselves from habits, tasks, trades, money or workouts
+- Goals for a month, a year or several years. They fill themselves from habits, tasks, trades, money or workouts, or from steps of your own, and a big goal can hold smaller ones
+- Countdowns to the second, on Today and as an iPhone Home Screen widget
 - Weekly and monthly reviews from what you logged, with patterns found by plain rules
 - Wrapped: a year or a month as a few full-screen cards
 
 ### Around it
-- Light, dark and true black themes, an accent colour of your own and a calm motion setting, on phone and desktop
+- Light, dark and true black themes, an accent colour of your own, a background that is drawn anew for every page, two ways for pages to change and a calm motion setting, on phone and desktop
 - Password and passkey login, web push reminders (each says why it was sent) and a JSON export of everything
-- Two-way sync with Apple Reminders (CalDAV), a calendar feed to subscribe to, and other calendars shown read-only
+- Two-way sync with Apple Reminders (CalDAV), a calendar feed to subscribe to (tasks, classes, birthdays and countdowns), and other calendars shown read-only
 - A REST API, an MCP server and an activity log of every change made through them
 
 ## Stack
