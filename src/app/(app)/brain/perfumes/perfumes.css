@@ -1,0 +1,14 @@
+/* Perfumes: the bottles, the shelves they stand on, and a page that takes its perfume's colours. Loaded with these pages only. */
+.note-picture { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.note-picture .f { fill: currentColor; fill-opacity: 0.2; }
+
+.bottle-rim { stroke: light-dark(rgb(20 28 50 / 0.34), rgb(255 255 255 / 0.42)); stroke-width: 0.9; }
+.bottle-back { fill: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.12)); }
+.bottle-cut { fill: none; stroke: #ffffff; stroke-opacity: 0.3; stroke-width: 0.9; }
+.bottle-outline path { fill: none; stroke: var(--ink-3); stroke-width: 1.4; stroke-dasharray: 4 3.4; }
+.bottle-quiet { color: var(--ink-2); }
+.bottle-note { color: #1b2233; }
+.bottle-note > path { fill: rgb(255 255 255 / 0.9); }
+.bottle-layer { opacity: 0; transition: opacity 300ms; }
+.vial-glass { fill: light-dark(rgb(255 255 255 / 0.92), rgb(38 44 58 / 0.95)); stroke: light-dark(rgb(20 28 50 / 0.5), rgb(255 255 255 / 0.6)); stroke-width: 0.9; }
+.vial-cap { fill: light-dark(#1b2233, #dfe5ee); }
