@@ -91,6 +91,7 @@ import { rebuildAll, solanaStatus, startSync, type SolanaStatus } from "@/server
 import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
 import { getToday } from "@/server/services/today";
+import * as playbook from "@/server/services/setups";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
@@ -608,6 +609,7 @@ const tradeOutput = z.object({
   tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES) })),
   emotions: z.array(named),
   rules: z.array(named.extend({ result: z.enum(RULE_RESULTS) })).describe("Rules Egor marked. A rule that isn't here wasn't checked."),
+  conditions: z.array(z.object({ id, text: z.string(), met: z.boolean().nullable() })).describe("What its setup asks for before it's taken, and whether it was there. null: the trade wasn't checked."),
   lesson: z.string().nullable(),
   takeAgain: z.enum(["yes", "no"]).nullable().describe("Looking back later, without seeing the result, whether he'd take it again. null: not asked yet."),
   comments: commentOutput,
@@ -672,6 +674,16 @@ const LINK_ENTITIES = { trade: "trade", plan: "trade_plan", session: "trading_se
 
 const listSide = z.enum(TRADING_SIDES).nullable().describe("The half of the journal it is for. null: both.");
 const sideOutput = z.enum(TRADING_SIDES).describe("Which half of the journal it's of: futures_forex or solana.");
+
+const playbookSetup = z.object({
+  id,
+  name: z.string(),
+  side: listSide,
+  idea: z.string().nullable().describe("What it is and why it works, in Egor's words."),
+  archived: z.boolean(),
+  conditions: z.array(z.object({ id, text: z.string(), there: z.number().int().describe("Trades it was there on."), checked: z.number().int().describe("Trades it was checked on.") })),
+  examples: screenshotOutput,
+}) satisfies z.ZodType<playbook.SetupView>;
 
 const learnVideo = z.object({ id, youtubeId: z.string(), title: z.string(), position: z.number().int(), watched: z.boolean(), url: z.string() });
 const learningOutput = z.object({
@@ -3386,6 +3398,7 @@ export const operations: Operation[] = [
       byMood: z.array(statGroup),
       byMistake: z.array(statGroup).describe("What the trades with each mistake tag came to, the dearest first. A trade can have several, so they don't add up, and the mistake isn't always why it lost."),
       byGood: z.array(statGroup).describe("The same for what was done well."),
+      byConditions: z.array(statGroup).describe("Trades that had everything their setup asks for, against those where something was missing. Trades that weren't checked are in neither."),
       byMarket: z.array(statGroup).describe("Futures and forex only: by instrument."),
       bySession: z.array(statGroup).describe("Futures and forex only: Asia, London or New York at the entry. While both are open it's New York."),
       byRules: z.array(statGroup).describe("Trades where every marked rule was kept, against those where one was broken. Trades without a marked rule are in neither."),
@@ -3430,6 +3443,7 @@ export const operations: Operation[] = [
         byMood: groups(stats.byMood),
         byMistake: groups(stats.byMistake),
         byGood: groups(stats.byGood),
+        byConditions: groups(stats.byConditions),
         byMarket: groups(stats.byMarket),
         bySession: groups(stats.bySession),
         byRules: groups(stats.byRules),
@@ -3817,7 +3831,7 @@ export const operations: Operation[] = [
     output: z.object({
       accounts: z.array(named.extend({ source: z.enum(LOGGED_SOURCES), currency: z.string(), practice: z.boolean().describe("Takes paper trades only."), active: z.boolean().describe("The practice account new paper trades go to.") })),
       instruments: z.array(instrumentOutput),
-      setups: z.array(named.extend({ side: listSide })),
+      setups: z.array(named.extend({ side: listSide, conditions: z.number().int().describe("How many conditions it has: get_setup lists them.") })),
       tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES), side: listSide })),
       emotions: z.array(named),
       rules: z.array(named.extend({ description: z.string().nullable(), side: listSide })),
@@ -3828,7 +3842,7 @@ export const operations: Operation[] = [
       return {
         accounts: accounts.map(({ id: accountId, name, source, currency, practice: isPractice, active }) => ({ id: accountId, name, source, currency, practice: isPractice, active })),
         instruments,
-        setups: setups.map(({ id: setupId, name, side }) => ({ id: setupId, name, side })),
+        setups: setups.map(({ id: setupId, name, side, conditions }) => ({ id: setupId, name, side, conditions })),
         tags: tags.map(({ id: tagId, name, polarity, side }) => ({ id: tagId, name, polarity, side })),
         emotions: emotions.map(({ id: emotionId, name }) => ({ id: emotionId, name })),
         rules: rules.map(({ id: ruleId, name, description, side }) => ({ id: ruleId, name, description, side })),
@@ -3871,6 +3885,31 @@ export const operations: Operation[] = [
     output: z.object({ learning: learningOutput }),
     run: (input) => ({ learning: learning.finishVideo(input).learning }),
     log: ({ learning: { videos } }, { id: videoId }) => ({ action: "complete", entity: "learning", entityId: videoId, summary: `Watched “${videos.find((video) => video.id === videoId)?.title ?? "a video"}”` }),
+    module: "trading",
+  }),
+  operation({
+    name: "get_setup",
+    title: "Get a setup from the playbook",
+    description: "One of Egor's setups: what it is, what has to be there before he takes it and how often each was there, and example charts (as images). What it came to is in get_trading_stats with setup. Ids are in list_trading_lists.",
+    method: "GET",
+    path: "/trading/setups/{id}",
+    input: byId,
+    output: z.object({ setup: playbookSetup }),
+    run: ({ id: setupId }) => ({ setup: playbook.getSetup(setupId) }),
+    images: ({ setup }) => keysOf(setup.examples),
+    module: "trading",
+  }),
+  operation({
+    name: "update_setup",
+    title: "Change a setup in the playbook",
+    description: "Change a setup's name, what it is, or its conditions. conditions replaces the whole list, so read it first with get_setup and send the ids along. Only with what Egor said or agreed to: these are his rules for taking a trade.",
+    method: "PATCH",
+    path: "/trading/setups/{id}",
+    idempotent: true,
+    input: playbook.setupPatch,
+    output: z.object({ setup: playbookSetup }),
+    run: (input) => ({ setup: playbook.updateSetup(input) }),
+    log: ({ setup }) => ({ action: "update", entity: "trading_list", entityId: setup.id, summary: `Changed the setup “${setup.name}”` }),
     module: "trading",
   }),
   operation({

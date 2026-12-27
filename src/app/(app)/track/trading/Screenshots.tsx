@@ -92,13 +92,13 @@ function ShotViewer({ shots, openId, onOpen: setOpenId }: { shots: Shot[]; openI
 }
 
 /** The screenshots of something saved, and a button that adds more. afterLink adds the ones taken later. */
-export function ScreenshotsCard({ shots, link, afterLink, className }: { shots: Shot[]; link: UploadLink; afterLink?: UploadLink; className?: string }) {
+export function ScreenshotsCard({ shots, link, afterLink, label = "Screenshots", add = "Add screenshots", className }: { shots: Shot[]; link: UploadLink; afterLink?: UploadLink; label?: string; add?: string; className?: string }) {
   return (
-    <Section label="Screenshots" className={className}>
+    <Section label={label} className={className}>
       <div className="flex flex-col gap-3">
         {shots.length > 0 && <div className="desk:glass desk:rounded-panel desk:p-4"><ShotGrid shots={shots} lead={!afterLink} /></div>}
         <div className="flex flex-wrap gap-3">
-          <AddShots label="Add screenshots" inputLabel="Choose screenshots" pasteLabel="Paste a screenshot" link={link} />
+          <AddShots label={add} inputLabel="Choose screenshots" pasteLabel="Paste a screenshot" link={link} />
           {afterLink && <AddShots label="Add an “after” screenshot" inputLabel="Choose “after” screenshots" pasteLabel="Paste an “after” screenshot" link={afterLink} />}
         </div>
       </div>

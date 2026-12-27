@@ -3,7 +3,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { emotions, settings, setups, tradeComments, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
+import { emotions, settings, setupConditions, setups, tradeComments, tradeConditions, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
 import { TARGET_OF } from "@/lib/ai-queue";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { forexPnl } from "@/lib/forex";
@@ -13,7 +13,7 @@ import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type Coa
 import { env } from "@/server/env";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
-import { invalid, parseInput } from "./errors";
+import { invalid, notFound, parseInput } from "./errors";
 import { heldNewsOf, nearNewsOf } from "./news";
 import { calendarDate } from "./validation";
 
@@ -145,10 +145,60 @@ export function setupById(setupId: number | null): Named | null {
   return getDb().select({ id: setups.id, name: setups.name }).from(setups).where(eq(setups.id, setupId)).get() ?? null;
 }
 
+/** One thing that has to be there for a setup. */
+export type Condition = { id: number; text: string };
+/** met: whether it was there on this trade. null: the trade wasn't checked for it. */
+export type ConditionMark = Condition & { met: boolean | null };
+
+/** Its conditions, in his order. */
+export function conditionsOf(setupId: number): Condition[] {
+  return getDb()
+    .select({ id: setupConditions.id, text: setupConditions.text })
+    .from(setupConditions)
+    .where(and(eq(setupConditions.setupId, setupId), eq(setupConditions.archived, false)))
+    .orderBy(asc(setupConditions.position), asc(setupConditions.id))
+    .all();
+}
+
+export function conditionMarks(tradeId: number, setupId: number | null): ConditionMark[] {
+  if (setupId === null) return [];
+  const met = new Map(getDb().select().from(tradeConditions).where(eq(tradeConditions.tradeId, tradeId)).all().map((row) => [row.conditionId, row.met]));
+  return conditionsOf(setupId).map((condition) => ({ ...condition, met: met.get(condition.id) ?? null }));
+}
+
+/** there: the conditions that were met; the setup's others weren't. null: not checked after all. */
+export function markConditions(tradeId: number, setupId: number | null, there: string[] | null): void {
+  const conditions = setupId === null ? [] : conditionsOf(setupId);
+  if (there?.length && conditions.length === 0) throw invalid("The trade's setup has no conditions to mark.");
+  const wanted = (there ?? []).map((text) => {
+    const found = conditions.find((one) => one.text.toLowerCase() === text.toLowerCase());
+    if (!found) throw notFound(`Unknown condition “${text}”.`);
+    return found.id;
+  });
+  if (conditions.length === 0) return;
+  const db = getDb();
+  db.delete(tradeConditions).where(and(eq(tradeConditions.tradeId, tradeId), inArray(tradeConditions.conditionId, conditions.map((one) => one.id)))).run();
+  if (there) db.insert(tradeConditions).values(conditions.map(({ id }) => ({ tradeId, conditionId: id, met: wanted.includes(id) }))).run();
+}
+
+/** Whether each trade had everything its setup asks for. One that wasn't checked isn't in it. */
+export function conditionsMet(ids: number[]): Map<number, boolean> {
+  if (ids.length === 0) return new Map();
+  const rows = getDb()
+    .select({ tradeId: tradeConditions.tradeId, met: sql<number>`min(${tradeConditions.met})` })
+    .from(tradeConditions)
+    .innerJoin(setupConditions, eq(setupConditions.id, tradeConditions.conditionId))
+    .innerJoin(trades, and(eq(trades.id, tradeConditions.tradeId), eq(trades.setupId, setupConditions.setupId)))
+    .where(and(inArray(tradeConditions.tradeId, ids), eq(setupConditions.archived, false)))
+    .groupBy(tradeConditions.tradeId)
+    .all();
+  return new Map(rows.map((row) => [row.tradeId, row.met === 1]));
+}
+
 // Screenshots and comments ---------------------------------------------------------------------
 
 /** What a screenshot or comment belongs to. */
-export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number } | { sessionId: number };
+export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number } | { sessionId: number } | { setupId: number };
 
 export type Screenshot = { id: number; key: string; width: number; height: number; note: string | null; after: boolean } & ImageLinks;
 export type Comment = { id: number; body: string; createdAt: string };
@@ -165,6 +215,7 @@ const newImages = z.array(newImage).max(20, "Add at most 20 screenshots at a tim
 function ownedBy(owner: JournalOwner) {
   if ("tradeId" in owner) return eq(tradeScreenshots.tradeId, owner.tradeId);
   if ("planId" in owner) return eq(tradeScreenshots.planId, owner.planId);
+  if ("setupId" in owner) return eq(tradeScreenshots.setupId, owner.setupId);
   return "dayId" in owner ? eq(tradeScreenshots.dayId, owner.dayId) : eq(tradeScreenshots.sessionId, owner.sessionId);
 }
 

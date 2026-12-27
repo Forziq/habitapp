@@ -16,6 +16,7 @@ import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
 import { capitalise, fullDate, longDate } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
@@ -220,6 +221,57 @@ function PlanBehind({ plan }: { plan: PlanView }) {
   );
 }
 
+const setupPath = ({ setup, source }: Pick<TradeView, "setup" | "source">) => `/track/trading/setup/${setup!.id}?side=${sideOf(source)}`;
+
+/** What its setup asks for. Ticking one marks the rest as missing, until they're ticked too. */
+function Conditions({ trade, setup }: { trade: TradeView; setup: NonNullable<TradeView["setup"]> }) {
+  const toast = useToast();
+  const [conditions, setConditions] = useOptimistic(trade.conditions);
+  const there = conditions.filter((one) => one.met).length;
+  const checked = conditions.some((one) => one.met !== null);
+
+  function save(met: string[] | null) {
+    startTransition(async () => {
+      setConditions((all) => all.map((one) => ({ ...one, met: met && met.includes(one.text) })));
+      const result = await updateTrade({ id: trade.id, conditions: met });
+      if (!result.ok) toast(result.error, { tone: "error" });
+    });
+  }
+
+  if (conditions.length === 0) {
+    return (
+      <Section label="Conditions" className="max-desk:order-5">
+        <Card className="flex flex-wrap items-center justify-between gap-x-4 px-5 py-2">
+          <p className="py-2 text-sm text-ink-2">“{setup.name}” has no conditions yet</p>
+          <Button variant="ghost" size="small" href={setupPath(trade)} className="-mr-3">Add them</Button>
+        </Card>
+      </Section>
+    );
+  }
+  return (
+    <Section label="Conditions" aside={checked ? <span><span className="mono">{there}</span> of <span className="mono">{conditions.length}</span> there</span> : "Not checked"} className="max-desk:order-5">
+      <Card className="flex flex-col px-5 py-1">
+        <ul aria-label={`What “${setup.name}” asks for`} className="divide-y divide-line">
+          {conditions.map(({ id, text, met }) => (
+            <li key={id}>
+              <button type="button" role="checkbox" aria-checked={met === true} onClick={() => save(conditions.filter((one) => (one.id === id ? !met : one.met)).map((one) => one.text))} className="flex min-h-14 w-full items-center gap-3 py-2 text-left -outline-offset-2">
+                <TickMark done={met === true} />
+                <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
+                {met === false && <Badge tone="warn">Missing</Badge>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {checked ? (
+          <Button variant="ghost" size="small" onClick={() => save(null)} className="-ml-3 mb-1 self-start">Not checked after all</Button>
+        ) : (
+          <Button variant="ghost" size="small" onClick={() => save([])} className="-ml-3 mb-1 self-start">None were there</Button>
+        )}
+      </Card>
+    </Section>
+  );
+}
+
 type RuleChoice = RuleResult | "none";
 
 /** Tags, emotions and rules save as they're tapped. */
@@ -251,6 +303,7 @@ function Marks({ trade, lists, onSetup }: { trade: TradeView; lists: TradingList
   const broken = marks.rules.filter((mark) => mark.result === "broken").length;
   return (
     <>
+      {trade.setup && <Conditions trade={trade} setup={trade.setup} />}
       <Section label="Rules" aside={broken > 0 && <Badge tone="danger">{broken} broken</Badge>} className="max-desk:order-5">
         <Card className="flex flex-col divide-y divide-line px-5 py-1">
           {ruleNames.length === 0 ? (
@@ -276,7 +329,7 @@ function Marks({ trade, lists, onSetup }: { trade: TradeView; lists: TradingList
         <Card className="flex flex-col gap-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <span className="text-field-label">Setup</span>
-            {trade.setup ? <Badge>{trade.setup.name}</Badge> : <Button variant="ghost" size="small" onClick={onSetup} className="-my-3 -mr-3">Add a setup</Button>}
+            {trade.setup ? <Link href={setupPath(trade)} className="-my-3 inline-flex min-h-11 items-center text-right text-accent underline wrap-anywhere">{trade.setup.name}</Link> : <Button variant="ghost" size="small" onClick={onSetup} className="-my-3 -mr-3">Add a setup</Button>}
           </div>
           <ChipGroup legend="Mistakes" options={withUsed(tagNames("mistake"), usedTags("mistake"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />
           <ChipGroup legend="Done well" options={withUsed(tagNames("positive"), usedTags("positive"))} selected={marks.tags} onToggle={(name) => save({ tags: flip(marks.tags, name) })} />

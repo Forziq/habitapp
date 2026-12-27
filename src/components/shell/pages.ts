@@ -1,4 +1,4 @@
-import { CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Moon, Settings, type LucideIcon } from "lucide-react";
+import { BookMarked, CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Moon, Settings, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 import { BrainIcon, TodayIcon, TrackIcon } from "./icons";
 import { BRAIN_PLACES, GROW_PLACES, MEDIA_PLACES, placeHref, SETTINGS_PLACES, TRACK_PLACES } from "./places";
@@ -49,6 +49,7 @@ export const PAGES: AppPage[] = [
   { href: "/track", label: "Track", Icon: TrackIcon },
   ...inside("Track", TRACK_PLACES),
   { href: journalPath("solana"), label: "Solana", within: "Trading", Icon: Link2, also: "crypto wallet trades" },
+  { href: `${journalPath("futures_forex")}/lists?show=setups`, label: "Playbook", within: "Trading", Icon: BookMarked, also: "setups strategies conditions" },
   { href: "/tasks/upcoming", label: "Upcoming", within: "Tasks", Icon: CalendarClock },
   { href: "/tasks/templates", label: "Templates", within: "Tasks", Icon: LayoutTemplate },
   { href: "/track/money/subscriptions", label: "Subscriptions", within: "Money", Icon: CreditCard, also: "renewals" },

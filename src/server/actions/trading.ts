@@ -11,6 +11,7 @@ import { parseInput } from "@/server/services/errors";
 import { sizingStart, type SizingStart } from "@/server/services/position-size";
 import { removePropRules, savePropRules, type PropInput } from "@/server/services/prop-firms";
 import * as practice from "@/server/services/practice";
+import * as playbook from "@/server/services/setups";
 import * as tradeImport from "@/server/services/trade-import";
 import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
@@ -127,6 +128,14 @@ export async function setListItemSide(kind: trading.SidedKind, itemId: number, s
 
 export async function archiveListItem(kind: trading.ListKind, itemId: number, archived: boolean): Promise<ActionResult> {
   return runService(() => trading.archiveListItem(kind, itemId, archived));
+}
+
+export async function updateSetup(input: Parameters<typeof playbook.updateSetup>[0]): Promise<ActionResult> {
+  return runService(() => playbook.updateSetup(input));
+}
+
+export async function setupUploadUrl(setupId: number): Promise<ActionResult<{ url: string }>> {
+  return runServiceFor(() => ({ url: uploadUrl({ kind: "setup", setupId: playbook.getSetup(setupId).id }) }));
 }
 
 export async function saveFirmRules(accountId: number, input: PropInput): Promise<ActionResult> {

@@ -72,6 +72,7 @@ import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens, l
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getLearning } from "@/server/services/learning";
+import { getSetup, setupResults } from "@/server/services/setups";
 import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays, tradingLock } from "@/server/services/trading-days";
 import { getRecentForm, sizeNoteOf } from "@/server/services/trading-form";
@@ -512,6 +513,20 @@ export async function getGradeModuleView(module: string) {
     throw error;
   }
 }
+
+/** A setup's page, with what it came to on one side of the journal: its own, or the one he comes from. */
+export async function getSetupView(id: number, from?: TradingSide) {
+  const { today } = await getAppContext();
+  try {
+    const setup = getSetup(id);
+    const side = setup.side ?? from ?? "futures_forex";
+    return { today, side, setup, ...setupResults(setup, side) };
+  } catch (error) {
+    if (error instanceof ServiceError) return null;
+    throw error;
+  }
+}
+export type SetupViewData = NonNullable<Awaited<ReturnType<typeof getSetupView>>>;
 
 export async function getTradingListsView(side: TradingSide) {
   await requireUser();

@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, CalendarSearch, FileUp, History, Tags } from "lucide-react";
+import { BookMarked, Calculator, CalendarSearch, FileUp, History, Tags } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
@@ -73,9 +73,10 @@ export function JournalView(props: JournalViewData) {
 
   const importCsv: MenuItem = { label: "Import a CSV", icon: FileUp, onSelect: () => router.push(`${PATH}/import`) };
   const listsItem: MenuItem = { label: "Accounts, instruments and rules", icon: Tags, onSelect: () => router.push(`${PATH}/lists`) };
+  const playbook: MenuItem = { label: "Playbook", icon: BookMarked, onSelect: () => router.push(`${PATH}/lists?show=setups`) };
   const menu: MenuItem[] = backtests
-    ? [importCsv, listsItem]
-    : [importCsv, { label: "Backtests", icon: History, onSelect: () => router.push(`${PATH}?kind=backtest`) }, listsItem, { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) }];
+    ? [playbook, importCsv, listsItem]
+    : [playbook, importCsv, { label: "Backtests", icon: History, onSelect: () => router.push(`${PATH}?kind=backtest`) }, listsItem, { label: "Open another day", icon: CalendarSearch, onSelect: () => setFinding(true) }];
   const list = { side: "futures_forex" as const, today, days: props.days, next: props.next, filtered: source !== "" || tag !== "" };
   const { currency, currencies } = stats;
   const filters: FilterGroup[] = [

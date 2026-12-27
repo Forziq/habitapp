@@ -326,6 +326,8 @@ export type StatTrade = {
   broken?: string[] | null;
   /** Its tags, by what they say about it. */
   tags?: { name: string; polarity: TagPolarity }[];
+  /** Everything its setup asks for was there. null: not checked. */
+  ready?: boolean | null;
   /** Futures and forex only: what was traded. Left out: the market and the session say nothing. */
   market?: string | null;
 };
@@ -384,6 +386,8 @@ export type TradingStats = {
   byMistake: StatGroup[];
   /** The same for what was done well, the best first. */
   byGood: StatGroup[];
+  /** Two groups at most: everything the setup asks for was there, then something missing. */
+  byConditions: StatGroup[];
   /** Futures and forex only, like the session. */
   byMarket: StatGroup[];
   bySession: StatGroup[];
@@ -523,6 +527,7 @@ export function tradingStats(all: StatTrade[]): TradingStats {
     ),
     byMistake: group(closed, tagged("mistake")).sort((a, b) => a.net - b.net),
     byGood: group(closed, tagged("positive")).sort((a, b) => b.net - a.net),
+    byConditions: group(closed, (t) => (t.ready == null ? [] : [t.ready ? { key: "met", label: "Everything there" } : { key: "missing", label: "Something missing" }]), ["met", "missing"]),
     byMarket: group(closed, (t) => (t.market ? [{ key: t.market, label: t.market }] : [])),
     bySession: group(closed, (t) => (t.market ? [marketSession(t.entryAt)].map((name) => ({ key: name, label: name })) : []), [...MARKET_SESSIONS]),
     byRules: group(closed, (t) => (t.broken ? [t.broken.length > 0 ? { key: "broken", label: "A rule broken" } : { key: "kept", label: "Rules kept" }] : []), ["kept", "broken"]),

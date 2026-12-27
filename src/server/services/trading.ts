@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import {
   emotions,
   ruleResults,
+  setupConditions,
   setups,
   tradeComments,
   tradeEmotions,
@@ -78,11 +79,14 @@ import {
   coachReview,
   commentsOf,
   commentText,
+  conditionMarks,
+  conditionsMet,
   dayChanged,
   dayEndHour,
   daySide,
   FACTS,
   idByName,
+  markConditions,
   money,
   name,
   noonOf,
@@ -98,6 +102,7 @@ import {
   writeTrade,
   type CoachInput,
   type Comment,
+  type ConditionMark,
   type Named,
   type NewImage,
   type ReviewState,
@@ -109,6 +114,9 @@ import { calendarDate, defined, id } from "./validation";
 export { tradingDay } from "./trading-shared";
 
 export const ruleMark = z.strictObject({ rule: name.describe("The rule's name."), result: z.enum(RULE_RESULTS) });
+
+export const CONDITION_MAX = 120;
+export const CONDITIONS_MAX = 12;
 
 const tradeKind = z.enum(TRADE_KINDS);
 const tradeSide = z.enum(TRADING_SIDES).describe("One half of the journal: futures_forex or solana. Default: both.");
@@ -144,6 +152,7 @@ const tradeShape = {
   tags: z.array(name).max(20).describe("Mistake or positive tag names, from list_trading_lists."),
   emotions: z.array(name).max(10).describe("Emotion names, from list_trading_lists."),
   rules: z.array(ruleMark).max(30).describe("Rules marked followed or broken. Replaces the marks."),
+  conditions: z.array(z.string().trim().min(1).max(CONDITION_MAX)).max(CONDITIONS_MAX).nullable().describe("Which of its setup's conditions were there, by their text (get_setup). The setup's others are then marked missing. [] when none was; null takes the marks back. Only what Egor said or a chart shows plainly."),
   lesson: z.string().trim().max(500).nullable(),
 };
 
@@ -238,6 +247,8 @@ export type TradeView = {
   tags: TagView[];
   emotions: Named[];
   rules: (Named & { result: RuleResult })[];
+  /** What its setup asks for, and which of it was there. */
+  conditions: ConditionMark[];
   lesson: string | null;
   /** Looking back on a closed day: whether he'd take it again. Null: not asked yet. */
   takeAgain: "yes" | "no" | null;
@@ -387,6 +398,7 @@ export function getTrade(tradeId: number): TradeView {
     tags,
     emotions: feelings,
     rules,
+    conditions: conditionMarks(tradeId, row.setupId),
     lesson: row.lesson,
     takeAgain: row.takeAgain,
     comments: commentsOf({ tradeId }),
@@ -730,6 +742,8 @@ export function createParsedTrade(data: z.output<typeof tradeInput>, images: New
     attachImages({ tradeId }, images);
     // A field sent as empty was emptied on purpose; one left out comes from the plan.
     if (planId) linkNewTrade(planId, tradeId, HANDED_OVER.filter((field) => data[field] === null));
+    // After the plan, which may bring the setup.
+    if (data.conditions) markConditions(tradeId, requireTradeRow(tradeId).setupId, data.conditions);
     return getTrade(tradeId);
   });
 }
@@ -755,7 +769,7 @@ const factsOf = (row: Trade) => ({
 });
 
 /** Egor's side of a Solana trade. The rest comes from the chain, and the next rebuild would undo a change to it. */
-const SOLANA_FIELDS = new Set(["id", "stopPrice", "targetPrice", "setup", "tags", "emotions", "rules", "lesson", "comment"]);
+const SOLANA_FIELDS = new Set(["id", "stopPrice", "targetPrice", "setup", "tags", "emotions", "rules", "conditions", "lesson", "comment"]);
 
 export function updateParsedTrade(input: z.output<typeof tradeUpdate>): TradeView {
   const fixed = Object.keys(defined(input)).find((field) => !SOLANA_FIELDS.has(field));
@@ -763,7 +777,7 @@ export function updateParsedTrade(input: z.output<typeof tradeUpdate>): TradeVie
   return applyUpdate(input);
 }
 
-function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, pnl, fees, comment, entryAt, day, ...rest }: z.output<typeof tradeUpdate>): TradeView {
+function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, conditions, pnl, fees, comment, entryAt, day, ...rest }: z.output<typeof tradeUpdate>): TradeView {
   return getDb().transaction(() => {
     const row = requireTradeRow(tradeId);
     const patch = defined({ ...rest, pnlMinor: pnl, feesMinor: fees });
@@ -779,6 +793,7 @@ function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, pnl,
     const marks = marksAfterEdit(row.marks, factsOf(row), factsOf(saved));
     getDb().update(trades).set({ marks }).where(eq(trades.id, tradeId)).run();
     writeLinks(tradeId, sideOf(row.source), { tags, emotions: feelings, rules });
+    if (conditions !== undefined) markConditions(tradeId, saved.setupId, conditions);
     if (comment) getDb().insert(tradeComments).values({ tradeId, body: comment }).run();
     const completed = missingDetails(row).length > 0 && missingDetails(saved).length === 0;
     if (completed || (isOpenTrade(row) && !isOpenTrade(saved))) requestReview(tradeId);
@@ -1016,6 +1031,7 @@ export const statsFilter = z.strictObject({
   kind: tradeKind.optional().describe("One kind at a time: practice never mixes with real money. Default: live if there are any in the range, else the kind with most trades."),
   accountId: id.optional(),
   tag: name.optional().describe("Only trades with this tag."),
+  setup: name.optional().describe("Only trades of this setup."),
   currency: z.string().trim().toUpperCase().regex(CURRENCY_RE).optional().describe("Default: the currency most trades are in."),
 });
 
@@ -1034,6 +1050,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
     filter.side ? onSide(filter.side) : undefined,
     filter.accountId ? eq(trades.accountId, filter.accountId) : undefined,
     filter.tag ? hasTag(filter.tag) : undefined,
+    filter.setup ? eq(trades.setupId, idByName(setups, filter.setup) ?? -1) : undefined,
   );
   const inRange = and(matching, isComplete);
   const kinds = db.select({ kind: trades.kind }).from(trades).where(inRange).groupBy(trades.kind).orderBy(desc(sql`count(*)`)).all().map((k) => k.kind);
@@ -1058,6 +1075,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
     }
   }
   const broken = brokenRulesOf(ids);
+  const ready = conditionsMet(ids);
   const marked = new Map<number, { name: string; polarity: TagPolarity }[]>();
   if (ids.length) {
     for (const { tradeId, ...tag } of db
@@ -1088,6 +1106,7 @@ export function getTradingStats(input: z.input<typeof statsFilter> = {}): StatsR
       entryAt: trade.entryAt,
       emotions: feelings.get(trade.id) ?? [],
       tags: marked.get(trade.id) ?? [],
+      ready: ready.get(trade.id) ?? null,
       market: trade.source === "solana" ? null : trade.instrument,
       mood: trade.kind === "backtest" ? null : (moods.get(`${sideOf(trade.source)} ${tradingDay(trade.entryAt)}`) ?? null),
       pips: trade.source === "forex" ? (tradePips(trade)?.result ?? null) : null,
@@ -1109,7 +1128,7 @@ export type TradingLists = {
   accounts: (Named & { source: (typeof LOGGED_SOURCES)[number]; currency: string; practice: boolean; /** The practice account a new paper trade goes to. */ active: boolean; /** Its rules look at open profit and loss. */ wantsRange: boolean; archived: boolean })[];
   /** What he trades on futures and forex. */
   instruments: (Named & { source: (typeof LOGGED_SOURCES)[number]; archived: boolean })[];
-  setups: (Named & Sided & { archived: boolean })[];
+  setups: (Named & Sided & { /** How many conditions it has. */ conditions: number; archived: boolean })[];
   tags: (TagView & Sided & { archived: boolean })[];
   emotions: (Named & { archived: boolean })[];
   rules: (Named & Sided & { description: string | null; archived: boolean })[];
@@ -1120,11 +1139,12 @@ export function tradingLists(includeArchived = false, side?: TradingSide): Tradi
   const db = getDb();
   const live = <T extends { archived: boolean }>(rows: T[]) => (includeArchived ? rows : rows.filter((r) => !r.archived));
   const active = LOGGED_SOURCES.map(activePracticeId);
+  const conditions = new Map(db.select({ setupId: setupConditions.setupId, n: sql<number>`count(*)` }).from(setupConditions).where(eq(setupConditions.archived, false)).groupBy(setupConditions.setupId).all().map((row) => [row.setupId, row.n]));
   const sided = <T extends Sided & { archived: boolean }>(rows: T[]) => live(side ? rows.filter((r) => r.side === null || r.side === side) : rows);
   return {
     accounts: live(db.select({ id: tradingAccounts.id, name: tradingAccounts.name, source: tradingAccounts.source, currency: tradingAccounts.currency, practice: tradingAccounts.practice, archived: tradingAccounts.archived }).from(tradingAccounts).orderBy(asc(tradingAccounts.name)).all()).map((account) => ({ ...account, active: active.includes(account.id), wantsRange: account.practice && seesOpenProfit(account.id) })),
     instruments: live(db.select({ id: tradingInstruments.id, name: tradingInstruments.name, source: tradingInstruments.source, archived: tradingInstruments.archived }).from(tradingInstruments).orderBy(asc(tradingInstruments.name)).all()),
-    setups: sided(db.select({ id: setups.id, name: setups.name, side: setups.side, archived: setups.archived }).from(setups).orderBy(asc(setups.name)).all()),
+    setups: sided(db.select({ id: setups.id, name: setups.name, side: setups.side, archived: setups.archived }).from(setups).orderBy(asc(setups.name)).all()).map((setup) => ({ ...setup, conditions: conditions.get(setup.id) ?? 0 })),
     tags: sided(db.select({ id: tradeTags.id, name: tradeTags.name, side: tradeTags.side, polarity: tradeTags.polarity, archived: tradeTags.archived }).from(tradeTags).orderBy(asc(tradeTags.id)).all()),
     emotions: live(db.select({ id: emotions.id, name: emotions.name, archived: emotions.archived }).from(emotions).orderBy(asc(emotions.id)).all()),
     rules: sided(db.select({ id: tradingRules.id, name: tradingRules.name, side: tradingRules.side, description: tradingRules.description, archived: tradingRules.archived }).from(tradingRules).orderBy(asc(tradingRules.id)).all()),

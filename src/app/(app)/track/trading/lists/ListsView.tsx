@@ -28,7 +28,7 @@ type Adding = { kind: ListKind; polarity?: TagPolarity; title: string };
 const isSided = (kind: ListKind): kind is SidedKind => kind === "setup" || kind === "tag" || kind === "rule";
 
 /** What one side's trades pick from. Archiving hides an item from the pickers; trades that have it keep it. */
-export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLists }) {
+export function ListsView({ side, lists, show }: { side: TradingSide; lists: TradingLists; /** The list to start on. */ show?: string }) {
   const toast = useToast();
   const [adding, setAdding] = useState<Adding | null>(null);
   const [moving, setMoving] = useState<{ kind: SidedKind; item: Item } | null>(null);
@@ -57,12 +57,12 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
     // The wallet is the only account on Solana, and it's in Settings.
     ...(side === "solana" ? [] : [{ name: "Accounts", note: "The account sets a trade's currency. Open one to add a prop firm's rules.", items: lists.accounts.map((a) => ({ ...a, note: `${a.practice ? "Practice · " : ""}${SOURCE_LABELS[a.source]} · ${a.currency}`, href: `/track/trading/account/${a.id}` })), add: { kind: "account" as const, title: "Add an account" } }, { name: "Instruments", note: "What you pick from when you log or plan a trade.", items: lists.instruments.map((one) => ({ ...one, note: SOURCE_LABELS[one.source] })), add: { kind: "instrument" as const, title: "Add an instrument" } }]),
     { name: "Rules", note: "Mark each one followed or broken on a trade.", items: lists.rules.map((r) => ({ ...r, note: r.description ?? undefined })), add: { kind: "rule", title: "Add a rule" } },
-    { name: "Setups", items: lists.setups, add: { kind: "setup", title: "Add a setup" } },
+    { name: "Setups", note: "Open one to write down what has to be there before you take it.", items: lists.setups.map((s) => ({ ...s, note: s.conditions > 0 ? `${s.conditions} ${s.conditions === 1 ? "condition" : "conditions"}` : "No conditions yet", href: `/track/trading/setup/${s.id}?side=${side}` })), add: { kind: "setup", title: "Add a setup" } },
     { name: "Mistakes", items: tags("mistake"), add: { kind: "tag", polarity: "mistake", title: "Add a mistake tag" } },
     { name: "Done well", items: tags("positive"), add: { kind: "tag", polarity: "positive", title: "Add a done well tag" } },
     { name: "Emotions", items: lists.emotions, add: { kind: "emotion", title: "Add an emotion" } },
   ];
-  const [shown, setShown] = useState(sections[0].name);
+  const [shown, setShown] = useState(show ?? sections[0].name);
   const { name, note, items, add } = sections.find((section) => section.name === shown)!;
   const rows = (archived: boolean) =>
     items
@@ -72,7 +72,7 @@ export function ListsView({ side, lists }: { side: TradingSide; lists: TradingLi
           key={item.id}
           title={<span className={archived ? "text-ink-2" : ""}>{item.name}</span>}
           subtitle={[item.side && `${SIDE_LABELS[item.side]} only`, item.note].filter(Boolean).join(" · ") || undefined}
-          {...(item.side === undefined ? { href: item.href } : { onClick: () => setMoving({ kind: add.kind as SidedKind, item }) })}
+          {...(item.href ? { href: item.href } : item.side === undefined ? {} : { onClick: () => setMoving({ kind: add.kind as SidedKind, item }) })}
           trailing={
             <Button variant="quiet" size="small" disabled={pending} aria-label={`${archived ? "Restore" : "Archive"} ${item.name}`} onClick={() => archive(add.kind, item)}>
               {archived ? "Restore" : "Archive"}

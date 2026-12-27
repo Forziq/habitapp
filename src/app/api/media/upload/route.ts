@@ -7,6 +7,7 @@ import { ServiceError } from "@/server/services/errors";
 import { setCaptureShot } from "@/server/services/extension-captures";
 import { addMoneyShot } from "@/server/services/money-shots";
 import { addOldShot, oldShotTrade } from "@/server/services/solana-attach";
+import { addSetupExample, setupExists } from "@/server/services/setups";
 import { addTaskImage, taskExists } from "@/server/services/task-images";
 import { addPlanScreenshot, planExists } from "@/server/services/trade-plans";
 import { addScreenshot, startSession, tradeExists } from "@/server/services/trading";
@@ -27,6 +28,7 @@ async function upload(request: Request) {
   if (target.kind === "trade" && !tradeExists(target.tradeId)) return Response.json({ error: "Unknown trade." }, { status: 404 });
   if (target.kind === "plan" && !planExists(target.planId)) return Response.json({ error: "Unknown planned trade." }, { status: 404 });
   if (target.kind === "task" && !taskExists(target.taskId)) return Response.json({ error: "Unknown task." }, { status: 404 });
+  if (target.kind === "setup" && !setupExists(target.setupId)) return Response.json({ error: "Unknown setup." }, { status: 404 });
   try {
     if (target.kind === "old") oldShotTrade(target.shotId);
     const bytes = Buffer.from(await request.arrayBuffer());
@@ -39,6 +41,7 @@ async function upload(request: Request) {
       else if (target.kind === "session") startSession({ date: target.date, side: target.side }, [image]);
       else if (target.kind === "wrap_up") saveTradingDay({ date: target.date, side: target.side }, [image]);
       else if (target.kind === "task") addTaskImage(target.taskId, image);
+      else if (target.kind === "setup") addSetupExample(target.setupId, image);
       else if (target.kind === "money") addMoneyShot(image.key);
       else if (target.kind === "old") addOldShot(target.shotId, image, sha256);
       else if (target.kind === "shot") {

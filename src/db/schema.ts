@@ -1061,9 +1061,25 @@ export const setups = sqliteTable("setups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   side: listSide(),
+  /** What it is and why it works, in Egor's words. */
+  idea: text("idea"),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
+
+/** What has to be there before a setup is taken. One he dropped is archived: trades marked by it keep the mark. */
+export const setupConditions = sqliteTable(
+  "setup_conditions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    setupId: integer("setup_id").notNull().references(() => setups.id),
+    text: text("text").notNull(),
+    position: integer("position").notNull(),
+    archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("setup_conditions_setup_idx").on(t.setupId)],
+);
 
 /** Mistake or positive tags, shared by every source. Archiving hides one from pickers and keeps its history. */
 export const tradeTags = sqliteTable("trade_tags", {
@@ -1280,6 +1296,17 @@ export const tradeEmotions = sqliteTable(
   (t) => [primaryKey({ columns: [t.tradeId, t.emotionId] })],
 );
 
+/** Which of its setup's conditions were there when a trade was taken. All of them are written at once, so a trade without a row wasn't checked. */
+export const tradeConditions = sqliteTable(
+  "trade_conditions",
+  {
+    tradeId: integer("trade_id").notNull().references(() => trades.id),
+    conditionId: integer("condition_id").notNull().references(() => setupConditions.id),
+    met: integer("met", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tradeId, t.conditionId] }), index("trade_conditions_condition_idx").on(t.conditionId)],
+);
+
 /** A rule marked on a trade. An active rule with no row hasn't been checked. */
 export const ruleResults = sqliteTable(
   "rule_results",
@@ -1305,6 +1332,8 @@ export const tradeScreenshots = sqliteTable(
     dayId: integer("day_id").references(() => tradingDays.id),
     /** Taken before trading, with the session's plan. */
     sessionId: integer("session_id").references(() => tradingSessions.id),
+    /** An example of how a setup should look. */
+    setupId: integer("setup_id").references(() => setups.id),
     /** Plans only: taken later, to show what price did afterwards. */
     after: integer("after", { mode: "boolean" }).notNull().default(false),
     key: text("key").notNull().unique(),
@@ -1319,6 +1348,7 @@ export const tradeScreenshots = sqliteTable(
     index("trade_screenshots_plan_idx").on(t.planId),
     index("trade_screenshots_day_idx").on(t.dayId),
     index("trade_screenshots_session_idx").on(t.sessionId),
+    index("trade_screenshots_setup_idx").on(t.setupId),
   ],
 );
 
