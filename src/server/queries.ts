@@ -24,6 +24,7 @@ import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
+import { marksBetween } from "@/server/services/day-marks";
 import { getCockpit } from "@/server/services/cockpit";
 import { listCountdowns } from "@/server/services/countdowns";
 import { isMonthPeriod } from "@/lib/goals";
@@ -603,6 +604,7 @@ export async function getTasksView(view: TaskView) {
     ...content,
     lists: listLists(),
     events: view.kind === "upcoming" ? eventsBetween(addDays(today, 1), addDays(today, UPCOMING_DAYS)) : [],
+    marks: view.kind === "upcoming" ? marksBetween(addDays(today, 1), addDays(today, UPCOMING_DAYS), today) : [],
     counts: { today: overdue.length + dueToday.length, upcoming: countUpcoming(today) },
     modules: classModules(),
   };

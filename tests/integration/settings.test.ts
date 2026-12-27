@@ -31,6 +31,8 @@ describe("settings through the API", () => {
       darkStyle: "graphite",
       motion: "full",
       weekStart: "monday",
+      calendarBirthdays: true,
+      calendarCountdowns: true,
       habitsInReminders: false,
       streakAlertOn: true,
       streakAlertTime: "22:30",

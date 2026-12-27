@@ -74,3 +74,21 @@ test("the widget's script is copied with a token that only reads countdowns", as
   await expect(page.getByRole("button", { name: /^Revoke the widget/ })).toHaveCount(0);
   expect((await page.request.get("/api/widget/countdowns", bearer)).status()).toBe(401);
 });
+
+test("a birthday and a countdown are on their days in Upcoming", async ({ page }) => {
+  await page.goto("/brain/people");
+  await page.getByRole("button", { name: "Add someone" }).filter({ visible: true }).first().click();
+  const person = page.getByRole("dialog", { name: "Add someone" });
+  await person.getByLabel("Name", { exact: true }).fill("Niamh Kelly");
+  await person.getByLabel("Birthday").fill(String(Number(day(9).slice(8))));
+  await person.getByLabel("Month", { exact: true }).selectOption(day(9).slice(5, 7));
+  await person.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(person).toBeHidden();
+  await add(page, "Upcoming exam", day(9), "Days", false);
+
+  await page.goto("/tasks/upcoming");
+  const list = page.getByRole("list").filter({ has: page.getByRole("link", { name: /^Niamh Kelly’s birthday/ }) });
+  await expect(list.getByRole("link", { name: /^Upcoming exam/ })).toHaveAttribute("href", "/grow/countdowns");
+  await list.getByRole("link", { name: /^Niamh Kelly/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Niamh Kelly" })).toBeVisible();
+});

@@ -115,6 +115,9 @@ export const settings = sqliteTable("settings", {
   motion: text("motion", { enum: ["full", "calm"] }).notNull().default("full"),
   weekStart: text("week_start", { enum: ["monday", "sunday"] }).notNull().default("monday"),
   calendarToken: text("calendar_token"),
+  /** What the calendar link has besides tasks and classes. */
+  calendarBirthdays: integer("calendar_birthdays", { mode: "boolean" }).notNull().default(true),
+  calendarCountdowns: integer("calendar_countdowns", { mode: "boolean" }).notNull().default(true),
   /** Shows today's check habits as a list in Apple Reminders. */
   habitsInReminders: integer("habits_in_reminders", { mode: "boolean" }).notNull().default(false),
   /** Retired in phase 16: Today no longer asks for a mood. Kept so older backups still restore. */

@@ -3,8 +3,9 @@ import { getDb } from "@/db/client";
 import { settings, tasks } from "@/db/schema";
 import { buildCalendar } from "@/lib/calendar";
 import { addDays } from "@/lib/day";
-import { calendarHost, classUrl, taskUrl, tokensMatch } from "@/server/calendar";
+import { appLink, calendarHost, classUrl, taskUrl, tokensMatch } from "@/server/calendar";
 import { classesForFeed } from "@/server/services/classes";
+import { birthdayMarks, countdownMarks } from "@/server/services/day-marks";
 import { currentDay } from "@/server/services/settings";
 
 /** The classes in the feed: about a month back and a term ahead. */
@@ -16,8 +17,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const { file } = await params;
   const token = file.endsWith(".ics") ? file.slice(0, -4) : "";
   const db = getDb();
-  const stored = db.select({ token: settings.calendarToken }).from(settings).get()?.token;
-  if (!token || !stored || !tokensMatch(token, stored)) {
+  const asked = db.select({ stored: settings.calendarToken, birthdays: settings.calendarBirthdays, countdowns: settings.calendarCountdowns }).from(settings).get();
+  if (!token || !asked?.stored || !tokensMatch(token, asked.stored)) {
     return new Response("Not found", { status: 404 });
   }
 
@@ -44,6 +45,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const ics = buildCalendar(
     rows.map(({ dueDate, ...t }) => ({ ...t, dueDate: dueDate!, url: taskUrl(t) })),
     classes.map((item) => ({ ...item, url: classUrl(item.date) })),
+    [...(asked.birthdays ? birthdayMarks(today) : []), ...(asked.countdowns ? countdownMarks(today) : [])].map(({ href, ...day }) => ({ ...day, url: appLink(href) })),
     calendarHost(),
   );
   return new Response(ics, {

@@ -8,7 +8,10 @@ import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { IconButton } from "@/components/IconButton";
 import { Section } from "@/components/Section";
 import { useToast } from "@/components/Toast";
+import { Toggle } from "@/components/Toggle";
 import { regenerateCalendarLink } from "@/server/actions/calendar";
+import type { AppSettings } from "@/server/services/settings";
+import { useSettings } from "./useSettings";
 
 const VISIBLE_CHARACTERS = 3;
 
@@ -17,7 +20,8 @@ function masked(url: string): string {
   return url.replace(/([^/]+)\.ics$/, (_, token: string) => `${"•".repeat(8)}${token.slice(-VISIBLE_CHARACTERS)}.ics`);
 }
 
-export function CalendarSection({ calendarUrl }: { calendarUrl: string | null }) {
+export function CalendarSection({ calendarUrl, settings }: { calendarUrl: string | null; settings: AppSettings }) {
+  const { current, save } = useSettings(settings);
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,7 +48,7 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
     <>
       <Section label="My link">
         <Card className="flex flex-col gap-4 p-5 desk:p-6">
-          <p className="text-ink-2">Your tasks and classes, in any calendar app.</p>
+          <p className="text-ink-2">Your tasks, classes, birthdays and countdowns, in any calendar app.</p>
           {calendarUrl === null ? (
             <Button working={busy} onClick={generate} className="self-start max-desk:self-stretch">{busy ? "Creating…" : "Create a calendar link"}</Button>
           ) : (
@@ -59,7 +63,15 @@ export function CalendarSection({ calendarUrl }: { calendarUrl: string | null })
               </div>
             </>
           )}
-          <p className="text-small text-ink-2">Anyone with this link can see them.</p>
+          <div className="divide-y divide-line border-y border-line">
+            {([["calendarBirthdays", "Birthdays"], ["calendarCountdowns", "Countdowns"]] as const).map(([key, title]) => (
+              <div key={key} className="flex min-h-13 items-center gap-3">
+                <span aria-hidden className="flex-1 font-medium">{title}</span>
+                <Toggle id={key} label={`${title} in the link`} checked={current[key]} onChange={(on) => save({ [key]: on })} />
+              </div>
+            ))}
+          </div>
+          <p className="text-small text-ink-2">Anyone with this link can see them, and people’s names with them.</p>
         </Card>
       </Section>
       <ConfirmSheet

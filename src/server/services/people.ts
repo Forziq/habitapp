@@ -269,6 +269,17 @@ export function peopleDirectory(): { id: number; line: string }[] {
   return listPeople().map(({ id, name, group, description }) => ({ id, line: [name, group, description, facts.get(id)?.join("; ")].filter(Boolean).join(" · ") }));
 }
 
+/** Everyone whose birthday is known. */
+export function birthdayPeople(): { id: number; name: string; birthday: string; createdAt: Date }[] {
+  return getDb()
+    .select({ id: people.id, name: people.name, birthday: people.birthday, createdAt: people.createdAt })
+    .from(people)
+    .where(and(isNull(people.deletedAt), isNotNull(people.birthday)))
+    .orderBy(asc(people.id))
+    .all()
+    .map(({ birthday, ...person }) => ({ ...person, birthday: birthday! }));
+}
+
 /** Birthdays from today to that many days ahead, the nearest first. */
 export function comingBirthdays(today: string, days = BIRTHDAY_NOTICE_DAYS): ComingBirthday[] {
   return listPeople()

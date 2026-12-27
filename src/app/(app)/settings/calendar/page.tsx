@@ -4,11 +4,11 @@ import { ConnectedCalendars } from "../ConnectedCalendars";
 import { PhoneHeader } from "../ui";
 
 export default async function CalendarPage() {
-  const { now, calendarUrl, calendars } = await getSettingsView();
+  const { now, calendarUrl, calendars, settings } = await getSettingsView();
   return (
     <div className="flex flex-col gap-6">
       <PhoneHeader title="Calendars" />
-      <CalendarSection calendarUrl={calendarUrl} />
+      <CalendarSection calendarUrl={calendarUrl} settings={settings} />
       <ConnectedCalendars now={now} calendars={calendars} />
     </div>
   );

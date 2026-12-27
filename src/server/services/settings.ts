@@ -33,6 +33,8 @@ export const settingsFields = z.object({
   darkStyle: z.enum(["graphite", "black"]).describe("How dark mode looks. black is a pure black page."),
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
   weekStart: z.enum(["monday", "sunday"]),
+  calendarBirthdays: z.boolean().describe("Birthdays of the people in Brain in the calendar link. Upcoming in the app always has them."),
+  calendarCountdowns: z.boolean().describe("Countdowns in the calendar link. Upcoming in the app always has them."),
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),

@@ -22,6 +22,9 @@ export function taskUrl({ id, listId }: { id: number; listId: number }): string 
   return new URL(`/tasks/${listId}?task=${id}`, env.appUrl).href;
 }
 
+/** A page of the app as a whole address. */
+export const appLink = (href: string): string => new URL(href, env.appUrl).href;
+
 /** The week of a class in the app, for the calendar feed. */
 export function classUrl(date: string): string {
   return new URL(`/classes?week=${date}`, env.appUrl).href;

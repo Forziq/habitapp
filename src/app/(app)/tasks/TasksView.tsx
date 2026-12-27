@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownUp, Calendar, ChevronRight, ClipboardPaste, Hash, LayoutTemplate, List, ListChecks, Plus } from "lucide-react";
+import { ArrowDownUp, Cake, Calendar, ChevronRight, ClipboardPaste, Hash, Hourglass, LayoutTemplate, List, ListChecks, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
 import { useAi } from "@/components/Ai";
@@ -23,6 +23,7 @@ import { weekdayName } from "@/lib/dates";
 import { addDays } from "@/lib/day";
 import { reorderTasks } from "@/server/actions/tasks";
 import type { EventOnDay } from "@/server/services/calendars";
+import type { DayMark } from "@/server/services/day-marks";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
 import { ListsManager } from "./ListsManager";
@@ -40,16 +41,18 @@ type Props = {
   lists: ListItem[];
   /** Upcoming only: what's in the connected calendars, read-only. */
   events: EventOnDay[];
+  /** Upcoming only: birthdays and countdowns. */
+  marks: DayMark[];
   counts: { today: number; upcoming: number };
   modules: ModuleOption[];
 };
 
-type Group = { key: string; name: string; title: string; tasks: TaskItem[]; events: EventOnDay[] };
+type Group = { key: string; name: string; title: string; tasks: TaskItem[]; events: EventOnDay[]; marks: DayMark[] };
 
 const EMPTY_TITLES: Record<string, string> = { today: "Nothing due today", upcoming: "Nothing upcoming" };
 
 /** Overdue and due today, or one group per day that has a task or an event. */
-function groupByDay(view: string, tasks: TaskItem[], events: EventOnDay[], today: string): Group[] {
+function groupByDay(view: string, tasks: TaskItem[], events: EventOnDay[], marks: DayMark[], today: string): Group[] {
   const groups = new Map<string, Group>();
   const groupFor = (date: string): Group => {
     const overdue = view === "today" && date < today;
@@ -59,19 +62,20 @@ function groupByDay(view: string, tasks: TaskItem[], events: EventOnDay[], today
       const day = overdue ? "Overdue" : date === today ? "Due today" : date === addDays(today, 1) ? "Tomorrow" : weekdayName(date);
       // "Tomorrow, Sat 19", "Monday 21"
       const title = overdue || date === today ? day : date === addDays(today, 1) ? `${day}, ${weekdayName(date).slice(0, 3)} ${Number(date.slice(8))}` : `${day} ${Number(date.slice(8))}`;
-      group = { key, name: day, title, tasks: [], events: [] };
+      group = { key, name: day, title, tasks: [], events: [], marks: [] };
       groups.set(key, group);
     }
     return group;
   };
   // Tasks come in order already, so only events can open a group out of turn.
   for (const task of tasks) groupFor(task.dueDate!).tasks.push(task);
-  if (events.length === 0) return [...groups.values()];
+  if (events.length + marks.length === 0) return [...groups.values()];
   for (const event of events) groupFor(event.date).events.push(event);
+  for (const mark of marks) groupFor(mark.date).marks.push(mark);
   return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function TasksView({ view, today, title, tasks, completed, lists, events, counts, modules }: Props) {
+export function TasksView({ view, today, title, tasks, completed, lists, events, marks, counts, modules }: Props) {
   const toast = useToast();
   const desktop = useIsDesktop();
   const actions = useTaskActions();
@@ -243,7 +247,7 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
           <QuickAdd look="field" today={today} lists={lists} defaults={defaults} placeholder="Add a task… try “quiz prep mon 17:00 !!”" />
           <QuickAdd look="dock" today={today} lists={lists} defaults={defaults} placeholder="Add a task…" />
 
-          {shown.length === 0 && events.length === 0 ? (
+          {shown.length + events.length + marks.length === 0 ? (
             <EmptyState icon={ListChecks} title={EMPTY_TITLES[view] ?? `Nothing in ${title}`}>
               <Button variant="quiet" onClick={() => setAdding(true)}>
                 <Plus aria-hidden strokeWidth={1.8} className="size-5" />
@@ -251,9 +255,10 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
               </Button>
             </EmptyState>
           ) : isSmart ? (
-            groupByDay(view, shown, events, today).map((group, index) => (
+            groupByDay(view, shown, events, marks, today).map((group, index) => (
               <Section key={group.key} label={group.name} title={group.title} node={index === (view === "today" && overdue > 0 ? 1 : 0) ? "filled" : "open"} aside={view === "today" && <span className="mono">{group.tasks.length}</span>}>
                 <ListGroup label={group.name}>
+                  {group.marks.map((mark) => <MarkLine key={mark.key} mark={mark} />)}
                   {group.events.map((event, at) => <EventLine key={`event ${at}`} event={event} />)}
                   {group.tasks.map((task) => row(task))}
                 </ListGroup>
@@ -315,6 +320,21 @@ export function TasksView({ view, today, title, tasks, completed, lists, events,
         <ListsManager lists={lists} currentView={view} />
       </Sheet>
     </div>
+  );
+}
+
+/** A birthday or a countdown, with the way to its page. */
+function MarkLine({ mark: { kind, title, note, time, href } }: { mark: DayMark }) {
+  const Icon = kind === "birthday" ? Cake : Hourglass;
+  return (
+    <ListRow
+      href={href}
+      chevron={false}
+      leading={<Icon aria-hidden strokeWidth={1.8} className="mx-1 size-4.5 text-ink-2" />}
+      title={<span className="font-normal text-ink-2">{title}</span>}
+      subtitle={note || undefined}
+      trailing={<span className="mono text-small text-ink-2">{time ?? "All day"}</span>}
+    />
   );
 }
 

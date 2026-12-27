@@ -32,6 +32,18 @@ export type CalendarClass = {
   url: string;
 };
 
+/** A birthday or a countdown: a day, or a moment on it. */
+export type CalendarDay = {
+  /** Stays the same when the day is changed, so it moves instead of doubling. */
+  uid: string;
+  title: string;
+  description: string;
+  date: string;
+  time: string | null;
+  updatedAt: Date;
+  url: string;
+};
+
 const localTime = (date: string, time: string) => `TZID=${TIME_ZONE}:${compactDate(date)}T${time.replace(":", "")}00`;
 
 function classEvent(item: CalendarClass, host: string): string[] {
@@ -51,6 +63,25 @@ function classEvent(item: CalendarClass, host: string): string[] {
   return lines;
 }
 
+/** When something without an end is on: half an hour from its time, or the whole day. */
+const span = (date: string, time: string | null): string[] => (time ? [`DTSTART;${localTime(date, time)}`, "DURATION:PT30M"] : [`DTSTART;VALUE=DATE:${compactDate(date)}`, `DTEND;VALUE=DATE:${compactDate(addDays(date, 1))}`]);
+
+/** It never marks him as busy, and has no alert. */
+function dayEvent({ uid, title, description, date, time, updatedAt, url }: CalendarDay, host: string): string[] {
+  return [
+    "BEGIN:VEVENT",
+    `UID:${uid}@${host}`,
+    `DTSTAMP:${utcStamp(updatedAt)}`,
+    `LAST-MODIFIED:${utcStamp(updatedAt)}`,
+    ...span(date, time),
+    `SUMMARY:${escapeText(title)}`,
+    ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
+    `URL:${url}`,
+    "TRANSP:TRANSPARENT",
+    "END:VEVENT",
+  ];
+}
+
 function minutesOf(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
@@ -62,17 +93,7 @@ function taskEvent(task: CalendarTask, host: string): string[] {
     `DTSTAMP:${utcStamp(task.updatedAt)}`,
     `LAST-MODIFIED:${utcStamp(task.updatedAt)}`,
   ];
-  if (task.dueTime) {
-    lines.push(
-      `DTSTART;${localTime(task.dueDate, task.dueTime)}`,
-      "DURATION:PT30M",
-    );
-  } else {
-    lines.push(
-      `DTSTART;VALUE=DATE:${compactDate(task.dueDate)}`,
-      `DTEND;VALUE=DATE:${compactDate(addDays(task.dueDate, 1))}`,
-    );
-  }
+  lines.push(...span(task.dueDate, task.dueTime));
   lines.push(`SUMMARY:${escapeText(task.title)}`);
   if (task.notes) lines.push(`DESCRIPTION:${escapeText(task.notes)}`);
   lines.push(`URL:${task.url}`, "TRANSP:TRANSPARENT");
@@ -92,8 +113,8 @@ function taskEvent(task: CalendarTask, host: string): string[] {
   return lines;
 }
 
-/** The feed of open tasks and classes as an iCalendar document (CRLF line endings). */
-export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], host: string): string {
+/** The feed of open tasks, classes, birthdays and countdowns as an iCalendar document (CRLF line endings). */
+export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], days: CalendarDay[], host: string): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -107,6 +128,7 @@ export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], h
     ...VTIMEZONE,
     ...tasks.flatMap((task) => taskEvent(task, host)),
     ...classes.flatMap((item) => classEvent(item, host)),
+    ...days.flatMap((day) => dayEvent(day, host)),
     "END:VCALENDAR",
   ];
   return serialise(lines);

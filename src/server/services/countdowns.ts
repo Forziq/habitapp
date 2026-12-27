@@ -34,7 +34,7 @@ export type CountdownInput = z.input<typeof countdownInput>;
 export const countdownPatch = countdownInput.partial();
 export type CountdownPatch = z.input<typeof countdownPatch>;
 
-function rows(): Countdown[] {
+export function countdownRows(): Countdown[] {
   return getDb().select().from(countdowns).where(isNull(countdowns.deletedAt)).orderBy(asc(countdowns.sortOrder), asc(countdowns.id)).all();
 }
 
@@ -52,7 +52,7 @@ function toView({ id, name, date, time, format, onCockpit, nearDays, yearly }: C
 
 /** All of them in Egor's order, those that are over too. */
 export function listCountdowns(today = currentDay()): CountdownView[] {
-  return rows().map((row) => toView(row, today));
+  return countdownRows().map((row) => toView(row, today));
 }
 
 /** The ones on Today, without those that are over: near their date first, the nearest at the top. */
