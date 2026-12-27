@@ -12,21 +12,25 @@ test.describe("from page to page", () => {
       const own = document.querySelector("main")!.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation) && !(one instanceof CSSTransition));
       return { count: own.length, longest: Math.max(0, ...own.map((one) => Number(one.effect!.getComputedTiming().endTime))), properties: [...new Set(own.flatMap((one) => (one.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame))))] };
     });
-  /** Counts what moves in the frame a page is put up in, for every page that is opened from now on. */
+  /** The most that moved on every page opened from now on. Looked at with each change too: a slow machine can take longer over one frame than a page takes to come in. */
   async function watch(page: Page) {
     await page.evaluate(() => {
       const log: { path: string; count: number; copies: number }[] = [];
       (window as unknown as { pagesPut: typeof log }).pagesPut = log;
       let path = location.pathname;
       const look = () => {
-        if (location.pathname !== path) {
-          const own = document.querySelector("main")!.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation) && !(one instanceof CSSTransition));
-          path = location.pathname;
-          log.push({ path, count: own.length, copies: document.querySelectorAll(".page-leaving").length });
-        }
-        requestAnimationFrame(look);
+        if (location.pathname !== path) log.push({ path: (path = location.pathname), count: 0, copies: 0 });
+        const now = log.at(-1);
+        if (!now) return;
+        const own = document.querySelector("main")!.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation) && !(one instanceof CSSTransition));
+        now.count = Math.max(now.count, own.length);
+        now.copies = Math.max(now.copies, document.querySelectorAll(".page-leaving").length);
       };
-      requestAnimationFrame(look);
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true });
+      requestAnimationFrame(function frame() {
+        look();
+        requestAnimationFrame(frame);
+      });
     });
   }
   /** What came before is over, so only the next page counts. */
@@ -116,13 +120,19 @@ test.describe("from page to page", () => {
         const ends = [...svg.querySelector("[data-threads=new]")!.getAttribute("d")!.matchAll(/M([\d.-]+) ([\d.-]+)Q\S+ \S+ ([\d.-]+) ([\d.-]+)/g)].flatMap(([, ax, ay, bx, by]) => [[Number(ax), Number(ay)], [Number(bx), Number(by)]]);
         return { dots, loose: ends.filter(([x, y]) => !dots.some(([dx, dy]) => Math.hypot(dx - x, dy - y) < 0.3)).length, threads: ends.length / 2, old: svg.querySelector("[data-threads=old]")!.getAttribute("d") ?? "" };
       });
+    /** The next pattern, once the old one has gone. */
+    const drawnAnew = async (before: Awaited<ReturnType<typeof field>>) => {
+      await expect(async () => {
+        const now = await field();
+        expect(now.old).toBe("");
+        expect(now.dots).not.toEqual(before.dots);
+      }).toPass({ timeout: 10_000 });
+      return field();
+    };
     const first = await field();
     await nav(page, "Brain").click();
     await page.waitForURL("**/brain");
-    await expect.poll(async () => (await field()).old).toBe("");
-    await page.waitForTimeout(700);
-    const second = await field();
-    expect(second.dots).not.toEqual(first.dots);
+    const second = await drawnAnew(first);
     expect(second).toMatchObject({ loose: 0, old: "" });
     expect(second.threads).toBeGreaterThanOrEqual(second.dots.length - 1);
 
@@ -133,8 +143,7 @@ test.describe("from page to page", () => {
 
     await nav(page, "Track").click();
     await page.waitForURL("**/track");
-    await page.waitForTimeout(700);
-    const third = await field();
+    const third = await drawnAnew(second);
     await page.locator('main a[href^="/track/trading"]').filter({ visible: true }).first().click();
     await page.waitForURL("**/track/trading**");
     await page.waitForTimeout(300);
