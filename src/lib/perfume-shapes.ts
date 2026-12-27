@@ -13,6 +13,8 @@ type Shape = {
   cap: string[];
   lines?: string;
   label: readonly [x: number, y: number, width: number, height: number];
+  /** Where stripes go when the look has them, from the first one down to the last. Otherwise all over the glass. */
+  stripes?: readonly [from: number, to: number];
 };
 
 export const box = (x: number, y: number, w: number, h: number, r: number): string =>
@@ -36,6 +38,9 @@ export const SHAPES: Record<ShapeName, Shape> = {
   waist: { name: "Waist", about: "narrow in the middle like a body", top: 52, body: "M35 52h30c11 7 13 17 7 28-4 8-3 14 2 22 7 13 5 28-3 40H29c-8-12-10-27-3-40 5-8 6-14 2-22-6-11-4-21 7-28Z", cap: [box(38, 24, 24, 22, 2), box(34, 45, 32, 7, 2)], label: [36, 106, 28, 20] },
   taper: { name: "Taper", about: "narrow on top, wide at the foot", top: 54, body: "M35 54h30a3 3 0 0 1 3 2l17 82a3 3 0 0 1-3 4H18a3 3 0 0 1-3-4l17-82a3 3 0 0 1 3-2Z", cap: ["M37 20h26l3 28H34Z", box(40, 47, 20, 7, 1)], label: [33, 92, 34, 26] },
   bar: { name: "Bar", about: "tall sharp-edged bar with bevelled sides, very small cap", top: 44, body: box(20, 44, 60, 98, 2), cap: [box(41, 26, 18, 18, 1)], lines: "M20 44l8 8v82l-8 8M80 44l-8 8v82l8 8M28 52h44M28 134h44", label: [32, 74, 36, 36] },
+  bubble: { name: "Bubble", about: "soft, rounded square of thick glass, with a ball for a cap on a neck of coiled rings", top: 59, body: "M35 59h30c15 1 23 7 23 20v46c0 12-5 17-17 17H29c-12 0-17-5-17-17V79c0-13 8-19 23-20Z", cap: ["M50 11a17 17 0 1 1 0 34 17 17 0 0 1 0-34Z", box(34, 41, 32, 6, 3), box(32.5, 46, 35, 6, 3), box(34, 51, 32, 6, 3), box(36, 56, 28, 4, 1)], lines: "M36 66h28c11 1 17 5 17 14v32c0 11-5 15-15 15H34c-10 0-15-4-15-15V80c0-9 6-13 17-14Z", label: [30, 80, 40, 28] },
+  torso: { name: "Torso", about: "a body without head or arms: broad shoulders, narrow waist, hips. Often striped", top: 48, body: "M42 48h16c1 5 5 7 12 8 9 1 16 4 16 11 0 8-5 15-8 24-2 7-2 11 0 17 3 9 4 20 1 30-1 3-3 4-6 4H27c-3 0-5-1-6-4-3-10-2-21 1-30 2-6 2-10 0-17-3-9-8-16-8-24 0-7 7-10 16-11 7-1 11-3 12-8Z", cap: [box(43, 14, 14, 15, 2), box(40, 28, 20, 6, 2), box(42, 33, 16, 11, 2), box(39, 43, 22, 6, 2)], lines: "M50 60c-1 10-1 20 0 32M34 76c5 5 11 5 16 1 5 4 11 4 16-1M24 110c8 6 16 9 21 20M76 110c-8 6-16 9-21 20", label: [36, 98, 28, 18], stripes: [64, 104] },
+  bolt: { name: "Lightning bolt", about: "a zigzag flash of lightning balanced on a thin flat foot, with a wide slanted cap", top: 36, body: "M29 36h44L62 66h11L43 142H22l7-50H15Z", cap: ["M33 10h49l-8 25H28Z", box(32, 138, 36, 4, 1)], lines: "M41 36 29 92M40 92l-8 46M40 92h-11", label: [40, 46, 20, 12] },
 };
 
 /** A look with what only Essence Vault's own bottles have: a second frame, and the line's name under the number. */

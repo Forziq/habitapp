@@ -24,7 +24,7 @@ export type Said = 1 | 0 | -1;
 export const SAID_WORDS: Record<`${Said}`, string> = { "1": "liked", "0": "no opinion", "-1": "not for you" };
 export const nextSaid = (said: Said): Said => (said === 0 ? 1 : said === 1 ? -1 : 0);
 
-export const SHAPE_NAMES = ["column", "square", "slab", "sample", "stopper", "facet", "shoulder", "grenade", "cut", "relief", "orb", "cylinder", "drop", "arch", "waist", "taper", "bar"] as const;
+export const SHAPE_NAMES = ["column", "square", "slab", "sample", "stopper", "facet", "shoulder", "grenade", "cut", "relief", "orb", "cylinder", "drop", "arch", "waist", "taper", "bar", "bubble", "torso", "bolt"] as const;
 export type ShapeName = (typeof SHAPE_NAMES)[number];
 
 /** Six digits and nothing else: these end up in an SVG. */
@@ -46,6 +46,7 @@ export const perfumeLook = z.strictObject({
     })
     .nullable()
     .describe("Null when it has none that shows. Never its name or logo: plain lines stand for the words."),
+  stripes: colour.optional().describe("Only for a bottle with stripes around it, like a sailor's shirt: their colour. The glass shows between them."),
 });
 export type PerfumeLook = z.output<typeof perfumeLook>;
 

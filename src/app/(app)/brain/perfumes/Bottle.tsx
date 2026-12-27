@@ -69,7 +69,7 @@ function Drawn({ id, bottle: { shape: name, look, notes }, shelf, big = false, i
 
   const layered = inside || !look;
   const drawn: BottleLook = layered ? { ...PLAIN, label: look?.label ? { ...look.label, fill: "#ffffff", ink: "#1b2233" } : null } : look;
-  const { glass, see, cut, liquid, cap, label } = drawn;
+  const { glass, see, cut, liquid, cap, label, stripes } = drawn;
   const [top, heart, base] = phaseColours(notes);
   const empty = !inside && shelf === "owned";
   const height = FOOT - shape.top;
@@ -111,6 +111,7 @@ function Drawn({ id, bottle: { shape: name, look, notes }, shelf, big = false, i
         </g>
       )}
       <path d={shape.body} fill={url("g")} fillOpacity={glassOpacity} />
+      {stripes && <Stripes colour={stripes} from={shape.stripes?.[0] ?? shape.top + height * 0.2} to={shape.stripes?.[1] ?? FOOT - height * 0.12} clip={url("b")} faded={empty} />}
       {shape.lines && <path d={shape.lines} className="bottle-cut" clipPath={name === "column" ? undefined : url("b")} />}
       <path d={shape.body} fill={url("v")} className="bottle-rim" />
       {label ? <Label label={label} place={shape.label} faded={empty} /> : lead && layered && <LeadNote note={lead} place={shape.label} />}
@@ -124,6 +125,15 @@ function Drawn({ id, bottle: { shape: name, look, notes }, shelf, big = false, i
       )}
     </>
   );
+}
+
+const STRIPE = { every: 5.6, thick: 2.6 };
+
+/** Around the glass, so they sag a little in the middle. */
+function Stripes({ colour, from, to, clip, faded }: { colour: string; from: number; to: number; clip: string; faded: boolean }) {
+  const count = Math.floor((to - from) / STRIPE.every) + 1;
+  const d = Array.from({ length: count }, (_, i) => `M0 ${(from + i * STRIPE.every).toFixed(1)}q50 5 100 0`).join("");
+  return <g clipPath={clip}><path d={d} fill="none" stroke={colour} strokeWidth={STRIPE.thick} opacity={faded ? 0.5 : 0.92} /></g>;
 }
 
 type Place = (typeof SHAPES)[keyof typeof SHAPES]["label"];

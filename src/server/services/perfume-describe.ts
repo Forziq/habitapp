@@ -89,6 +89,7 @@ export function perfumeForJob(perfumeId: number): PerfumeForJob {
   const perfume = getPerfume(perfumeId);
   const all = factsOf(perfume);
   const done = getDb().select({ id: aiJobs.id }).from(aiJobs).where(and(eq(aiJobs.type, "describe_perfume"), eq(aiJobs.targetId, perfumeId), eq(aiJobs.status, "done"))).get();
+  const redo = done !== undefined || !needsDescribing(perfume);
   return {
     id: perfumeId,
     title: perfume.title,
@@ -97,9 +98,10 @@ export function perfumeForJob(perfumeId: number): PerfumeForJob {
     shape: perfume.shape,
     look: perfume.look,
     blank: FACTS.filter((fact) => isBlank(all[fact]) && !(perfume.vault ? fact === "shape" || fact === "look" : fact === "number")),
-    redo: done !== undefined || !needsDescribing(perfume),
+    redo,
     needsBottle: !perfume.vault,
-    needsOriginalBottle: lacksOriginalBottle(perfume),
+    // Checked again, its original's bottle may have a better shape by now.
+    needsOriginalBottle: lacksOriginalBottle(perfume) || (redo && perfume.vault && perfume.originalId === null),
     shapes: SHAPE_NAMES.map((key) => ({ key, name: SHAPES[key].name, about: SHAPES[key].about })),
   };
 }

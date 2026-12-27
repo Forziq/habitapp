@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { SHAPE_NAMES } from "@/lib/perfumes";
 import { INSTRUCTIONS } from "@/lib/ai-queue";
 import { cancelJob, completeJob, dismissJob, enqueueJob, getJob, listQueue, type CompleteInput } from "@/server/services/ai-queue";
 import { createList } from "@/server/services/lists";
@@ -46,7 +47,7 @@ describe("joining Claude's queue", () => {
     const detail = getJob(enqueueJob("describe_perfume", id).id);
     expect(detail.perfume).toMatchObject({ title: "Oud oil", redo: false, needsBottle: true, needsOriginalBottle: false });
     expect(detail.perfume!.blank).toEqual(["house", "strength", "year", "perfumer", "family", "top", "heart", "base", "shape", "look"]);
-    expect(detail.perfume!.shapes).toHaveLength(17);
+    expect(detail.perfume!.shapes).toHaveLength(SHAPE_NAMES.length);
     expect(JSON.stringify(detail)).not.toContain("Secret line");
     expect(INSTRUCTIONS.describe_perfume).toContain("theessencevault.co.uk");
   });
@@ -99,6 +100,10 @@ describe("what Claude writes", () => {
     expect(getJob(enqueueJob("describe_perfume", id).id).perfume).toMatchObject({ needsBottle: false, needsOriginalBottle: true, blank: expect.arrayContaining(["number"]) });
     describeIt(id, { facts: { number: "544" }, sources: { number: "a shop's page" }, shape: "orb", look: LOOK, originalBottle: { shape: "facet", look: LOOK } });
     expect(getPerfume(id)).toMatchObject({ title: "Angel Intense, No. 544", shape: null, look: null, originalBottle: { shape: "facet" } });
+    // Asked to look again, Claude may give that one a better shape.
+    expect(getJob(enqueueJob("describe_perfume", id).id).perfume).toMatchObject({ redo: true, needsOriginalBottle: true });
+    describeIt(id, { originalBottle: { shape: "bubble", look: LOOK } });
+    expect(getPerfume(id).originalBottle).toMatchObject({ shape: "bubble" });
   });
 
   it("may say in simple words what it smells like, which only it writes", () => {

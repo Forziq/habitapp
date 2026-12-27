@@ -89,6 +89,19 @@ describe("the bottles", () => {
     expect(Math.max(...walk(VIAL.body).map(([, y]) => y))).toBe(142);
   });
 
+  it("may have stripes, in a colour and nothing else, kept to the chest on a torso", () => {
+    const look = { glass: ["#c79a55", "#7a5222"], see: 0.1, liquid: "#b9832f", cap: ["#8a6428", "#f0d79a"], label: null };
+    expect(perfumeLook.parse(look)).not.toHaveProperty("stripes");
+    expect(perfumeLook.parse({ ...look, stripes: "#2a1712" }).stripes).toBe("#2a1712");
+    expect(perfumeLook.safeParse({ ...look, stripes: "url(#x)" }).success).toBe(false);
+    for (const [name, { top, stripes }] of Object.entries(SHAPES)) {
+      if (!stripes) continue;
+      expect(stripes[0], name).toBeGreaterThan(top);
+      expect(stripes[1], name).toBeGreaterThan(stripes[0]);
+      expect(stripes[1], name).toBeLessThan(142);
+    }
+  });
+
   /** The corners a path goes through, leaving out what only bends it. */
   function walk(d: string): [number, number][] {
     let [x, y] = [0, 0];
