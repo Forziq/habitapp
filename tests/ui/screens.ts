@@ -60,7 +60,7 @@ async function goToGaps(page: Page) {
   await listUntil(page, tradeRow(page, /^MGC/));
   await tradeRow(page, /^MGC/).click();
   await page.waitForURL(/\/track\/trading\/\d+$/);
-  await page.getByText("Needs details").waitFor();
+  await page.getByRole("heading", { name: "Needs details" }).waitFor();
 }
 
 /** The study desk, which a closed day opens on by itself. */

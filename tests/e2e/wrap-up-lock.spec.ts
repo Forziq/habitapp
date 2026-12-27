@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createToken, revokeInUi } from "./helpers";
 
+// Runs after trading.spec by its name: it wraps up today, which can't be taken back.
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Password").fill("e2e-test-password");
@@ -19,6 +21,9 @@ async function setLock(page: Page, on: boolean) {
   await box.click();
   expect((await saved).ok()).toBe(true);
 }
+
+// Or a failure here would hide the results from every spec after it.
+test.afterEach(async ({ page }) => setLock(page, false));
 
 /** Every dollar amount, R, pips, win rate and word for a result that can be seen or heard on the page. The trades here are in dollars and his own money in euro, which is never hidden. */
 async function mentions(page: Page): Promise<string[]> {
@@ -74,7 +79,7 @@ test("until the wrap-up no page says what futures and forex came to, and then th
 
   // What stays: the count, and what can still be lost.
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Trading", exact: true })).toContainText("2 trades");
+  await expect(page.getByRole("region", { name: "Trading", exact: true })).toContainText(/\d+ trades/);
   await page.goto("/track/trading");
   await expect(page.getByRole("region", { name: "Room and news" }).getByRole("link", { name: /^Lock eval/ })).toContainText(/\d+\s*full loss(es)? left/);
   await page.goto(`/track/trading/account/${account.accountId}`);
@@ -99,9 +104,9 @@ test("until the wrap-up no page says what futures and forex came to, and then th
   await sheet.getByLabel("In a few lines").fill("One good, one not.");
   await sheet.getByRole("button", { name: "Save" }).click();
   const after = page.getByRole("dialog", { name: "What the day came to" });
-  await expect(after).toContainText("R");
+  await expect(after).toContainText(/\d+ won/);
   await after.getByRole("button", { name: "Show money" }).click();
-  await expect(after).toContainText("+$46.00");
+  await expect(after).toContainText(/[+−]\$\d+\.\d\d/);
   await after.getByRole("button", { name: "Done" }).click();
 
   for (const path of [`/track/trading/${won}`, `/track/trading/account/${account.accountId}`, "/grow", `/grow/goals/${goal}`, "/track/trading?view=journal"]) {
@@ -111,7 +116,6 @@ test("until the wrap-up no page says what futures and forex came to, and then th
     await expect(page.getByText(LINE)).toHaveCount(0);
   }
 
-  await setLock(page, false);
   await api.delete(`/api/v1/goals/${goal}`);
   await revokeInUi(page, "E2E lock");
 });
