@@ -789,3 +789,18 @@ describe("0043_long_goals", () => {
     expect(db.prepare("SELECT * FROM goals").all()).toEqual(before.map((row) => ({ ...row, reached_on: null })));
   });
 });
+
+describe("0048_perfumes", () => {
+  it("leaves his films and books as they were, and their stars can be halves from now on", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0048").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO media_items (kind, title, rating) VALUES ('film', 'Arrival', 4), ('book', 'Dune', NULL)");
+    const before = db.prepare("SELECT * FROM media_items").all();
+    apply(db, files.find((file) => file.startsWith("0048"))!);
+    expect(db.prepare("SELECT * FROM media_items").all()).toEqual(before);
+    db.exec("UPDATE media_items SET rating = 4.5 WHERE id = 1");
+    expect(db.prepare("SELECT rating, typeof(rating) AS type FROM media_items WHERE id = 1").get()).toEqual({ rating: 4.5, type: "real" });
+    expect(db.prepare("SELECT count(*) FROM perfumes").pluck().get()).toBe(0);
+  });
+});

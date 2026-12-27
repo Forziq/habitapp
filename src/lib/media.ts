@@ -38,6 +38,12 @@ export function mediaSource(externalId: string | null): { name: string; href: st
 }
 
 export const RATINGS = [1, 2, 3, 4, 5] as const;
+/** What pressing a star gives: the whole star first, half of it the second time, and nothing the third. */
+export function pressStar(value: number | null, star: number): number | null {
+  return value === star ? star - 0.5 : value === star - 0.5 ? null : star;
+}
+/** How much of a star is filled: 0, 0.5 or 1. */
+export const starFill = (value: number | null, star: number): number => Math.max(0, Math.min(1, (value ?? 0) - star + 1));
 export const SUMMARY_MAX = 5000;
 export const POSITION_MAX = 60;
 export const TAKE_MAX = 200;

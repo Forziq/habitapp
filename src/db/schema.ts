@@ -6,6 +6,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -60,6 +61,7 @@ import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { MEDIA_KINDS, MEDIA_STATUSES } from "@/lib/media";
+import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
@@ -193,7 +195,7 @@ export const mediaItems = sqliteTable(
     creator: text("creator").notNull().default(""),
     year: integer("year"),
     status: text("status", { enum: MEDIA_STATUSES }).notNull().default("backlog"),
-    /** 1 to 5. */
+    /** 0.5 to 5 in halves. The column says integer, and SQLite keeps 4.5 in it as it is. */
     rating: integer("rating"),
     /** One line about it. */
     take: text("take").notNull().default(""),
@@ -207,6 +209,86 @@ export const mediaItems = sqliteTable(
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("media_items_kind_idx").on(t.kind, t.status)],
+);
+
+/** Egor's perfumes. Each strength is one of its own, and so is each of Essence Vault's versions. */
+export const perfumes = sqliteTable(
+  "perfumes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** Without its line or number: "Sauvage", with intense and number saying the rest. */
+    name: text("name").notNull(),
+    house: text("house").notNull().default(""),
+    strength: text("strength").notNull().default(""),
+    year: integer("year"),
+    perfumer: text("perfumer").notNull().default(""),
+    family: text("family").notNull().default(""),
+    shelf: text("shelf", { enum: SHELVES }).notNull().default("tried"),
+    /** 0.5 to 5, in halves. */
+    rating: real("rating"),
+    /** One line about it. */
+    take: text("take").notNull().default(""),
+    /** Only asked about one he had. */
+    buyAgain: integer("buy_again", { mode: "boolean" }),
+    feel: text("feel", { mode: "json" }).$type<Feel[]>().notNull().default([]),
+    wear: text("wear", { mode: "json" }).$type<Wear[]>().notNull().default([]),
+    shape: text("shape", { enum: SHAPE_NAMES }),
+    look: text("look", { mode: "json" }).$type<PerfumeLook>(),
+    /** The bottle Claude would have picked if the library had it. */
+    wantedShape: text("wanted_shape"),
+    /** For one of Essence Vault's: the perfume it is inspired by. */
+    originalId: integer("original_id").references((): AnySQLiteColumn => perfumes.id),
+    /** How that one's bottle looks, for when it isn't on his shelves. */
+    originalBottle: text("original_bottle", { mode: "json" }).$type<OriginalBottle>(),
+    intense: integer("intense", { mode: "boolean" }).notNull().default(false),
+    /** Essence Vault's number for it. */
+    number: text("number"),
+    /** Essence Vault's versions the look-up found. */
+    vaultFound: text("vault_found", { mode: "json" }).$type<VaultFound[]>().notNull().default([]),
+    /** The database its details came from, and its key there. */
+    source: text("source", { enum: ["scentverdict", "scento"] }),
+    externalId: text("external_id"),
+    factsBy: text("facts_by", { mode: "json" }).$type<FactsBy>().notNull().default({}),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("perfumes_shelf_idx").on(t.shelf)],
+);
+
+export const perfumeNotes = sqliteTable(
+  "perfume_notes",
+  {
+    perfumeId: integer("perfume_id")
+      .notNull()
+      .references(() => perfumes.id),
+    phase: text("phase", { enum: PHASES }).notNull(),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    /** What kind of smell the database says it is. */
+    family: text("family"),
+    /** 1: he likes it, -1: not for him. */
+    said: integer("said").$type<Said>().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.perfumeId, t.phase, t.name] })],
+);
+
+/** What Claude would change about a perfume. Nothing already there changes until Egor says so. */
+export const perfumeChanges = sqliteTable(
+  "perfume_changes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    perfumeId: integer("perfume_id")
+      .notNull()
+      .references(() => perfumes.id),
+    field: text("field", { enum: FACTS }).notNull(),
+    before: text("before", { mode: "json" }).$type<unknown>(),
+    after: text("after", { mode: "json" }).$type<unknown>(),
+    /** Where Claude found it. */
+    source: text("source").notNull().default(""),
+    status: text("status", { enum: ["waiting", "replaced", "kept"] }).notNull().default("waiting"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("perfume_changes_waiting_idx").on(t.perfumeId, t.status)],
 );
 
 /** What people belong to, with its other names: College is also uni and TU Dublin. */
@@ -1938,7 +2020,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning", "countdown"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning", "countdown", "perfume"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1979,6 +2061,7 @@ export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;
 export type MediaItem = typeof mediaItems.$inferSelect;
+export type Perfume = typeof perfumes.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type ReadingLog = typeof readingLogs.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;

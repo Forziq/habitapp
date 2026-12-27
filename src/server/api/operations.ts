@@ -247,7 +247,7 @@ const titleShape = {
   title: z.string(),
   year: z.number().int().nullable(),
   status: z.enum(MEDIA_STATUSES).describe("backlog: still to watch, read or play. in_progress: under way. done: finished."),
-  rating: z.number().int().nullable(),
+  rating: z.number().nullable().describe("0.5 to 5 stars, in halves."),
   take: z.string().describe("Egor's one line about it."),
   startedOn: calendarDate.nullable(),
   finishedOn: calendarDate.nullable(),
@@ -2327,7 +2327,7 @@ export const operations: Operation[] = [
       sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int().describe("Nights of at least goodNightMinutes."), goodNightMinutes: z.number().int() }).nullable(),
       energy: z.array(z.object({ part: z.enum(DAY_PARTS.map(({ key }) => key)), level: z.number().nullable().describe("Average, 1 low to 3 high."), times: z.number().int() })).nullable(),
       stuck: z.array(z.object({ tasks: z.string().describe("Assignments, or the list they're in."), bored: z.number().int(), overwhelmed: z.number().int(), unclear: z.number().int(), tired: z.number().int() })).nullable(),
-      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().int().nullable() })), daysRead: z.number().int() }).nullable(),
+      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().nullable() })), daysRead: z.number().int() }).nullable(),
       patterns: reviewPatterns,
     }),
     run: ({ month }) => {
@@ -2406,7 +2406,7 @@ export const operations: Operation[] = [
           otherCurrencies: z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string() })),
         })
         .nullable(),
-      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().int().nullable() })).describe("Best rated first."), daysRead: z.number().int() }).nullable(),
+      media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().nullable() })).describe("Best rated first."), daysRead: z.number().int() }).nullable(),
       lessons: z.object({ written: z.number().int(), held: z.object({ id, text: z.string(), stillTrue: z.number().int().describe("How often he said it still holds.") }) }).nullable(),
       sleep: z.object({ nights: z.number().int(), goodNights: z.number().int(), goodNightMinutes: z.number().int() }).nullable(),
     }),

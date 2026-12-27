@@ -1,11 +1,12 @@
 "use client";
 
-import { BookOpen, CircleCheck, Inbox, List, Plus, Repeat, Search as SearchIcon, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, CircleCheck, Inbox, List, Plus, Repeat, Search as SearchIcon, SprayCan, UserRound, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortDate } from "@/lib/dates";
 import { BRAIN_WORDS, brainHref } from "@/lib/brain";
 import { MEDIA_KIND_NAMES, mediaHref } from "@/lib/media";
+import { perfumeHref } from "@/lib/perfumes";
 import { personHref } from "@/lib/people";
 import { searchAll } from "@/server/actions/search";
 import type { ListItem } from "@/server/services/lists";
@@ -125,6 +126,7 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
     ...(results?.lists ?? []).map((item) => ({ key: `list-${item.id}`, group: "Lists", label: item.name, Icon: List, run: () => open(`/tasks/${item.isInbox ? "inbox" : item.id}`) })),
     ...(results?.books ?? []).map((book) => ({ key: `book-${book.id}`, group: "Books", label: book.title, detail: book.creator || undefined, Icon: BookOpen, run: () => open(`/brain/books/${book.id}`) })),
     ...(results?.media ?? []).map((item) => ({ key: `media-${item.id}`, group: "Films, shows and games", label: item.title, detail: [MEDIA_KIND_NAMES[item.kind], item.creator].filter(Boolean).join(" · "), Icon: MEDIA_ICONS[item.kind], run: () => open(mediaHref(item)) })),
+    ...(results?.perfumes ?? []).map((perfume) => ({ key: `perfume-${perfume.id}`, group: "Perfumes", label: perfume.title, detail: perfume.house || undefined, Icon: SprayCan, run: () => open(perfumeHref(perfume.id)) })),
     ...(results?.reading ?? []).map((entry) => ({ key: `reading-${entry.id}`, group: "What you read", label: entry.text, detail: `${entry.bookTitle} · ${shortDate(entry.date)}`, Icon: BookOpen, run: () => open(`/brain/books/${entry.bookId}`) })),
     ...(results?.people ?? []).map((person) => ({ key: `person-${person.id}`, group: "People", label: person.name, detail: person.detail || undefined, Icon: UserRound, run: () => open(personHref(person.id)) })),
     ...(results?.brain ?? []).filter(({ score }) => score >= FITS_WELL).map((item) => ({ key: `brain-${item.id}`, group: "Brain", label: item.text, detail: BRAIN_WORDS[item.kind].one, Icon: BRAIN_ICONS[item.kind], run: () => open(brainHref(item)) })),

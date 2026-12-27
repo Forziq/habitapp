@@ -1,7 +1,8 @@
 import { Star } from "lucide-react";
+import type { ReactNode } from "react";
 import { MEDIA_ICONS } from "@/components/media-icons";
 import { relativeDay } from "@/lib/dates";
-import { RATINGS, type MediaKind } from "@/lib/media";
+import { pressStar, RATINGS, starFill, type MediaKind } from "@/lib/media";
 import type { ImageLinks } from "@/server/media-links";
 
 /** "Started today", "Started Tue 8 Dec". */
@@ -39,17 +40,27 @@ export function Rating({ value }: { value: number }) {
   );
 }
 
-/** Five stars to press. The one that is chosen takes itself back. */
-export function RatingField({ value, onChange }: { value: number | null; onChange: (rating: number | null) => void }) {
+const STAR = "M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z";
+
+/** Five stars to press: a press gives the whole star, a second one half of it, a third none. */
+export function RatingField({ value, onChange, legend = "Rating", hideLegend = false, children }: { value: number | null; onChange: (rating: number | null) => void; legend?: string; hideLegend?: boolean; /** Beside the stars. */ children?: ReactNode }) {
   return (
     <fieldset>
-      <legend className="text-field-label mb-1.5">Rating</legend>
-      <div className="-ml-2.5 flex">
-        {RATINGS.map((rating) => (
-          <button key={rating} type="button" aria-pressed={value === rating} aria-label={`${rating} of 5`} onClick={() => onChange(value === rating ? null : rating)} className="grid size-11 place-items-center rounded-button text-ink hover:bg-row">
-            <Star aria-hidden strokeWidth={1.8} fill={value !== null && rating <= value ? "currentColor" : "none"} className="size-6" />
-          </button>
-        ))}
+      <legend className={hideLegend ? "sr-only" : "text-field-label mb-1.5"}>{legend}</legend>
+      <div className="-ml-2.5 flex items-center">
+        {RATINGS.map((star) => {
+          const fill = starFill(value, star);
+          const label = fill === 0.5 ? `${star - 0.5} of 5, press to clear` : value === star ? `${star} of 5, press again for a half` : `${star} of 5`;
+          return (
+            <button key={star} type="button" aria-pressed={value !== null && Math.ceil(value) === star} aria-label={label} onClick={() => onChange(pressStar(value, star))} className="grid size-11 place-items-center rounded-button text-ink hover:bg-row">
+              <svg aria-hidden viewBox="0 0 24 24" className="size-6.5">
+                {fill > 0 && <path d={STAR} fill="currentColor" style={fill < 1 ? { clipPath: "inset(0 50% 0 0)" } : undefined} />}
+                <path d={STAR} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />
+              </svg>
+            </button>
+          );
+        })}
+        {children}
       </div>
     </fieldset>
   );

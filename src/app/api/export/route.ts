@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { brainItems, classExceptions, classSeries, giftIdeas, goals, habitLogs, habits, healthDays, journalEntries, learnPlaylists, learnVideos, lists, mediaItems, moneyEntries, moneyLists, people, peopleGroups, personFacts, readingLogs, recordLinks, reviews, subscriptions, subtasks, taskSeries, tasks, templates } from "@/db/schema";
 import { getAppContext } from "@/server/queries";
 import { listCalendars } from "@/server/services/calendars";
+import { exportPerfumes } from "@/server/services/perfumes";
 import { linkStatus } from "@/server/services/class-link";
 
 export async function GET() {
@@ -24,6 +25,7 @@ export async function GET() {
     goals: db.select().from(goals).where(isNull(goals.deletedAt)).all(),
     books: db.select().from(mediaItems).where(and(eq(mediaItems.kind, "book"), isNull(mediaItems.deletedAt))).all(),
     media: db.select().from(mediaItems).where(and(ne(mediaItems.kind, "book"), isNull(mediaItems.deletedAt))).all(),
+    perfumes: exportPerfumes(),
     readingLogs: db.select().from(readingLogs).where(isNull(readingLogs.deletedAt)).all(),
     people: db.select().from(people).where(isNull(people.deletedAt)).all(),
     peopleGroups: db.select().from(peopleGroups).all(),

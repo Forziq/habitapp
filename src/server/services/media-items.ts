@@ -8,7 +8,7 @@ import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_WORDS, TAKE_MAX, type MediaKind, typ
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay } from "./settings";
-import { defined } from "./validation";
+import { defined, stars } from "./validation";
 
 const oneLine = (max: number) => z.string().max(max * 2).transform((text) => text.replace(/\s+/g, " ").trim()).refine((text) => text.length <= max, `Keep it to ${max} characters.`);
 
@@ -19,7 +19,7 @@ export const mediaFields = z.object({
   creator: oneLine(120).describe("A film's director, a show's channel or service, a book's author, a game's studio."),
   year: z.number().int().min(-3000).max(2200).nullable().describe("The year it first came out."),
   status: z.enum(MEDIA_STATUSES).describe("backlog: still to watch, read or play. in_progress: under way. done: finished."),
-  rating: z.number().int().min(1).max(5).nullable().describe("1 to 5, or null for none."),
+  rating: stars.nullable().describe("0.5 to 5 in halves, or null for none."),
   take: oneLine(TAKE_MAX).describe("Egor's one line about it."),
 });
 /** Where the details came from: Open Library, TVmaze or Wikipedia. Only the app sends it. */
