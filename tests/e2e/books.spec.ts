@@ -123,6 +123,7 @@ test("a task about a book asks once it's done, and links can be made from the bo
 
   // The other specs count the habits, so this one goes. What was written stays with the book it was about.
   await page.getByRole("link", { name: /1 chapter a day/ }).click();
+  await page.waitForURL(/\/habits\/\d+$/);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: /^Delete/ }).click();
