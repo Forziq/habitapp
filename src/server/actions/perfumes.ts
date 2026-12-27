@@ -1,7 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { z } from "zod";
-import { VAULT, type Said, type Shelf } from "@/lib/perfumes";
+import { LARP_COOKIE, VAULT, type Said, type Shelf } from "@/lib/perfumes";
+import { env } from "@/server/env";
 import { findPerfumes as lookUp } from "@/server/perfume-lookup";
 import * as aiQueue from "@/server/services/ai-queue";
 import { notFound } from "@/server/services/errors";
@@ -11,6 +13,7 @@ import * as describe from "@/server/services/perfume-describe";
 import * as perfumes from "@/server/services/perfumes";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
+const LARP_SECONDS = 365 * 24 * 60 * 60;
 const query = z.string().trim().min(2).max(120);
 
 /** Reads only. null: neither database can be reached. */
@@ -42,6 +45,15 @@ export async function addVersion(perfumeId: number, externalId: string): Promise
     const version = perfumes.getPerfume(perfumeId).vaultFound.find((one) => one.externalId === externalId);
     if (!version) throw notFound("Unknown version.");
     return (await add.addFoundPerfume({ ...version, source: "scentverdict", house: VAULT, year: null }, "try")).id;
+  });
+}
+
+/** Shows Essence Vault's perfumes as their originals, or as themselves again. Kept in this browser; nothing about the perfumes changes. */
+export async function setLarp(on: boolean): Promise<ActionResult> {
+  return runService(async () => {
+    const jar = await cookies();
+    if (on === true) jar.set(LARP_COOKIE, "1", { httpOnly: true, sameSite: "lax", secure: env.isProduction && env.appUrl.startsWith("https"), path: "/", maxAge: LARP_SECONDS });
+    else jar.delete(LARP_COOKIE);
   });
 }
 

@@ -26,7 +26,7 @@ export const perfumeDescription = z.strictObject({
     .optional()
     .describe("Only when no shape comes near. Send the nearest in shape as well."),
   plain: z.string().trim().min(1).max(PLAIN_MAX).optional().describe("What it smells like, for someone who knows nothing about perfume: two or three short sentences, with everyday things to compare it to. No perfume words (accord, sillage, dry-down) and no hours."),
-  originalBottle: originalBottle.optional().describe("When perfume.needsOriginalBottle is true: the shape and colours of the original's bottle, which stands small beside this one."),
+  originalBottle: originalBottle.optional().describe("When perfume.needsOriginalBottle is true: the original's house and strength, and the shape and colours of its bottle, which stands small beside this one."),
 });
 export type PerfumeDescription = z.input<typeof perfumeDescription>;
 

@@ -11,7 +11,7 @@ import { NoteScoreRow, ScentCard, Stars } from "./parts";
 import { Shelves } from "./Shelves";
 
 /** Media → Perfumes: his bottles on their shelves, and what his stars say about notes. */
-export function PerfumeCabinet({ perfumes }: { perfumes: PerfumeView[] }) {
+export function PerfumeCabinet({ perfumes, larping }: { perfumes: PerfumeView[]; larping: boolean }) {
   if (perfumes.length === 0) {
     return (
       <div className="flex flex-col gap-6">
@@ -28,7 +28,7 @@ export function PerfumeCabinet({ perfumes }: { perfumes: PerfumeView[] }) {
   const said = taste(perfumes);
   return (
     <div className="flex flex-col gap-6">
-      <CabinetHeader />
+      <CabinetHeader larping={larping} />
       <Shelves
         total={perfumes.length}
         shelves={shelves.map(({ shelf, label, perfumes: list }) => ({

@@ -50,7 +50,12 @@ export const perfumeLook = z.strictObject({
 export type PerfumeLook = z.output<typeof perfumeLook>;
 
 /** The original an Essence Vault bottle has standing beside it, when the original isn't on his shelves. */
-export const originalBottle = z.strictObject({ shape: z.enum(SHAPE_NAMES), look: perfumeLook });
+export const originalBottle = z.strictObject({
+  shape: z.enum(SHAPE_NAMES),
+  look: perfumeLook,
+  house: z.string().trim().max(80).optional().describe("Who makes the original."),
+  strength: z.string().trim().max(40).optional().describe("The original's usual strength, e.g. Eau de parfum."),
+});
 export type OriginalBottle = z.output<typeof originalBottle>;
 
 export const PLAIN_MAX = 400;
@@ -74,6 +79,9 @@ export const isVault = (house: string): boolean => /\bessence vault\b/i.test(hou
 
 /** One of Essence Vault's versions the look-up found, which he hasn't added. */
 export type VaultFound = { name: string; number: string | null; intense: boolean; strength: string; externalId: string };
+
+/** Set while larp mode is on (perfume-larp.ts), in this browser only. */
+export const LARP_COOKIE = "perfume_larp";
 
 export const perfumeHref = (id: number): string => `/brain/perfumes/${id}`;
 

@@ -152,6 +152,13 @@ async function openPerfume(page: Page, title: string, { inside = false, black = 
   if (black) await page.evaluate(() => (document.documentElement.dataset.dark = "black"));
 }
 
+/** Kept in the browser, so the next screen starts without it. */
+async function larp(page: Page) {
+  const square = page.getByRole("button", { name: "Larp mode" }).filter({ visible: true });
+  await square.click();
+  await page.waitForFunction(() => !document.querySelector("main")!.textContent!.includes("The Essence Vault"));
+}
+
 async function checkPerfume(page: Page, query: string) {
   await openDialog(page, "Check a perfume", () => page.getByRole("button", { name: "Check a perfume" }).filter({ visible: true }).first().click());
   await page.getByLabel("Name, house or both").fill(query);
@@ -429,6 +436,7 @@ export const screens: ScreenEntry[] = [
   { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
   { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
+  { id: "perfumes-larp", path: "/brain/media?kind=perfume", signedIn: true, open: larp },
   { id: "perfume", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour", { inside: true }) },
   { id: "perfume-red", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Crystal Avenue") },
   { id: "perfume-dark", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Cedar Room") },
@@ -1004,6 +1012,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
   { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
+  { id: "perfumes-larp", path: "/brain/media?kind=perfume", signedIn: true, open: larp },
   { id: "perfume", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Harbour", { inside: true }) },
   { id: "perfume-red", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Crystal Avenue") },
   { id: "perfume-dark", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => openPerfume(page, "Cedar Room") },

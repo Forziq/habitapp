@@ -1,4 +1,5 @@
 // Read side for the screens. Every exported function checks the session.
+import { cookies } from "next/headers";
 import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -42,6 +43,8 @@ import type { ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { listMedia } from "@/server/services/media-items";
 import { listPerfumes } from "@/server/services/perfumes";
+import { larp } from "@/lib/perfume-larp";
+import { LARP_COOKIE } from "@/lib/perfumes";
 import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
 import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
@@ -420,9 +423,14 @@ export async function getMediaView() {
   return { today, items: mediaShelf(), waiting: waitingReading(today) };
 }
 
+/** Whether larp mode is on in this browser. */
+export const isLarping = async () => (await cookies()).get(LARP_COOKIE)?.value === "1";
+
+/** His perfumes as they are shown: in larp mode Essence Vault's pass for their originals. */
 export async function getPerfumes() {
   await requireUser();
-  return listPerfumes();
+  const all = listPerfumes();
+  return (await isLarping()) ? larp(all) : all;
 }
 
 /** One perfume, and the others it is compared with. */

@@ -47,6 +47,24 @@ test("one that is found comes with its details, and Essence Vault's two versions
   await expect(page.getByRole("heading", { level: 1, name: "Sauvage Intense, No. 197" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Its other versions" })).toContainText("Original");
 
+  // Larp mode: it passes for the original, in the cabinet and on its page, and is itself again afterwards.
+  const address = page.url();
+  await page.goto(CABINET);
+  const square = page.getByRole("button", { name: "Larp mode" }).filter({ visible: true });
+  await square.click();
+  await expect(square).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "Your perfumes" })).not.toContainText("Essence Vault");
+  await expect(page.getByRole("region", { name: "To try" }).getByRole("link", { name: /^Sauvage/ })).toContainText("Dior");
+  await page.goto(address);
+  await expect(page.getByRole("heading", { level: 1, name: "Sauvage", exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/Essence Vault|No\. 197|INTENSE/);
+  await page.goto(CABINET);
+  await square.click();
+  // The square answers at once; the names come back once it's saved.
+  await expect(page.getByRole("region", { name: "Your perfumes" })).toContainText("Essence Vault");
+  await page.goto(address);
+  await expect(page.getByRole("heading", { level: 1, name: "Sauvage Intense, No. 197" })).toBeVisible();
+
   // It is on To try, so it has no stars until he has tried it.
   await expect(page.getByRole("group", { name: "Rating" })).toHaveCount(0);
   await page.getByRole("button", { name: "I’ve tried it" }).click();

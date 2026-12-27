@@ -15,7 +15,7 @@ export function Details({ perfume }: { perfume: PerfumeView }) {
   const { id, house, strength, year, perfumer, family, notes, source, factsBy, queued, closed, look, vault } = perfume;
   const total = PHASES.reduce((sum, phase) => sum + notes[phase].length, 0);
   const rows: [string, ReactNode][] = [["House", house], ["Strength", strength], ["Came out", year && <span className="mono">{year}</span>], ["Perfumer", perfumer], ["Family", family], ["Notes", total > 0 && <span className="mono">{total}</span>], ["From", source && SOURCES[source]]];
-  const filled = Object.entries(factsBy).filter(([, who]) => who.by === "claude").map(([fact, who]) => ({ fact: fact as Fact, source: who.source }));
+  const filled = Object.entries(factsBy).filter(([fact, who]) => who.by === "claude" && (fact !== "number" || vault)).map(([fact, who]) => ({ fact: fact as Fact, source: who.source }));
   const blank = !look && !vault;
   return (
     <ScentCard title="Details">

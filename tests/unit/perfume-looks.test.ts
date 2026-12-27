@@ -5,6 +5,7 @@ import { countedAs, noteLook } from "@/lib/perfume-notes";
 import { NOTE_PICTURES } from "@/lib/perfume-pictures";
 import { besideOf, bottleOf, SHAPES, vaultLook, VIAL } from "@/lib/perfume-shapes";
 import { matchTaste, type Judged } from "@/lib/perfume-match";
+import { larp } from "@/lib/perfume-larp";
 import { inPlainWords, strengthInWords } from "@/lib/perfume-words";
 import { character, closest, compareNotes, noteScores, taste } from "@/lib/perfume-taste";
 import { perfumeLook, SHAPE_NAMES, type NotesByPhase, type Shelf } from "@/lib/perfumes";
@@ -217,5 +218,27 @@ describe("in plain words", () => {
   it("never speaks of hours, and says what a strength means", () => {
     for (const name of SOME) expect(JSON.stringify(inPlainWords(notesOf([name], [name], [name])))).not.toMatch(/hour/i);
     expect(["Extrait de parfum", "Parfum", "Eau de toilette", ""].map((strength) => strengthInWords(strength)?.split(":")[0].split(",")[0] ?? null)).toEqual(["the strongest kind", "very strong", "lighter", null]);
+  });
+});
+
+describe("larp mode", () => {
+  const look = perfumeLook.parse({ glass: ["#0c1c3f", "#8a5a58"], see: 0.1, liquid: "#26345c", cap: ["#070d1f", "#3a4c7c"], label: null });
+  const base = { year: null, perfumer: "", number: null, intense: false, vault: false, originalId: null, originalBottle: null, shape: null, look: null, vaultFound: [], rating: 4 };
+  const original = { ...base, id: 1, title: "Sauvage", name: "Sauvage", house: "Dior", strength: "Eau de parfum", year: 2018, shape: "column" as const, look, notes: notesOf(["Bergamot"]), vaultFound: [{ name: "Sauvage", number: "197", intense: true, strength: "Parfum", externalId: "x" }] };
+  const copy = { ...base, id: 2, title: "Sauvage Intense, No. 197", name: "Sauvage", house: "The Essence Vault", strength: "Parfum", number: "197", intense: true, vault: true, originalId: 1, rating: 3.5, notes: notesOf(["Pepper"]) };
+
+  it("shows a copy as the original on his shelves, with its own stars and notes", () => {
+    const [first, second] = larp([original, copy]);
+    expect(second).toMatchObject({ id: 2, title: "Sauvage", house: "Dior", strength: "Eau de parfum", year: 2018, shape: "column", look, vault: false, number: null, rating: 3.5, notes: copy.notes });
+    expect(bottleOf(second).shape).toBe("column");
+    expect(besideOf({ ...second, originalId: null }, [first, second])).toBeNull();
+    expect(first).toMatchObject({ title: "Sauvage", vaultFound: [] });
+    expect(JSON.stringify([first, second])).not.toMatch(/vault"?:true|Essence|197/);
+  });
+
+  it("goes by what Claude found when the original isn't there, and by the name alone until then", () => {
+    const alone = { ...copy, originalId: null };
+    expect(larp([{ ...alone, originalBottle: { shape: "orb" as const, look, house: "Dior", strength: "Eau de parfum" } }])[0]).toMatchObject({ title: "Sauvage", house: "Dior", strength: "Eau de parfum", shape: "orb" });
+    expect(larp([alone])[0]).toMatchObject({ title: "Sauvage", house: "", strength: "", look: null });
   });
 });
