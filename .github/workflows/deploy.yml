@@ -5,19 +5,22 @@ on:
     branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
+# A newer push stops the tests and the build of an older one. A deploy that has started always finishes.
 jobs:
   test:
     uses: ./.github/workflows/test.yml
+    concurrency:
+      group: deploy-test
+      cancel-in-progress: true
 
+  # Built while the tests run. Only the deploy, which needs both, makes it the latest.
   image:
-    needs: test
+    concurrency:
+      group: deploy-image
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -44,9 +47,7 @@ jobs:
           push: true
           provenance: false
           sbom: false
-          tags: |
-            ${{ steps.name.outputs.image }}:${{ github.sha }}
-            ${{ steps.name.outputs.image }}:latest
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
           build-args: |
             NEXT_PUBLIC_SENTRY_DSN=${{ secrets.SENTRY_DSN }}
             SENTRY_ORG=${{ secrets.SENTRY_ORG }}
@@ -58,12 +59,15 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    needs: image
+    needs: [test, image]
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: read
+      packages: write
     env:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_USER: ${{ secrets.SSH_USER }}
@@ -91,6 +95,15 @@ jobs:
             docker compose -f docker-compose.yml.new config -q
             docker run --rm --network none -v /opt/habit/Caddyfile.new:/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile
             mv docker-compose.yml.new docker-compose.yml'
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Make this image the latest
+        run: docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
       # The registry login lives in a throwaway folder in RAM (/dev/shm), used
       # for the pull only and deleted straight after, so it never reaches disk.
       - name: Pull and restart

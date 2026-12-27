@@ -133,12 +133,13 @@ function checkEntry(entry: ScreenEntry, { touch }: { touch: boolean }) {
   });
 }
 
+// They only look, so any machine can take any of them, in any order.
+test.describe.configure({ mode: "parallel" });
+
 test.describe("phone", () => {
-  test.skip(({ isMobile }) => !isMobile);
   for (const entry of inventory) checkEntry(entry, { touch: true });
 });
 
 test.describe("desktop", () => {
-  test.skip(({ isMobile }) => isMobile);
   for (const entry of desktopInventory) checkEntry(entry, { touch: false });
 });

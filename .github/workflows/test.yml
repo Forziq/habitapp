@@ -36,11 +36,19 @@ jobs:
         include:
           - { name: e2e, run: "npm run test:e2e", browsers: chromium }
           - { name: lighthouse, run: "npm run lighthouse", browsers: chromium }
-          # A quarter each: one screen size, in light and dark.
-          - { name: ui-1, run: "npm run test:ui -- --shard=1/4", browsers: chromium webkit }
-          - { name: ui-2, run: "npm run test:ui -- --shard=2/4", browsers: chromium webkit }
-          - { name: ui-3, run: "npm run test:ui -- --shard=3/4", browsers: chromium webkit }
-          - { name: ui-4, run: "npm run test:ui -- --shard=4/4", browsers: chromium webkit }
+          # The slowest part by far, so it gets the most machines.
+          - { name: ui-1, run: "npm run test:ui -- --shard=1/12", browsers: chromium webkit }
+          - { name: ui-2, run: "npm run test:ui -- --shard=2/12", browsers: chromium webkit }
+          - { name: ui-3, run: "npm run test:ui -- --shard=3/12", browsers: chromium webkit }
+          - { name: ui-4, run: "npm run test:ui -- --shard=4/12", browsers: chromium webkit }
+          - { name: ui-5, run: "npm run test:ui -- --shard=5/12", browsers: chromium webkit }
+          - { name: ui-6, run: "npm run test:ui -- --shard=6/12", browsers: chromium webkit }
+          - { name: ui-7, run: "npm run test:ui -- --shard=7/12", browsers: chromium webkit }
+          - { name: ui-8, run: "npm run test:ui -- --shard=8/12", browsers: chromium webkit }
+          - { name: ui-9, run: "npm run test:ui -- --shard=9/12", browsers: chromium webkit }
+          - { name: ui-10, run: "npm run test:ui -- --shard=10/12", browsers: chromium webkit }
+          - { name: ui-11, run: "npm run test:ui -- --shard=11/12", browsers: chromium webkit }
+          - { name: ui-12, run: "npm run test:ui -- --shard=12/12", browsers: chromium webkit }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v5

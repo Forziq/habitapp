@@ -4,11 +4,16 @@ import { DEMO_SESSION_TOKEN } from "./tests/ui/env";
 const PORT = 3200;
 const build = process.env.UI_SKIP_BUILD === "1" ? "" : "npx next build && ";
 
+// Left out rather than skipped, because CI splits the tests over its machines by number.
+const PHONE_ONLY = /phone (checks|shot) /;
+const DESKTOP_ONLY = /desktop (checks|shot) /;
+
 // Requests made under a service worker can't be intercepted by the specs, so only the pwa project runs one.
 const webkit = (name: string, device: (typeof devices)[string]) =>
   (["light", "dark"] as const).map((colorScheme) => ({
     name: `${name}-${colorScheme}`,
     testIgnore: ["pwa.spec.ts", "desktop.spec.ts"],
+    grepInvert: DESKTOP_ONLY,
     use: { ...device, colorScheme, serviceWorkers: "block" as const },
   }));
 
@@ -26,6 +31,7 @@ export default defineConfig({
     ...(["light", "dark"] as const).map((colorScheme) => ({
       name: `desk-${colorScheme}`,
       testMatch: ["checks.spec.ts", "shots.spec.ts", "desktop.spec.ts", "pages.spec.ts"],
+      grepInvert: PHONE_ONLY,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme, serviceWorkers: "block" as const },
     })),
     { name: "pwa", testMatch: "pwa.spec.ts", use: { ...devices["Pixel 7"] } },

@@ -16,11 +16,9 @@ function shoot(entry: ScreenEntry, { fullPage }: { fullPage: boolean }) {
 }
 
 test.describe("phone", () => {
-  test.skip(({ isMobile }) => !isMobile);
   for (const entry of inventory) shoot(entry, { fullPage: fullPageIds.has(entry.id) });
 });
 
 test.describe("desktop", () => {
-  test.skip(({ isMobile }) => isMobile);
   for (const entry of desktopInventory) shoot(entry, { fullPage: false });
 });
