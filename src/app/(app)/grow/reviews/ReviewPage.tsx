@@ -1,6 +1,7 @@
 import { Orbit, Quote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/Button";
+import { CountUp } from "@/components/CountUp";
 import { Card } from "@/components/Card";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
@@ -76,7 +77,7 @@ function ReviewLayout({ title, wrappedHref, goHref, saved, hero, sections, habit
       <Card as="section" hero aria-label="Habits" className="flex flex-col gap-6 p-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-10 desk:p-8">
         <div className="flex flex-col gap-5">
           <div>
-            <p className="figure-xl tracking-[-0.03em]">{hero.figure}</p>
+            <p className="figure-xl tracking-[-0.03em]"><CountUp text={hero.figure} /></p>
             <p className="mt-1 text-sm text-ink-2">{hero.words}{hero.change && `, ${hero.change.charAt(0).toLowerCase()}${hero.change.slice(1)}`}</p>
           </div>
           <div className="flex flex-wrap gap-2.5">

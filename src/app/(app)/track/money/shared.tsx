@@ -1,6 +1,7 @@
 "use client";
 
 import { chipClass } from "@/components/Chip";
+import { CountUp } from "@/components/CountUp";
 import { ToneSquare } from "@/components/TonePicker";
 import { currencySymbol, splitCents, type Currency } from "@/lib/money";
 import type { MoneyListItem } from "@/server/services/money";
@@ -11,7 +12,7 @@ export function BigAmount({ amount }: { amount: string }) {
   const size = whole.length > 9 ? "text-[1.75rem] desk:text-[2.25rem]" : whole.length > 7 ? "text-[2.25rem] desk:text-[2.75rem]" : "text-[3.25rem] desk:text-[3.75rem]";
   return (
     <p className={`mono whitespace-nowrap font-medium leading-tight tracking-[-0.03em] ${size}`}>
-      {whole}
+      <CountUp text={whole} />
       <span className="-ml-1 text-2xl tracking-[-0.03em] text-ink-2">{cents}</span>
     </p>
   );

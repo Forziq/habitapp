@@ -3,6 +3,7 @@
 import { ArrowDownUp, Archive, Plus, Sprout } from "lucide-react";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
+import { CountUp } from "@/components/CountUp";
 import { Bars } from "@/components/Bars";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -233,7 +234,7 @@ function Week({ thisWeek, last30, today }: Pick<Props, "thisWeek" | "last30" | "
         <div className="flex items-end justify-between gap-3 desk:block">
           <div>
             <h2 className="eyebrow">This week</h2>
-            <p className="figure-xl">{figure}</p>
+            <p className="figure-xl"><CountUp text={figure} /></p>
           </div>
           <p className="pb-1.5 text-right text-sm desk:hidden">
             <span className="block font-medium">{trend}</span>

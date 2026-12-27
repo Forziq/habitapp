@@ -1,0 +1,166 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+// Once with Safari's engine on a phone and once with Chromium's on a desktop: the colours and other sizes change nothing here.
+test.beforeEach(({}, { project }) => test.skip(!["iphone-dark", "desk-dark"].includes(project.name)));
+
+test.describe("from page to page", () => {
+  const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).filter({ visible: true }).first();
+  /** What is moving in the page's content, and the longest any of it takes. */
+  const moving = (page: Page) =>
+    page.evaluate(() => {
+      const own = document.querySelector("main")!.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation) && !(one instanceof CSSTransition));
+      return { count: own.length, longest: Math.max(0, ...own.map((one) => Number(one.effect!.getComputedTiming().endTime))), properties: [...new Set(own.flatMap((one) => (one.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame))))] };
+    });
+  /** Counts what moves in the frame a page is put up in, for every page that is opened from now on. */
+  async function watch(page: Page) {
+    await page.evaluate(() => {
+      const log: { path: string; count: number; copies: number }[] = [];
+      (window as unknown as { pagesPut: typeof log }).pagesPut = log;
+      let path = location.pathname;
+      const look = () => {
+        if (location.pathname !== path) {
+          const own = document.querySelector("main")!.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation) && !(one instanceof CSSTransition));
+          path = location.pathname;
+          log.push({ path, count: own.length, copies: document.querySelectorAll(".page-leaving").length });
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+  }
+  /** What came before is over, so only the next page counts. */
+  const settled = (page: Page) => expect.poll(async () => (await moving(page)).count).toBe(0);
+  const put = (page: Page) => page.evaluate(() => (window as unknown as { pagesPut: { path: string; count: number; copies: number }[] }).pagesPut);
+  async function start(page: Page, path: string, reducedMotion: "reduce" | "no-preference" = "no-preference", attributes: Record<string, string> = {}) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await page.evaluate((given) => Object.assign(document.documentElement.dataset, given), attributes);
+  }
+
+  test("the first page is there at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/track", { waitUntil: "domcontentloaded" });
+    expect((await moving(page)).count).toBe(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("opacity", "1");
+  });
+
+  for (const pageMotion of ["glide", "depth"]) {
+    test(`${pageMotion}: the next page moves in, is over in 350 ms and can be pressed meanwhile`, async ({ page }) => {
+      await start(page, "/track", "no-preference", { pageMotion });
+      await watch(page);
+      await nav(page, "Brain").click();
+      await page.waitForURL("**/brain");
+      const now = await moving(page);
+      // Slower machines may have finished it by now. What there still is has to keep to the rules.
+      expect(now.longest).toBeLessThanOrEqual(352);
+      for (const property of now.properties) expect(["opacity", "transform", "offset", "computedOffset", "easing", "composite"]).toContain(property);
+      await expect.poll(async () => (await put(page))[0]).toMatchObject({ path: "/brain", copies: 1 });
+      expect((await put(page))[0].count).toBeGreaterThan(2);
+      await expect(page.locator(".page-leaving")).toHaveCount(0);
+
+      // A press while it moves is taken: dispatched in the very frame the page is put up.
+      await page.evaluate(() => {
+        const from = location.pathname;
+        const press = () => (location.pathname === from ? requestAnimationFrame(press) : document.querySelector<HTMLAnchorElement>('nav[aria-label="Main"] a[href="/"]')!.click());
+        requestAnimationFrame(press);
+      });
+      await nav(page, "Grow").click();
+      await page.waitForURL(/\/$/);
+    });
+  }
+
+  test("going back, Calm and Reduce Motion keep it quiet", async ({ page }) => {
+    await start(page, "/track");
+    await nav(page, "Brain").click();
+    await page.waitForURL("**/brain");
+    await settled(page);
+    await watch(page);
+    await page.goBack();
+    await page.waitForURL("**/track");
+    await expect.poll(() => put(page)).toEqual([{ path: "/track", count: 0, copies: 0 }]);
+
+    await page.evaluate(() => (document.documentElement.dataset.motion = "calm"));
+    await nav(page, "Brain").click();
+    await page.waitForURL("**/brain");
+    await expect.poll(async () => (await put(page))[1]?.copies).toBe(0);
+
+    await start(page, "/track", "reduce");
+    await watch(page);
+    await nav(page, "Brain").click();
+    await page.waitForURL("**/brain");
+    await expect.poll(() => put(page)).toEqual([{ path: "/brain", count: 0, copies: 0 }]);
+  });
+
+  test("a pressed row grows into the page's panel, which has its glass back afterwards", async ({ page }) => {
+    await start(page, "/grow");
+    await page.evaluate(() => {
+      const found: string[] = [];
+      (window as unknown as { lent: string[] }).lent = found;
+      new MutationObserver(() => document.querySelector(".glass-lent") && found.push(location.pathname)).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    });
+    await page.locator('main a[href^="/grow/goals/"]').filter({ visible: true }).first().click();
+    await page.waitForURL(/\/grow\/goals\/\d+$/);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { lent: string[] }).lent.length)).toBeGreaterThan(0);
+    await expect(page.locator(".glass-lent")).toHaveCount(0);
+    await expect(page.locator("main .rounded-hero")).toHaveCount(1);
+  });
+
+  test("the field has a new pattern on every page, with its threads on the dots, and not in Trading", async ({ page }) => {
+    await start(page, "/track");
+    const field = () =>
+      page.evaluate(() => {
+        const svg = [...document.querySelectorAll(".field-net")].find((one) => getComputedStyle(one).display !== "none")!;
+        const dots = [...svg.querySelectorAll("circle[data-dot]")].map((dot) => [Number(dot.getAttribute("cx")), Number(dot.getAttribute("cy"))]);
+        const ends = [...svg.querySelector("[data-threads=new]")!.getAttribute("d")!.matchAll(/M([\d.-]+) ([\d.-]+)Q\S+ \S+ ([\d.-]+) ([\d.-]+)/g)].flatMap(([, ax, ay, bx, by]) => [[Number(ax), Number(ay)], [Number(bx), Number(by)]]);
+        return { dots, loose: ends.filter(([x, y]) => !dots.some(([dx, dy]) => Math.hypot(dx - x, dy - y) < 0.3)).length, threads: ends.length / 2, old: svg.querySelector("[data-threads=old]")!.getAttribute("d") ?? "" };
+      });
+    const first = await field();
+    await nav(page, "Brain").click();
+    await page.waitForURL("**/brain");
+    await expect.poll(async () => (await field()).old).toBe("");
+    await page.waitForTimeout(700);
+    const second = await field();
+    expect(second.dots).not.toEqual(first.dots);
+    expect(second).toMatchObject({ loose: 0, old: "" });
+    expect(second.threads).toBeGreaterThanOrEqual(second.dots.length - 1);
+
+    // A filter or a sheet isn't another page.
+    await page.evaluate(() => history.pushState(null, "", "?x=1"));
+    await page.waitForTimeout(200);
+    expect((await field()).dots).toEqual(second.dots);
+
+    await nav(page, "Track").click();
+    await page.waitForURL("**/track");
+    await page.waitForTimeout(700);
+    const third = await field();
+    await page.locator('main a[href^="/track/trading"]').filter({ visible: true }).first().click();
+    await page.waitForURL("**/track/trading**");
+    await page.waitForTimeout(300);
+    expect((await field()).dots).toEqual(third.dots);
+  });
+
+  test("the field never holds the page up", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chromium can be slowed down.");
+    await start(page, "/track");
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    // The field's own work, frame by frame: drawing 13 to 17 dots and their threads.
+    const slowest = await page.evaluate(async () => {
+      const ask = window.requestAnimationFrame.bind(window);
+      let most = 0;
+      window.requestAnimationFrame = (step) =>
+        ask((time) => {
+          const from = performance.now();
+          step(time);
+          most = Math.max(most, performance.now() - from);
+        });
+      document.querySelector<HTMLAnchorElement>('nav[aria-label="Main"] a[href="/brain"]')!.click();
+      await new Promise((done) => setTimeout(done, 2500));
+      return most;
+    });
+    await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    expect(slowest).toBeLessThan(50);
+  });
+});

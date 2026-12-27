@@ -6,7 +6,8 @@ const build = process.env.UI_SKIP_BUILD === "1" ? "" : "npx next build && ";
 export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,
-  use: { baseURL: "http://localhost:3100" },
+  // These are about what the app does. How it moves is checked in tests/ui/motion.spec.ts.
+  use: { baseURL: "http://localhost:3100", contextOptions: { reducedMotion: "reduce" } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [{
     command: "npx tsx tests/fake-solana.ts 3103",

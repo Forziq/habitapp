@@ -25,7 +25,7 @@ export default defineConfig({
     // The phone behaviour specs don't apply to the desktop layout.
     ...(["light", "dark"] as const).map((colorScheme) => ({
       name: `desk-${colorScheme}`,
-      testMatch: ["checks.spec.ts", "shots.spec.ts", "desktop.spec.ts"],
+      testMatch: ["checks.spec.ts", "shots.spec.ts", "desktop.spec.ts", "pages.spec.ts"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme, serviceWorkers: "block" as const },
     })),
     { name: "pwa", testMatch: "pwa.spec.ts", use: { ...devices["Pixel 7"] } },

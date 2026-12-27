@@ -101,6 +101,8 @@ export function AppearanceView({ settings }: { settings: AppSettings }) {
           <Card className="flex flex-col gap-3 p-5 desk:p-6">
             <SegmentedControl name="motion" legend="Motion" hideLegend options={[{ value: "full", label: "Full" }, { value: "calm", label: "Calm" }]} value={current.motion} onChange={(motion) => save({ motion })} />
             <p className="text-small text-ink-2">Calm stops the drifting background. Rings and reactions stay. Reduce Motion on the device always wins.</p>
+            <SegmentedControl name="page-motion" legend="Between pages" options={[{ value: "glide", label: "Glide" }, { value: "depth", label: "Depth" }]} value={current.pageMotion} onChange={(pageMotion) => save({ pageMotion })} className="mt-2" />
+            <p className="text-small text-ink-2">{current.motion === "calm" ? "With Calm, pages only fade." : current.pageMotion === "glide" ? "Pages slide the way you move in the menu." : "The old page sinks back as the new one settles."}</p>
           </Card>
         </Section>
       </div>

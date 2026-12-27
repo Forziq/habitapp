@@ -30,6 +30,7 @@ describe("settings through the API", () => {
       theme: "system",
       darkStyle: "graphite",
       motion: "full",
+      pageMotion: "glide",
       weekStart: "monday",
       ideaSort: "newest",
       calendarBirthdays: true,

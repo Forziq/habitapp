@@ -9,6 +9,8 @@ export const test = base.extend({
     await context.addInitScript(() => {
       if (!sessionStorage.getItem("timetable-last-used")) sessionStorage.setItem("timetable-last-used", String(Date.now()));
     });
+    // The field's pattern is random on every page after the first. Here it's each page's own, and the same every time.
+    await context.addInitScript(() => localStorage.setItem("field-seed", "ui"));
     await provide(context);
   },
 });

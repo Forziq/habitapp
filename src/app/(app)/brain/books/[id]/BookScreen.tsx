@@ -3,6 +3,7 @@
 import { CircleCheck, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { startTransition, useState } from "react";
 import { Button } from "@/components/Button";
+import { CountUp } from "@/components/CountUp";
 import { Card } from "@/components/Card";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -75,7 +76,7 @@ export function BookScreen({ today, book, possible }: Props) {
               <div className="flex min-w-0 flex-1 flex-col justify-end">
                 {book.daysRead > 0 ? (
                   <>
-                    <p className="mono text-[3.25rem] font-medium leading-none tracking-[-0.03em]">{book.daysRead}</p>
+                    <p className="mono text-[3.25rem] font-medium leading-none tracking-[-0.03em]"><CountUp text={String(book.daysRead)} /></p>
                     <p className="mt-1 text-sm text-ink-2">{book.daysRead === 1 ? "day" : "days"} written about</p>
                     {book.position && <p className="mt-3 font-medium wrap-anywhere">{book.position}</p>}
                   </>

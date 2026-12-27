@@ -10,6 +10,7 @@ import { newsFilter, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
 import { calmFields, calmOf, DEFAULT_CALM, type TradingCalm } from "@/lib/trading-calm";
 import { IDEA_SORTS } from "@/lib/brain";
+import { PAGE_MOTIONS } from "@/lib/motion";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -33,6 +34,7 @@ export const settingsFields = z.object({
   theme: z.enum(["system", "light", "dark"]).describe("system follows the device."),
   darkStyle: z.enum(["graphite", "black"]).describe("How dark mode looks. black is a pure black page."),
   motion: z.enum(["full", "calm"]).describe("calm keeps counting and charts and drops the other animations."),
+  pageMotion: z.enum(PAGE_MOTIONS).describe("How one page makes way for the next. depth: the old one sinks back as the new one settles. glide: pages slide the way he moves in the sidebar. calm motion only fades."),
   weekStart: z.enum(["monday", "sunday"]),
   calendarBirthdays: z.boolean().describe("Birthdays of the people in Brain in the calendar link. Upcoming in the app always has them."),
   calendarCountdowns: z.boolean().describe("Countdowns in the calendar link. Upcoming in the app always has them."),

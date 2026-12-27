@@ -3,6 +3,7 @@
 import { GraduationCap, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { CountUp } from "@/components/CountUp";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -44,7 +45,7 @@ export function GradesScreen({ modules }: { modules: GradeModule[] }) {
             <h2 className="eyebrow">Average so far</h2>
             {overall ? (
               <div>
-                <p className="mono text-[3.25rem] font-medium leading-tight tracking-[-0.03em] desk:text-[3.75rem]">{formatPercent(overall.average)}</p>
+                <p className="mono text-[3.25rem] font-medium leading-tight tracking-[-0.03em] desk:text-[3.75rem]"><CountUp text={formatPercent(overall.average)} /></p>
                 <p className="mt-1 text-sm text-ink-2">over <span className="mono">{overall.modules}</span> {overall.modules === 1 ? "module" : "modules"}</p>
               </div>
             ) : (

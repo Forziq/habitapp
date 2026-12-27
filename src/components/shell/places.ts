@@ -36,6 +36,18 @@ export const GROW_PLACES: { href: string; label: string; Icon: LucideIcon }[] = 
 /** The place inside Grow a page belongs to. A goal's own page is under Goals. */
 export const growPlace = (pathname: string): string => GROW_PLACES.findLast(({ href }) => pathname.startsWith(href))?.href ?? "/grow";
 
+/** Every place from the top of the sidebar to its foot, which on the phone is from the left tab to the right one. */
+const ORDER = ["/", "/wind-down", "/track", ...TRACK_PLACES.map(({ root }) => root), "/brain", ...BRAIN_PLACES.flatMap(({ roots }) => roots), ...GROW_PLACES.map(({ href }) => href), "/settings"];
+
+/** Where a page is in that order, by the longest address it starts with. */
+export function placeOrder(pathname: string): number {
+  let found = 0;
+  ORDER.forEach((root, i) => {
+    if (root !== "/" && pathname.startsWith(root) && root.length > (found === 0 ? 0 : ORDER[found].length)) found = i;
+  });
+  return found;
+}
+
 /** Wrapped has the whole window, on desktop too: no sidebar either. */
 export const isAlone = (pathname: string): boolean => pathname.startsWith("/grow/wrapped");
 

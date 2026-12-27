@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, BookOpen, CalendarDays, HeartPulse, Minus, Pau
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
+import { CountUp } from "@/components/CountUp";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { DayBar } from "@/components/DayBar";
@@ -320,7 +321,7 @@ function CountCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: numbe
       <div className="flex items-center justify-between gap-2">
         <IconButton label={`Decrease by ${step}`} disabled={todayValue <= 0} onClick={() => onLog(Math.max(0, todayValue - step))} icon={<Minus aria-hidden strokeWidth={1.8} className="size-5" />} />
         <p className="mono min-w-0 text-center font-medium">
-          <span className={figure.length > 4 ? "text-[2.75rem] leading-tight" : "text-[4.25rem] leading-tight"}>{figure}</span>
+          <span className={figure.length > 4 ? "text-[2.75rem] leading-tight" : "text-[4.25rem] leading-tight"}><CountUp text={figure} /></span>
           <span className="ml-2 text-xl text-ink-2">of {total}</span>
         </p>
         <IconButton label={`Increase by ${step}`} onClick={() => onLog(todayValue + step)} icon={<Plus aria-hidden strokeWidth={1.8} className="size-5" />} />

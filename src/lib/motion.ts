@@ -25,3 +25,7 @@ export const EASE = {
 export function isDesktop(): boolean {
   return window.matchMedia("(min-width: 1024px)").matches;
 }
+
+/** How one page makes way for the next, when motion is full (shell/page-motion.ts). */
+export const PAGE_MOTIONS = ["depth", "glide"] as const;
+export type PageMotion = (typeof PAGE_MOTIONS)[number];

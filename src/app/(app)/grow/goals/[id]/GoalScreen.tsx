@@ -4,6 +4,7 @@ import { ArrowUpToLine, Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useRef, useState } from "react";
 import { Badge } from "@/components/Badge";
+import { CountUp } from "@/components/CountUp";
 import { Bars } from "@/components/Bars";
 import { Button } from "@/components/Button";
 import { AfterWrapUp } from "@/components/Calm";
@@ -128,7 +129,7 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
               <span className="relative shrink-0">
                 <span ref={halo} aria-hidden className="halo pointer-events-none absolute inset-0 rounded-full border-2 border-accent" />
                 <Ring node part={progress.part} label={`${name}, ${inWords}`} className="size-32 desk:size-36">
-                  <span className={`mono font-medium ${short.length > 5 ? "text-[1.0625rem]" : short.length > 4 ? "text-[1.375rem]" : "text-[1.75rem]"}`}>{short}</span>
+                  <span className={`mono font-medium ${short.length > 5 ? "text-[1.0625rem]" : short.length > 4 ? "text-[1.375rem]" : "text-[1.75rem]"}`}><CountUp text={short} /></span>
                 </Ring>
               </span>
               <div className="flex min-w-0 flex-col items-start gap-1.5">

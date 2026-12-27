@@ -3,6 +3,7 @@
 import { Plus, Target } from "lucide-react";
 import { startTransition, useState } from "react";
 import { Badge } from "@/components/Badge";
+import { CountUp } from "@/components/CountUp";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Chip } from "@/components/Chip";
@@ -56,7 +57,7 @@ export function ModuleScreen({ module: shown }: { module: GradeModule }) {
           <Card as="section" hero aria-label={label} className="flex flex-col gap-4 p-5 desk:p-7">
             <h2 className="eyebrow wrap-anywhere">{label}</h2>
             <div>
-              <p className="mono text-[3.25rem] font-medium leading-tight tracking-[-0.03em] desk:text-[3.75rem]">{figure}</p>
+              <p className="mono text-[3.25rem] font-medium leading-tight tracking-[-0.03em] desk:text-[3.75rem]"><CountUp text={figure} /></p>
               <p className="mt-1 text-sm text-ink-2">{words}</p>
             </div>
             {/* Earned in ink, what can still be earned in a dashed outline, and a mark at the target. */}

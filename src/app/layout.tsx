@@ -67,7 +67,7 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { theme, darkStyle, motion, accent, neutralResults } = await getAppearance();
+  const { theme, darkStyle, motion, pageMotion, accent, neutralResults } = await getAppearance();
   return (
     <html
       lang="en-GB"
@@ -75,6 +75,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       data-theme={theme}
       data-dark={darkStyle}
       data-motion={motion}
+      data-page-motion={pageMotion}
       data-results={neutralResults ? "neutral" : "colour"}
     >
       <body className="min-h-full">

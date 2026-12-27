@@ -56,6 +56,7 @@ import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS, PROFI
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
+import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { MEDIA_KINDS, MEDIA_STATUSES } from "@/lib/media";
@@ -116,6 +117,8 @@ export const settings = sqliteTable("settings", {
   weekStart: text("week_start", { enum: ["monday", "sunday"] }).notNull().default("monday"),
   /** How the Ideas shelf is sorted. */
   ideaSort: text("idea_sort", { enum: IDEA_SORTS }).notNull().default("newest"),
+  /** How one page makes way for the next. */
+  pageMotion: text("page_motion", { enum: PAGE_MOTIONS }).notNull().default("glide"),
   calendarToken: text("calendar_token"),
   /** What the calendar link has besides tasks and classes. */
   calendarBirthdays: integer("calendar_birthdays", { mode: "boolean" }).notNull().default(true),

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { CountUp } from "@/components/CountUp";
 import { Card } from "@/components/Card";
 import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { EmptyState } from "@/components/EmptyState";
@@ -185,7 +186,7 @@ function MonthHero({ goal, today, title }: { goal: GoalView; today: string; titl
         </span>
         {locked ? <span className="text-sm text-ink-2">{AFTER_WRAP_UP}</span> : <>
         <span className="block">
-          <span className="figure-xl block tracking-[-0.03em]">{goalFigure(progress.value, source)}</span>
+          <span className="figure-xl block tracking-[-0.03em]"><CountUp text={goalFigure(progress.value, source)} /></span>
           <span className="mt-1 block text-sm text-ink-2">of <span className="mono">{goalAmount(progress.target, source)}</span></span>
         </span>
         <GoalMeter goal={goal} />

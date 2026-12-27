@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { fieldPattern, inPlaceOf, readThreads, seedOf, threadPath, type Pattern, type Point } from "@/lib/field-pattern";
+import { duration, motionLevel } from "@/lib/motion";
 import { useOnPress } from "./press";
 
-type Point = [x: number, y: number];
 type Net = {
   id: string;
-  box: string;
+  width: number;
+  height: number;
   glow: number;
   threads: string;
   nodes: Point[];
@@ -18,7 +21,8 @@ type Net = {
 /** The first nodes breathe together, the rest half a breath later. */
 const PHONE: Net = {
   id: "phone",
-  box: "0 0 482 954",
+  width: 482,
+  height: 954,
   glow: 16,
   className: "desk:hidden",
   threads:
@@ -34,7 +38,8 @@ const PHONE: Net = {
 };
 const DESKTOP: Net = {
   id: "desktop",
-  box: "0 0 1440 1040",
+  width: 1440,
+  height: 1040,
   glow: 22,
   className: "max-desk:hidden",
   threads:
@@ -57,19 +62,90 @@ function moves([x, y]: Point, [levelX, levelY]: Point, [curveX, curveY]: Point) 
   return { "--level": `${levelX - x}px ${levelY - y}px`, "--curve": `${curveX - x}px ${curveY - y}px` } as CSSProperties;
 }
 
-function NetLayer({ id, box, glow, threads, nodes, sides, className }: Net) {
+/** Where the shots of the UI look the same every time: a seed kept here makes each page's pattern its own, but always that one. */
+const SEED_KEY = "field-seed";
+
+function nextSeed(pathname: string): number {
+  const fixed = localStorage.getItem(SEED_KEY);
+  return fixed === null ? Math.floor(Math.random() * 2 ** 32) : seedOf(`${fixed} ${pathname}`);
+}
+
+/** Slow at both ends, like --ease-calm. */
+const easeOut = (part: number) => 1 - (1 - part) ** 4;
+
+/**
+ * A new pattern on every page that is opened after the first. The dots glide from wherever they are, and the threads
+ * stay joined to them all the way: Safari can't animate a path by itself, so both are moved together, frame by frame.
+ * A page of one side of Trading keeps the pattern: its own lines and places take over (lifeos.css).
+ */
+function usePattern(ref: RefObject<SVGSVGElement | null>, { width, height, nodes, threads, sides }: Net) {
+  const pathname = usePathname();
+  const opened = useRef(pathname);
+  const now = useRef<Pattern | null>(null);
+  const frame = useRef(0);
+
+  useEffect(() => {
+    if (opened.current === pathname) return;
+    opened.current = pathname;
+    const svg = ref.current;
+    if (!svg || motionLevel() === "reduced" || document.querySelector("[data-side]")) return;
+    const from = (now.current ??= { nodes, threads: readThreads(threads, nodes) });
+    const to = inPlaceOf(from.nodes, fieldPattern(nextSeed(pathname ?? "/"), nodes.length, { width, height }));
+    const places = nodes.map((_, place) => [...svg.querySelectorAll<SVGElement>(`[data-dot="${place}"]`)]);
+    const [leaving, coming] = [svg.querySelector("[data-threads=old]")!, svg.querySelector("[data-threads=new]")!];
+    // How far each dot has to go on a side of Trading, from where it will be.
+    places.forEach((dots, place) => {
+      for (const dot of dots) for (const [name, value] of Object.entries(moves(to.nodes[place], sides.onLevels[place], sides.onCurves[place]))) dot.style.setProperty(name, String(value));
+    });
+
+    const start = from.nodes;
+    // Caught halfway, the threads that were coming are the ones that leave.
+    const left = from.threads;
+    let began: number | null = null;
+    // Not on screen, or the tab is in the background: it's there at once.
+    const length = getComputedStyle(svg).display === "none" || document.hidden ? 0 : duration("glide");
+    const step = (time: number) => {
+      began ??= time;
+      const part = length === 0 ? 1 : Math.min(1, (time - began) / length);
+      const eased = easeOut(part);
+      const at = start.map(([x, y], place): Point => [x + (to.nodes[place][0] - x) * eased, y + (to.nodes[place][1] - y) * eased]);
+      places.forEach((dots, place) => {
+        for (const dot of dots) {
+          const circle = dot instanceof SVGCircleElement ? dot : dot.firstElementChild!;
+          circle.setAttribute("cx", at[place][0].toFixed(1));
+          circle.setAttribute("cy", at[place][1].toFixed(1));
+        }
+      });
+      leaving.setAttribute("d", part === 1 ? "" : threadPath(at, left));
+      coming.setAttribute("d", threadPath(at, to.threads));
+      leaving.setAttribute("opacity", String(1 - eased));
+      coming.setAttribute("opacity", String(eased));
+      now.current = { nodes: at, threads: to.threads };
+      if (part < 1) frame.current = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(step);
+  }, [pathname, ref, width, height, nodes, threads, sides]);
+}
+
+function NetLayer(net: Net) {
+  const { id, width, height, glow, threads, nodes, sides, className } = net;
   const ref = useRef<SVGSVGElement>(null);
   useOnPress(ref);
+  usePattern(ref, net);
   const half = Math.ceil(nodes.length / 2);
   return (
-    <svg ref={ref} viewBox={box} preserveAspectRatio="xMidYMid slice" className={`field-net ${className}`}>
+    <svg ref={ref} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className={`field-net ${className}`}>
       <defs>
         <radialGradient id={`glow-${id}`}>
           <stop offset="0" stopColor="var(--glow)" className="field-stop" />
           <stop offset="1" stopColor="var(--glow)" stopOpacity="0" className="field-stop" />
         </radialGradient>
       </defs>
-      <path d={threads} fill="none" stroke="var(--edge)" strokeLinecap="round" className="field-thread field-calm" />
+      <g className="field-calm">
+        <path data-threads="old" fill="none" stroke="var(--edge)" strokeLinecap="round" className="field-thread" />
+        <path data-threads="new" d={threads} fill="none" stroke="var(--edge)" strokeLinecap="round" className="field-thread" />
+      </g>
       <g className="field-levels">
         <path d={sides.levels} fill="none" stroke="var(--edge)" className="field-thread" />
         <path d={sides.dotted} fill="none" stroke="var(--edge)" strokeDasharray="2 7" />
@@ -80,7 +156,7 @@ function NetLayer({ id, box, glow, threads, nodes, sides, className }: Net) {
           {group.map(([cx, cy], at) => {
             const place = i * half + at;
             return (
-              <g key={place} className="field-place" style={moves([cx, cy], sides.onLevels[place], sides.onCurves[place])}>
+              <g key={place} data-dot={place} className="field-place" style={moves([cx, cy], sides.onLevels[place], sides.onCurves[place])}>
                 <circle cx={cx} cy={cy} r={glow} fill={`url(#glow-${id})`} className="field-node" />
               </g>
             );
@@ -88,7 +164,7 @@ function NetLayer({ id, box, glow, threads, nodes, sides, className }: Net) {
         </g>
       ))}
       <g fill="var(--node)">
-        {nodes.map(([cx, cy], place) => <circle key={place} cx={cx} cy={cy} r={1.8} className="field-place" style={moves([cx, cy], sides.onLevels[place], sides.onCurves[place])} />)}
+        {nodes.map(([cx, cy], place) => <circle key={place} data-dot={place} cx={cx} cy={cy} r={1.8} className="field-place" style={moves([cx, cy], sides.onLevels[place], sides.onCurves[place])} />)}
       </g>
     </svg>
   );
@@ -104,7 +180,8 @@ const BLOBS = [
 
 /**
  * The neural field behind the glass. It stays put while the page scrolls, and rests while the tab is hidden.
- * On a page of one side of Trading (SideLook) the same nodes glide to that side's places, and its lines and colours take over.
+ * Every page that is opened has a new pattern, which the nodes glide to. On a page of one side of Trading (SideLook)
+ * they glide to that side's places, and its lines and colours take over.
  */
 export function NeuralField() {
   useEffect(() => {

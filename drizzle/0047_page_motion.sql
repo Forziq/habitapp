@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `page_motion` text DEFAULT 'glide' NOT NULL;

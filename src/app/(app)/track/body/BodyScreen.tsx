@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, HeartPulse } from "lucide-react";
 import { Bars } from "@/components/Bars";
+import { CountUp } from "@/components/CountUp";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
@@ -61,7 +62,7 @@ export function BodyScreen({ today, week, inUse, workoutHabits }: BodyViewData) 
             )}
           </div>
           <div>
-            <p className="figure-xl tracking-[-0.03em]">{summary.sleep === null ? "–" : formatSleep(summary.sleep)}</p>
+            <p className="figure-xl tracking-[-0.03em]"><CountUp text={summary.sleep === null ? "–" : formatSleep(summary.sleep)} /></p>
             <p className="mt-1 text-sm text-ink-2">{inWords(summary.sleep, before.summary.sleep, "of sleep a night", formatSleep, "No sleep sent for these nights")}</p>
           </div>
           <DayChart days={days} before={before.days} today={today} height={120} what="Sleep" of={(day) => day.sleepMinutes} write={formatSleep} short={shortSleep} />

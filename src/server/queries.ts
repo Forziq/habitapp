@@ -82,14 +82,14 @@ export async function getAppContext(): Promise<{ settings: Settings; today: stri
   return { settings: s, today: dayFor(new Date(), s.dayEndHour) };
 }
 
-export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion" | "accent"> & { /** Trading results in the text colour. */ neutralResults: boolean };
+export type Appearance = Pick<Settings, "theme" | "darkStyle" | "motion" | "pageMotion" | "accent"> & { /** Trading results in the text colour. */ neutralResults: boolean };
 
 /** Theme, motion and accent for <html>, so the first paint is right. Signed out, the app follows the device. */
 export const getAppearance = cache(async (): Promise<Appearance> => {
   const user = await getCurrentUser();
-  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full", accent: DEFAULT_ACCENT, neutralResults: DEFAULT_CALM_SETTINGS.tradingNeutralColours };
-  const { theme, darkStyle, motion, accent, tradingNeutralColours } = settingsFor(user.id);
-  return { theme, darkStyle, motion, accent, neutralResults: tradingNeutralColours };
+  if (!user) return { theme: "system", darkStyle: "graphite", motion: "full", pageMotion: "glide", accent: DEFAULT_ACCENT, neutralResults: DEFAULT_CALM_SETTINGS.tradingNeutralColours };
+  const { theme, darkStyle, motion, pageMotion, accent, tradingNeutralColours } = settingsFor(user.id);
+  return { theme, darkStyle, motion, pageMotion, accent, neutralResults: tradingNeutralColours };
 });
 
 /** What the bars need: the lists and counts in the desktop sidebar, and timetable changes to answer. */
