@@ -9,6 +9,7 @@ import { dayMonth, monthName } from "@/lib/dates";
 import { MEDIA_KIND_NAMES, mediaHref, type MediaKind } from "@/lib/media";
 import { personHref } from "@/lib/people";
 import { reviewHref } from "@/lib/reviews";
+import { periodName } from "@/lib/goals";
 import { tradeName } from "@/lib/trading";
 import { currentDay } from "./settings";
 import { tradingDay } from "./trading-shared";
@@ -76,7 +77,7 @@ const READERS: Record<RecordType, Reader> = {
       .orderBy(desc(goals.period), desc(goals.id))
       .limit(most(wanted))
       .all()
-      .map(({ id, name, period }) => ({ id, title: name, detail: `Goal · ${period.length === 4 ? period : monthName(period, currentDay())}`, href: `/grow/goals/${id}` })),
+      .map(({ id, name, period }) => ({ id, title: name, detail: `Goal · ${periodName(period, currentDay())}`, href: `/grow/goals/${id}` })),
   trade: (wanted) =>
     getDb()
       .select({ id: trades.id, instrument: trades.instrument, direction: trades.direction, source: trades.source, entryAt: trades.entryAt })

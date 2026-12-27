@@ -68,6 +68,21 @@ export function daysBetween(a: string, b: string): number {
   );
 }
 
+/** The same day a number of months later, or that month's last day when it's shorter. */
+export function addMonthsTo(date: string, count: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(year, month + count, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + count, Math.min(day, last))).toISOString().slice(0, 10);
+}
+
+/** Whole calendar months from one day to a later one, and the days left over. */
+export function monthsBetween(from: string, to: string): { months: number; days: number } {
+  const [[fromYear, fromMonth], [toYear, toMonth]] = [from, to].map((date) => date.split("-").map(Number));
+  let months = (toYear - fromYear) * 12 + toMonth - fromMonth;
+  if (addMonthsTo(from, months) > to) months--;
+  return { months, days: daysBetween(addMonthsTo(from, months), to) };
+}
+
 /** 0 = Monday … 6 = Sunday. */
 export function weekdayIndex(date: string): number {
   return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;

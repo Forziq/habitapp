@@ -1735,18 +1735,20 @@ export const goals = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     name: text("name").notNull(),
-    /** "2026" or "2026-12". */
+    /** "2026", "2026-12", or from one month to another: "2026-12/2029-06". */
     period: text("period").notNull(),
     /** What fills it. Something it names may be deleted later: then it no longer counts. */
     source: text("source", { mode: "json" }).$type<GoalSource>().notNull(),
     /** Counted things, or minor units of money. null: all of its tasks. */
     target: integer("target"),
-    /** The year's goal a month's goal is part of. */
+    /** The bigger goal it's part of: a year's or a long one. */
     yearGoalId: integer("year_goal_id").references((): AnySQLiteColumn => goals.id),
     /** When its time is over the next one is added, with the same source and target. That one repeats then, and this one stops. */
     repeats: integer("repeats", { mode: "boolean" }).notNull().default(false),
     /** When Egor first saw on the Money page that it was reached: the background answers once. */
     seenReachedAt: integer("seen_reached_at", { mode: "timestamp_ms" }),
+    /** For a goal made of its own steps: the day Egor said it was reached. The others work it out. */
+    reachedOn: text("reached_on"),
     /** The first of the current month's goals is the one on Today. */
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
@@ -1754,6 +1756,27 @@ export const goals = sqliteTable(
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("goals_period_idx").on(t.period)],
+);
+
+/** The steps of a long goal that isn't a number. The screens call them steps; GoalStep is something else. */
+export const goalMilestones = sqliteTable(
+  "goal_milestones",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    goalId: integer("goal_id")
+      .notNull()
+      .references(() => goals.id),
+    name: text("name").notNull(),
+    /** "2027-09": when he means to have done it. */
+    byMonth: text("by_month"),
+    /** The app day it was ticked. */
+    doneOn: text("done_on"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("goal_milestones_goal_idx").on(t.goalId)],
 );
 
 /** A weekly or monthly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
@@ -1898,6 +1921,7 @@ export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
+export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;
 export type MoneyList = typeof moneyLists.$inferSelect;
 export type MoneyShot = typeof moneyShots.$inferSelect;

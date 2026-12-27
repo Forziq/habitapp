@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bodySummary, type BodyDay } from "@/lib/body";
-import { goalAmount, goalEstimate, goalFigure, goalProgress, goalStanding, goalTime, isPeriod, nextPeriod, periodName, periodRange, weeksOf, type GoalSource, type GoalStep } from "@/lib/goals";
+import { addMonthsTo, monthsBetween } from "@/lib/day";
+import { fitsIn, goalAmount, goalEstimate, goalFigure, goalProgress, goalShort, goalStanding, goalTime, isGoalPeriod, isPeriod, nextPeriod, periodKind, periodName, periodRange, weeksOf, type GoalSource, type GoalStep } from "@/lib/goals";
 
 const HABITS: GoalSource = { type: "habits", habitIds: [1] };
 const PNL: GoalSource = { type: "pnl", currency: "USD", kind: "live" };
@@ -139,5 +140,60 @@ describe("profit", () => {
   });
   it("goes on to the next month or year", () => {
     expect(["2026-12", "2027-01", "2026"].map(nextPeriod)).toEqual(["2027-01", "2027-02", "2027"]);
+  });
+});
+
+describe("long periods", () => {
+  const LONG = "2026-12/2029-06";
+  it("are told apart from months and years", () => {
+    expect(["2026-12", "2026", LONG].map(periodKind)).toEqual(["month", "year", "long"]);
+    expect([LONG, "2027-03/2028-02", "2026-12/2027-10", "2026-12/2036-11", "2026-12/2036-12", "2026-12/", "2026/2028", "2026-12/2027-12/2028-12"].map(isGoalPeriod)).toEqual([true, true, false, true, false, false, false, false]);
+    // An address of a review or Wrapped takes no long one.
+    expect(isPeriod(LONG)).toBe(false);
+  });
+  it("have a range and a name", () => {
+    expect(periodRange(LONG)).toEqual({ from: "2026-12-01", to: "2029-06-30" });
+    expect(periodName("2027-03/2028-02", "2027-05-01")).toBe("March 2027 to February 2028");
+    expect(periodRange("2027-03/2028-02").to).toBe("2028-02-29");
+  });
+  it("hold shorter goals whose whole time is inside", () => {
+    expect([fitsIn("2027-01", LONG), fitsIn("2027", LONG), fitsIn("2026", LONG), fitsIn("2029", LONG), fitsIn("2026-11", LONG), fitsIn("2027-01/2028-01", LONG), fitsIn("2026-12", "2026"), fitsIn("2027-01", "2026")]).toEqual([true, true, false, false, false, false, true, false]);
+  });
+  it("have a bar a month up to two years, and one a calendar year above that", () => {
+    const bars = (period: string) => goalProgress({ source: SAVED, period, target: 100, steps: [step("2027-01-05", 40)], today: "2027-01-10" }).bars;
+    expect(bars("2027-01/2028-12")).toHaveLength(24);
+    expect(bars("2026-12/2028-12").map(({ from, to, value }) => [from, to, value])).toEqual([["2026-12-01", "2026-12-31", 0], ["2027-01-01", "2027-12-31", 40], ["2028-01-01", "2028-12-31", 0]]);
+  });
+  it("say how long is left in years, months or days", () => {
+    const time = (today: string, period = LONG) => goalTime(goalProgress({ source: SAVED, period, target: 100, steps: [], today }), period, today);
+    expect(time("2026-12-23")).toBe("2 years, 6 months left");
+    expect(time("2027-07-01")).toBe("2 years left");
+    expect(time("2029-01-15")).toBe("5 months left");
+    expect(time("2029-06-01")).toBe("30 days left");
+    expect(time("2029-06-30")).toBe("Last day");
+    expect(time("2026-06-01")).toBe("Starts in 6 months");
+    // Months' and years' goals read as before.
+    expect(time("2026-12-23", "2026-12")).toBe("9 days left");
+    expect(time("2026-01-01", "2026")).toBe("365 days left");
+  });
+  it("made of steps are only reached when he says so", () => {
+    const of = (done: number, all: number, reached: string | null = null) => {
+      const progress = goalProgress({ source: { type: "steps" }, period: LONG, target: all, steps: Array.from({ length: done }, () => step("2027-01-05")), today: "2027-02-01", reached });
+      return [goalStanding(progress, { type: "steps" }), goalShort(progress, { type: "steps" }), progress.state, progress.pace];
+    };
+    expect(of(0, 0)).toEqual(["No steps yet", "–", "open", null]);
+    expect(of(3, 7)).toEqual(["4 steps to go", "3/7", "open", null]);
+    expect(of(2, 2)).toEqual(["All steps done", "2/2", "open", null]);
+    expect(of(2, 2, "2027-01-20")).toEqual(["Reached", "2/2", "done", null]);
+  });
+});
+
+describe("months between two days", () => {
+  it("counts whole ones, and takes the last day of a shorter month", () => {
+    expect(monthsBetween("2027-01-31", "2027-02-28")).toEqual({ months: 1, days: 0 });
+    expect(monthsBetween("2027-01-15", "2027-03-14")).toEqual({ months: 1, days: 27 });
+    expect(monthsBetween("2028-02-29", "2029-02-28")).toEqual({ months: 12, days: 0 });
+    expect(monthsBetween("2027-05-05", "2027-05-05")).toEqual({ months: 0, days: 0 });
+    expect(addMonthsTo("2026-12-31", 2)).toBe("2027-02-28");
   });
 });

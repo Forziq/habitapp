@@ -1,13 +1,13 @@
-// Goals (§11): what is aimed for in a year or a month. Progress is read from what is logged anyway, never typed in.
-import { and, asc, eq, isNull, min, max } from "drizzle-orm";
+// Goals (§11): what is aimed for in a month, a year or longer. Progress is read from what is logged anyway, never typed in.
+import { and, asc, eq, inArray, isNull, min, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { goals, type Goal } from "@/db/schema";
+import { goalMilestones, goals, type Goal, type GoalMilestone } from "@/db/schema";
 import { dayMonth } from "@/lib/dates";
 import { addDays, appDayRange, dayFor, dublinInstant, startOfWeek } from "@/lib/day";
-import { canRepeat, currentPeriod, DEFAULT_WORKOUTS_A_WEEK, goalCurrency, goalFigure, goalProgress, isMonthPeriod, isPeriod, nextPeriod, periodRange, weeksOf, type GoalProgress, type GoalSource, type GoalSourceType, type GoalStep } from "@/lib/goals";
+import { canRepeat, currentPeriod, DEFAULT_WORKOUTS_A_WEEK, fitsIn, followsLock, goalCurrency, goalFigure, goalHref, goalProgress, isGoalPeriod, nextPeriod, periodKind, periodRange, weeksOf, type GoalProgress, type GoalSource, type GoalSourceType, type GoalStep } from "@/lib/goals";
 import { isDone } from "@/lib/habits";
-import { CURRENCIES, HOME_CURRENCY } from "@/lib/money";
+import { CURRENCIES, HOME_CURRENCY, isMonth } from "@/lib/money";
 import { CURRENCY_RE, journalPath, KIND_LABELS, minorPerUnit, parseDecimal, SIDE_LABELS, SOL_CURRENCY, TRADING_MODES, TRADING_SIDES } from "@/lib/trading";
 import { workoutDays } from "./body";
 import { invalid, notFound, parseInput } from "./errors";
@@ -17,7 +17,7 @@ import { entriesBetween, moneyListItems, moneyListNamed, profitBetween, requireM
 import { currentDay, currentDayEndHour, currentTradingMode, currentWeekStart } from "./settings";
 import { completionTimes, finishedTasks, listTasks, tasksByIds, type TaskItem } from "./tasks";
 import { closedTrades, tradingCurrencies } from "./trading";
-import { defined, id } from "./validation";
+import { defined, id, idList } from "./validation";
 
 // Input --------------------------------------------------------------------------------------
 
@@ -34,6 +34,7 @@ const sourceInput = z
     z.strictObject({ type: z.literal("pnl"), currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a currency such as USD."), kind: tradesKind }).describe("The trading result after fees in one currency. SOL is the Solana side."),
     z.strictObject({ type: z.literal("saved"), list: z.union([id, z.string().trim().min(1).max(60)]).describe("A money list's name, see money_summary."), currency: z.enum(CURRENCIES).default(HOME_CURRENCY) }).describe("What came into a money list less what was spent from it."),
     z.strictObject({ type: z.literal("profit"), list: z.union([id, z.string().trim().min(1).max(60)]).nullable().default(null).describe("Only this money list, by name. null: everything that counts as profit."), currency: z.enum(CURRENCIES).default(HOME_CURRENCY) }).describe("Profit from reselling and trading with real money: the money entries that count, see money_summary. Everyday spending and pocket money aren't in it."),
+    z.strictObject({ type: z.literal("steps") }).describe("Its own steps, for a long goal that isn't a number, like moving abroad. It has no target: add steps with add_goal_step. Smaller goals that are part of it count too."),
     z.strictObject({ type: z.literal("workout_weeks"), perWeek: z.number().int().min(1).max(7).default(DEFAULT_WORKOUTS_A_WEEK).describe("Workouts that make a week count.") }).describe("Counts weeks with enough workout days."),
   ])
   .describe("What fills the goal. Egor never types progress in.");
@@ -41,15 +42,15 @@ export type GoalSourceInput = z.input<typeof sourceInput>;
 
 const goalShape = {
   name: z.string().trim().min(1, "Give the goal a name.").max(80),
-  period: z.string().refine(isPeriod, "Use a year (2027) or a month (2027-01).").describe("A year (\"2027\") or a month (\"2027-01\")."),
+  period: z.string().refine(isGoalPeriod, "Use a month (2027-01), a year (2027), or a first and a last month 12 months to 10 years apart (2026-12/2029-06).").describe("A month (\"2027-01\"), a year (\"2027\"), or longer: its first and last month, both included (\"2026-12/2029-06\"), 12 months at least and 10 years at most."),
   source: sourceInput,
   target: z.union([z.string().max(30), z.number()]).nullable().optional().describe("How many, or how much money in whole units (\"1000\"). Leave it out for tasks."),
   repeats: z.boolean().optional().describe("Add the next month's or year's goal by itself when this one is over, with the same name, source and target. Not for tasks."),
-  yearGoalId: id.nullable().optional().describe("For a month's goal: the goal of the same year it's part of."),
+  yearGoalId: id.nullable().optional().describe("The bigger goal it's part of: a year's or a long one for a month's goal, a long one for a year's. All of its time has to be inside it."),
 };
 export const goalInput = z.strictObject(goalShape);
 export type GoalInput = z.input<typeof goalInput>;
-export const goalPatch = goalInput.partial();
+export const goalPatch = goalInput.partial().extend({ reached: z.boolean().optional().describe("Only for a goal made of its own steps, which is never done by itself: true once Egor says it's reached.") });
 export type GoalPatch = z.input<typeof goalPatch>;
 
 /** Checks that what a source names is there. */
@@ -83,13 +84,14 @@ function checkedSource(source: z.output<typeof sourceInput>): GoalSource {
       return { type: "profit", listId: list?.id ?? null, currency: source.currency };
     }
     case "workout_weeks":
+    case "steps":
       return source;
   }
 }
 
 /** The target as it's stored. */
 function checkedTarget(asked: string | number | null | undefined, source: GoalSource, period: string): number | null {
-  if (source.type === "tasks") return null;
+  if (source.type === "tasks" || source.type === "steps") return null;
   const decimal = parseDecimal(asked ?? null);
   if (decimal === null) throw invalid("Say how much you're aiming for.");
   const currency = goalCurrency(source);
@@ -105,13 +107,10 @@ function checkWeeks(target: number, period: string): void {
   if (target > weeks) throw invalid(`There are only ${weeks} weeks in it.`);
 }
 
-/** Whether a goal of one period can be part of a goal of another. */
-const isPartOf = (period: string, parent: string): boolean => isMonthPeriod(period) && !isMonthPeriod(parent) && period.startsWith(parent);
-
-function checkYearGoal(yearGoalId: number | null, period: string, own?: number): void {
+function checkParent(yearGoalId: number | null, period: string, own?: number): void {
   if (yearGoalId === null) return;
-  const year = requireGoal(yearGoalId);
-  if (yearGoalId === own || !isPartOf(period, year.period)) throw invalid("A month's goal can only be part of a goal for its own year.");
+  const parent = requireGoal(yearGoalId);
+  if (yearGoalId === own || !fitsIn(period, parent.period)) throw invalid("A goal can only be part of a longer one that all of its time is in.");
 }
 
 function requireGoal(goalId: number): Goal {
@@ -129,16 +128,22 @@ export function createGoal(input: GoalInput): GoalView {
   requireNotOver(period);
   const source = checkedSource(asked.source);
   const target = checkedTarget(asked.target, source, period);
-  checkYearGoal(yearGoalId, period);
-  if (repeats) requireRepeatable(source);
+  checkParent(yearGoalId, period);
+  checkLong(source, period);
+  if (repeats) requireRepeatable(source, period);
   const db = getDb();
   const last = db.select({ value: max(goals.sortOrder) }).from(goals).get()?.value ?? 0;
   const { id: goalId } = db.insert(goals).values({ name, period, source, target, yearGoalId, repeats, sortOrder: last + 1, updatedAt: new Date() }).returning({ id: goals.id }).get();
   return goalView(requireGoal(goalId));
 }
 
-function requireRepeatable(source: GoalSource): void {
+function requireRepeatable(source: GoalSource, period: string): void {
+  if (periodKind(period) === "long") throw invalid("Only a month's or a year's goal can repeat.");
   if (!canRepeat(source)) throw invalid("Tasks are done once, so this goal can't repeat.");
+}
+
+function checkLong(source: GoalSource, period: string): void {
+  if (source.type === "steps" && periodKind(period) !== "long") throw invalid("Only a goal of a year or longer with a first and a last month can be made of its own steps.");
 }
 
 function requireNotOver(period: string): void {
@@ -158,13 +163,20 @@ export function updateGoal(goalId: number, input: GoalPatch): GoalView {
   if (patch.target !== undefined) target = checkedTarget(patch.target, source, period);
   else if (counts(source) !== counts(before.source)) target = checkedTarget(undefined, source, period);
   else if (source.type === "workout_weeks") checkWeeks(target!, period);
-  const repeats = patch.repeats ?? (before.repeats && canRepeat(source));
-  if (patch.repeats) requireRepeatable(source);
-  // A new period leaves the old year's goal behind.
-  const yearGoalId = patch.yearGoalId !== undefined ? patch.yearGoalId : period === before.period ? before.yearGoalId : null;
-  if (yearGoalId !== before.yearGoalId) checkYearGoal(yearGoalId, period, goalId);
-  if (period !== before.period && !isMonthPeriod(before.period)) getDb().update(goals).set({ yearGoalId: null }).where(eq(goals.yearGoalId, goalId)).run();
-  getDb().update(goals).set({ ...defined({ name: patch.name }), period, source, target, yearGoalId, repeats, updatedAt: new Date() }).where(eq(goals.id, goalId)).run();
+  const repeats = patch.repeats ?? (before.repeats && canRepeat(source) && periodKind(period) !== "long");
+  if (patch.repeats) requireRepeatable(source, period);
+  checkLong(source, period);
+  // With a new period it stays part of its bigger goal while it fits, and so do the goals that are part of it.
+  const parent = before.yearGoalId === null ? undefined : goalRows().find((one) => one.id === before.yearGoalId);
+  const yearGoalId = patch.yearGoalId !== undefined ? patch.yearGoalId : period === before.period ? before.yearGoalId : parent && fitsIn(period, parent.period) ? parent.id : null;
+  if (yearGoalId !== before.yearGoalId || period !== before.period) checkParent(yearGoalId, period, goalId);
+  if (period !== before.period) {
+    const left = goalRows().filter((one) => one.yearGoalId === goalId && !fitsIn(one.period, period)).map((one) => one.id);
+    if (left.length > 0) getDb().update(goals).set({ yearGoalId: null }).where(inArray(goals.id, left)).run();
+  }
+  if (patch.reached !== undefined && source.type !== "steps") throw invalid("Only a goal made of its own steps is marked as reached. The others work it out.");
+  const reachedOn = source.type !== "steps" ? null : patch.reached === undefined ? before.reachedOn : patch.reached ? (before.reachedOn ?? currentDay()) : null;
+  getDb().update(goals).set({ ...defined({ name: patch.name }), period, source, target, yearGoalId, repeats, reachedOn, updatedAt: new Date() }).where(eq(goals.id, goalId)).run();
   return goalView(requireGoal(goalId));
 }
 
@@ -210,7 +222,7 @@ export function renewGoals(today = currentDay()): number {
             source,
             // A shorter month has fewer weeks to count.
             target: source.type === "workout_weeks" && target !== null ? Math.min(target, weeksOf(period, currentWeekStart()).length) : target,
-            yearGoalId: parent && isPartOf(period, parent.period) ? parent.id : null,
+            yearGoalId: parent && fitsIn(period, parent.period) ? parent.id : null,
             sortOrder,
             repeats: true,
             // It has been running since its first day, also when the server was off then.
@@ -232,10 +244,73 @@ export function markReachedSeen(goalId: number): void {
   getDb().update(goals).set({ seenReachedAt: new Date() }).where(and(eq(goals.id, goalId), isNull(goals.seenReachedAt))).run();
 }
 
+// Steps --------------------------------------------------------------------------------------
+
+const milestoneShape = {
+  name: z.string().trim().min(1, "Give the step a name.").max(120),
+  byMonth: z.string().refine(isMonth, "Use a month like 2027-09.").nullable().optional().describe("The month he means to have done it by (\"2027-09\"). null: none."),
+};
+export const milestoneInput = z.strictObject(milestoneShape);
+export type MilestoneInput = z.input<typeof milestoneInput>;
+export const milestonePatch = milestoneInput.partial().extend({ done: z.boolean().optional() });
+export type MilestonePatch = z.input<typeof milestonePatch>;
+
+function milestoneRows(goalId: number): GoalMilestone[] {
+  return getDb().select().from(goalMilestones).where(and(eq(goalMilestones.goalId, goalId), isNull(goalMilestones.deletedAt))).orderBy(asc(goalMilestones.sortOrder), asc(goalMilestones.id)).all();
+}
+
+function requireMilestone(milestoneId: number): GoalMilestone {
+  const row = getDb().select().from(goalMilestones).where(and(eq(goalMilestones.id, milestoneId), isNull(goalMilestones.deletedAt))).get();
+  if (!row) throw notFound("Unknown step.");
+  requireGoal(row.goalId);
+  return row;
+}
+
+export const goalOfMilestone = (milestoneId: number): number => requireMilestone(milestoneId).goalId;
+
+/** Adds a step at the end. */
+export function addMilestone(goalId: number, input: MilestoneInput): MilestoneView {
+  if (requireGoal(goalId).source.type !== "steps") throw invalid("Only a goal that fills itself from its own steps has them.");
+  const values = parseInput(milestoneInput, input);
+  const last = getDb().select({ value: max(goalMilestones.sortOrder) }).from(goalMilestones).where(eq(goalMilestones.goalId, goalId)).get()?.value ?? 0;
+  return milestoneView(getDb().insert(goalMilestones).values({ goalId, ...values, sortOrder: last + 1, updatedAt: new Date() }).returning().get());
+}
+
+/** Fields that are left out stay as they are. */
+export function updateMilestone(milestoneId: number, input: MilestonePatch): MilestoneView {
+  const before = requireMilestone(milestoneId);
+  const { done, ...patch } = parseInput(milestonePatch, input);
+  const doneOn = done === undefined ? before.doneOn : done ? (before.doneOn ?? currentDay()) : null;
+  return milestoneView(getDb().update(goalMilestones).set({ ...defined(patch), doneOn, updatedAt: new Date() }).where(eq(goalMilestones.id, milestoneId)).returning().get());
+}
+
+export function deleteMilestone(milestoneId: number): void {
+  requireMilestone(milestoneId);
+  getDb().update(goalMilestones).set({ deletedAt: new Date() }).where(eq(goalMilestones.id, milestoneId)).run();
+}
+
+export function restoreMilestone(milestoneId: number): void {
+  const changed = getDb().update(goalMilestones).set({ deletedAt: null }).where(eq(goalMilestones.id, milestoneId)).run();
+  if (changed.changes === 0) throw notFound("Unknown step.");
+}
+
+export function reorderMilestones(goalId: number, ids: number[]): void {
+  requireGoal(goalId);
+  const order = parseInput(idList, ids);
+  getDb().transaction((tx) => {
+    order.forEach((milestoneId, index) => tx.update(goalMilestones).set({ sortOrder: index + 1 }).where(and(eq(goalMilestones.id, milestoneId), eq(goalMilestones.goalId, goalId))).run());
+  });
+}
+
 // Reading ------------------------------------------------------------------------------------
 
 /** Something that fills a goal, and where to find it. */
 export type GoalFeed = { label: string; href: string; figure: string | null; /** Tasks only. */ done?: boolean };
+
+/** A step of a long goal. late: its month has gone by. */
+export type MilestoneView = { id: number; name: string; byMonth: string | null; doneOn: string | null; late: boolean };
+
+const milestoneView = ({ id: milestoneId, name, byMonth, doneOn }: GoalMilestone): MilestoneView => ({ id: milestoneId, name, byMonth, doneOn, late: doneOn === null && byMonth !== null && byMonth < currentDay().slice(0, 7) });
 
 export type GoalView = {
   id: number;
@@ -246,11 +321,15 @@ export type GoalView = {
   /** The next one is added by itself when this one is over. */
   repeats: boolean;
   progress: GoalProgress;
+  /** How far it is would give a hidden trading result away: it, or a goal among its steps, is filled from one. */
+  withResults: boolean;
+  /** For a goal made of its own steps: the first that is still open. */
+  nextStep: MilestoneView | null;
   /** "Reading", "4 tasks", "College list". null: everything that filled it has been deleted. */
   filledBy: string | null;
 };
 
-type Facts = { filledBy: string | null; steps: GoalStep[]; feeds: GoalFeed[]; /** For a goal without its own target. */ all?: number; nextTask?: TaskItem | null };
+type Facts = { filledBy: string | null; steps: GoalStep[]; feeds: GoalFeed[]; /** For a goal without its own target. */ all?: number; nextTask?: TaskItem | null; milestones?: MilestoneView[]; withResults?: boolean };
 
 /** Reads the habits once, however many goals look at them. */
 function reader() {
@@ -262,7 +341,7 @@ const times = (count: number, one: string, many = `${one}s`) => `${count} ${coun
 const named = (names: string[]) => (names.length === 0 ? null : names.length <= 2 ? names.join(" and ") : `${names[0]} and ${names.length - 1} more`);
 
 /** Everything a source has logged in the period, up to today. */
-function factsOf(source: GoalSource, period: string, read: ReturnType<typeof reader>): Facts {
+function factsOf({ id: goalId, source, period }: Pick<Goal, "id" | "source" | "period">, read: ReturnType<typeof reader>): Facts {
   const { from, to } = periodRange(period);
   const today = currentDay();
   const until = to < today ? to : today;
@@ -270,6 +349,21 @@ function factsOf(source: GoalSource, period: string, read: ReturnType<typeof rea
   const listHref = (listId: number) => `/tasks/${listLists().find((list) => list.id === listId)?.isInbox ? "inbox" : listId}`;
 
   switch (source.type) {
+    case "steps": {
+      const milestones = milestoneRows(goalId).map(milestoneView);
+      const parts = goalRows().filter((one) => one.yearGoalId === goalId).map((one) => goalView(one, read));
+      return {
+        filledBy: "its own steps",
+        steps: [
+          ...milestones.flatMap(({ name, doneOn }) => (doneOn ? [{ date: doneOn, amount: 1, label: name }] : [])),
+          ...parts.flatMap(({ id: partId, name, progress }) => (progress.state === "done" ? [{ date: progress.reachedOn ?? today, amount: 1, label: name, href: goalHref(partId) }] : [])),
+        ],
+        feeds: [],
+        all: milestones.length + parts.length,
+        milestones,
+        withResults: parts.some((one) => one.withResults),
+      };
+    }
     case "habits": {
       const found = read.habits().filter(({ row }) => source.habitIds.includes(row.id));
       const done = found.map(({ row, logs }) => ({ row, days: [...logs].filter(([date, value]) => from <= date && date <= until && isDone(row, value)).map(([date]) => date) }));
@@ -351,12 +445,12 @@ function factsOf(source: GoalSource, period: string, read: ReturnType<typeof rea
 }
 
 function viewOf(row: Goal, facts: Facts): GoalView {
-  const { id: goalId, name, period, source, yearGoalId, repeats } = row;
-  const progress = goalProgress({ source, period, target: row.target ?? facts.all ?? 0, steps: facts.steps, today: currentDay(), added: dayFor(row.createdAt, currentDayEndHour()), weekStart: currentWeekStart() });
-  return { id: goalId, name, period, source, yearGoalId, repeats, progress, filledBy: facts.filledBy };
+  const { id: goalId, name, period, source, yearGoalId, repeats, reachedOn } = row;
+  const progress = goalProgress({ reached: reachedOn, source, period, target: row.target ?? facts.all ?? 0, steps: facts.steps, today: currentDay(), added: dayFor(row.createdAt, currentDayEndHour()), weekStart: currentWeekStart() });
+  return { id: goalId, name, period, source, yearGoalId, repeats, progress, filledBy: facts.filledBy, withResults: followsLock(source) || (facts.withResults ?? false), nextStep: facts.milestones?.find((one) => one.doneOn === null) ?? null };
 }
 
-const goalView = (row: Goal, read = reader()): GoalView => viewOf(row, factsOf(row.source, row.period, read));
+const goalView = (row: Goal, read = reader()): GoalView => viewOf(row, factsOf(row, read));
 
 function goalRows(period?: string): Goal[] {
   return getDb()
@@ -382,17 +476,19 @@ export type GoalDetail = GoalView & {
   yearGoal: { id: number; name: string } | null;
   /** The same goal for a later time, once there is one. */
   followedBy: { id: number; period: string } | null;
-  /** For a year's goal: the months' goals that are part of it, the earliest first. */
+  /** In Egor's order. Only a goal made of its own steps has them. */
+  milestones: MilestoneView[];
+  /** The smaller goals that are part of it, the earliest first. */
   monthGoals: GoalView[];
 };
 
 export function getGoal(goalId: number): GoalDetail {
   const row = requireGoal(goalId);
   const read = reader();
-  const facts = factsOf(row.source, row.period, read);
+  const facts = factsOf(row, read);
   const all = goalRows();
   const year = all.find((one) => one.id === row.yearGoalId);
-  const follower = all.filter((one) => one.name === row.name && isMonthPeriod(one.period) === isMonthPeriod(row.period) && one.period > row.period).sort((a, b) => a.period.localeCompare(b.period))[0];
+  const follower = all.filter((one) => one.name === row.name && periodKind(row.period) !== "long" && periodKind(one.period) === periodKind(row.period) && one.period > row.period).sort((a, b) => a.period.localeCompare(b.period))[0];
   const view = viewOf(row, facts);
   const next = view.progress.state === "missed" ? null : facts.nextTask;
   return {
@@ -401,10 +497,20 @@ export function getGoal(goalId: number): GoalDetail {
     steps: facts.steps.map((step, index) => ({ step, index })).sort((a, b) => b.step.date.localeCompare(a.step.date) || b.index - a.index).map(({ step }) => step),
     nextTask: next ? { id: next.id, title: next.title, dueDate: next.dueDate } : null,
     yearGoal: year ? { id: year.id, name: year.name } : null,
+    milestones: facts.milestones ?? [],
     followedBy: follower ? { id: follower.id, period: follower.period } : null,
-    monthGoals: all.filter((one) => one.yearGoalId === goalId).sort((a, b) => a.period.localeCompare(b.period)).map((one) => goalView(one, read)),
+    monthGoals: all.filter((one) => one.yearGoalId === goalId).sort((a, b) => periodRange(a.period).from.localeCompare(periodRange(b.period).from) || a.period.length - b.period.length).map((one) => goalView(one, read)),
   };
 }
+
+/** Goals that have something to do with a year: its own, its months' and the long ones that run in it. */
+export function goalsOfYear(year: string): GoalView[] {
+  const { from, to } = periodRange(year);
+  return listGoals().filter(({ period }) => periodRange(period).from <= to && periodRange(period).to >= from);
+}
+
+/** Long goals running on a day. */
+export const longGoalsOn = (date: string): GoalView[] => listGoals().filter(({ period }) => periodKind(period) === "long" && periodRange(period).from <= date && date <= periodRange(period).to);
 
 /** The month's goal on Today: the first that is still open, else the first. null: there is none. */
 export function goalOfTheMonth(today = currentDay()): GoalView | null {

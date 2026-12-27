@@ -775,3 +775,17 @@ describe("0042_profit_goals", () => {
     expect(db.prepare("SELECT repeats, seen_reached_at FROM goals").get()).toEqual({ repeats: 0, seen_reached_at: null });
   });
 });
+
+describe("0043_long_goals", () => {
+  it("leaves the goals there are as they were", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0043").forEach((file) => apply(db, file));
+    const insert = db.prepare("INSERT INTO goals (name, period, source, target, year_goal_id, updated_at) VALUES (?, ?, ?, ?, ?, 1)");
+    insert.run("Read", "2026", '{"type":"habits","habitIds":[1]}', 200, null);
+    insert.run("Read", "2026-12", '{"type":"habits","habitIds":[1]}', 25, 1);
+    const before = db.prepare("SELECT * FROM goals").all() as object[];
+    apply(db, files.find((file) => file.startsWith("0043"))!);
+    expect(db.prepare("SELECT * FROM goals").all()).toEqual(before.map((row) => ({ ...row, reached_on: null })));
+  });
+});

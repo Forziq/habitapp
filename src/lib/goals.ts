@@ -1,6 +1,6 @@
 // Goals (§11): a target for a year or a month, filled from what is logged anyway.
 import { monthName } from "./dates";
-import { addDays, daysBetween, startOfWeek, type WeekStart } from "./day";
+import { addDays, daysBetween, monthsBetween, startOfWeek, type WeekStart } from "./day";
 import { addMonths, isMonth, monthRange, type Currency } from "./money";
 import { shortMoney } from "./prop-firm";
 import { formatPnl, formatSol, minorPerUnit, SOL_CURRENCY, type TradingMode, type TradingSide } from "./trading";
@@ -18,9 +18,11 @@ export type GoalSource =
   | { type: "saved"; listId: number; currency: Currency }
   /** What reselling and trading made with real money: the money entries that count as profit. listId null: of every list. */
   | { type: "profit"; listId: number | null; currency: Currency }
-  | { type: "workout_weeks"; perWeek: number };
+  | { type: "workout_weeks"; perWeek: number }
+  /** Milestones Egor ticks and the smaller goals that are part of it. Only for a long goal. */
+  | { type: "steps" };
 export type GoalSourceType = GoalSource["type"];
-export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "pnl", "profit", "saved", "workout_weeks"] as const satisfies readonly GoalSourceType[];
+export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "pnl", "profit", "saved", "workout_weeks", "steps"] as const satisfies readonly GoalSourceType[];
 
 export const SOURCE_NAMES: Record<GoalSourceType, string> = {
   habits: "Habits",
@@ -31,6 +33,7 @@ export const SOURCE_NAMES: Record<GoalSourceType, string> = {
   profit: "Profit",
   saved: "Money saved",
   workout_weeks: "Workout weeks",
+  steps: "Its own steps",
 };
 
 export const DEFAULT_WORKOUTS_A_WEEK = 3;
@@ -65,20 +68,62 @@ export function isPeriod(value: string): boolean {
   return /^2\d{3}$/.test(value) || isMonth(value);
 }
 
-export const isMonthPeriod = (period: string): boolean => period.length === 7;
+export type PeriodKind = "month" | "year" | "long";
+
+/** A long one has its first and last month: "2026-12/2029-06". */
+export const periodKind = (period: string): PeriodKind => (period.includes("/") ? "long" : period.length === 4 ? "year" : "month");
+export const isMonthPeriod = (period: string): boolean => periodKind(period) === "month";
+
+export const LONG_MONTHS = { least: 12, most: 120 } as const;
+
+/** Both ends of a long period, and how many months it has. */
+export function longParts(period: string): { first: string; last: string; months: number } {
+  const [first, last] = period.split("/");
+  const at = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5));
+  return { first, last, months: at(last) - at(first) + 1 };
+}
+export const longPeriod = (first: string, last: string): string => `${first}/${last}`;
+
+/** Any time a goal can be for: a month, a year, or from one month to another. */
+export function isGoalPeriod(value: string): boolean {
+  if (isPeriod(value)) return true;
+  const [first, last, ...rest] = value.split("/");
+  if (rest.length > 0 || !isMonth(first) || !isMonth(last)) return false;
+  const { months } = longParts(value);
+  return months >= LONG_MONTHS.least && months <= LONG_MONTHS.most;
+}
+
+const RANK: Record<PeriodKind, number> = { month: 0, year: 1, long: 2 };
+
+/** Whether a goal for one time can be part of a goal for another: a longer one that all of it is in. */
+export function fitsIn(period: string, parent: string): boolean {
+  const [own, whole] = [periodRange(period), periodRange(parent)];
+  return RANK[periodKind(period)] < RANK[periodKind(parent)] && whole.from <= own.from && own.to <= whole.to;
+}
 
 export function periodRange(period: string): { from: string; to: string } {
+  if (periodKind(period) === "long") {
+    const { first, last } = longParts(period);
+    return { from: monthRange(first).from, to: monthRange(last).to };
+  }
   return isMonthPeriod(period) ? monthRange(period) : { from: `${period}-01-01`, to: `${period}-12-31` };
 }
 
-/** "December", "December 2025" or "2026". */
+/** "June 2029" */
+const monthAndYear = (month: string) => `${monthName(month, month)} ${month.slice(0, 4)}`;
+
+/** "December", "December 2025", "2026" or "December 2026 to June 2029". */
 export function periodName(period: string, today: string): string {
+  if (periodKind(period) === "long") {
+    const { first, last } = longParts(period);
+    return `${monthAndYear(first)} to ${monthAndYear(last)}`;
+  }
   return isMonthPeriod(period) ? monthName(period, today) : period;
 }
 
-/** The current month for a month's goal, the current year for a year's. */
+/** The current month for a month's goal, the current year for a year's. A long one stays as it is. */
 export function currentPeriod(period: string, today: string): string {
-  return today.slice(0, period.length);
+  return periodKind(period) === "long" ? period : today.slice(0, period.length);
 }
 
 /** The weeks of a period by their first days. A week belongs to the period most of its days are in. */
@@ -117,19 +162,21 @@ export type GoalProgress = {
   daysLeft: number;
   /** The day the target was reached for good. */
   reachedOn: string | null;
-  /** Months of a year, weeks of a month. */
+  /** Months of a year, weeks of a month. Of a long goal months, or years when there would be too many. */
   bars: GoalBar[];
 };
 
 /** A trading result has none: chasing one would mean trading more to catch up. */
-const hasPace = (source: GoalSource): boolean => source.type !== "pnl";
+const hasPace = (source: GoalSource): boolean => source.type !== "pnl" && source.type !== "steps";
 
-type ProgressInput = { source: GoalSource; period: string; target: number; steps: GoalStep[]; today: string; /** The day it was added. */ added?: string; weekStart?: WeekStart };
+type ProgressInput = { source: GoalSource; period: string; target: number; steps: GoalStep[]; today: string; /** The day it was added. */ added?: string; /** For its own steps: the day Egor said it was reached. */ reached?: string | null; weekStart?: WeekStart };
 
-export function goalProgress({ source, period, target, steps, today, added, weekStart = "monday" }: ProgressInput): GoalProgress {
+export function goalProgress({ source, period, target, steps, today, added, reached: said = null, weekStart = "monday" }: ProgressInput): GoalProgress {
   const { from, to } = periodRange(period);
   const value = steps.reduce((sum, step) => sum + step.amount, 0);
-  const reached = target > 0 && value >= target;
+  // Its own steps are never all there is, so they don't finish a goal by themselves.
+  const own = source.type === "steps";
+  const reached = own ? said !== null : target > 0 && value >= target;
   const state: GoalState = reached ? "done" : today < from ? "ahead" : today > to ? "missed" : "open";
   // A goal added halfway isn't late for what came before it.
   const day = added !== undefined && from < added && added <= to ? added : from;
@@ -150,7 +197,7 @@ export function goalProgress({ source, period, target, steps, today, added, week
     start,
     behind: Math.max(0, short),
     daysLeft: today > to ? 0 : daysBetween(today, to) + 1,
-    reachedOn: reached ? reachedOn(steps, target) : null,
+    reachedOn: own ? said : reached ? reachedOn(steps, target) : null,
     bars: barsOf(period, steps, today, weekStart),
   };
 }
@@ -167,6 +214,9 @@ function reachedOn(steps: GoalStep[], target: number): string | null {
   return day;
 }
 
+/** Up to here a long goal has a bar for each month. */
+const MONTH_BARS = 24;
+
 function barsOf(period: string, steps: GoalStep[], today: string, weekStart: WeekStart): GoalBar[] {
   const { from: first, to: last } = periodRange(period);
   const ranges: { from: string; to: string }[] = [];
@@ -177,8 +227,13 @@ function barsOf(period: string, steps: GoalStep[], today: string, weekStart: Wee
       ranges.push({ from, to: end < last ? end : last });
       from = addDays(end, 1);
     }
+  } else if (periodKind(period) === "long" && longParts(period).months > MONTH_BARS) {
+    // Calendar years, cut off where the goal starts and ends.
+    for (let year = Number(first.slice(0, 4)); year <= Number(last.slice(0, 4)); year++) {
+      ranges.push({ from: `${year}-01-01` < first ? first : `${year}-01-01`, to: `${year}-12-31` > last ? last : `${year}-12-31` });
+    }
   } else {
-    for (let month = 0; month < 12; month++) ranges.push(monthRange(addMonths(`${period}-01`, month)));
+    for (let month = first.slice(0, 7); month <= last.slice(0, 7); month = addMonths(month, 1)) ranges.push(monthRange(month));
   }
   return ranges.map(({ from, to }) => ({
     key: from,
@@ -202,7 +257,7 @@ export function goalEstimate({ state, value, target, daysLeft }: GoalProgress, p
 }
 
 /** What can come back every month or year: not a set of tasks, which is done once. */
-export const canRepeat = (source: GoalSource): boolean => source.type !== "tasks";
+export const canRepeat = (source: GoalSource): boolean => source.type !== "tasks" && source.type !== "steps";
 
 /** The period after this one, of the same length. */
 export const nextPeriod = (period: string): string => (isMonthPeriod(period) ? addMonths(period, 1) : String(Number(period) + 1));
@@ -211,6 +266,12 @@ export const nextPeriod = (period: string): string => (isMonthPeriod(period) ? a
 
 /** "2 behind", "On pace", "Done", "Ended at 9 of 12". */
 export function goalStanding({ state, behind, value, target, pace }: GoalProgress, source: GoalSource): string {
+  if (source.type === "steps") {
+    if (state === "done") return "Reached";
+    if (state === "missed") return target === 0 ? "Its time is over" : `Ended at ${value} of ${target}`;
+    if (target === 0) return "No steps yet";
+    return value >= target ? "All steps done" : `${target - value} ${target - value === 1 ? "step" : "steps"} to go`;
+  }
   if (state === "done") return "Done";
   if (state === "ahead") return "Not started yet";
   if (state === "missed") return `Ended at ${goalFigure(value, source)} of ${goalAmount(target, source)}`;
@@ -220,15 +281,30 @@ export function goalStanding({ state, behind, value, target, pace }: GoalProgres
 
 /** "9/12", or "41%" for money and for figures too long to stand at the end of a row. */
 export function goalShort({ value, target, part }: GoalProgress, source: GoalSource): string {
+  if (source.type === "steps") return target === 0 ? "–" : `${value}/${target}`;
   const fraction = `${value.toLocaleString("en-GB")}/${target.toLocaleString("en-GB")}`;
   return goalCurrency(source) === null && fraction.length <= 7 ? fraction : `${Math.floor(part * 100)}%`;
 }
 
 const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
 
+/** From 60 days up in months, and from 12 of them in years: "2 years, 6 months". to: the day after the last. */
+function longSpan(from: string, to: string): string {
+  if (daysBetween(from, to) < 60) return days(daysBetween(from, to));
+  const { months } = monthsBetween(from, to);
+  const [years, rest] = [Math.floor(months / 12), months % 12];
+  const words = (count: number, one: string) => count > 0 && `${count} ${one}${count === 1 ? "" : "s"}`;
+  return [words(years, "year"), words(rest, "month")].filter(Boolean).join(", ");
+}
+
 /** "10 days left", "Last day", "Starts in 9 days", "Finished 12 days early". null: nothing worth saying. */
 export function goalTime({ state, daysLeft, reachedOn }: GoalProgress, period: string, today: string): string | null {
   const { from, to } = periodRange(period);
+  if (periodKind(period) === "long") {
+    if (state === "ahead") return `Starts in ${longSpan(today, from)}`;
+    if (state === "open") return daysLeft === 1 ? "Last day" : `${longSpan(today, addDays(to, 1))} left`;
+    return state === "done" && reachedOn !== null && reachedOn < to ? `Finished ${longSpan(reachedOn, to)} early` : null;
+  }
   if (state === "ahead") return `Starts in ${days(daysBetween(today, from))}`;
   if (state === "open") return daysLeft === 1 ? "Last day" : `${days(daysLeft)} left`;
   if (state === "missed" || reachedOn === null) return null;

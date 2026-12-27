@@ -25,6 +25,7 @@ import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
 import { getCockpit } from "@/server/services/cockpit";
+import { isMonthPeriod } from "@/lib/goals";
 import { getGoal, goalChoices, listGoals, profitCard } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
 import { getPracticeAccount, listAttempts, listPracticeAccounts } from "@/server/services/practice";
@@ -244,7 +245,7 @@ export async function getGoalView(id: number) {
       goal,
       /** There is another goal this month, and that one is on Today. */
       canGoFirst: second !== undefined && first.id !== id,
-      yearGoals: listGoals().filter((one) => one.period.length === 4).map(({ id: yearId, name, period }) => ({ id: yearId, name, period })),
+      yearGoals: listGoals().filter((one) => !isMonthPeriod(one.period)).map(({ id: yearId, name, period }) => ({ id: yearId, name, period })),
       choices: goalChoices(goal.source),
     };
   } catch (error) {
@@ -514,7 +515,7 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     /** For the calendar. */
     renewals: subscriptions.filter((one) => one.nextRenewal.startsWith(month)),
     /** Only on the whole of the current month: a list or an earlier month has its own figures. */
-    profit: month === current && !chosen ? { card: profitCard(today), choices: goalChoices(), yearGoals: listGoals(today.slice(0, 4)).map(({ id, name, period }) => ({ id, name, period })) } : null,
+    profit: month === current && !chosen ? { card: profitCard(today), choices: goalChoices(), yearGoals: listGoals().filter((one) => !isMonthPeriod(one.period)).map(({ id, name, period }) => ({ id, name, period })) } : null,
     shots: waitingShots(),
     /** To pick from. */
     choices: categoryItems(),

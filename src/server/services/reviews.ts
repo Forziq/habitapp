@@ -31,7 +31,7 @@ import { SIDE_LABELS, TRADING_SIDES, type TradeKind, type TradingSide, type Trad
 import { workoutDays } from "./body";
 import { classesBetween } from "./classes";
 import { invalid, notFound, parseInput } from "./errors";
-import { listGoals, type GoalView } from "./goals";
+import { listGoals, longGoalsOn, type GoalView } from "./goals";
 import { habitPatternDays, habitPeriod, type HabitPeriod } from "./habit-stats";
 import { habitsWithLogs, type HabitData } from "./habits";
 import { mediaStats, type MediaStats } from "./media-items";
@@ -297,7 +297,7 @@ export function monthReview(asked?: string): MonthReview {
   const entries = habitsWithLogs();
   const habits = habitsPart(entries, range, monthRange(addMonths(month, -1)), now);
   const longest = [...(habits?.habits ?? [])].sort((a, b) => b.streak * (b.streakUnit === "week" ? WEEK : 1) - a.streak * (a.streakUnit === "week" ? WEEK : 1))[0];
-  const goals = [...listGoals(month), ...listGoals(month.slice(0, 4))];
+  const goals = [...listGoals(month), ...listGoals(month.slice(0, 4)), ...longGoalsOn(monthRange(month).to)];
   const review = {
     ...range,
     month,

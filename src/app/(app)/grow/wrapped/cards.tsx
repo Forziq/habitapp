@@ -5,7 +5,7 @@ import { Bars } from "@/components/Bars";
 import { Ring } from "@/components/Ring";
 import { brainHref } from "@/lib/brain";
 import { dayMonth, monthName, shortDate } from "@/lib/dates";
-import { followsLock, goalHref, goalShort, goalStanding, isMonthPeriod, periodName } from "@/lib/goals";
+import { goalHref, goalShort, goalStanding, isMonthPeriod, periodName } from "@/lib/goals";
 import { MEDIA_KINDS, MEDIA_WORDS, mediaHref } from "@/lib/media";
 import { formatMoney } from "@/lib/money";
 import { formatSleep } from "@/lib/sleep";
@@ -23,7 +23,7 @@ import type { DeckCard } from "./CardDeck";
 const count = (value: number) => value.toLocaleString("en-GB");
 /** Goals reached of those that can be shown. */
 function reached({ goals: { all }, tradingLocked }: Viewed<Wrapped>): { done: number; of: number; waiting: number } {
-  const shown = all.filter(({ source }) => !(tradingLocked && followsLock(source)));
+  const shown = all.filter(({ withResults }) => !(tradingLocked && withResults));
   return { done: shown.filter(({ progress }) => progress.state === "done").length, of: shown.length, waiting: all.length - shown.length };
 }
 const counted = (value: number, one: string) => `${count(value)} ${one}${value === 1 ? "" : "s"}`;
@@ -88,7 +88,7 @@ const CARDS: Record<WrappedCard, (found: Viewed<Wrapped>) => Omit<DeckCard, "key
     body: (
       <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
         {goals.all.slice(0, GOALS_SHOWN).map((goal, index) => {
-          const locked = tradingLocked && followsLock(goal.source);
+          const locked = tradingLocked && goal.withResults;
           return (
           <li key={goal.id} className="min-w-0">
             <Link href={goalHref(goal.id)} className="flex flex-col items-center gap-2 rounded-field text-center">

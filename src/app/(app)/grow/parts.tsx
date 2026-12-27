@@ -3,22 +3,27 @@
 import { useCalm } from "@/components/Calm";
 import { ListRow } from "@/components/ListGroup";
 import { Meter } from "@/components/Meter";
-import { followsLock, goalAmount, goalCurrency, goalFigure, goalHref, goalShort, goalStanding, goalTime, periodName } from "@/lib/goals";
+import { goalAmount, goalCurrency, goalFigure, goalHref, goalShort, goalStanding, goalTime, periodName } from "@/lib/goals";
 import { AFTER_WRAP_UP } from "@/lib/trading-calm";
-import type { GoalView } from "@/server/services/goals";
+import { monthName } from "@/lib/dates";
+import type { GoalView, MilestoneView } from "@/server/services/goals";
 
 /** Whether how far a goal is waits for the trading wrap-up. */
-export function useGoalLocked({ source }: Pick<GoalView, "source">): boolean {
-  return useCalm().locked && followsLock(source);
+export function useGoalLocked({ withResults }: Pick<GoalView, "withResults">): boolean {
+  return useCalm().locked && withResults;
 }
 
 /** How far a goal is, with an upright line where today should be. */
 export function GoalMeter({ goal: { source, progress }, className }: { goal: GoalView; className?: string }) {
-  return <Meter part={progress.part} mark={progress.pace ?? undefined} label={`${goalFigure(progress.value, source)} of ${goalAmount(progress.target, source)}, ${goalStanding(progress, source).toLowerCase()}`} className={className} />;
+  return <Meter part={progress.part} mark={progress.pace ?? undefined} label={`${goalFigure(progress.value, source)} of ${goalAmount(progress.target, source)}${source.type === "steps" ? " steps" : ""}, ${goalStanding(progress, source).toLowerCase()}`} className={className} />;
 }
 
+/** "September 2027", or "Late, by March". */
+export const stepMonth = ({ byMonth, late }: Pick<MilestoneView, "byMonth" | "late">, today: string): string | undefined => (byMonth ? `${late ? "Late, by " : ""}${monthName(byMonth, today)}` : undefined);
+
 /** "2 behind · 10 days left" */
-export function goalLine({ source, period, progress }: GoalView, today: string): string {
+export function goalLine({ source, period, progress, nextStep }: GoalView, today: string): string {
+  if (source.type === "steps") return [...(nextStep && progress.state !== "done" && progress.state !== "missed" ? [`Next: ${nextStep.name}`, stepMonth(nextStep, today)] : [goalStanding(progress, source), goalTime(progress, period, today)])].filter(Boolean).join(" · ");
   // An ended goal's standing has the figures in it already.
   const money = goalCurrency(source) !== null && progress.state !== "missed" && `${goalFigure(progress.value, source)} of ${goalAmount(progress.target, source)}`;
   return [money, progress.state !== "ahead" && goalStanding(progress, source), goalTime(progress, period, today)].filter(Boolean).join(" · ");

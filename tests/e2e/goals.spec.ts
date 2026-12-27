@@ -63,3 +63,43 @@ test("Body is in Track, and says how to fill it while it's empty", async ({ page
   await expect(page.getByRole("heading", { level: 1, name: "Body" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Set it up" }).or(page.getByRole("region", { name: /^Sleep, this week/ }))).toBeVisible();
 });
+
+test("a goal over three years is made of steps and holds a year's goal", async ({ page }) => {
+  await page.goto("/grow");
+  await page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add a goal" });
+  await sheet.getByLabel("Goal", { exact: true }).fill("Move abroad");
+  await sheet.getByLabel("For").selectOption({ label: "A year or more" });
+  await sheet.getByLabel("Fills itself from").selectOption({ label: "Its own steps" });
+  const year = Number(await sheet.getByLabel("From", { exact: true }).inputValue().then((month) => month.slice(0, 4)));
+  await sheet.getByLabel("Year", { exact: true }).selectOption(String(year + 3));
+  await expect(sheet.getByLabel("Days done")).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await page.waitForURL(/\/grow\/goals\/\d+$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Move abroad" })).toBeVisible();
+
+  const field = page.getByRole("textbox", { name: "Add a step" });
+  for (const name of ["Get the passport", "Find a flat"]) {
+    await field.fill(name);
+    await field.press("Enter");
+    await expect(page.getByRole("list", { name: "Steps" }).getByText(name)).toBeVisible();
+  }
+  await page.getByRole("region", { name: "Next step" }).getByRole("checkbox", { name: "Get the passport" }).click();
+  await expect(page.getByRole("region", { name: "Next step" })).toContainText("Find a flat");
+  await expect(page.getByRole("img", { name: "Move abroad, 1 of 2 steps" })).toBeVisible();
+
+  await page.getByRole("region", { name: "Part of this" }).getByRole("button", { name: "Add a goal" }).click();
+  await sheet.getByLabel("Goal", { exact: true }).fill("Train every week");
+  await sheet.getByLabel("For").selectOption(String(year + 1));
+  await sheet.getByLabel("Fills itself from").selectOption({ label: "Workout weeks" });
+  await sheet.getByLabel("Weeks", { exact: true }).fill("40");
+  await expect(sheet.getByLabel("Part of").locator("option:checked")).toContainText("Move abroad");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Train every week" })).toBeVisible();
+  await expect(page.getByText("part of Move abroad")).toBeVisible();
+
+  await page.goto("/grow");
+  const row = page.getByRole("region", { name: "Long term" }).getByRole("link", { name: /^Move abroad/ });
+  await expect(row).toContainText("1/3");
+  await expect(row).toContainText("Next: Find a flat");
+});

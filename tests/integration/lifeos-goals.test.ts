@@ -10,6 +10,7 @@ import * as money from "@/server/services/money";
 import { setClaudeAccess, updateSettings } from "@/server/services/settings";
 import * as tasks from "@/server/services/tasks";
 import * as trading from "@/server/services/trading";
+import { getWrapped } from "@/server/services/wrapped";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 /** A Wednesday afternoon. */
@@ -137,7 +138,7 @@ describe("keeping goals", () => {
     expect(() => monthly(list, 0)).toThrow("above 0");
     expect(() => monthly(list, "2.5")).toThrow("whole number");
     expect(() => monthly(list, 3, { period: "2026-11" })).toThrow("That time is over");
-    expect(() => monthly(list, 3, { period: "2026-13" })).toThrow("Use a year");
+    expect(() => monthly(list, 3, { period: "2026-13" })).toThrow("Use a month");
   });
 
   it("puts a month's goal under its own year's, and lets go when the year moves", () => {
@@ -147,8 +148,8 @@ describe("keeping goals", () => {
     const month = monthly(list, 5, { yearGoalId: year.id });
     expect(goals.getGoal(year.id).monthGoals.map((goal) => goal.id)).toEqual([month.id]);
     expect(goals.getGoal(month.id).yearGoal).toEqual({ id: year.id, name: "Year" });
-    for (const wrong of [next.id, month.id]) expect(() => goals.updateGoal(month.id, { yearGoalId: wrong })).toThrow("its own year");
-    expect(() => goals.updateGoal(year.id, { yearGoalId: next.id })).toThrow("its own year");
+    for (const wrong of [next.id, month.id]) expect(() => goals.updateGoal(month.id, { yearGoalId: wrong })).toThrow("a longer one");
+    expect(() => goals.updateGoal(year.id, { yearGoalId: next.id })).toThrow("a longer one");
     goals.updateGoal(year.id, { period: "2028" });
     expect(goals.getGoal(month.id).yearGoal).toBeNull();
   });
@@ -331,5 +332,97 @@ describe("a goal that repeats", () => {
     vi.setSystemTime(new Date("2027-01-04T12:00:00Z"));
     goals.renewGoals();
     expect(goals.listGoals("2027-01")[0].progress.target).toBe(4);
+  });
+});
+
+describe("a long goal", () => {
+  const LONG = "2026-12/2029-06";
+  const steps = (more: Partial<goals.GoalInput> = {}) => goals.createGoal({ name: "Move abroad", period: LONG, source: { type: "steps" }, ...more }).id;
+
+  it("fills itself over its whole time, like the others", () => {
+    const saved = goals.createGoal({ name: "Save", period: "2026-03/2027-02", source: { type: "saved", list: 1 }, target: "1000" });
+    money.createEntry({ kind: "income", amount: "250", currency: "EUR", listId: 1, date: "2026-03-01", note: "" });
+    money.createEntry({ kind: "income", amount: "99", currency: "EUR", listId: 1, date: "2026-02-28", note: "" });
+    const { progress } = goals.getGoal(saved.id);
+    expect(progress).toMatchObject({ value: 25000, state: "open" });
+    expect(progress.bars).toHaveLength(12);
+  });
+
+  it("is 12 months to 10 years, doesn't repeat, and only it has its own steps", () => {
+    for (const period of ["2026-12/2027-10", "2026-12/2036-12", "2027-01/2026-01", "2026-12/2029-13"]) expect(() => steps({ period }), period).toThrow();
+    expect(() => steps({ repeats: true })).toThrow("can repeat");
+    expect(() => steps({ period: "2027" })).toThrow("its own steps");
+    expect(() => goals.addMilestone(monthly({ type: "workout_weeks" }, 4).id, { name: "Pack" })).toThrow("own steps");
+  });
+
+  it("counts its steps and the goals that are part of it, and is reached when he says so", () => {
+    const id = steps();
+    expect(goals.getGoal(id)).toMatchObject({ progress: { value: 0, target: 0, state: "open" }, nextStep: null });
+    const passport = goals.addMilestone(id, { name: "Get the passport", byMonth: "2026-11" });
+    const flat = goals.addMilestone(id, { name: "Find a flat" });
+    expect(goals.getGoal(id).nextStep).toMatchObject({ name: "Get the passport", late: true });
+    goals.updateMilestone(passport.id, { done: true });
+    const task = tasks.createTask({ title: "Ask about visas" }).id;
+    const small = goals.createGoal({ name: "Visas", period: "2026-12", source: { type: "tasks", taskIds: [task] }, yearGoalId: id }).id;
+    expect(goals.getGoal(id)).toMatchObject({ progress: { value: 1, target: 3 }, nextStep: { name: "Find a flat" } });
+    tasks.completeTask(task);
+    goals.updateMilestone(flat.id, { done: true });
+    // All ticked, and still not done by itself.
+    expect(goals.getGoal(id)).toMatchObject({ progress: { value: 3, target: 3, state: "open" }, monthGoals: [{ id: small }] });
+    expect(goals.updateGoal(id, { reached: true }).progress).toMatchObject({ state: "done", reachedOn: "2026-12-23" });
+    expect(goals.updateGoal(id, { reached: false }).progress.state).toBe("open");
+    expect(() => goals.updateGoal(small, { reached: true })).toThrow("own steps");
+    goals.deleteMilestone(flat.id);
+    expect(goals.getGoal(id).milestones.map(({ name }) => name)).toEqual(["Get the passport"]);
+    goals.restoreMilestone(flat.id);
+    goals.reorderMilestones(id, [flat.id, passport.id]);
+    expect(goals.getGoal(id).milestones.map(({ name }) => name)).toEqual(["Find a flat", "Get the passport"]);
+  });
+
+  it("holds a month's and a year's goal, and lets go of what a new time no longer has", () => {
+    const id = steps();
+    const own = habit();
+    const part = (period: string) => goals.createGoal({ name: period, period, source: { type: "habits", habitIds: [own] }, target: 5, yearGoalId: id }).id;
+    const [month, year, late] = [part("2027-03"), part("2027"), part("2029-05")];
+    // 2026 began before the goal did.
+    expect(() => part("2026")).toThrow("a longer one");
+    goals.updateGoal(id, { period: "2027-01/2028-06" });
+    expect(goals.getGoal(id).monthGoals.map((one) => one.id)).toEqual([year, month]);
+    expect(goals.getGoal(late).yearGoalId).toBeNull();
+    // A smaller one moves with its parent while it fits.
+    expect(goals.updateGoal(month, { period: "2027-04" }).yearGoalId).toBe(id);
+    expect(goals.updateGoal(month, { period: "2029-04" }).yearGoalId).toBeNull();
+  });
+
+  it("says when a hidden trading result would show through its count", () => {
+    const id = steps();
+    expect(goals.getGoal(id).withResults).toBe(false);
+    goals.createGoal({ name: "Paper", period: "2026-12", source: { type: "pnl", currency: "USD", kind: "paper" }, target: "100", yearGoalId: id });
+    expect(goals.getGoal(id).withResults).toBe(true);
+  });
+
+  it("is in every year it runs in for Claude, and in Wrapped only in the one it was reached", () => {
+    const id = steps({ period: "2025-06/2027-06" });
+    goals.updateGoal(id, { reached: true });
+    for (const year of ["2025", "2026", "2027"]) expect(goals.goalsOfYear(year).map((one) => one.id)).toEqual([id]);
+    expect(goals.goalsOfYear("2028")).toEqual([]);
+    vi.setSystemTime(new Date("2027-12-28T12:00:00Z"));
+    expect(["2025", "2026", "2027"].map((year) => getWrapped(year).goals.all.length)).toEqual([0, 1, 0]);
+  });
+
+  it("works through the API, with the Goals switch", async () => {
+    const token = newToken("write");
+    const { goal } = (await rest("POST", "/goals", { token, body: { name: "Move abroad", period: LONG, source: { type: "steps" } } })).body;
+    expect(goal).toMatchObject({ kind: "long", from: "2026-12-01", to: "2029-06-30", percent: 0, standing: "No steps yet", time: "2 years, 6 months left" });
+    const { step } = (await rest("POST", `/goals/${goal.id}/steps`, { token, body: { name: "Passport", byMonth: "2027-09" } })).body;
+    const client = await mcpClient(token);
+    await client.callTool({ name: "update_goal_step", arguments: { id: step.id, done: true } });
+    const full = (await rest("GET", `/goals/${goal.id}`, { token })).body;
+    expect(full).toMatchObject({ goal: { standing: "All steps done", value: "1" }, milestones: [{ name: "Passport", byMonth: "2027-09", doneOn: "2026-12-23", late: false }] });
+    expect((await rest("PATCH", `/goals/${goal.id}`, { token, body: { reached: true } })).body.goal.state).toBe("done");
+    expect((await rest("DELETE", `/goal-steps/${step.id}`, { token })).status).toBe(200);
+    expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toEqual(expect.arrayContaining(["Added the step “Passport”", "Ticked the step “Passport”", "Deleted a goal's step"]));
+    setClaudeAccess(userId, "goals", false);
+    expect(await client.callTool({ name: "add_goal_step", arguments: { id: goal.id, name: "No" } })).toMatchObject({ isError: true });
   });
 });

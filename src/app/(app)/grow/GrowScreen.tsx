@@ -2,6 +2,7 @@
 
 import { CalendarCheck, ChevronRight, Orbit, Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -13,18 +14,20 @@ import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { dayMonth, monthName } from "@/lib/dates";
-import { goalAmount, goalFigure, goalHref, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
+import { goalAmount, goalFigure, goalHref, goalStanding, goalTime, isMonthPeriod, longPeriod, periodKind, periodName, periodRange } from "@/lib/goals";
+import { addMonths } from "@/lib/money";
 import { wrappedHref } from "@/lib/wrapped";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
 import type { ReviewsDue } from "@/server/services/reviews";
 import { GrowIcon } from "@/components/shell/icons";
-import { GoalSheet } from "./GoalSheet";
+import { GoalSheet, LONG_START } from "./GoalSheet";
 import { GoalMeter, GoalRow, useGoalLocked } from "./parts";
 
 const EARLIER_SHOWN = 5;
 
 /** Grow: this month's goal big, then the year's, then what is to come and what is over. */
 export function GrowScreen({ today, goals, choices, due, aim, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
+  const router = useRouter();
   const [adding, setAdding] = useState<string | null>(add);
   const [allEarlier, setAllEarlier] = useState(false);
   const sheetKey = useOpenKey(adding !== null);
@@ -32,10 +35,13 @@ export function GrowScreen({ today, goals, choices, due, aim, years, add }: { to
   const year = today.slice(0, 4);
   const [first, ...others] = goals.filter((goal) => goal.period === month);
   const yearly = goals.filter((goal) => goal.period === year);
-  const later = goals.filter((goal) => goal.period > (isMonthPeriod(goal.period) ? month : year)).sort((a, b) => a.period.localeCompare(b.period));
-  // A year sorts after its own months.
-  const ended = (period: string) => (isMonthPeriod(period) ? period : `${period}-13`);
-  const earlier = goals.filter((goal) => goal.period < (isMonthPeriod(goal.period) ? month : year)).sort((a, b) => ended(b.period).localeCompare(ended(a.period)));
+  /** Longer than a year: those running and those to come. */
+  const long = goals.filter((goal) => periodKind(goal.period) === "long" && periodRange(goal.period).to >= today).sort((a, b) => periodRange(a.period).from.localeCompare(periodRange(b.period).from));
+  const later = goals.filter((goal) => periodKind(goal.period) !== "long" && goal.period > (isMonthPeriod(goal.period) ? month : year)).sort((a, b) => a.period.localeCompare(b.period));
+  // The last to end first. A year, or a long goal, comes before a month that ended with it.
+  const earlier = goals
+    .filter((goal) => periodRange(goal.period).to < today)
+    .sort((a, b) => periodRange(b.period).to.localeCompare(periodRange(a.period).to) || periodRange(a.period).from.localeCompare(periodRange(b.period).from));
   const monthTitle = periodName(month, today);
   const plus = <Plus aria-hidden strokeWidth={2} className="size-4.5" />;
 
@@ -72,6 +78,11 @@ export function GrowScreen({ today, goals, choices, due, aim, years, add }: { to
           <div className="flex min-w-0 flex-col gap-6">
             <ReviewsDoor due={due} aim={aim} today={today} />
             {yearly.length > 0 && <Goals label={year} goals={yearly} today={today} />}
+            {long.length > 0 ? (
+              <Goals label="Long term" goals={long} today={today} />
+            ) : (
+              <Button variant="quiet" onClick={() => setAdding(longPeriod(month, addMonths(month, LONG_START - 1)))}>{plus}Add a long-term goal</Button>
+            )}
             {later.length > 0 && <Goals label="Coming up" goals={later} today={today} named />}
             {earlier.length > 0 && (
               <Section label="Earlier">
@@ -83,7 +94,7 @@ export function GrowScreen({ today, goals, choices, due, aim, years, add }: { to
           </div>
         </div>
       )}
-      <GoalSheet key={sheetKey} open={adding !== null} onClose={() => setAdding(null)} today={today} choices={choices} yearGoals={goals.filter((goal) => !isMonthPeriod(goal.period))} draft={{ period: adding ?? month }} />
+      <GoalSheet key={sheetKey} open={adding !== null} onClose={() => setAdding(null)} today={today} choices={choices} yearGoals={goals.filter((goal) => !isMonthPeriod(goal.period))} draft={{ period: adding ?? month }} onAdded={(id, type) => type === "steps" && router.push(goalHref(id))} />
     </div>
   );
 }

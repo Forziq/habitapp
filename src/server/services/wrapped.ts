@@ -3,7 +3,7 @@ import { and, isNotNull, isNull, min } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { habitLogs, tasks, trades } from "@/db/schema";
 import { appDayRange, dayFor, type WeekStart } from "@/lib/day";
-import { isMonthPeriod, periodRange } from "@/lib/goals";
+import { isMonthPeriod, periodKind, periodRange } from "@/lib/goals";
 import { isDone, percent, sumCompletion } from "@/lib/habits";
 import { addMonths, monthRange } from "@/lib/money";
 import type { StatGroup } from "@/lib/trading";
@@ -99,6 +99,9 @@ export function wrappedYears(): string[] {
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, back) => String(last - back));
 }
 
+/** A year has its own goals and its months'. A long one counts in the year it was reached, and in no other. */
+const countsIn = ({ period, progress }: GoalView, year: string): boolean => (periodKind(period) === "long" ? progress.state === "done" && !!progress.reachedOn?.startsWith(year) : period.startsWith(year));
+
 /** A year or a month, or the latest year there is. */
 export function getWrapped(asked?: string): Wrapped {
   const today = currentDay();
@@ -111,7 +114,7 @@ export function getWrapped(asked?: string): Wrapped {
   const entries = habitsWithLogs();
   const habits = habitsOf(entries, range, today, weekStart);
   const workouts = workoutDays(from, to);
-  const goals = (isMonthPeriod(period) ? listGoals(period) : listGoals().filter((goal) => goal.period.startsWith(period)).sort((a, b) => a.period.length - b.period.length || a.period.localeCompare(b.period))).filter((goal) => goal.progress.state !== "ahead");
+  const goals = (isMonthPeriod(period) ? listGoals(period) : listGoals().filter((goal) => countsIn(goal, period)).sort((a, b) => a.period.length - b.period.length || a.period.localeCompare(b.period))).filter((goal) => goal.progress.state !== "ahead");
   const trading = tradingParts(range).map((part) => ({ ...part, bestSetup: bestSetup(part.stats.bySetup) })).sort((a, b) => b.stats.overall.trades - a.stats.overall.trades);
   const money = moneyByList(range);
   const sleep = sleepPart(range);

@@ -8,7 +8,8 @@ import { pressField } from "@/components/shell/press";
 import { PickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
-import { DEFAULT_WORKOUTS_A_WEEK, GOAL_SOURCES, goalCurrency, isMonthPeriod, periodName, SOURCE_NAMES, type GoalSource, type GoalSourceType } from "@/lib/goals";
+import { DEFAULT_WORKOUTS_A_WEEK, fitsIn, GOAL_SOURCES, goalCurrency, isMonthPeriod, longParts, longPeriod, periodKind, periodName, SOURCE_NAMES, type GoalSource, type GoalSourceType } from "@/lib/goals";
+import { monthName } from "@/lib/dates";
 import { addMonths, CURRENCIES, HOME_CURRENCY, type Currency } from "@/lib/money";
 import { KIND_LABELS, minorPerUnit, SOL_CURRENCY, TRADING_MODES, type TradingMode, type TradingSide } from "@/lib/trading";
 import { createGoal, updateGoal } from "@/server/actions/goals";
@@ -17,6 +18,10 @@ import type { GoalChoices, GoalSourceInput } from "@/server/services/goals";
 const FORM_ID = "goal-form";
 const MONTHS_AHEAD = 12;
 const YEARS_AHEAD = 2;
+/** Months a long goal starts out with. */
+export const LONG_START = 24;
+const LONGER = "long";
+const LAST_YEARS = 11;
 /** From here on a list gets a field to search it. */
 const SEARCH_FROM = 8;
 
@@ -30,6 +35,8 @@ export type GoalDraft = {
   target?: number;
   yearGoalId?: number | null;
   repeats?: boolean;
+  /** When the smaller goals that are part of it are for: a new time may not hold them all. */
+  partPeriods?: string[];
 };
 
 type Props = {
@@ -40,11 +47,11 @@ type Props = {
   yearGoals: { id: number; name: string; period: string }[];
   draft: GoalDraft;
   /** After adding one. */
-  onAdded?: (id: number) => void;
+  onAdded?: (id: number, type: GoalSourceType) => void;
 };
 
 /** What the target is called, by what is counted. */
-const TARGET_LABELS: Record<Exclude<GoalSourceType, "tasks">, string> = {
+const TARGET_LABELS: Record<Exclude<GoalSourceType, "tasks" | "steps">, string> = {
   habits: "Days done",
   list: "Tasks to finish",
   trades: "Trades",
@@ -75,7 +82,7 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
   const [oneList, setOneList] = useState(source?.type === "profit" && source.listId !== null);
   const [repeats, setRepeats] = useState(draft.repeats ?? false);
   const [perWeek, setPerWeek] = useState(source?.type === "workout_weeks" ? source.perWeek : DEFAULT_WORKOUTS_A_WEEK);
-  const [target, setTarget] = useState(() => (draft.target === undefined || source?.type === "tasks" ? "" : String(draft.target / (source && goalCurrency(source) !== null ? minorPerUnit(goalCurrency(source)!) : 1))));
+  const [target, setTarget] = useState(() => (draft.target === undefined || source?.type === "tasks" || source?.type === "steps" ? "" : String(draft.target / (source && goalCurrency(source) !== null ? minorPerUnit(goalCurrency(source)!) : 1))));
   const [yearGoalId, setYearGoalId] = useState(draft.yearGoalId ?? null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -85,7 +92,17 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
   const months = Array.from({ length: MONTHS_AHEAD }, (_, i) => addMonths(month, i));
   const years = Array.from({ length: YEARS_AHEAD }, (_, i) => String(year + i));
   const known = months.includes(period) || years.includes(period);
-  const parents = isMonthPeriod(period) ? yearGoals.filter((goal) => goal.period === period.slice(0, 4)) : [];
+  const long = periodKind(period) === "long";
+  const ends = long ? longParts(period) : { first: month, last: addMonths(month, LONG_START - 1) };
+  const sources = GOAL_SOURCES.filter((one) => one !== "steps" || long);
+  // Bigger goals that all of it is in, a year's before a long one.
+  const parents = yearGoals.filter((goal) => goal.id !== draft.id && fitsIn(period, goal.period)).sort((a, b) => a.period.length - b.period.length);
+  const letGo = draft.id === undefined || period === draft.period ? 0 : (draft.partPeriods ?? []).filter((part) => !fitsIn(part, period)).length;
+
+  function chooseLength(value: string) {
+    setPeriod(value === LONGER ? longPeriod(ends.first, ends.last) : value);
+    if (value !== LONGER && type === "steps") setType("habits");
+  }
   const parent = parents.some((goal) => goal.id === yearGoalId) ? yearGoalId : null;
 
   function chosenSource(): GoalSourceInput {
@@ -106,14 +123,20 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
         return { type, list: oneList ? moneyListId : null, currency: moneyCurrency };
       case "workout_weeks":
         return { type, perWeek };
+      case "steps":
+        return { type };
     }
   }
+
+  /** Without a target of its own. */
+  const countless = type === "tasks" || type === "steps";
+  const mayRepeat = !countless && !long;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    const values = { name, period, source: chosenSource(), target: type === "tasks" ? null : target, yearGoalId: parent, repeats: repeats && type !== "tasks" };
+    const values = { name, period, source: chosenSource(), target: countless ? null : target, yearGoalId: parent, repeats: repeats && mayRepeat };
     if (draft.id !== undefined) {
       const result = await updateGoal(draft.id, values);
       setSaving(false);
@@ -127,7 +150,7 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
     onClose();
     pressField();
     toast("Goal added");
-    onAdded?.(result.data.id);
+    onAdded?.(result.data.id, type);
   }
 
   const repeatLabel = isMonthPeriod(period) ? "Every month" : "Every year";
@@ -141,15 +164,34 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
         {error && <FieldError>{error}</FieldError>}
         <Field id="goal-name" label="Goal" strong maxLength={80} autoComplete="off" placeholder="Read every evening" value={name} onChange={(event) => setName(event.target.value)} />
         <div className="grid grid-cols-2 gap-3">
-          <Field as="select" id="goal-period" label="For" value={period} onChange={(event) => setPeriod(event.target.value)}>
-            {!known && <option value={period}>{periodName(period, today)}</option>}
+          <Field as="select" id="goal-period" label="For" value={long ? LONGER : period} onChange={(event) => chooseLength(event.target.value)}>
+            {!known && !long && <option value={period}>{periodName(period, today)}</option>}
             <optgroup label="A month">{months.map((one) => <option key={one} value={one}>{periodName(one, today)}</option>)}</optgroup>
             <optgroup label="A year">{years.map((one) => <option key={one} value={one}>{one}</option>)}</optgroup>
+            <optgroup label="Longer"><option value={LONGER}>A year or more</option></optgroup>
           </Field>
           <Field as="select" id="goal-source" label="Fills itself from" value={type} onChange={(event) => setType(event.target.value as GoalSourceType)}>
-            {GOAL_SOURCES.map((one) => <option key={one} value={one}>{SOURCE_NAMES[one]}</option>)}
+            {sources.map((one) => <option key={one} value={one}>{SOURCE_NAMES[one]}</option>)}
           </Field>
         </div>
+
+        {long && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field as="select" id="goal-from" label="From" value={ends.first} onChange={(event) => setPeriod(longPeriod(event.target.value, ends.last))}>
+              {startMonths(month, ends.first).map((one) => <option key={one} value={one}>{monthName(one, one)} {one.slice(0, 4)}</option>)}
+            </Field>
+            <div className="grid grid-cols-[3fr_2fr] gap-2">
+              <Field as="select" id="goal-until-month" label="Until" value={ends.last.slice(5)} onChange={(event) => setPeriod(longPeriod(ends.first, `${ends.last.slice(0, 4)}-${event.target.value}`))}>
+                {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((one) => <option key={one} value={one}>{monthName(`2026-${one}`, "2026-01")}</option>)}
+              </Field>
+              <Field as="select" id="goal-until-year" label="Year" value={ends.last.slice(0, 4)} onChange={(event) => setPeriod(longPeriod(ends.first, `${event.target.value}-${ends.last.slice(5)}`))}>
+                {Array.from({ length: LAST_YEARS }, (_, i) => String(Number(ends.first.slice(0, 4)) + i)).map((one) => <option key={one} value={one}>{one}</option>)}
+              </Field>
+            </div>
+          </div>
+        )}
+        {letGo > 0 && <p className="text-small text-ink-2">{letGo === 1 ? "One goal that is part of it no longer fits, and is let go." : `${letGo} goals that are part of it no longer fit, and are let go.`}</p>}
+        {type === "steps" && <p className="text-small text-ink-2">{draft.id === undefined ? "You add its steps next, on its own page." : "Its steps are on its own page."}</p>}
 
         {type === "habits" && <PickList key="habits" label="Which habits" items={choices.habits.map((habit) => ({ id: habit.id, title: habit.name }))} value={habitIds} onChange={setHabitIds} empty="No habits to count yet." />}
         {type === "tasks" && <PickList key="tasks" label="Which tasks" items={tasksToPick(choices, taskIds)} value={taskIds} onChange={setTaskIds} empty="No open tasks yet." />}
@@ -195,10 +237,10 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
           </Field>
         )}
 
-        {type !== "tasks" && (
+        {!countless && (
           <Field id="goal-target" label={`${TARGET_LABELS[type]}${type === "pnl" ? `, ${pnlCurrency}` : type === "saved" || type === "profit" ? `, ${moneyCurrency}` : ""}`} figure inputMode="decimal" maxLength={14} autoComplete="off" placeholder={type === "pnl" || type === "saved" || type === "profit" ? "1000" : "12"} value={target} onChange={(event) => setTarget(event.target.value)} />
         )}
-        {type !== "tasks" && (
+        {mayRepeat && (
           <div className="flex min-h-11 items-center gap-3">
             <span aria-hidden className="flex-1">
               <span className="block font-medium">{repeatLabel}</span>
@@ -208,14 +250,20 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
           </div>
         )}
         {parents.length > 0 && (
-          <Field as="select" id="goal-year-goal" label={`Part of a goal for ${period.slice(0, 4)}`} value={parent ?? ""} onChange={(event) => setYearGoalId(event.target.value === "" ? null : Number(event.target.value))}>
+          <Field as="select" id="goal-year-goal" label="Part of" value={parent ?? ""} onChange={(event) => setYearGoalId(event.target.value === "" ? null : Number(event.target.value))}>
             <option value="">None</option>
-            {parents.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}
+            {parents.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}, {periodName(goal.period, today)}</option>)}
           </Field>
         )}
       </form>
     </Sheet>
   );
+}
+
+/** From a year back to a year ahead, and the one it has. */
+function startMonths(month: string, chosen: string): string[] {
+  const months = Array.from({ length: 25 }, (_, i) => addMonths(month, i - 12));
+  return months.includes(chosen) ? months : [chosen, ...months].sort();
 }
 
 type PickItem = { id: number; title: string; note?: string };

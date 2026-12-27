@@ -63,7 +63,7 @@ import { moodValue, setMood } from "@/server/services/mood";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent } from "@/lib/grades";
-import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodRange, type GoalSourceType } from "@/lib/goals";
+import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKind, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
@@ -1239,8 +1239,11 @@ function toGrade({ key, title, average, marked, target, needed, state, assessmen
 const goalOutput = z.object({
   id,
   name: z.string(),
-  period: z.string().describe("A year (2026) or a month (2026-12)."),
-  yearGoalId: id.nullable().describe("The year's goal it's part of."),
+  period: z.string().describe("A month (2026-12), a year (2026), or a long goal's first and last month (2026-12/2029-06)."),
+  kind: z.enum(["month", "year", "long"]),
+  from: calendarDate,
+  to: calendarDate,
+  yearGoalId: id.nullable().describe("The bigger goal it's part of: a year's or a long one."),
   source: z.enum(GOAL_SOURCES),
   repeats: z.boolean().describe("The next month's or year's goal is added by itself when this one is over."),
   filledBy: z.string().nullable().describe("What it reads its progress from. null: that was deleted, so it stands still until it gets another source."),
@@ -1248,15 +1251,18 @@ const goalOutput = z.object({
   target: z.string(),
   percent: z.number().int().describe("0 to 100."),
   state: z.enum(["ahead", "open", "done", "missed"]).describe("ahead: its period hasn't begun. missed: the period is over and it fell short."),
+  nextStep: z.object({ id, name: z.string(), byMonth: z.string().nullable(), late: z.boolean() }).nullable().describe("Only for a goal made of its own steps: the first one still open."),
   standing: z.string().describe("In words: \"2 behind\", \"On pace\", \"Done\". A trading result never has a pace."),
   time: z.string().nullable().describe("\"10 days left\", \"Finished 12 days early\"."),
 });
 
-function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledBy, progress }: goals.GoalView): z.output<typeof goalOutput> {
+function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledBy, progress, nextStep }: goals.GoalView): z.output<typeof goalOutput> {
   return {
     id: goalId,
     name,
     period,
+    kind: periodKind(period),
+    ...periodRange(period),
     yearGoalId,
     source: source.type,
     repeats,
@@ -1265,14 +1271,17 @@ function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledB
     target: goalAmount(progress.target, source),
     percent: Math.floor(progress.part * 100),
     state: progress.state,
+    nextStep: nextStep && { id: nextStep.id, name: nextStep.name, byMonth: nextStep.byMonth, late: nextStep.late },
     standing: goalStanding(progress, source),
     time: goalTime(progress, period, currentDay()),
   };
 }
 
 const oneGoal = z.object({ goal: goalOutput });
+const milestoneOutput = z.object({ id, name: z.string(), byMonth: z.string().nullable(), doneOn: calendarDate.nullable(), late: z.boolean().describe("Its month has gone by.") });
+const oneMilestone = z.object({ step: milestoneOutput });
 /** A goal shows figures of what fills it, so that module's switch counts too. */
-const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", profit: "money", workout_weeks: "habits" };
+const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", profit: "money", workout_weeks: "habits", steps: "goals" };
 const requireGoalAccess = (goalId: number, next?: GoalSourceType) => {
   requireClaudeAccess(GOAL_MODULES[goals.sourceTypeOf(goalId)]);
   if (next) requireClaudeAccess(GOAL_MODULES[next]);
@@ -2056,21 +2065,21 @@ export const operations: Operation[] = [
   operation({
     name: "list_goals",
     title: "List goals",
-    description: "Egor's goals for a year or a month and where each stands. They fill themselves from habits, tasks, trades, money and workouts, so there is nothing to log here. Default: the current year and its months. Goals filled from a module Egor switched off for Claude are left out.",
+    description: "Egor's goals for a month, a year or longer and where each stands. They fill themselves from habits, tasks, trades, money and workouts, so there is nothing to log here. Default: the current year, its months and the long goals that run in it. Goals filled from a module Egor switched off for Claude are left out.",
     method: "GET",
     path: "/goals",
     input: z.strictObject({
-      year: z.string().regex(/^2\d{3}$/, "Use a year, like 2027.").optional().describe("That year's goal and its months'. Default: this year."),
+      year: z.string().regex(/^2\d{3}$/, "Use a year, like 2027.").optional().describe("That year's goals, its months' and the long ones that run in it. Default: this year."),
       state: z.enum(["ahead", "open", "done", "missed"]).optional(),
     }),
     output: z.object({ goals: z.array(goalOutput) }),
-    run: ({ year = currentDay().slice(0, 4), state }) => ({ goals: goals.listGoals().filter(mayShowGoal()).filter((goal) => goal.period.startsWith(year) && (!state || goal.progress.state === state)).map(toGoal) }),
+    run: ({ year = currentDay().slice(0, 4), state }) => ({ goals: goals.goalsOfYear(year).filter(mayShowGoal()).filter((goal) => (!state || goal.progress.state === state)).map(toGoal) }),
     module: "goals",
   }),
   operation({
     name: "get_goal_progress",
     title: "Get a goal's progress",
-    description: "One goal in full: what feeds it, its months (or weeks) one by one, the last things that counted, its next open task and the months' goals that are part of it.",
+    description: "One goal in full: what feeds it, its months (or weeks) one by one, the last things that counted, its next open task, the steps of a long goal and the smaller goals that are part of it.",
     method: "GET",
     path: "/goals/{id}",
     input: z.strictObject({ id }),
@@ -2079,10 +2088,11 @@ export const operations: Operation[] = [
       from: calendarDate,
       to: calendarDate,
       feeds: z.array(z.object({ name: z.string(), figure: z.string().nullable(), done: z.boolean().optional().describe("Tasks only.") })),
-      parts: z.array(z.object({ from: calendarDate, to: calendarDate, value: z.string() })).describe("What each month of a year, or week of a month, brought."),
+      parts: z.array(z.object({ from: calendarDate, to: calendarDate, value: z.string() })).describe("What each week of a month, or month of a year, brought. A long goal has months up to two years, and calendar years above that."),
       latest: z.array(z.object({ date: calendarDate, amount: z.string(), what: z.string() })).describe(`Newest first, ${GOAL_STEPS} at most.`),
       nextTask: z.object({ id, title: z.string(), dueDate: calendarDate.nullable() }).nullable(),
-      monthGoals: z.array(goalOutput),
+      milestones: z.array(milestoneOutput).describe("The steps of a goal made of its own steps, in his order."),
+      monthGoals: z.array(goalOutput).describe("The smaller goals that are part of it."),
     }),
     run: ({ id: goalId }) => {
       const goal = goals.getGoal(goalId);
@@ -2094,6 +2104,7 @@ export const operations: Operation[] = [
         parts: goal.progress.bars.map(({ from, to, value }) => ({ from, to, value: figure(value) })),
         latest: goal.steps.slice(0, GOAL_STEPS).map(({ date, amount, label }) => ({ date, amount: figure(amount), what: label })),
         nextTask: goal.nextTask,
+        milestones: goal.milestones,
         monthGoals: goal.monthGoals.filter(mayShowGoal()).map(toGoal),
       };
     },
@@ -2103,7 +2114,7 @@ export const operations: Operation[] = [
   operation({
     name: "add_goal",
     title: "Add a goal",
-    description: "Add a goal for a year or a month, filled from something Egor logs anyway. Use his words for the name. Ask him for the target if he didn't say one.",
+    description: "Add a goal for a month, a year or longer, filled from something Egor logs anyway. A long one that isn't a number, like moving abroad, can be made of its own steps. Use his words for the name. Ask him for the target if he didn't say one.",
     method: "POST",
     path: "/goals",
     input: goals.goalInput,
@@ -2116,7 +2127,7 @@ export const operations: Operation[] = [
   operation({
     name: "update_goal",
     title: "Update a goal",
-    description: "Change a goal. Fields that are left out stay as they are. With another kind of source, give a new target too.",
+    description: "Change a goal. Fields that are left out stay as they are. With another kind of source, give a new target too. With a new period, the smaller goals that no longer fit in it are let go.",
     method: "PATCH",
     path: "/goals/{id}",
     idempotent: true,
@@ -2125,6 +2136,50 @@ export const operations: Operation[] = [
     run: ({ id: goalId, ...patch }) => ({ goal: toGoal(goals.updateGoal(goalId, patch)) }),
     guard: ({ id: goalId, source }) => requireGoalAccess(goalId, source?.type),
     log: goalLog("update", "Changed"),
+    module: "goals",
+  }),
+  operation({
+    name: "add_goal_step",
+    title: "Add a step to a goal",
+    description: "Add a step to a long goal that is made of its own steps. Only when Egor asks for it, in his words.",
+    method: "POST",
+    path: "/goals/{id}/steps",
+    input: goals.milestoneInput.extend({ id: id.describe("The goal.") }),
+    output: oneMilestone,
+    run: ({ id: goalId, ...step }) => ({ step: goals.addMilestone(goalId, step) }),
+    guard: ({ id: goalId }) => requireGoalAccess(goalId),
+    log: ({ step }) => ({ action: "create", entity: "goal", entityId: goals.goalOfMilestone(step.id), summary: `Added the step “${step.name}”` }),
+    module: "goals",
+  }),
+  operation({
+    name: "update_goal_step",
+    title: "Update a goal's step",
+    description: "Rename a step, change its month, or tick it with done. Fields that are left out stay as they are. The ids are in get_goal_progress.",
+    method: "PATCH",
+    path: "/goal-steps/{id}",
+    idempotent: true,
+    input: goals.milestonePatch.extend({ id }),
+    output: oneMilestone,
+    run: ({ id: stepId, ...patch }) => ({ step: goals.updateMilestone(stepId, patch) }),
+    guard: ({ id: stepId }) => requireGoalAccess(goals.goalOfMilestone(stepId)),
+    log: ({ step }, { done }) => ({ action: "update", entity: "goal", entityId: goals.goalOfMilestone(step.id), summary: `${done === undefined ? "Changed" : done ? "Ticked" : "Opened"} the step “${step.name}”` }),
+    module: "goals",
+  }),
+  operation({
+    name: "delete_goal_step",
+    title: "Delete a goal's step",
+    description: "Take a step off a goal. Only when Egor asks. It's kept in the database.",
+    method: "DELETE",
+    path: "/goal-steps/{id}",
+    destructive: true,
+    input: z.strictObject({ id }),
+    output: z.object({ deleted: z.literal(true) }),
+    run: ({ id: stepId }) => {
+      goals.deleteMilestone(stepId);
+      return { deleted: true as const };
+    },
+    guard: ({ id: stepId }) => requireGoalAccess(goals.goalOfMilestone(stepId)),
+    log: (_, { id: stepId }) => ({ action: "delete", entity: "goal", entityId: stepId, summary: "Deleted a goal's step" }),
     module: "goals",
   }),
   operation({

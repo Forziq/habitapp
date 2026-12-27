@@ -13,7 +13,6 @@ import type { HabitsPart, MonthReview, TradingPart, Viewed, WeekReview } from "@
 import Link from "next/link";
 import { Cover, Rating } from "../../brain/parts";
 import { InOutBars, InOutKey, whole } from "../../track/money/MonthCharts";
-import { followsLock } from "@/lib/goals";
 import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { GoalRow } from "../parts";
 import { EnergyBars, HabitLists, MonthHeat, isWithheld, netOf, PartName, PatternRows, SleepChart, StuckBars, TaskRows, TradingCharts, WeekBars, Why } from "./charts";
@@ -88,7 +87,7 @@ export function weekSections({ tasks, habits, trading, patterns, today, tradingL
 const LONG_STREAK = { day: 7, week: 3 };
 
 /** Goals reached, without the ones that would give a hidden trading result away. */
-const goalsReached = ({ goals, highlights, month, tradingLocked }: Viewed<MonthReview>) => highlights.goalsDone - (tradingLocked ? goals.filter((goal) => goal.period === month && goal.progress.state === "done" && followsLock(goal.source)).length : 0);
+const goalsReached = ({ goals, highlights, month, tradingLocked }: Viewed<MonthReview>) => highlights.goalsDone - (tradingLocked ? goals.filter((goal) => goal.period === month && goal.progress.state === "done" && goal.withResults).length : 0);
 
 function highlightsSection(review: Viewed<MonthReview>): ReviewSection | null {
   const { streak, tasksDone, workouts, media } = review.highlights;
@@ -210,10 +209,10 @@ function restSection({ sleep, energy, stuck, to }: Viewed<MonthReview>): ReviewS
 function goalsSection(review: Viewed<MonthReview>): ReviewSection | null {
   const { goals, month, today, tradingLocked } = review;
   if (goals.length === 0) return null;
-  const own = goals.filter((goal) => goal.period === month && !(tradingLocked && followsLock(goal.source))).length;
+  const own = goals.filter((goal) => goal.period === month && !(tradingLocked && goal.withResults)).length;
   return {
     name: "Goals",
-    finding: own === 0 ? "The year so far" : `${goalsReached(review)} of ${counted(own, "goal")} reached`,
+    finding: own === 0 ? (goals.some((goal) => goal.period === month.slice(0, 4)) ? "The year so far" : "Long term") : `${goalsReached(review)} of ${counted(own, "goal")} reached`,
     body: <ListGroup label="Goals">{goals.map((goal) => <GoalRow key={goal.id} goal={goal} today={today} named />)}</ListGroup>,
     bare: true,
   };
