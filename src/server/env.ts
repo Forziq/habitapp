@@ -71,6 +71,15 @@ export const env = {
     const url = process.env.WIKIPEDIA_URL?.trim() || "https://en.wikipedia.org";
     return url === "off" ? null : url;
   },
+  /** ScentVerdict's MCP server, for a perfume's notes, strength and year, and Scento when it has nothing. "off": they're typed in, or Claude finds them. */
+  get perfumesUrl(): string | null {
+    const url = process.env.PERFUMES_URL?.trim() || "https://scentverdict.com/mcp";
+    return url === "off" ? null : url;
+  },
+  get scentoUrl(): string | null {
+    const url = process.env.SCENTO_URL?.trim() || "https://www.scento.com/api/perfume/v1";
+    return url === "off" ? null : url;
+  },
   /** Daily exchange rates for the position size calculator. Only the tests point this somewhere else. */
   get fxRatesUrl(): string {
     return process.env.FX_RATES_URL || "https://api.frankfurter.dev/v1/latest?base=EUR";

@@ -54,7 +54,7 @@ export type FoundPerfume = {
   intense: boolean;
   number: string | null;
 };
-export type FoundDetails = { perfumer?: string; notes: Record<Phase, { name: string; family: string | null }[]> };
+export type FoundDetails = { perfumer?: string; year?: number; strength?: string; notes: Record<Phase, { name: string; family: string | null }[]> };
 
 export type ChangeView = { id: number; field: Fact; before: unknown; after: unknown; source: string };
 export type PerfumeView = Omit<Perfume, "createdAt" | "deletedAt"> & {
@@ -177,8 +177,8 @@ export function addPerfume(input: PerfumeInput, found?: FoundPerfume & { details
       .values({ name, intense, ...defined(opinion), source: found?.source ?? null, externalId: found?.externalId ?? null, vaultFound: found?.vaultFound ?? [] })
       .returning({ id: perfumes.id })
       .get();
-    const notes = found?.details?.notes;
-    writeFacts(id, { name, house, strength, year, perfumer: found?.details?.perfumer ?? perfumer, family, number, top: notes?.top ?? top, heart: notes?.heart ?? heart, base: notes?.base ?? base }, { by: found ? "lookup" : "egor" });
+    const { notes, ...more }: Partial<FoundDetails> = found?.details ?? {};
+    writeFacts(id, { name, house, strength: strength || more.strength || "", year: year ?? more.year ?? null, perfumer: more.perfumer ?? perfumer, family, number, top: notes?.top ?? top, heart: notes?.heart ?? heart, base: notes?.base ?? base }, { by: found ? "lookup" : "egor" });
     return getPerfume(id);
   });
 }

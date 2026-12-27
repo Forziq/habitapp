@@ -69,6 +69,8 @@ export default defineConfig({
       BOOKS_URL: "http://localhost:3203/books",
       TVMAZE_URL: "http://localhost:3203/tvmaze",
       WIKIPEDIA_URL: "http://localhost:3203/wikipedia",
+      PERFUMES_URL: "http://localhost:3203/perfumes/mcp",
+      SCENTO_URL: "http://localhost:3203/scento",
       YOUTUBE_URL: "http://localhost:3203/youtube",
       YOUTUBE_API_KEY: "fake-key",
     },
