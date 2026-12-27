@@ -1,8 +1,8 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { useParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Plus, SlidersHorizontal } from "lucide-react";
+import { useParams, useSearchParams } from "next/navigation";
+import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { BRAIN_ICONS } from "@/components/brain-icons";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
@@ -11,9 +11,16 @@ import { ListGroup } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
-import { BRAIN_WORDS, type BrainKind } from "@/lib/brain";
+import { ToneSquare } from "@/components/TonePicker";
+import { Chip } from "@/components/Chip";
+import { useToast } from "@/components/Toast";
+import { BRAIN_WORDS, IDEA_SORT_LABELS, IDEA_SORTS, type BrainKind, type IdeaSort } from "@/lib/brain";
+import { updateSettings } from "@/server/actions/settings";
 import type { getShelfView } from "@/server/queries";
 import { NoteRow, ToLookAt } from "../Notes";
+import type { BrainRow } from "@/server/services/brain";
+import type { CategoryView } from "@/server/services/idea-categories";
+import { CategorySheet } from "../CategorySheet";
 import { NoteSheet } from "../NoteSheet";
 
 const EMPTY: Record<BrainKind, string> = {
@@ -23,8 +30,9 @@ const EMPTY: Record<BrainKind, string> = {
 };
 
 /** Ideas, lessons or memories, the latest first. On desktop the one that is open stands beside the list. */
-export function ShelfScreen({ kind, items, waiting, children }: Awaited<ReturnType<typeof getShelfView>> & { children: ReactNode }) {
+export function ShelfScreen({ kind, items, waiting, categories, sort, children }: Awaited<ReturnType<typeof getShelfView>> & { children: ReactNode }) {
   const openId = Number(useParams<{ id?: string }>()?.id) || null;
+  const asked = useSearchParams()?.get("category") ?? null;
   const [adding, setAdding] = useState(false);
   const key = useOpenKey(adding);
   const { many, add } = BRAIN_WORDS[kind];
@@ -47,7 +55,8 @@ export function ShelfScreen({ kind, items, waiting, children }: Awaited<ReturnTy
         ) : (
           <div className="scroll-quiet flex min-h-0 flex-col gap-6 desk:-m-1 desk:overflow-y-auto desk:p-1">
             <ToLookAt waiting={waiting} />
-            {items.length > 0 && (
+            {items.length > 0 && kind === "idea" && <Ideas items={items} categories={categories} sort={sort} openId={openId} />}
+            {items.length > 0 && kind !== "idea" && (
               <Section label="All" title={`All ${many.toLowerCase()}`} aside={<span className="mono">{items.length}</span>}>
                 <ListGroup label={many}>{items.map((item) => <NoteRow key={item.id} item={item} selected={item.id === openId} />)}</ListGroup>
               </Section>
@@ -56,7 +65,78 @@ export function ShelfScreen({ kind, items, waiting, children }: Awaited<ReturnTy
         )}
       </div>
       <div className="min-w-0">{children}</div>
-      <NoteSheet key={key} open={adding} onClose={() => setAdding(false)} kind={kind} />
+      <NoteSheet key={key} open={adding} onClose={() => setAdding(false)} kind={kind} categories={kind === "idea" ? categories : undefined} categoryId={chosenIn(categories, asked)} />
     </div>
+  );
+}
+
+const WITHOUT = "none";
+/** The category in the address, while it's still there. */
+const chosenIn = (categories: CategoryView[], asked: string | null): number | null => categories.find((one) => String(one.id) === asked)?.id ?? null;
+
+function sorted(items: BrainRow[], sort: IdeaSort): BrainRow[] {
+  // They come newest first.
+  if (sort === "oldest") return items.toReversed();
+  return sort === "az" ? items.toSorted((a, b) => a.text.localeCompare(b.text, "en-IE", { sensitivity: "base" })) : items;
+}
+
+/** The ideas, narrowed to one category by the chips and in the order he picked. */
+function Ideas({ items, categories, sort: saved, openId }: { items: BrainRow[]; categories: CategoryView[]; sort: IdeaSort; openId: number | null }) {
+  const toast = useToast();
+  const asked = useSearchParams()?.get("category") ?? null;
+  const [sort, showSort] = useOptimistic(saved);
+  const [editing, setEditing] = useState(false);
+  const editKey = useOpenKey(editing);
+  const chosen = chosenIn(categories, asked);
+  const without = items.filter((item) => item.category === null);
+  const none = asked === WITHOUT && categories.length > 0 && without.length > 0;
+  const shown = sorted(none ? without : chosen === null ? items : items.filter((item) => item.category?.id === chosen), sort);
+  const keep = none || chosen !== null ? `?category=${asked}` : "";
+  const row = (item: BrainRow) => <NoteRow key={item.id} item={item} selected={item.id === openId} keep={keep} />;
+  const here = (category: number | typeof WITHOUT | null) => (category === null ? "/brain/ideas" : `/brain/ideas?category=${category}`);
+  const groups = [...categories.map((one) => ({ key: String(one.id), name: one.name, category: one as CategoryView | null, items: shown.filter((item) => item.category?.id === one.id) })), { key: WITHOUT, name: "No category", category: null, items: shown.filter((item) => item.category === null) }].filter((group) => group.items.length > 0);
+
+  function pickSort(next: IdeaSort) {
+    startTransition(async () => {
+      showSort(next);
+      const result = await updateSettings({ ideaSort: next });
+      if (!result.ok) toast(result.error, { tone: "error" });
+    });
+  }
+
+  return (
+    <>
+      {categories.length > 0 && (
+        <div role="group" aria-label="Categories" className="flex flex-wrap gap-2">
+          <Chip selected={chosen === null && !none} href={here(null)}>All <span className="mono text-xs">{items.length}</span></Chip>
+          {categories.map((one) => (
+            <Chip key={one.id} selected={one.id === chosen} href={here(one.id)} className="max-w-full">
+              <ToneSquare tone={one.tone} /><span className="truncate">{one.name}</span> <span className="mono text-xs">{items.filter((item) => item.category?.id === one.id).length}</span>
+            </Chip>
+          ))}
+          {without.length > 0 && <Chip selected={none} href={here(WITHOUT)}>No category <span className="mono text-xs">{without.length}</span></Chip>}
+        </div>
+      )}
+      <div className="-my-2 flex flex-wrap items-center justify-between gap-2">
+        <select aria-label="Sort ideas" value={sort} onChange={(event) => pickSort(event.target.value as IdeaSort)} className="on-field min-h-11 rounded-field bg-transparent text-base font-medium text-ink-2">
+          {IDEA_SORTS.filter((one) => one !== "category" || categories.length > 0 || sort === "category").map((one) => <option key={one} value={one}>{IDEA_SORT_LABELS[one]}</option>)}
+        </select>
+        <Button variant="ghost" size="small" onClick={() => setEditing(true)} className="on-field -mr-3">
+          {categories.length === 0 ? <><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add a category</> : <><SlidersHorizontal aria-hidden strokeWidth={1.8} className="size-4.5" />Edit categories</>}
+        </Button>
+      </div>
+      {sort === "category" && chosen === null && !none ? (
+        groups.map((group) => (
+          <Section key={group.key} label={group.name} title={<span className="flex items-center gap-2">{group.category && <ToneSquare tone={group.category.tone} />}{group.name}</span>} aside={<span className="mono">{group.items.length}</span>}>
+            <ListGroup label={group.name}>{group.items.map(row)}</ListGroup>
+          </Section>
+        ))
+      ) : shown.length > 0 ? (
+        <ListGroup label="Ideas">{shown.map(row)}</ListGroup>
+      ) : (
+        <p className="glass rounded-panel p-5 text-sm text-ink-2">No ideas in here yet</p>
+      )}
+      <CategorySheet key={editKey} open={editing} onClose={() => setEditing(false)} categories={categories} adding={categories.length === 0} />
+    </>
   );
 }

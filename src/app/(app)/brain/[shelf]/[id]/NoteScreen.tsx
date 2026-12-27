@@ -1,7 +1,7 @@
 "use client";
 
 import { ListPlus, Pencil, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
 import { AskClaude } from "@/components/AskClaude";
 import { Badge } from "@/components/Badge";
@@ -21,6 +21,7 @@ import { askAbout, cancelAsk, decideTask, deleteBrainItem, keepDraft, restoreBra
 import type { AskState, BrainView } from "@/server/services/brain";
 import { KeepOrNot, LinkedPanel, useChange } from "../../Linked";
 import { StillTrue } from "../../Notes";
+import type { CategoryView } from "@/server/services/idea-categories";
 import { NoteSheet } from "../../NoteSheet";
 
 /** A sentence this short is set big. */
@@ -31,7 +32,7 @@ const LONG_NOTE = 400;
 const reasonOf = ({ stopped }: AskState) => (stopped?.by === "claude" ? stopped.reason : null);
 
 /** One idea, lesson or memory: the sentence, what is under it, what it belongs with and what Claude can do with it. */
-export function NoteScreen({ today, item }: { today: string; item: BrainView }) {
+export function NoteScreen({ today, item, categories }: { today: string; item: BrainView; categories: CategoryView[] }) {
   const router = useRouter();
   const toast = useToast();
   const change = useChange();
@@ -40,7 +41,9 @@ export function NoteScreen({ today, item }: { today: string; item: BrainView }) 
   const editKey = useOpenKey(editing);
   const { id, kind, text, note, date, draft, writtenBy, source, photo, links, expansion, expanding, connecting } = item;
   const { one, many, shelf } = BRAIN_WORDS[kind];
-  const back = { href: `/brain/${shelf}`, label: many };
+  // Back to the category he came from.
+  const search = useSearchParams()?.toString();
+  const back = { href: `/brain/${shelf}${search ? `?${search}` : ""}`, label: many };
 
   function remove() {
     startTransition(async () => {
@@ -88,7 +91,7 @@ export function NoteScreen({ today, item }: { today: string; item: BrainView }) 
             <div className="flex flex-col gap-2">
               {writtenBy && <span><Badge tone="good">{addedBy(writtenBy)}</Badge></span>}
               <p className={`text-pretty wrap-anywhere ${text.length <= SHORT ? "text-[1.625rem] font-semibold leading-8 tracking-[-0.02em]" : "text-title"}`}>{text}</p>
-              <p className="text-sm text-ink-2 wrap-anywhere">{[from, when].filter(Boolean).join(" · ")}</p>
+              <p className="text-sm text-ink-2 wrap-anywhere">{[from, when, item.category?.name].filter(Boolean).join(" · ")}</p>
             </div>
             {photo && (
               <a href={photo.full} target="_blank" rel="noreferrer" className="self-start rounded-field">
@@ -123,7 +126,7 @@ export function NoteScreen({ today, item }: { today: string; item: BrainView }) 
           </div>
         )}
       </div>
-      <NoteSheet key={editKey} open={editing} onClose={() => setEditing(false)} kind={kind} item={item} />
+      <NoteSheet key={editKey} open={editing} onClose={() => setEditing(false)} kind={kind} item={item} categories={categories} />
     </div>
   );
 }

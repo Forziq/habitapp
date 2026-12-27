@@ -31,6 +31,7 @@ describe("settings through the API", () => {
       darkStyle: "graphite",
       motion: "full",
       weekStart: "monday",
+      ideaSort: "newest",
       calendarBirthdays: true,
       calendarCountdowns: true,
       habitsInReminders: false,

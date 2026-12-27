@@ -37,6 +37,7 @@ import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { bodyWeek } from "@/server/services/body";
 import * as countdowns from "@/server/services/countdowns";
+import { ideaCategoryNamed, listIdeaCategories } from "@/server/services/idea-categories";
 import * as goals from "@/server/services/goals";
 import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
@@ -940,6 +941,7 @@ const oneBrainItem = z.object({
     note: z.string(),
     date: calendarDate.describe("The day it was added."),
     writtenBy: z.string().nullable().describe("null: Egor. Otherwise claude or an OpenRouter model."),
+    category: z.string().nullable().describe("Ideas only: one of his categories."),
     draft: z.boolean().describe("A suggested lesson he hasn't kept yet."),
     source: z.object({ type: z.enum(BRAIN_SOURCES), title: z.string() }).nullable(),
     linked: z.array(linkedRecord),
@@ -958,7 +960,7 @@ function requireRecordAccess(type: RecordType | undefined): void {
 const toLinked = ({ record: { type, id: recordId, title, detail }, suggested, reason }: LinkView): z.output<typeof linkedRecord> => ({ type, id: recordId, title, detail, suggested, reason });
 
 /** Records of a module that is off for Claude are left out, and so is what something came from there. */
-function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, source, links, expansion }: brain.BrainView): z.output<typeof oneBrainItem>["item"] {
+function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, source, links, expansion, category }: brain.BrainView): z.output<typeof oneBrainItem>["item"] {
   const off = claudeModulesOff();
   const hidden = (type: RecordType) => {
     const owner = RECORD_MODULES[type];
@@ -971,6 +973,7 @@ function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, sou
     note,
     date,
     writtenBy,
+    category: category?.name ?? null,
     draft,
     source: links.some((link) => link.id === null && hidden(link.record.type)) ? null : source,
     linked: links.filter((link) => !hidden(link.record.type)).map(toLinked),
@@ -2701,12 +2704,40 @@ export const operations: Operation[] = [
     description: "Keep something in Brain when Egor asks for it, in his words: an idea, a lesson (something he learned, as the rule he'd tell himself) or a memory. text is one sentence, the rest goes in note. source says which trade, planned trade, review or task it came from.",
     method: "POST",
     path: "/brain",
-    input: brain.brainCreate.extend({ source: z.strictObject({ type: z.enum(["trade", "plan", "review", "task"]), id }).optional() }),
+    input: brain.brainCreate.omit({ categoryId: true }).extend({ source: z.strictObject({ type: z.enum(["trade", "plan", "review", "task"]), id }).optional(), category: z.string().max(40).optional().describe("For an idea: the name of one of his categories, see list_idea_categories. Only when Egor says which: don't sort them yourself.") }),
     output: oneBrainItem,
-    run: (input) => ({ item: toBrainItem(brain.addBrainItem(input)) }),
+    run: ({ category, ...input }) => ({ item: toBrainItem(brain.addBrainItem({ ...input, categoryId: category === undefined ? undefined : ideaCategoryNamed(category).id })) }),
     log: ({ item }) => ({ action: "create", entity: "brain", entityId: item.id, summary: `Added ${withArticle(BRAIN_WORDS[item.kind].one)} to Brain` }),
     module: "brain",
     guard: ({ source }) => requireRecordAccess(source?.type),
+  }),
+  operation({
+    name: "list_idea_categories",
+    title: "List the categories of ideas",
+    description: "What Egor sorts his ideas into, in his order, with how many ideas are in each. He makes them himself in the app.",
+    method: "GET",
+    path: "/brain/categories",
+    input: z.strictObject({}),
+    output: z.object({ categories: z.array(z.object({ name: z.string(), ideas: z.number().int() })), without: z.number().int().describe("Ideas in none.") }),
+    run: () => {
+      const ideas = brain.listBrain("idea");
+      const inOne = (categoryId: number | undefined) => ideas.filter((idea) => idea.category?.id === categoryId).length;
+      return { categories: listIdeaCategories().map(({ id: categoryId, name }) => ({ name, ideas: inOne(categoryId) })), without: inOne(undefined) };
+    },
+    module: "brain",
+  }),
+  operation({
+    name: "set_idea_category",
+    title: "Set an idea's category",
+    description: "Put an idea in one of Egor's categories, or take it out with null. Only when he says which: don't sort his ideas yourself.",
+    method: "PUT",
+    path: "/brain/{id}/category",
+    idempotent: true,
+    input: z.strictObject({ id, category: z.string().max(40).nullable().describe("Its name, see list_idea_categories. null: none.") }),
+    output: oneBrainItem,
+    run: ({ id: itemId, category }) => ({ item: toBrainItem(brain.updateBrainItem(itemId, { categoryId: category === null ? null : ideaCategoryNamed(category).id })) }),
+    log: ({ item }) => ({ action: "update", entity: "brain", entityId: item.id, summary: item.category ? `Put an idea in ${item.category}` : "Took an idea out of its category" }),
+    module: "brain",
   }),
   operation({
     name: "link_records",

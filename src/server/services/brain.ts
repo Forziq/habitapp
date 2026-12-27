@@ -11,6 +11,7 @@ import { lessonThatHeld } from "@/lib/wrapped";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { findItems, indexItem, type FoundItem } from "./brain-index";
+import { categoriesOfIdeas, requireIdeaCategory, type CategoryView } from "./idea-categories";
 import { conflict, invalid, notFound, parseInput } from "./errors";
 import { linkRecords, linksOf, sourceRecord, suggestionsOn, type LinkView } from "./links";
 import { searchQueries } from "./people";
@@ -31,8 +32,8 @@ export const brainSource = z.strictObject({ type: z.enum(BRAIN_SOURCES), id });
 export const recordRef = z.strictObject({ type: z.enum(RECORD_TYPES), id });
 
 const fields = z.object({ kind: brainKind, text: brainText, note: brainNote });
-export const brainCreate = fields.partial({ note: true }).extend({ source: brainSource.nullable().optional() }).strict();
-const brainUpdate = fields.partial().strict();
+export const brainCreate = fields.partial({ note: true }).extend({ source: brainSource.nullable().optional(), categoryId: id.nullable().optional() }).strict();
+const brainUpdate = fields.partial().extend({ categoryId: id.nullable().optional() }).strict();
 export type BrainInput = z.input<typeof brainCreate>;
 export type BrainPatch = z.input<typeof brainUpdate>;
 
@@ -47,7 +48,7 @@ export const MOST_LINKS = 10;
 export const suggestedLinks = z.array(recordRef.extend({ reason: z.string().trim().min(1).max(LINK_REASON_MAX) })).max(MOST_LINKS);
 
 /** One row of a shelf. */
-export type BrainRow = { id: number; kind: BrainKind; text: string; /** The day it was added. */ date: string; note: string; writtenBy: Writer | null };
+export type BrainRow = { id: number; kind: BrainKind; text: string; /** The day it was added. */ date: string; note: string; writtenBy: Writer | null; /** Ideas only. null: none. */ category: CategoryView | null };
 /** Where something Claude was asked for stands. */
 export type AskState = { queued: boolean; stopped: StoppedReview | null };
 export type BrainView = BrainRow & {
@@ -67,7 +68,13 @@ export type BrainResult = BrainRow & Omit<FoundItem, "id">;
 const isLive = isNull(brainItems.deletedAt);
 const isKept = and(isLive, eq(brainItems.draft, false));
 
-const toRow = ({ id, kind, text, note, createdAt, writtenBy }: BrainItem): BrainRow => ({ id, kind, text, note, date: dayFor(createdAt, currentDayEndHour()), writtenBy });
+const toRow = ({ id, kind, text, note, createdAt, writtenBy }: BrainItem, categories?: Map<number, CategoryView>): BrainRow => ({ id, kind, text, note, date: dayFor(createdAt, currentDayEndHour()), writtenBy, category: categories?.get(id) ?? null });
+/** Only an idea can have one, and it has to be there. */
+function checkCategory(kind: BrainKind, categoryId: number | null | undefined): void {
+  if (categoryId == null) return;
+  if (kind !== "idea") throw invalid("Only an idea has a category.");
+  requireIdeaCategory(categoryId);
+}
 const sourceOf = ({ sourceType, sourceId }: Pick<BrainItem, "sourceType" | "sourceId">): BrainSource | null => (sourceType && sourceId !== null ? { type: sourceType, id: sourceId } : null);
 
 function requireItem(itemId: number): BrainItem {
@@ -107,7 +114,8 @@ function requireSource(source: BrainSource): void {
 
 /** A shelf, the latest first. */
 export function listBrain(kind: BrainKind): BrainRow[] {
-  return getDb().select().from(brainItems).where(and(isKept, eq(brainItems.kind, kind))).orderBy(desc(brainItems.createdAt), desc(brainItems.id)).all().map(toRow);
+  const categories = kind === "idea" ? categoriesOfIdeas() : undefined;
+  return getDb().select().from(brainItems).where(and(isKept, eq(brainItems.kind, kind))).orderBy(desc(brainItems.createdAt), desc(brainItems.id)).all().map((row) => toRow(row, categories));
 }
 
 export function brainCounts(): Record<BrainKind, number> {
@@ -125,7 +133,7 @@ export function getBrainItem(itemId: number): BrainView {
   const source = sourceOf(row);
   const photoKey = source?.type === "capture" ? getDb().select({ key: inboxItems.photoKey }).from(inboxItems).where(eq(inboxItems.id, source.id)).get()?.key : null;
   return {
-    ...toRow(row),
+    ...toRow(row, categoriesOfIdeas()),
     draft: row.draft,
     source: source && { type: source.type, title: sourceTitle(source) },
     photo: photoKey ? imageLinks(photoKey) : null,
@@ -140,6 +148,7 @@ export function getBrainItem(itemId: number): BrainView {
 export function addBrainItem(input: BrainInput, writtenBy: Writer | null = null): BrainView {
   const { source = null, note = "", ...given } = parseInput(brainCreate, input);
   if (source) requireSource(source);
+  checkCategory(given.kind, given.categoryId);
   return getDb().transaction((tx) => {
     const row = tx.insert(brainItems).values({ ...given, note, writtenBy, sourceType: source?.type, sourceId: source?.id, createdAt: new Date(), updatedAt: new Date() }).returning().get();
     reindex(row.id, row);
@@ -156,8 +165,10 @@ export function updateBrainItem(itemId: number, patch: BrainPatch): BrainView {
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   return getDb().transaction((tx) => {
     const before = requireItem(itemId);
+    const kind = changes.kind ?? before.kind;
+    checkCategory(kind, changes.categoryId);
     const rewritten = changes.text !== undefined && changes.text !== before.text;
-    tx.update(brainItems).set({ ...changes, ...(rewritten && { writtenBy: null }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
+    tx.update(brainItems).set({ ...changes, ...(kind !== "idea" && { categoryId: null }), ...(rewritten && { writtenBy: null }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
     if (changes.kind && changes.kind !== "idea") dismissOpenJobs("brain_items", itemId, "It isn't an idea any more.", "expand_idea");
     reindex(itemId, before);
     return getBrainItem(itemId);
@@ -185,7 +196,8 @@ export function restoreBrainItem(itemId: number): void {
 /** What fits any of the queries, best first. */
 export function searchBrain(queries: string[], limit?: number): BrainResult[] {
   const found = findItems(parseInput(searchQueries, queries), limit);
-  const rows = new Map(getDb().select().from(brainItems).where(and(isKept, inArray(brainItems.id, found.map((one) => one.id)))).all().map((row) => [row.id, toRow(row)]));
+  const categories = categoriesOfIdeas();
+  const rows = new Map(getDb().select().from(brainItems).where(and(isKept, inArray(brainItems.id, found.map((one) => one.id)))).all().map((row) => [row.id, toRow(row, categories)]));
   return found.flatMap(({ id: itemId, score, matches }) => {
     const row = rows.get(itemId);
     return row ? [{ ...row, score, matches }] : [];

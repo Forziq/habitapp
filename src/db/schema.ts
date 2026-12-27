@@ -14,7 +14,7 @@ import { COUNTDOWN_FORMATS, DEFAULT_NEAR } from "@/lib/countdowns";
 import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
-import { BRAIN_KINDS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
+import { BRAIN_KINDS, IDEA_SORTS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
 import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
@@ -114,6 +114,8 @@ export const settings = sqliteTable("settings", {
   darkStyle: text("dark_style", { enum: ["graphite", "black"] }).notNull().default("graphite"),
   motion: text("motion", { enum: ["full", "calm"] }).notNull().default("full"),
   weekStart: text("week_start", { enum: ["monday", "sunday"] }).notNull().default("monday"),
+  /** How the Ideas shelf is sorted. */
+  ideaSort: text("idea_sort", { enum: IDEA_SORTS }).notNull().default("newest"),
   calendarToken: text("calendar_token"),
   /** What the calendar link has besides tasks and classes. */
   calendarBirthdays: integer("calendar_birthdays", { mode: "boolean" }).notNull().default(true),
@@ -1820,6 +1822,17 @@ export const reviews = sqliteTable(
   (t) => [uniqueIndex("reviews_period_idx").on(t.kind, t.period)],
 );
 
+/** What Egor sorts his ideas into. */
+export const ideaCategories = sqliteTable("idea_categories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  tone: text("tone", { enum: TONES }).notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
 /** Ideas, lessons and memories (Brain, §12). Searched through brain_fts and brain_trigrams, which services/brain-index.ts keeps up to date. */
 export const brainItems = sqliteTable(
   "brain_items",
@@ -1838,6 +1851,8 @@ export const brainItems = sqliteTable(
     sourceId: integer("source_id"),
     /** An idea's next steps and suggested tasks, kept apart from Egor's own words. */
     expansion: text("expansion", { mode: "json" }).$type<Expansion>(),
+    /** Ideas only, and one at most. null: none. */
+    categoryId: integer("category_id").references(() => ideaCategories.id),
     /** Lessons: the last day it was the one on Today, and how often Egor said it still holds. */
     lastShownOn: text("last_shown_on"),
     stillTrueOn: text("still_true_on"),
@@ -1944,6 +1959,7 @@ export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
+export type IdeaCategory = typeof ideaCategories.$inferSelect;
 export type Countdown = typeof countdowns.$inferSelect;
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;

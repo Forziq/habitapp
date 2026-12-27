@@ -9,7 +9,7 @@ import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from
 import { nextMarketDay } from "@/lib/market-days";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
-import { DRAFT_SOURCES, type BrainKind, type RecordRef } from "@/lib/brain";
+import { DRAFT_SOURCES, type BrainKind, type IdeaSort, type RecordRef } from "@/lib/brain";
 import { COMING_UP_DAYS } from "@/lib/people";
 import { momentOf } from "@/lib/schedule";
 import { LOGGED_SOURCES, SOL_CURRENCY, sideOf, type TradingSide } from "@/lib/trading";
@@ -24,6 +24,7 @@ import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
+import { listIdeaCategories } from "@/server/services/idea-categories";
 import { marksBetween } from "@/server/services/day-marks";
 import { getCockpit } from "@/server/services/cockpit";
 import { listCountdowns } from "@/server/services/countdowns";
@@ -421,19 +422,22 @@ export async function getMediaView() {
 /** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */
 export async function getBrainView() {
   const { today } = await getAppContext();
-  return { today, lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length } };
+  return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length } };
 }
+
+/** What only the Ideas shelf has. */
+const ideaExtras = (kind: BrainKind, sort: IdeaSort) => ({ categories: kind === "idea" ? listIdeaCategories() : [], sort });
 
 /** One shelf, for the layout and the page inside it. */
 export const getShelfView = cache(async (kind: BrainKind) => {
-  const { today } = await getAppContext();
-  return { today, kind, items: listBrain(kind), waiting: waitingInBrain().filter((item) => item.kind === kind), lesson: kind === "lesson" ? lessonOfTheDay(today) : null };
+  const { today, settings: s } = await getAppContext();
+  return { today, kind, items: listBrain(kind), waiting: waitingInBrain().filter((item) => item.kind === kind), ...ideaExtras(kind, s.ideaSort), lesson: kind === "lesson" ? lessonOfTheDay(today) : null };
 });
 
 export async function getBrainItemView(itemId: number) {
   const { today } = await getAppContext();
   const item = orNull(() => getBrainItem(itemId));
-  return item && { today, item };
+  return item && { today, item, categories: listIdeaCategories() };
 }
 
 /** What belongs with a record, and the lesson being drafted from it. */

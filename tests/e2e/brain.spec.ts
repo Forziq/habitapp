@@ -164,3 +164,53 @@ test("a captured note goes to the shelf that's picked, and a stuck task to a les
   await sheet.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Lesson kept")).toBeVisible();
 });
+
+test("ideas are put in categories of his own, narrowed and sorted", async ({ page }) => {
+  await page.goto("/brain/ideas");
+  const addIdea = async (text: string) => {
+    await page.goto("/brain/ideas");
+    await page.getByRole("button", { name: "Add an idea" }).filter({ visible: true }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Add an idea" });
+    await sheet.getByLabel("What’s the idea?").fill(text);
+    return sheet;
+  };
+  const first = await addIdea("Zebra crossing map");
+  await first.getByRole("button", { name: "New category" }).click();
+  await first.getByRole("group", { name: "New category" }).getByLabel("Name").fill("Apps");
+  await first.getByRole("button", { name: "Add it" }).click();
+  await expect(first.getByRole("button", { name: "Apps" })).toHaveAttribute("aria-pressed", "true");
+  await first.getByRole("button", { name: "Keep it" }).click();
+  await expect(page).toHaveURL(/\/brain\/ideas\/\d+/);
+  const second = await addIdea("Aran islands by bike");
+  await second.getByRole("button", { name: "Keep it" }).click();
+  await expect(page).toHaveURL(/\/brain\/ideas\/\d+/);
+
+  await page.goto("/brain/ideas");
+  const chips = page.getByRole("group", { name: "Categories" });
+  await chips.getByRole("link", { name: /^Apps/ }).click();
+  await expect(page).toHaveURL(/category=\d+/);
+  const rows = page.getByRole("list", { name: "Ideas" });
+  await expect(rows.getByRole("listitem")).toHaveCount(1);
+  // One that is opened keeps the category for the way back.
+  await rows.getByRole("link", { name: /^Zebra/ }).click();
+  await expect(page).toHaveURL(/\/brain\/ideas\/\d+\?category=\d+/);
+  await page.goto("/brain/ideas");
+  await expect(chips.getByRole("link", { name: /^No category/ })).toBeVisible();
+
+  const saved = page.waitForResponse((response) => response.request().method() === "POST");
+  await page.getByLabel("Sort ideas").selectOption({ label: "A to Z" });
+  await saved;
+  await page.reload();
+  await expect(page.getByLabel("Sort ideas")).toHaveValue("az");
+  const texts = await rows.getByRole("listitem").allTextContents();
+  expect(texts.findIndex((text) => text.startsWith("Aran"))).toBeLessThan(texts.findIndex((text) => text.startsWith("Zebra")));
+  await page.getByLabel("Sort ideas").selectOption({ label: "By category" });
+  await expect(page.getByRole("region", { name: "Apps" }).getByRole("link", { name: /^Zebra/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit categories" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit categories" });
+  await sheet.getByRole("button", { name: "Apps" }).click();
+  await sheet.getByRole("button", { name: "Delete Apps" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(sheet.getByRole("button", { name: "Apps" })).toBeVisible();
+});

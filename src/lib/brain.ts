@@ -4,6 +4,11 @@ import { addDays } from "./day";
 export const BRAIN_KINDS = ["idea", "lesson", "memory"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
 
+/** How the Ideas shelf can be sorted. */
+export const IDEA_SORTS = ["newest", "oldest", "az", "category"] as const;
+export type IdeaSort = (typeof IDEA_SORTS)[number];
+export const IDEA_SORT_LABELS: Record<IdeaSort, string> = { newest: "Newest first", oldest: "Oldest first", az: "A to Z", category: "By category" };
+
 /** The sentence itself. Anything longer goes in the note under it. */
 export const BRAIN_TEXT_MAX = 300;
 export const BRAIN_NOTE_MAX = 5000;

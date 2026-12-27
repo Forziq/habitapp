@@ -3,6 +3,7 @@
 import type { DraftSource, RecordRef } from "@/lib/brain";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as brain from "@/server/services/brain";
+import * as categories from "@/server/services/idea-categories";
 import * as links from "@/server/services/links";
 import type { RecordView } from "@/server/services/records";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
@@ -74,4 +75,25 @@ export async function linkRecords(one: RecordRef, other: RecordRef): Promise<Act
 /** Keeps a suggested link, or takes any link away. suggested: undoes that. */
 export async function setLink(linkId: number, status: links.LinkStatus): Promise<ActionResult> {
   return runService(() => links.setLink(linkId, status));
+}
+
+/** Returns the new category, to pick it straight away. */
+export async function createIdeaCategory(input: categories.CategoryInput): Promise<ActionResult<categories.CategoryView>> {
+  return runServiceFor(() => categories.createIdeaCategory(input));
+}
+
+export async function updateIdeaCategory(categoryId: number, input: Partial<categories.CategoryInput>): Promise<ActionResult> {
+  return runService(() => categories.updateIdeaCategory(categoryId, input));
+}
+
+export async function reorderIdeaCategories(ids: number[]): Promise<ActionResult> {
+  return runService(() => categories.reorderIdeaCategories(ids));
+}
+
+export async function deleteIdeaCategory(categoryId: number): Promise<ActionResult> {
+  return runService(() => categories.deleteIdeaCategory(categoryId));
+}
+
+export async function restoreIdeaCategory(categoryId: number): Promise<ActionResult> {
+  return runService(() => categories.restoreIdeaCategory(categoryId));
 }

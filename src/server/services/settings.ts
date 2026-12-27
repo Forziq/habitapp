@@ -9,6 +9,7 @@ import { TRADING_MODES, TRADING_SIDES, type TradingMode } from "@/lib/trading";
 import { newsFilter, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
 import { calmFields, calmOf, DEFAULT_CALM, type TradingCalm } from "@/lib/trading-calm";
+import { IDEA_SORTS } from "@/lib/brain";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
@@ -35,6 +36,7 @@ export const settingsFields = z.object({
   weekStart: z.enum(["monday", "sunday"]),
   calendarBirthdays: z.boolean().describe("Birthdays of the people in Brain in the calendar link. Upcoming in the app always has them."),
   calendarCountdowns: z.boolean().describe("Countdowns in the calendar link. Upcoming in the app always has them."),
+  ideaSort: z.enum(IDEA_SORTS).describe("How the Ideas shelf in Brain is sorted."),
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),

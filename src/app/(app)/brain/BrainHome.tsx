@@ -27,7 +27,7 @@ import { PersonTile } from "./people/parts";
 const TYPING_PAUSE_MS = 120;
 
 /** Brain's first page: ask for anything, one lesson worth remembering, then the shelves. */
-export function BrainHome({ lesson, waiting, counts }: Awaited<ReturnType<typeof getBrainView>>) {
+export function BrainHome({ lesson, waiting, counts, categories }: Awaited<ReturnType<typeof getBrainView>>) {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const key = useOpenKey(adding);
@@ -83,7 +83,7 @@ export function BrainHome({ lesson, waiting, counts }: Awaited<ReturnType<typeof
           </nav>
         </>
       )}
-      <NoteSheet key={key} open={adding} onClose={() => setAdding(false)} kind="idea" />
+      <NoteSheet key={key} open={adding} onClose={() => setAdding(false)} kind="idea" categories={categories} />
     </div>
   );
 }
