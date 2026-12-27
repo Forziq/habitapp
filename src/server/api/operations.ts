@@ -97,6 +97,7 @@ import * as plans from "@/server/services/trade-plans";
 import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
 import { getRecentForm } from "@/server/services/trading-form";
+import { drawingSchema } from "@/lib/drawing";
 import { daySide, type Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 import { getWrapped } from "@/server/services/wrapped";
@@ -476,6 +477,7 @@ const screenshotOutput = z
       height: z.number().int(),
       note: z.string().nullable().describe("Egor's comment on this one."),
       after: z.boolean().describe("Plans: taken later, to show what price did afterwards."),
+      drawing: drawingSchema.nullable().describe("What Egor drew on it. The image you get has it drawn in already; thumb and full don't."),
       thumb: z.string(),
       full: z.string(),
     }),

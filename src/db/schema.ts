@@ -16,6 +16,7 @@ import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import { BRAIN_KINDS, IDEA_SORTS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
+import type { Drawing } from "@/lib/drawing";
 import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ENERGY_LEVELS } from "@/lib/energy";
@@ -1341,6 +1342,8 @@ export const tradeScreenshots = sqliteTable(
     height: integer("height").notNull(),
     /** Egor's comment on this screenshot. */
     note: text("note"),
+    /** What he drew on it (lib/drawing.ts). The picture itself stays as it was. */
+    drawing: text("drawing", { mode: "json" }).$type<Drawing>(),
     createdAt: createdAt(),
   },
   (t) => [

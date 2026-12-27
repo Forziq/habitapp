@@ -5,6 +5,7 @@ import type { ApiToken } from "@/db/schema";
 import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { env } from "@/server/env";
 import { readImages } from "@/server/media";
+import { drawnOver } from "@/server/services/trading-shared";
 import { ServiceError } from "@/server/services/errors";
 import { ALL_SCOPES, resourceMetadataUrl, verifyAccessToken } from "@/server/services/oauth";
 import { verifyToken } from "@/server/services/tokens";
@@ -16,7 +17,7 @@ const INSTRUCTIONS =
 
 /** Screenshots and photos as image content, at most 1600 px. */
 async function imageContent(keys: string[]): Promise<ImageContent[]> {
-  return (await readImages(keys)).map((bytes) => ({ type: "image", data: bytes.toString("base64"), mimeType: "image/webp" }));
+  return (await readImages(keys, drawnOver(keys))).map((bytes) => ({ type: "image", data: bytes.toString("base64"), mimeType: "image/webp" }));
 }
 
 async function callTool(operation: Operation, input: unknown, token: ApiToken): Promise<CallToolResult> {

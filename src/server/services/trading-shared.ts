@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { emotions, settings, setupConditions, setups, tradeComments, tradeConditions, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
 import { TARGET_OF } from "@/lib/ai-queue";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
+import { drawingSvg, type Drawing } from "@/lib/drawing";
 import { forexPnl } from "@/lib/forex";
 import { marketClosed, type MarketClosed } from "@/lib/market-days";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
@@ -200,7 +201,7 @@ export function conditionsMet(ids: number[]): Map<number, boolean> {
 /** What a screenshot or comment belongs to. */
 export type JournalOwner = { tradeId: number } | { planId: number } | { dayId: number } | { sessionId: number } | { setupId: number };
 
-export type Screenshot = { id: number; key: string; width: number; height: number; note: string | null; after: boolean } & ImageLinks;
+export type Screenshot = { id: number; key: string; width: number; height: number; note: string | null; after: boolean; /** What he drew on it. */ drawing: Drawing | null } & ImageLinks;
 export type Comment = { id: number; body: string; createdAt: string };
 
 /** An uploaded image, before it belongs to anything. App only: it's what the upload answered. */
@@ -221,12 +222,19 @@ function ownedBy(owner: JournalOwner) {
 
 export function screenshotsOf(owner: JournalOwner): Screenshot[] {
   return getDb()
-    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, note: tradeScreenshots.note, after: tradeScreenshots.after })
+    .select({ id: tradeScreenshots.id, key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, note: tradeScreenshots.note, after: tradeScreenshots.after, drawing: tradeScreenshots.drawing })
     .from(tradeScreenshots)
     .where(ownedBy(owner))
     .orderBy(asc(tradeScreenshots.id))
     .all()
     .map((shot) => ({ ...shot, ...imageLinks(shot.key) }));
+}
+
+/** What is drawn on these pictures, as SVG over each: for the copies Claude gets. */
+export function drawnOver(keys: string[]): Map<string, string> {
+  if (keys.length === 0) return new Map();
+  const rows = getDb().select({ key: tradeScreenshots.key, width: tradeScreenshots.width, height: tradeScreenshots.height, drawing: tradeScreenshots.drawing }).from(tradeScreenshots).where(inArray(tradeScreenshots.key, keys)).all();
+  return new Map(rows.flatMap(({ key, width, height, drawing }) => (drawing?.length ? [[key, drawingSvg(drawing, width, height)] as const] : [])));
 }
 
 export function attachImages(owner: JournalOwner, images: NewImage[], after = false): void {

@@ -13,6 +13,7 @@ import { PROFIT_HELP } from "./money";
 import { categoryNamed } from "./money-categories";
 import { DIRECTIONS, PRICE_AFTER } from "@/lib/trading";
 import { readImages } from "@/server/media";
+import { drawnOver } from "./trading-shared";
 import { modelInfo } from "@/server/openrouter";
 import { completeJob, getJob, jobImages, MAX_SPLIT_STEPS, peekJob, releaseJob, requireOpenJob, type BrainForJob, type CompleteInput, type JobDetail } from "./ai-queue";
 import { ask, requireReady } from "./ai-spend";
@@ -101,7 +102,7 @@ export function listNamed(lists: ListItem[], name: string | null): number | unde
 async function imagesFor(job: JobDetail): Promise<{ images: Buffer[]; textOnly: boolean; model: string }> {
   const { model } = requireReady();
   const keys = jobImages(job);
-  const images = keys.length > 0 && (await modelInfo(model)).takesImages ? await readImages(keys) : [];
+  const images = keys.length > 0 && (await modelInfo(model)).takesImages ? await readImages(keys, drawnOver(keys)) : [];
   return { images, textOnly: keys.length > 0 && images.length === 0, model };
 }
 

@@ -127,9 +127,13 @@ export async function readImage(key: string, variant: Variant): Promise<Buffer |
 /** Keeps one answer within what a model takes. */
 const MAX_IMAGES = 8;
 
-/** The full copies, eight at most. One that can't be loaded is left out. */
-export async function readImages(keys: string[]): Promise<Buffer[]> {
-  const loaded = await Promise.allSettled(keys.slice(0, MAX_IMAGES).map((key) => readImage(key, "full")));
+/** The full copies, eight at most. One that can't be loaded is left out. over: SVG to lay on some of them. */
+export async function readImages(keys: string[], over: Map<string, string> = new Map()): Promise<Buffer[]> {
+  const read = async (key: string) => {
+    const [bytes, svg] = [await readImage(key, "full"), over.get(key)];
+    return bytes && svg ? sharp(bytes).composite([{ input: Buffer.from(svg) }]).webp({ quality: 82 }).toBuffer() : bytes;
+  };
+  const loaded = await Promise.allSettled(keys.slice(0, MAX_IMAGES).map(read));
   return loaded.flatMap((result) => {
     if (result.status === "rejected") reportError("[media] image failed", result.reason);
     return result.status === "fulfilled" && result.value ? [result.value] : [];

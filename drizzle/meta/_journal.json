@@ -351,6 +351,13 @@
       "when": 1798408583043,
       "tag": "0049_playbook",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798408841749,
+      "tag": "0050_screenshot_drawing",
+      "breakpoints": true
     }
   ]
 }

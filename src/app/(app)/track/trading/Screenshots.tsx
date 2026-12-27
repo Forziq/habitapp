@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, ImagePlus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/Button";
@@ -14,6 +14,7 @@ import { uploadImage } from "@/lib/upload";
 import { removeScreenshot, setScreenshotNote } from "@/server/actions/trading";
 import type { ActionResult } from "@/server/actions/result";
 import type { Screenshot } from "@/server/services/trading-shared";
+import { DrawSheet, Shown } from "./Drawing";
 
 /** fromPlan: on a trade's page, a screenshot of the plan behind it. */
 type Shot = Screenshot & { fromPlan?: boolean };
@@ -29,9 +30,7 @@ export function ShotGrid({ shots, lead }: { shots: Shot[]; lead?: boolean }) {
           {shots.map((shot, index) => (
             <li key={shot.id} className={lead && index === 0 ? "col-span-full" : shots.length === 1 ? "col-span-full" : ""}>
               <button type="button" onClick={() => setOpenId(shot.id)} className="block w-full overflow-hidden rounded-field border border-line bg-surface">
-                {/* Signed links change every few minutes, so next/image can't cache them. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={lead && index === 0 ? shot.full : shot.thumb} alt={`Screenshot ${index + 1}${shot.after ? ", after" : ""}`} width={shot.width} height={shot.height} loading="lazy" className={`w-full ${lead && index === 0 ? "h-auto max-h-120 object-contain" : "aspect-3/2 object-cover"}`} />
+                <Shown shot={shot} full={lead && index === 0} alt={`Screenshot ${index + 1}${shot.after ? ", after" : ""}`} className={`w-full ${lead && index === 0 ? "h-auto max-h-120" : "aspect-3/2"}`} />
               </button>
               {(shot.fromPlan || shot.after || shot.note) && <p className="text-small mt-1.5 text-ink-2 wrap-anywhere">{[shot.fromPlan && "Plan", shot.after && "After", shot.note].filter(Boolean).join(" · ")}</p>}
             </li>
@@ -51,8 +50,7 @@ export function ShotStack({ shots }: { shots: Shot[] }) {
     <>
       <button type="button" aria-label={`Open ${shots.length === 1 ? "the chart" : `${shots.length} charts`}`} onClick={() => setOpenId(shots[0].id)} className="relative h-12.5 w-16.5 shrink-0">
         {shots.length > 1 && <span aria-hidden className="absolute right-0 top-0 h-10.5 w-14 rounded-[9px] bg-track" />}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shots[0].thumb} alt="" className="absolute bottom-0 left-0 h-11 w-14.5 rounded-[9px] border border-line bg-surface object-cover" />
+        <span className="absolute bottom-0 left-0 overflow-hidden rounded-[9px] border border-line bg-surface"><Shown shot={shots[0]} alt="" className="h-10.5 w-14" /></span>
       </button>
       <ShotViewer shots={shots} openId={openId} onOpen={setOpenId} />
     </>
@@ -61,6 +59,7 @@ export function ShotStack({ shots }: { shots: Shot[] }) {
 
 function ShotViewer({ shots, openId, onOpen: setOpenId }: { shots: Shot[]; openId: number | null; onOpen: (id: number | null) => void }) {
   const toast = useToast();
+  const [drawing, setDrawing] = useState(false);
   const at = shots.findIndex((shot) => shot.id === openId);
   const shown = shots[at];
 
@@ -74,10 +73,11 @@ function ShotViewer({ shots, openId, onOpen: setOpenId }: { shots: Shot[]; openI
       <Sheet open={shown !== undefined} onClose={() => setOpenId(null)} title="Screenshot" heading={shown?.after ? "After" : "Screenshot"} intro={shots.length > 1 ? `${at + 1} of ${shots.length}` : undefined} wide>
         {shown && (
           <div className="flex flex-col gap-4">
-            <a href={shown.full} target="_blank" rel="noreferrer" aria-label="Open full size" className="block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shown.full} alt="Screenshot, larger" width={shown.width} height={shown.height} className="h-auto max-h-[52dvh] w-full rounded-field border border-line object-contain" />
+            <a href={shown.full} target="_blank" rel="noreferrer" aria-label="Open full size" className="block overflow-hidden rounded-field border border-line">
+              <Shown shot={shown} full alt="Screenshot, larger" className="h-auto max-h-[52dvh] w-full" />
             </a>
+            <Button variant="quiet" onClick={() => setDrawing(true)}><Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />{shown.drawing ? "Change the drawing" : "Draw on it"}</Button>
+            <DrawSheet open={drawing} onClose={() => setDrawing(false)} shot={shown} />
             {shots.length > 1 && (
               <div className="flex justify-between">
                 <IconButton label="Previous screenshot" disabled={at === 0} onClick={() => setOpenId(shots[at - 1].id)} icon={<ChevronLeft aria-hidden strokeWidth={1.8} className="size-5" />} />

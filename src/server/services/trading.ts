@@ -23,6 +23,7 @@ import {
   type Trade,
   type TradingSession,
 } from "@/db/schema";
+import { drawingSchema } from "@/lib/drawing";
 import { tradePips, type Pips } from "@/lib/forex";
 import { solanaGroups, type SolanaGroups } from "@/lib/solana/stats";
 import { addDays, appDayRange, dublinParts } from "@/lib/day";
@@ -867,15 +868,32 @@ export function setScreenshotNote(input: z.input<typeof screenshotNoteInput>): v
     if (!row) throw notFound("Unknown screenshot.");
     if ((row.note ?? "") === note) return;
     getDb().update(tradeScreenshots).set({ note: note || null }).where(eq(tradeScreenshots.id, screenshotId)).run();
-    if (!note) return;
-    if (row.tradeId) requestReview(row.tradeId);
-    else if (row.planId) planScreenshotNoted(row.planId);
-    else if (row.dayId) requeueJobRow("review_day", "trading_days", row.dayId);
-    else if (row.sessionId) {
-      const session = getDb().select({ date: tradingSessions.date, side: tradingSessions.side }).from(tradingSessions).where(eq(tradingSessions.id, row.sessionId)).get()!;
-      dayChanged(session.date, session.side);
-    }
+    if (note) shotSaysMore(row);
   });
+}
+
+export const screenshotDrawingInput = z.strictObject({ id, drawing: drawingSchema });
+
+/** What Egor drew on a screenshot, whole. Empty takes it all off. App only. */
+export function setScreenshotDrawing(input: z.input<typeof screenshotDrawingInput>): void {
+  const { id: screenshotId, drawing } = parseInput(screenshotDrawingInput, input);
+  getDb().transaction(() => {
+    const row = getDb().select().from(tradeScreenshots).where(eq(tradeScreenshots.id, screenshotId)).get();
+    if (!row) throw notFound("Unknown screenshot.");
+    getDb().update(tradeScreenshots).set({ drawing: drawing.length > 0 ? drawing : null }).where(eq(tradeScreenshots.id, screenshotId)).run();
+    if (drawing.length > 0) shotSaysMore(row);
+  });
+}
+
+/** Something was added to a screenshot, so what it belongs to is reviewed again. */
+function shotSaysMore(row: typeof tradeScreenshots.$inferSelect): void {
+  if (row.tradeId) requestReview(row.tradeId);
+  else if (row.planId) planScreenshotNoted(row.planId);
+  else if (row.dayId) requeueJobRow("review_day", "trading_days", row.dayId);
+  else if (row.sessionId) {
+    const session = getDb().select({ date: tradingSessions.date, side: tradingSessions.side }).from(tradingSessions).where(eq(tradingSessions.id, row.sessionId)).get()!;
+    dayChanged(session.date, session.side);
+  }
 }
 
 /** Removes a screenshot's row and returns its key, so the caller can delete the images. App only. */

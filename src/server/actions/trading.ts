@@ -1,6 +1,7 @@
 "use server";
 
 import type { JobRef } from "@/lib/ai";
+import type { Drawing } from "@/lib/drawing";
 import { practiceRules, type PracticeRules } from "@/lib/practice-rules";
 import type { TradingSide } from "@/lib/trading";
 import type { SizeNote } from "@/lib/trading-calm";
@@ -70,6 +71,10 @@ export async function removeScreenshot(screenshotId: number): Promise<ActionResu
 
 export async function setScreenshotNote(id: number, note: string): Promise<ActionResult> {
   return runService(() => trading.setScreenshotNote({ id, note }));
+}
+
+export async function saveDrawing(id: number, drawing: Drawing): Promise<ActionResult> {
+  return runService(() => trading.setScreenshotDrawing({ id, drawing }));
 }
 
 export async function createPlan(input: plans.PlanInput, images: NewImage[]): Promise<ActionResult<{ id: number }>> {

@@ -25,6 +25,7 @@ import {
   getTrade,
   getTradingStats,
   listTrades,
+  setScreenshotDrawing,
   setScreenshotNote,
   startSession,
   tradingLists,
@@ -307,6 +308,20 @@ describe("what goes back to Claude", () => {
     setScreenshotNote({ id: shotId, note: "Entry here " });
     setScreenshotNote({ id: shotId, note: "" });
     expect(getTrade(id)).toMatchObject({ reviewQueued: false, screenshots: [{ note: null }] });
+  });
+
+  it("keeps a drawing beside its screenshot, and queues the trade again for one", () => {
+    const { id } = createTrade(base);
+    addScreenshot(id, shot);
+    review(jobId());
+    const [{ id: shotId }] = getTrade(id).screenshots;
+    const line = { tool: "line" as const, colour: "yellow" as const, points: [[0, 0.5], [1, 0.5]] as [number, number][] };
+    setScreenshotDrawing({ id: shotId, drawing: [line] });
+    expect(getTrade(id)).toMatchObject({ reviewQueued: true, screenshots: [{ key: shot.key, drawing: [line] }] });
+    review(jobId());
+    setScreenshotDrawing({ id: shotId, drawing: [] });
+    expect(getTrade(id)).toMatchObject({ reviewQueued: false, screenshots: [{ drawing: null }] });
+    expect(() => setScreenshotDrawing({ id: shotId, drawing: [{ ...line, points: [[0, 0.5], [3, 0.5]] }] })).toThrow();
   });
 
   it("queues another review for what's added while Claude has the trade", () => {
