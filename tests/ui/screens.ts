@@ -431,6 +431,10 @@ export const screens: ScreenEntry[] = [
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
   { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
   { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
+  { id: "goal-long", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Move abroad") },
+  { id: "goal-long-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Save for a van") },
+  { id: "countdowns", path: "/grow/countdowns", signedIn: true },
+  { id: "ideas-category", path: "/brain/ideas?category=1", signedIn: true },
   { id: "grades", path: "/track/grades", signedIn: true },
   { id: "grades-module", path: "/track/grades/module?name=COMP2007", signedIn: true },
   { id: "grades-module-empty", path: "/track/grades/module?name=COMP2012", signedIn: true },
@@ -572,6 +576,17 @@ export const openStates: ScreenEntry[] = [
   { id: "book-log", path: "/brain/media?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
   { id: "book-link", path: "/brain/media?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
   { id: "book-finish", path: "/brain/media?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
+  { id: "countdown-add", path: "/grow/countdowns", signedIn: true, open: (page) => openDialog(page, "Add a countdown", () => page.getByRole("button", { name: "Add a countdown" }).filter({ visible: true }).first().click()) },
+  { id: "idea-categories", path: "/brain/ideas", signedIn: true, open: (page) => openDialog(page, "Edit categories", () => page.getByRole("button", { name: "Edit categories" }).filter({ visible: true }).first().click()) },
+  {
+    id: "goal-add-long",
+    path: "/grow",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click());
+      await page.getByRole("dialog", { name: "Add a goal" }).getByLabel("For").selectOption({ label: "A year or more" });
+    },
+  },
   { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
   {
     id: "goal-edit-tasks",
@@ -978,6 +993,10 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
   { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
   { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
+  { id: "goal-long", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Move abroad") },
+  { id: "goal-long-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Save for a van") },
+  { id: "countdowns", path: "/grow/countdowns", signedIn: true },
+  { id: "ideas-category", path: "/brain/ideas?category=1", signedIn: true },
   { id: "book-add", path: "/brain/media?kind=book", signedIn: true, open: (page) => findTitle(page, "book", "atomic") },
   { id: "brain-add", path: "/brain", signedIn: true, open: (page) => openDialog(page, "Add an idea", () => page.getByRole("button", { name: "Add to Brain" }).filter({ visible: true }).first().click()) },
   { id: "brain-link", path: "/brain/ideas", signedIn: true, open: async (page) => { await openNote(page, "when to leave for the bus"); await openDialog(page, "Link something", click(page, "button", "Link something")); } },
@@ -988,6 +1007,17 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "book-log", path: "/brain/media?kind=book", signedIn: true, open: (page) => openDialog(page, "What did you read?", () => page.getByRole("button", { name: "Add what you read" }).filter({ visible: true }).first().click()) },
   { id: "book-link", path: "/brain/media?kind=book", signedIn: true, open: async (page) => { await openTitle(page, "Atomic Habits"); await openDialog(page, "Link a habit or task", click(page, "button", /^Link a habit or task/)); } },
   { id: "book-finish", path: "/brain/media?kind=book&status=done", signedIn: true, open: async (page) => { await openTitle(page, "The Psychology of Money"); await openDialog(page, "How was it?", click(page, "button", /^Getting rich/)); } },
+  { id: "countdown-add", path: "/grow/countdowns", signedIn: true, open: (page) => openDialog(page, "Add a countdown", () => page.getByRole("button", { name: "Add a countdown" }).filter({ visible: true }).first().click()) },
+  { id: "idea-categories", path: "/brain/ideas", signedIn: true, open: (page) => openDialog(page, "Edit categories", () => page.getByRole("button", { name: "Edit categories" }).filter({ visible: true }).first().click()) },
+  {
+    id: "goal-add-long",
+    path: "/grow",
+    signedIn: true,
+    open: async (page) => {
+      await openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click());
+      await page.getByRole("dialog", { name: "Add a goal" }).getByLabel("For").selectOption({ label: "A year or more" });
+    },
+  },
   { id: "goal-add", path: "/grow", signedIn: true, open: (page) => openDialog(page, "Add a goal", () => page.getByRole("button", { name: "Add a goal" }).filter({ visible: true }).first().click()) },
   { id: "grades", path: "/track/grades", signedIn: true },
   { id: "grades-module", path: "/track/grades/module?name=COMP2007", signedIn: true },

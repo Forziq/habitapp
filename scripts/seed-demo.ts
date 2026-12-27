@@ -236,6 +236,7 @@ async function main() {
   await seedPeople();
   await seedReviews(taskIds.get("Reply to Sam")!);
   await seedBrain();
+  await seedCountdowns();
 
   db.insert(templates)
     .values([
@@ -413,7 +414,7 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   // One that Claude added.
   addCategories([{ name: "Hair and care", help: "Haircuts, soap, shampoo.", icon: "tag" }]);
   const [personal] = money.moneyListItems();
-  const trading = money.createMoneyList({ name: "Trading", colour: "violet" }).id;
+  const trading = money.createMoneyList({ name: "Trading", colour: "violet", countsAsProfit: true }).id;
   const side = money.createMoneyList({ name: fits("Print shop side project with a long name", "Print shop"), colour: "lagoon" }).id;
   money.archiveMoneyList(money.createMoneyList({ name: "Summer trip", colour: "berry" }).id, true);
 
@@ -421,6 +422,10 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   for (let day = 60; day >= 1; day--) {
     const [note, amount, category] = usual[day % usual.length];
     if (day % 3 !== 0) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day), note, category });
+  }
+  const reselling = money.createMoneyList({ name: "Reselling", colour: "berry", countsAsProfit: true }).id;
+  for (const [day, kind, amount, note] of [[2, "income", "85", "Jacket sold"], [3, "expense", "31.50", "Two jackets"], [16, "income", "120", "Trainers sold"], [18, "expense", "52", "Trainers"], [40, "income", "210", "Camera sold"], [44, "expense", "95", "Camera"]] as const) {
+    money.createEntry({ kind, amount, currency: "EUR", listId: reselling, date: ago(day), note, ...(kind === "expense" && { category: "shopping" }) });
   }
   for (const day of [0, 30]) money.createEntry({ kind: "income", amount: "640", currency: "EUR", listId: personal.id, date: ago(day), note: "Wages" });
   money.createEntry({ kind: "expense", amount: "45", currency: "EUR", listId: trading, date: ago(1), note: "Practice account", category: "investing" });
@@ -548,6 +553,15 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
   goals.createGoal({ name: "Read on 25 evenings", period: month, source: { type: "habits", habitIds: [read] }, target: 25, yearGoalId: month.startsWith(year) ? evenings.id : null });
   goals.createGoal({ name: "Put money aside", period: month, source: { type: "saved", list: moneyListItems()[0].id }, target: "900" });
   goals.createGoal({ name: "Three workouts a week", period: nextMonth, source: { type: "workout_weeks", perWeek: 3 }, target: 4 });
+  goals.createGoal({ name: "Profit", period: month, source: { type: "profit" }, target: "200", repeats: true });
+  goals.createGoal({ name: "Profit", period: year, source: { type: "profit" }, target: "1500" });
+  // Two long ones: a year ago to two years on, filled from money, and one of steps.
+  const far = (years: number) => `${Number(year) + years}`;
+  goals.createGoal({ name: "Save for a van", period: `${far(-1)}-09/${far(2)}-08`, source: { type: "saved", list: moneyListItems()[0].id }, target: "9000" });
+  const abroad = goals.createGoal({ name: "Move abroad", period: `${month}/${far(3)}-06`, source: { type: "steps" } }).id;
+  const [passport] = [["Get the passport", ahead(-40)], ["Learn enough Spanish to order lunch", ahead(120)], ["Find a flat", ahead(400)], ["Sell the furniture", null]].map(([name, day]) => goals.addMilestone(abroad, { name: name!, byMonth: day?.slice(0, 7) ?? null }));
+  goals.updateMilestone(passport.id, { done: true });
+  goals.createGoal({ name: "Spanish on 100 days", period: far(1), source: { type: "habits", habitIds: [read] }, target: 100, yearGoalId: abroad });
   const over = goals.createGoal({ name: "Meditate on 28 days", period: month, source: { type: "habits", habitIds: [meditate] }, target: 28 });
   // Those of this year and month were added a while ago, so some are behind by now.
   getDb().update(goalTable).set({ createdAt: new Date(Date.now() - 60 * 86_400_000) }).run();
@@ -579,12 +593,26 @@ async function seedReviews(putOff: number) {
   }
 }
 
+/** One of each kind: soon and live, months away, every year, and one that is over. */
+async function seedCountdowns() {
+  const { getDb } = await import("../src/db/client");
+  const { countdowns: table } = await import("../src/db/schema");
+  const { createCountdown } = await import("../src/server/services/countdowns");
+  createCountdown({ name: "Flight to Lisbon", date: ahead(4), time: "06:40", format: "live", onCockpit: true });
+  createCountdown({ name: "Databases exam", date: ahead(23), onCockpit: true });
+  createCountdown({ name: fits("Summer in the van, from Cork along the whole coast", "Summer in the van"), date: ahead(170), format: "months", onCockpit: true });
+  createCountdown({ name: "New Year’s Day", date: `${today.slice(0, 4)}-01-01`, yearly: true });
+  const { id } = createCountdown({ name: "Climbing competition", date: today });
+  getDb().update(table).set({ date: ahead(-6) }).where(eq(table.id, id)).run();
+}
+
 /** Every shelf of Brain: a lesson for today, one from a trade, a draft, an idea Claude expanded, links kept and suggested, a long memory. */
 async function seedBrain() {
   const { getDb } = await import("../src/db/client");
   const { brainItems } = await import("../src/db/schema");
   const db = getDb();
   const brain = await import("../src/server/services/brain");
+  const { createIdeaCategory } = await import("../src/server/services/idea-categories");
   const { linkRecords, suggestLinks } = await import("../src/server/services/links");
   const { completeJob, enqueueJob, queueLesson } = await import("../src/server/services/ai-queue");
   const { searchPeople } = await import("../src/server/services/people");
@@ -603,6 +631,8 @@ async function seedBrain() {
   const buses = add(6, { kind: "idea", text: "An app that says when to leave for the bus", note: "Live times are public. It only needs one stop and one number: minutes until I have to go." });
   const alerts = add(3, { kind: "idea", text: "Set an alert, not a click" });
   add(1, { kind: "idea", text: "Print the climbing photos for Aoife" });
+  add(8, { kind: "idea", text: "A quiz night for the climbing club", categoryId: createIdeaCategory({ name: "Climbing", tone: "lagoon" }).id });
+  brain.updateBrainItem(buses.id, { categoryId: createIdeaCategory({ name: "Apps", tone: "cobalt" }).id });
   add(12, { kind: "memory", text: "Mam likes white lilies", note: "Not roses." });
   add(30, { kind: "memory", text: "The night we walked home from Howth", note: "We missed the last train and walked the whole way along the coast. It rained from Sutton on.\n\nSeán sang most of it. We had chips in Raheny at three in the morning, and the sun was nearly up when we got to Fairview.\n\nI want to do it again some summer, on purpose this time, with better shoes and somebody who knows the words to more than two songs." });
 
