@@ -47,6 +47,8 @@ COPY --from=build /app/node_modules/argon2 ./node_modules/argon2
 COPY --from=build /app/node_modules/@phc ./node_modules/@phc
 COPY --from=build /app/node_modules/node-gyp-build ./node_modules/node-gyp-build
 COPY --from=build /app/node_modules/node-addon-api ./node_modules/node-addon-api
+# The app reads this from disk, so leaving it out would fail only in production.
+RUN test -s integrations/scriptable/countdown-widget.js
 # The image library must load from the traced files, or uploads would fail only in production.
 RUN node -e "require('sharp')" && mkdir -p /data && chown node:node /data
 VOLUME /data

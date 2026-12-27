@@ -22,4 +22,6 @@ scripts/generate-splash.ts
 screenshots
 # Runs on the phone in Scriptable, not in the app
 integrations
+# Settings hands this one out with a token in it
+!integrations/scriptable/countdown-widget.js
 .lighthouseci
