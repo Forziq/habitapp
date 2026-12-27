@@ -12,6 +12,7 @@ import { lessonOfTheDay } from "./brain";
 import { comingBirthdays } from "./people";
 import { spentToday } from "./money";
 import { practiceToday } from "./practice";
+import { cockpitCountdowns } from "./countdowns";
 import { propToday } from "./prop-firms";
 import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
@@ -70,6 +71,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     classes: classes.filter((one) => one.status !== "cancelled"),
     nextClass: nextClass(today),
     birthdays: comingBirthdays(today),
+    countdowns: cockpitCountdowns(today),
     lesson: lessonOfTheDay(today),
     allDay: events.filter((event) => !isTimed(event)),
     toSort: inboxCount(),

@@ -9,7 +9,7 @@ import { NewHabitSheet, type HabitDraft } from "@/components/HabitForm";
 import { Sheet } from "@/components/Sheet";
 import { useReading } from "@/components/Reading";
 import { useToast } from "@/components/Toast";
-import { useClock } from "@/components/useClock";
+import { useClock, useNow } from "@/components/useClock";
 import { useHabitActions } from "@/components/useHabitActions";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { longDate, shortDate, weekdayName } from "@/lib/dates";
@@ -24,6 +24,7 @@ import type { TodayViewData } from "@/server/queries";
 import type { TaskItem } from "@/server/services/tasks";
 import type { TopTask } from "@/server/services/top-tasks";
 import { EditTaskSheet } from "../tasks/TaskForm";
+import { Countdowns } from "./Countdowns";
 import { DayStrip } from "./DayStrip";
 import { EnergyPicker } from "./EnergyPicker";
 import { GoalLine } from "./GoalLine";
@@ -49,11 +50,12 @@ function grid(rows: ([areas: string, height: "auto" | "1fr"] | false | null)[]):
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
   const clock = useClock(now, dayEndHour, today);
+  const minute = useNow(now);
   const { spine, glide } = useSpine();
   const topHalo = useRef<HTMLSpanElement>(null);
   const habitsHalo = useRef<HTMLSpanElement>(null);
@@ -137,7 +139,10 @@ export function Cockpit(props: TodayViewData) {
   const everyTask: TaskItem[] = [...tasks, ...candidates, ...assignments.map((a) => a.task)];
   const editing = everyTask.find((task) => task.id === editingId) ?? null;
 
+  const { near, others } = countdowns;
   const parts = {
+    near: near.length > 0 && <Countdowns key="near" countdowns={near} today={today} now={minute} className="[grid-area:near]" />,
+    count: others.length > 0 && <Countdowns key="count" countdowns={others} today={today} now={minute} className="[grid-area:count]" />,
     morning: hasMorning && <Morning key="morning" alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
     day: (
       <div key="day" className="[grid-area:day]">
@@ -200,9 +205,10 @@ export function Cockpit(props: TodayViewData) {
   };
 
   // Two columns on desktop: the habits run down the right, next to the Top 3 and what's around it.
+  const first = near.length > 0 && (["near near", "auto"] as [string, "auto"]);
   const layout = hasMorning
-    ? grid([weekPrompt && ["prompt prompt", "auto"], ["morning habits", "auto"], ["top habits", "1fr"], ["day day", "auto"], ["next next", "auto"]])
-    : grid([weekPrompt && ["prompt prompt", "auto"], ["day day", "auto"], evening && ["wind wind", "auto"], ["top habits", "auto"], ["next habits", "1fr"]]);
+    ? grid([first, weekPrompt && ["prompt prompt", "auto"], ["morning habits", "auto"], ["top habits", "1fr"], others.length > 0 && ["count count", "auto"], ["day day", "auto"], ["next next", "auto"]])
+    : grid([first, weekPrompt && ["prompt prompt", "auto"], ["day day", "auto"], evening && ["wind wind", "auto"], ["top habits", "auto"], others.length > 0 && ["count habits", "auto"], ["next habits", "1fr"]]);
 
   return (
     <div className="flex flex-col gap-5 desk:max-w-280 desk:gap-6">
@@ -240,10 +246,11 @@ export function Cockpit(props: TodayViewData) {
       {/* One column with the spine on the phone, a grid of areas on desktop (lifeos.css). */}
       <div style={layout} className="cockpit-grid relative flex flex-col gap-5">
         <Spine ref={spine} />
+        {parts.near}
         {weekPrompt && <WeekPromptCard prompt={weekPrompt} today={today} />}
         {hasMorning
-          ? [parts.morning, parts.top, parts.habits, parts.day, parts.next]
-          : [parts.day, parts.wind, parts.top, parts.habits, parts.next]}
+          ? [parts.morning, parts.top, parts.habits, parts.count, parts.day, parts.next]
+          : [parts.day, parts.wind, parts.top, parts.habits, parts.count, parts.next]}
       </div>
 
       <TopSheet key={chooserKey} open={choosing} onClose={() => setChoosing(false)} today={today} top={top} candidates={candidates} />

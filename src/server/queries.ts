@@ -25,6 +25,7 @@ import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
 import { getCockpit } from "@/server/services/cockpit";
+import { listCountdowns } from "@/server/services/countdowns";
 import { isMonthPeriod } from "@/lib/goals";
 import { getGoal, goalChoices, listGoals, profitCard } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
@@ -61,7 +62,7 @@ import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { accountBalances } from "@/server/services/balances";
 import { activityTokens, listActivity } from "@/server/services/activity";
-import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens } from "@/server/services/tokens";
+import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens, listWidgetTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getLearning } from "@/server/services/learning";
@@ -200,7 +201,7 @@ export type BodyViewData = Awaited<ReturnType<typeof getBodyView>>;
 /** Every goal, what a new one can be filled from, and which review is waiting. */
 export async function getGoalsView() {
   const { today } = await getAppContext();
-  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)), years: wrappedYears() };
+  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)), countdown: listCountdowns(today).filter((one) => one.state !== "past").sort((a, b) => a.daysLeft - b.daysLeft)[0] ?? null, years: wrappedYears() };
 }
 
 export async function getReviewsView() {
@@ -681,8 +682,15 @@ export async function getIntegrationsView() {
       habitsList: settingsFor(user.id).habitsInReminders,
       server: new URL(env.appUrl).host,
     },
+    widgets: listWidgetTokens(),
     claudeModulesOff: settingsFor(user.id).claudeModulesOff,
   };
+}
+
+/** Every countdown, those that are over too. */
+export async function getCountdownsView() {
+  const { today } = await getAppContext();
+  return { today, now: Date.now(), countdowns: listCountdowns() };
 }
 
 export async function getActivityView() {

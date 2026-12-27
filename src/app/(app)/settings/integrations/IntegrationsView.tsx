@@ -14,10 +14,11 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { capitalise, fullDate, instantParts, timeAgo } from "@/lib/dates";
 import { createToken, revokeToken } from "@/server/actions/tokens";
-import type { TokenItem } from "@/server/services/tokens";
+import type { AppPasswordItem, TokenItem } from "@/server/services/tokens";
 import { PhoneHeader, Row, Section } from "../ui";
 import type { ClaudeModule } from "@/lib/claude-access";
 import { ClaudeAccessSection } from "./ClaudeAccessSection";
+import { CountdownWidgetSection } from "./CountdownWidgetSection";
 import { RemindersSection, type RemindersProps } from "./RemindersSection";
 import { Detail, SecretSheet, codeClass } from "./SecretSheet";
 import { ShortcutsSection } from "./ShortcutsSection";
@@ -31,9 +32,9 @@ const API_DOCS = "/api/v1/openapi.json";
 const revokeLabel = (token: TokenItem | null) => (token?.signedIn ? "Revoke access" : "Revoke token");
 const dateLabel = (iso: string) => fullDate(instantParts(iso).date);
 
-type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps; claudeModulesOff: ClaudeModule[] };
+type Props = { now: number; tokens: TokenItem[]; revoked: TokenItem[]; mcpUrl: string; reminders: RemindersProps; widgets: AppPasswordItem[]; claudeModulesOff: ClaudeModule[] };
 
-export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, claudeModulesOff }: Props) {
+export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, widgets, claudeModulesOff }: Props) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -127,6 +128,8 @@ export function IntegrationsView({ now, tokens, revoked, mcpUrl, reminders, clau
           </Section>
 
           <ShortcutsSection onMakeToken={() => void make("iPhone Shortcuts", "write")} busy={busy} />
+
+          <CountdownWidgetSection now={now} widgets={widgets} />
 
           <RemindersSection now={now} {...reminders} />
 

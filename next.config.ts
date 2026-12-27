@@ -46,7 +46,7 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ["better-sqlite3", "argon2", "sharp"],
   outputFileTracingIncludes: {
-    "/**": ["./drizzle/**/*"],
+    "/**": ["./drizzle/**/*", "./integrations/scriptable/countdown-widget.js"],
   },
   turbopack: {
     rules: {

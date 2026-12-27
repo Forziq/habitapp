@@ -10,6 +10,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { COUNTDOWN_FORMATS, DEFAULT_NEAR } from "@/lib/countdowns";
 import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
@@ -675,7 +676,7 @@ export const apiTokens = sqliteTable("api_tokens", {
   clientId: text("client_id").references(() => oauthClients.id),
   // caldav: an app password for Apple Reminders. extension: the Chrome extension's, only for /api/ext.
   // Neither is any use for the API or MCP.
-  scope: text("scope", { enum: ["read", "write", "caldav", "extension"] }).notNull(),
+  scope: text("scope", { enum: ["read", "write", "caldav", "extension", "countdowns"] }).notNull(),
   createdAt: createdAt(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
@@ -1779,6 +1780,25 @@ export const goalMilestones = sqliteTable(
   (t) => [index("goal_milestones_goal_idx").on(t.goalId)],
 );
 
+/** Days Egor counts down to. */
+export const countdowns = sqliteTable("countdowns", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  /** The date as he gave it. A yearly one comes back on it. */
+  date: text("date").notNull(),
+  /** "18:30" in Dublin. null: the start of the day. */
+  time: text("time"),
+  format: text("format", { enum: COUNTDOWN_FORMATS }).notNull().default("days"),
+  onCockpit: integer("on_cockpit", { mode: "boolean" }).notNull().default(false),
+  /** It moves to the top of the cockpit this many days before. null: never. */
+  nearDays: integer("near_days").default(DEFAULT_NEAR),
+  yearly: integer("yearly", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
 /** A weekly or monthly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
 export const reviews = sqliteTable(
   "reviews",
@@ -1897,7 +1917,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning", "countdown"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -1921,6 +1941,7 @@ export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
+export type Countdown = typeof countdowns.$inferSelect;
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type HealthDay = typeof healthDays.$inferSelect;
 export type MoneyList = typeof moneyLists.$inferSelect;

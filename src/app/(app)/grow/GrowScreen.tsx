@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, ChevronRight, Orbit, Plus } from "lucide-react";
+import { CalendarCheck, ChevronRight, Hourglass, Orbit, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,11 +13,13 @@ import { ListGroup, ListRow } from "@/components/ListGroup";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
-import { dayMonth, monthName } from "@/lib/dates";
+import { COUNTDOWNS_HREF } from "@/lib/countdowns";
+import { dayMonth, monthName, relativeDay } from "@/lib/dates";
 import { goalAmount, goalFigure, goalHref, goalStanding, goalTime, isMonthPeriod, longPeriod, periodKind, periodName, periodRange } from "@/lib/goals";
 import { addMonths } from "@/lib/money";
 import { wrappedHref } from "@/lib/wrapped";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
+import type { CountdownView } from "@/server/services/countdowns";
 import type { ReviewsDue } from "@/server/services/reviews";
 import { GrowIcon } from "@/components/shell/icons";
 import { GoalSheet, LONG_START } from "./GoalSheet";
@@ -26,7 +28,7 @@ import { GoalMeter, GoalRow, useGoalLocked } from "./parts";
 const EARLIER_SHOWN = 5;
 
 /** Grow: this month's goal big, then the year's, then what is to come and what is over. */
-export function GrowScreen({ today, goals, choices, due, aim, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
+export function GrowScreen({ today, goals, choices, due, aim, countdown, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string; /** The nearest countdown. */ countdown: CountdownView | null; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(add);
   const [allEarlier, setAllEarlier] = useState(false);
@@ -59,6 +61,7 @@ export function GrowScreen({ today, goals, choices, due, aim, years, add }: { to
             <Button onClick={() => setAdding(month)}>{plus}Add a goal</Button>
           </EmptyState>
           <ReviewsDoor due={due} aim={aim} today={today} />
+          <CountdownsDoor next={countdown} today={today} />
           <WrappedDoor years={years} today={today} />
         </>
       ) : (
@@ -90,6 +93,7 @@ export function GrowScreen({ today, goals, choices, due, aim, years, add }: { to
                 {!allEarlier && earlier.length > EARLIER_SHOWN && <Button variant="ghost" size="small" onClick={() => setAllEarlier(true)} className="self-start">Show all <span className="mono">{earlier.length}</span></Button>}
               </Section>
             )}
+            <CountdownsDoor next={countdown} today={today} />
             <WrappedDoor years={years} today={today} />
           </div>
         </div>
@@ -113,6 +117,23 @@ function ReviewsDoor({ due: { week, month }, aim, today }: { due: ReviewsDue; ai
           subtitle={waiting.length === 0 ? "All done" : `Waiting: ${waiting.join(", ")}`}
         />
         {aim && <ListRow title={aim} subtitle={`One thing to change in ${monthName(today.slice(0, 7), today)}`} />}
+      </ListGroup>
+    </Section>
+  );
+}
+
+/** The way to the countdowns, with the nearest one. */
+function CountdownsDoor({ next, today }: { next: CountdownView | null; today: string }) {
+  return (
+    <Section label="Countdowns">
+      <ListGroup label="Countdowns">
+        <ListRow
+          tall
+          href={COUNTDOWNS_HREF}
+          leading={<span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Hourglass aria-hidden strokeWidth={1.8} className="size-5" /></span>}
+          title={next ? next.name : "Count down to a day"}
+          subtitle={next ? relativeDay(next.next, today) : "On Today and on your Home Screen"}
+        />
       </ListGroup>
     </Section>
   );

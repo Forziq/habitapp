@@ -1,4 +1,4 @@
-import { Award, Bookmark, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Inbox, Layers, Lightbulb, ListChecks, Moon, Orbit, Repeat, Sparkle, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Award, Bookmark, CalendarCheck, ChartCandlestick, GraduationCap, HeartPulse, Hourglass, Inbox, Layers, Lightbulb, ListChecks, Moon, Orbit, Repeat, Sparkle, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
@@ -29,8 +29,12 @@ export const BRAIN_PLACES: { href: string; label: string; roots: string[]; Icon:
 export const GROW_PLACES: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/grow", label: "Goals", Icon: Target },
   { href: "/grow/reviews", label: "Reviews", Icon: CalendarCheck },
+  { href: "/grow/countdowns", label: "Countdowns", Icon: Hourglass },
   { href: "/grow/wrapped", label: "Wrapped", Icon: Orbit },
 ];
+
+/** The place inside Grow a page belongs to. A goal's own page is under Goals. */
+export const growPlace = (pathname: string): string => GROW_PLACES.findLast(({ href }) => pathname.startsWith(href))?.href ?? "/grow";
 
 /** Wrapped has the whole window, on desktop too: no sidebar either. */
 export const isAlone = (pathname: string): boolean => pathname.startsWith("/grow/wrapped");

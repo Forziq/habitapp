@@ -22,6 +22,7 @@ export type TokenItem = {
 export type AppPasswordItem = Pick<TokenItem, "id" | "name" | "createdAt" | "lastUsedAt">;
 
 const TOKEN_PREFIX = "habit_";
+const WIDGET_PREFIX = "countdowns_";
 // No look-alikes (0 O, 1 l I), because it may have to be typed by hand.
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 const PASSWORD_GROUPS = 5;
@@ -66,6 +67,13 @@ export function createExtensionToken(): { token: string } {
   return { token };
 }
 
+/** For the countdown widget: it reads the countdowns and nothing else, so it can stand in the script. */
+export function createWidgetToken(): { token: string } {
+  const token = WIDGET_PREFIX + randomBytes(32).toString("base64url");
+  getDb().insert(apiTokens).values({ name: "Countdown widget", scope: "countdowns", tokenHash: hashToken(token) }).run();
+  return { token };
+}
+
 /** App passwords that still work, newest first. */
 export function listAppPasswords(): AppPasswordItem[] {
   return workingOnes("caldav");
@@ -75,7 +83,12 @@ export function listExtensionTokens(): AppPasswordItem[] {
   return workingOnes("extension");
 }
 
-function workingOnes(scope: "caldav" | "extension"): AppPasswordItem[] {
+/** Those in a countdown widget's script. */
+export function listWidgetTokens(): AppPasswordItem[] {
+  return workingOnes("countdowns");
+}
+
+function workingOnes(scope: "caldav" | "extension" | "countdowns"): AppPasswordItem[] {
   return getDb()
     .select()
     .from(apiTokens)
@@ -140,6 +153,11 @@ export function verifyAppPassword(password: string, now = new Date()): ApiToken 
 /** The same for the Chrome extension's token. */
 export function verifyExtensionToken(token: string, now = new Date()): ApiToken | null {
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? verify(token, eq(apiTokens.scope, "extension"), now) : null;
+}
+
+/** The same for a countdown widget's. */
+export function verifyWidgetToken(token: string, now = new Date()): ApiToken | null {
+  return token.startsWith(WIDGET_PREFIX) ? verify(token, eq(apiTokens.scope, "countdowns"), now) : null;
 }
 
 function verify(secret: string, kind: SQL, now: Date): ApiToken | null {

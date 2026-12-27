@@ -36,6 +36,7 @@ import * as classLink from "@/server/services/class-link";
 import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { bodyWeek } from "@/server/services/body";
+import * as countdowns from "@/server/services/countdowns";
 import * as goals from "@/server/services/goals";
 import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
@@ -63,6 +64,7 @@ import { moodValue, setMood } from "@/server/services/mood";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent } from "@/lib/grades";
+import { COUNTDOWN_FORMATS } from "@/lib/countdowns";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKind, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
@@ -1291,6 +1293,21 @@ const mayShowGoal = () => {
   return (goal: goals.GoalView) => !off.includes(GOAL_MODULES[goal.source.type]);
 };
 const goalLog = (action: string, verb: string) => ({ goal }: z.output<typeof oneGoal>): LogEntry => ({ action, entity: "goal", entityId: goal.id, summary: `${verb} goal “${goal.name}” (${goal.period})` });
+const countdownOutput = z.object({
+  id,
+  name: z.string(),
+  date: calendarDate.describe("As he gave it."),
+  time: z.string().nullable(),
+  format: z.enum(COUNTDOWN_FORMATS),
+  onCockpit: z.boolean().describe("On Today."),
+  nearDays: z.number().int().nullable().describe("Days before its date that it moves to the top of Today. null: never."),
+  yearly: z.boolean(),
+  next: calendarDate.describe("The date it counts to now: the next one of a yearly one."),
+  daysLeft: z.number().int(),
+  state: z.enum(["coming", "today", "past"]),
+});
+const oneCountdown = z.object({ countdown: countdownOutput });
+const countdownLog = (action: string, verb: string) => ({ countdown }: z.output<typeof oneCountdown>): LogEntry => ({ action, entity: "countdown", entityId: countdown.id, summary: `${verb} the countdown “${countdown.name}” (${countdown.date})` });
 /** Enough of the log to answer "what counted". */
 const GOAL_STEPS = 30;
 
@@ -2180,6 +2197,58 @@ export const operations: Operation[] = [
     },
     guard: ({ id: stepId }) => requireGoalAccess(goals.goalOfMilestone(stepId)),
     log: (_, { id: stepId }) => ({ action: "delete", entity: "goal", entityId: stepId, summary: "Deleted a goal's step" }),
+    module: "goals",
+  }),
+  operation({
+    name: "list_countdowns",
+    title: "List countdowns",
+    description: "The days Egor counts down to, in his order, with how many days are left. Those that are over have daysLeft below zero.",
+    method: "GET",
+    path: "/countdowns",
+    input: z.strictObject({}),
+    output: z.object({ countdowns: z.array(countdownOutput) }),
+    run: () => ({ countdowns: countdowns.listCountdowns() }),
+    module: "goals",
+  }),
+  operation({
+    name: "add_countdown",
+    title: "Add a countdown",
+    description: "Count down to a day, or to a time on it. Up to three can be on Today: a fourth is refused with the names of the others, so ask Egor which to take off.",
+    method: "POST",
+    path: "/countdowns",
+    input: countdowns.countdownInput,
+    output: oneCountdown,
+    run: (input) => ({ countdown: countdowns.createCountdown(input) }),
+    log: countdownLog("create", "Added"),
+    module: "goals",
+  }),
+  operation({
+    name: "update_countdown",
+    title: "Update a countdown",
+    description: "Change a countdown. Fields that are left out stay as they are.",
+    method: "PATCH",
+    path: "/countdowns/{id}",
+    idempotent: true,
+    input: countdowns.countdownPatch.extend({ id }),
+    output: oneCountdown,
+    run: ({ id: countdownId, ...patch }) => ({ countdown: countdowns.updateCountdown(countdownId, patch) }),
+    log: countdownLog("update", "Changed"),
+    module: "goals",
+  }),
+  operation({
+    name: "delete_countdown",
+    title: "Delete a countdown",
+    description: "Take a countdown away. Only when Egor asks. It's kept in the database.",
+    method: "DELETE",
+    path: "/countdowns/{id}",
+    destructive: true,
+    input: z.strictObject({ id }),
+    output: z.object({ deleted: z.literal(true) }),
+    run: ({ id: countdownId }) => {
+      countdowns.deleteCountdown(countdownId);
+      return { deleted: true as const };
+    },
+    log: (_, { id: countdownId }) => ({ action: "delete", entity: "countdown", entityId: countdownId, summary: "Deleted a countdown" }),
     module: "goals",
   }),
   operation({
