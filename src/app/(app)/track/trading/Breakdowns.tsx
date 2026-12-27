@@ -36,7 +36,7 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const mistakes: Tab = {
     name: "Mistakes",
     charts: [
-      { name: "What each mistake came to", groups: stats.byMistake.length > 0 ? plainGroups(stats.byMistake) : null, none: { Icon: TriangleAlert, text: "No mistakes marked yet. Tag them on a trade’s page." } },
+      { name: "Mistake", groups: stats.byMistake.length > 0 ? plainGroups(stats.byMistake) : null, none: { Icon: TriangleAlert, text: "No mistakes marked yet. Tag them on a trade’s page." } },
       ...(stats.byGood.length > 0 ? [{ name: "Done well", groups: plainGroups(stats.byGood) }] : []),
     ],
     note: stats.byMistake.some((one) => one.trades > 0) ? "A trade with two mistakes counts in both" : undefined,
@@ -54,7 +54,7 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const bought: Tab | null = solana && { name: "Bought", charts: [{ name: "Bought on", groups: plainGroups(solana.byVenue) }, setup] };
 
   const trades = <RBars results={stats.results} without={stats.overall.trades - stats.results.length} />;
-  const phoneTabs: Tab[] = held && age && bought ? [{ name: "Held", charts: [held] }, { name: "Age", charts: [age] }, bought, when, you, mistakes] : [{ name: "Trades", charts: [] }, { name: "Setup", charts: [setup, ...market] }, when, you, mistakes];
+  const phoneTabs: Tab[] = held && age && bought ? [{ name: "Time", charts: [held, age] }, bought, when, you, mistakes] : [{ name: "Trades", charts: [] }, { name: "Setup", charts: [setup, ...market] }, when, you, mistakes];
   const deskTabs: Tab[] = held && age && bought ? [{ name: "Time", charts: [held, age] }, bought, when, you, mistakes] : [{ name: "Setup", charts: [setup, ...market] }, when, you, mistakes];
   const draw = (tab: Tab) => <Charts tab={tab} currency={currency} shape={shape} />;
 

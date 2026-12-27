@@ -70,6 +70,27 @@ async function goToGaps(page: Page) {
   await page.getByRole("heading", { name: "Needs details" }).waitFor();
 }
 
+/** The setup with conditions, an example and trades. */
+async function goToSetup(page: Page) {
+  await page.getByRole("link", { name: /^Opening range break/ }).click();
+  await page.waitForURL(/\/track\/trading\/setup\/\d+/);
+  await page.getByRole("heading", { level: 1, name: "Opening range break" }).waitFor();
+}
+
+/** The next video of his playlist, with notes at three moments. */
+async function goToVideo(page: Page) {
+  await page.getByRole("link", { name: /^Watch / }).click();
+  await page.waitForURL(/\/track\/trading\/video\/\d+$/);
+  await page.getByRole("button", { name: "Go to 7:45" }).waitFor();
+}
+
+/** The picture he drew on, in the sheet he draws in. */
+async function drawOnIt(page: Page) {
+  await goToBacktest(page);
+  await openDialog(page, "Screenshot", () => page.getByRole("button", { name: /^Screenshot 1/ }).click());
+  await openDialog(page, "Draw on the screenshot", click(page, "button", "Change the drawing"));
+}
+
 /** The study desk, which a closed day opens on by itself. */
 const DESK = "/track/trading?view=desk";
 
@@ -419,6 +440,9 @@ export const screens: ScreenEntry[] = [
   { id: "trading-news-week", path: "/track/trading", signedIn: true, open: showNewsWeek },
   { id: "trading-setups", path: "/track/trading?days=90", signedIn: true, open: breakdown("Setup") },
   { id: "trading-when", path: "/track/trading?days=90", signedIn: true, open: breakdown("When") },
+  { id: "trading-setup", path: "/track/trading/lists?show=setups", signedIn: true, open: goToSetup },
+  { id: "trading-video", path: DESK, signedIn: true, open: goToVideo },
+  { id: "trading-mistakes", path: "/track/trading?days=90", signedIn: true, open: breakdown("Mistakes") },
   { id: "trading-solana-all", path: "/track/trading/solana?days=all", signedIn: true, open: breakdown("When") },
   { id: "trading-solana-you", path: "/track/trading/solana", signedIn: true, open: breakdown("You") },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
@@ -571,6 +595,8 @@ export const openStates: ScreenEntry[] = [
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: async (page) => { await openNews(page); await openDialog(page, "Filter the news", click(page, "button", "Filter")); } },
   { id: "trading-coach", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Review coach", click(page, "button", /^Review coach/)) },
+  { id: "trading-setup-edit", path: "/track/trading/lists?show=setups", signedIn: true, open: async (page) => { await goToSetup(page); await openDialog(page, "Edit setup", click(page, "button", "Edit setup")); } },
+  { id: "trading-draw", path: "/track/trading?kind=backtest", signedIn: true, open: drawOnIt },
   { id: "trading-luck", path: "/track/trading?days=90", signedIn: true, open: (page) => openDialog(page, "Good trade or good luck", click(page, "button", /^Good trade or good luck/)) },
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-add-plan", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Plan a trade", click(page, "button", "Add plan")) },
@@ -991,6 +1017,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-news-week", path: "/track/trading", signedIn: true, open: showNewsWeek },
   { id: "trading-setups", path: "/track/trading?days=90", signedIn: true, open: breakdown("Setup") },
   { id: "trading-when", path: "/track/trading?days=90", signedIn: true, open: breakdown("When") },
+  { id: "trading-setup", path: "/track/trading/lists?show=setups", signedIn: true, open: goToSetup },
+  { id: "trading-video", path: DESK, signedIn: true, open: goToVideo },
+  { id: "trading-mistakes", path: "/track/trading?days=90", signedIn: true, open: breakdown("Mistakes") },
   { id: "trading-solana-all", path: "/track/trading/solana?days=all", signedIn: true, open: breakdown("When") },
   { id: "trading-solana-you", path: "/track/trading/solana", signedIn: true, open: breakdown("You") },
   { id: "trading-import", path: "/track/trading/import", signedIn: true, open: chooseCsv },
@@ -999,6 +1028,8 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "trading-desk-answered", path: DESK, signedIn: true, open: lookAgain },
   { id: "trading-desk-videos", path: DESK, signedIn: true, open: (page) => openDialog(page, "All videos", click(page, "button", "All videos")) },
   { id: "trading-desk-plan", path: DESK, signedIn: true, open: (page) => openDialog(page, /^Plan \w+day$/, click(page, "button", /^Plan \w+day$/)) },
+  { id: "trading-setup-edit", path: "/track/trading/lists?show=setups", signedIn: true, open: async (page) => { await goToSetup(page); await openDialog(page, "Edit setup", click(page, "button", "Edit setup")); } },
+  { id: "trading-draw", path: "/track/trading?kind=backtest", signedIn: true, open: drawOnIt },
   { id: "trading-luck", path: "/track/trading?days=90", signedIn: true, open: (page) => openDialog(page, "Good trade or good luck", click(page, "button", /^Good trade or good luck/)) },
   { id: "trading-broken-rules", path: "/track/trading?days=90", signedIn: true, open: openBrokenRules },
   { id: "trading-lists", path: "/track/trading/lists", signedIn: true },

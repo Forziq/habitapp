@@ -46,6 +46,8 @@ export default defineConfig({
       SCENTO_URL: "http://localhost:3103/scento",
       YOUTUBE_URL: "http://localhost:3103/youtube",
       YOUTUBE_API_KEY: "fake-key",
+      MASSIVE_URL: "http://localhost:3103",
+      MASSIVE_API_KEY: "fake-key",
     },
   }],
 });

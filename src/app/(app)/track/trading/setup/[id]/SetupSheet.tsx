@@ -18,6 +18,8 @@ import type { SetupView } from "@/server/services/setups";
 const FORM_ID = "setup-form";
 const CONDITION_MAX = 120;
 const CONDITIONS_MAX = 12;
+/** What fits beside the handle on the phone. */
+const LINE = 27;
 type Row = { id: number; text: string };
 type Use = TradingSide | "both";
 
@@ -91,7 +93,7 @@ function SetupForm({ setup, onClose, saving, setSaving }: { setup: SetupView; on
               renderRow={(row, _controls, handle) => (
                 <ListRow
                   as="div"
-                  title={<input aria-label="Condition" value={row.text} maxLength={CONDITION_MAX} onChange={(e) => setRows(rows.map((one) => (one.id === row.id ? { ...one, text: e.target.value } : one)))} onKeyDown={(e) => e.key === "Enter" && !e.metaKey && !e.ctrlKey && e.preventDefault()} className="text-body min-h-11 w-full min-w-0 rounded-field bg-transparent" />}
+                  title={<textarea aria-label="Condition" rows={row.text.length > LINE ? 2 : 1} value={row.text} maxLength={CONDITION_MAX} onChange={(e) => setRows(rows.map((one) => (one.id === row.id ? { ...one, text: e.target.value } : one)))} onKeyDown={(e) => e.key === "Enter" && !e.metaKey && !e.ctrlKey && e.preventDefault()} className="text-body block w-full min-w-0 min-h-11 resize-none rounded-field bg-transparent py-2.5" />}
                   trailing={<>{handle}<IconButton variant="plain" label={`Remove ${row.text}`} onClick={() => setRows(rows.filter((one) => one.id !== row.id))} icon={<X aria-hidden strokeWidth={1.8} className="size-5" />} className="-mr-2 text-ink-3!" /></>}
                 />
               )}

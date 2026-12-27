@@ -28,7 +28,7 @@ export function Poster({ video }: { video: LearnVideo }) {
 }
 
 /** What he took from the whole video, and that it's watched. */
-export function FinishForm({ video, label, onDone }: { video: LearnVideo; label: string; onDone?: () => void }) {
+export function FinishForm({ video, label, quiet, onDone }: { video: LearnVideo; label: string; /** The page has another main button. */ quiet?: boolean; onDone?: () => void }) {
   const toast = useToast();
   const [note, setNote] = useState("");
   const [rule, setRule] = useState("");
@@ -62,7 +62,7 @@ export function FinishForm({ video, label, onDone }: { video: LearnVideo; label:
       {error && <FieldError>{error}</FieldError>}
       <Field as="textarea" id="video-note" label="What did you take from it?" rows={2} maxLength={300} placeholder="One line, saved to Brain" value={note} onChange={(e) => setNote(e.target.value)} />
       <Field id="video-rule" label="A rule to try (optional)" maxLength={60} autoComplete="off" value={rule} onChange={(e) => setRule(e.target.value)} />
-      <Button type="submit" working={saving}>{saving ? "Saving…" : label}</Button>
+      <Button type="submit" variant={quiet ? "quiet" : "primary"} working={saving}>{saving ? "Saving…" : label}</Button>
     </form>
   );
 }

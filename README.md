@@ -30,7 +30,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - **Tasks:** lists, due dates, reminders, repeats, checklists and templates. Quick add takes plain English: `Hand in essay fri 3pm #college !high remind 1h`
 - **Classes and grades:** a timetable with odd, even or numbered weeks that can follow the college's calendar link, and what the exam needs for the grade you aim for
 - **Sleep and body:** wake-up times and a bedtime alarm, then a week of sleep, steps and workouts from Apple Health beside the week before
-- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades. Results can stay quiet: rules or R before money, no green and red, and figures that tell skill from luck, each with its own switch. On a market day, balances and results can wait until the wrap-up is saved, while limits still warn. On days the market is closed it turns into a study desk: the next video of a YouTube playlist, notes from it, the next day's plan and a trade to look at again
+- **Trading, futures and forex:** session plans, planned trades, screenshots, rules, news, statistics and a position size calculator. What each mistake came to is ranked, a playbook says what has to be there before a setup is taken, charts can be drawn on, forex trades show the candles they were taken on, and live trades come in from MetaTrader 5 by themselves. It also shows how far a prop firm account is from its limits, and practice evaluations play a firm's rules with paper trades. Results can stay quiet: rules or R before money, no green and red, and figures that tell skill from luck, each with its own switch. On a market day, balances and results can wait until the wrap-up is saved, while limits still warn. On days the market is closed it turns into a study desk: the next video of a YouTube playlist, which plays beside notes that keep their moment, the next day's plan and a trade to look at again
 - **Trading, Solana:** from a wallet's public address it works out every Pump.fun and PumpSwap position on the chain, with fees and results in SOL and euro. Your notes stay through every rebuild
 - **Money:** expenses and income in lists you name yourself, bank statement import, subscriptions that remind you two days before, the profit from reselling and trading with a goal for it, and an export as CSV or PDF
 
@@ -63,6 +63,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - The official MCP TypeScript SDK
 - node-ical for reading other calendars
 - Free public databases without a key, for details that are looked up: Open Library, TVmaze, Wikipedia, and for perfumes [ScentVerdict](https://scentverdict.com) (through its MCP server) and [Scento](https://www.scento.com)
+- With a free key of your own, all optional: Helius (Solana transactions), the YouTube Data API (a playlist's videos) and Massive (forex candles)
 - Sentry for error reports (optional)
 - Vitest for unit and integration tests, Playwright for end-to-end and visual tests, axe and Lighthouse in CI
 

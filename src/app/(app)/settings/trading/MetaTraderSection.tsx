@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/Badge";
 import { Button, buttonClass } from "@/components/Button";
@@ -55,9 +55,12 @@ export function MetaTraderSection({ now, address, tokens, connected, accounts }:
             <Row key={one.id} className="flex-wrap">
               <span className="min-w-52 flex-1"><RowLabel title={name} note={one.live ? <><span className="mono">{one.trades}</span> {one.trades === 1 ? "trade" : "trades"} · last contact {timeAgo(one.lastSeenAt, now)}</> : "Its trades are left out"} /></span>
               {one.live ? (
-                <select aria-label={`Trades of ${one.server} ${one.ending} go to`} disabled={pending} value={one.accountId ?? ""} onChange={(event) => send(one.id, Number(event.target.value))} className={`${fieldClass} w-full desk:w-60`}>
-                  {fitting.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-                </select>
+                <span className="relative block w-full desk:w-60">
+                  <select aria-label={`Trades of ${one.server} ${one.ending} go to`} disabled={pending} value={one.accountId ?? ""} onChange={(event) => send(one.id, Number(event.target.value))} className={`${fieldClass} appearance-none truncate pr-10`}>
+                    {fitting.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                  </select>
+                  <ChevronDown aria-hidden strokeWidth={1.8} className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+                </span>
               ) : <Badge tone="dashed">Demo</Badge>}
             </Row>
           );

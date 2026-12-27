@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { dublinParts } from "../../src/lib/day";
-import { copy, createToken, pickInstrument, png, pressPaste, revokeInUi } from "./helpers";
+import { copy, copyAndClose, createToken, pickInstrument, png, pressPaste, revokeInUi } from "./helpers";
 
 const phone = { width: 390, height: 844 };
 
@@ -652,7 +652,45 @@ test("the study desk: a playlist, a note and a rule from a video, a trade to loo
   await choose.getByRole("button", { name: "Use this playlist" }).click();
   await expect(choose).toBeHidden();
   await expect(learn.getByRole("heading", { name: "Lesson 1", exact: true })).toBeVisible();
-  await expect(learn.getByRole("link", { name: "Watch “Lesson 1” on YouTube" })).toHaveAttribute("href", /v=example-001&list=PLexample-playlist/);
+
+  // It plays on its own page. The player is a stand-in that says where it is, as YouTube's does.
+  await page.route("https://www.youtube-nocookie.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<script>
+        const say = (seconds) => parent.postMessage(JSON.stringify({ event: "infoDelivery", info: { currentTime: seconds } }), "*");
+        addEventListener("message", ({ data }) => {
+          const { event, func, args } = JSON.parse(data);
+          if (event === "listening") say(247.6);
+          if (func === "seekTo") say(args[0]);
+        });
+      </script>`,
+    }),
+  );
+  await learn.getByRole("link", { name: "Watch “Lesson 1”" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Lesson 1" })).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.getByRole("button", { name: "Play “Lesson 1”" }).click();
+  const time = page.getByLabel("Time in the video");
+  await expect(time).toHaveValue("4:07");
+  await page.getByLabel("Note at this moment").fill("The sweep comes first");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const moments = page.getByRole("region", { name: "Your notes" });
+  await expect(moments).toContainText("The sweep comes first");
+  await time.fill("9:99");
+  await page.getByLabel("Note at this moment").fill("Not a time");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Video" }).getByRole("alert")).toContainText("Write the time as 4:07");
+  await time.fill("1:30");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await moments.getByRole("button", { name: "Go to 1:30" }).click();
+  await expect(time).toHaveValue("1:30");
+  await moments.getByRole("button", { name: "Remove the note at 1:30" }).click();
+  await expect(moments).not.toContainText("Not a time");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(moments).toContainText("Not a time");
+  await expect(page.getByRole("link", { name: /Open it on YouTube/ })).toHaveAttribute("href", /v=example-001&list=PLexample-playlist/);
+  await page.goto("/track/trading?view=desk");
 
   // He's further along already.
   await learn.getByRole("button", { name: "All videos" }).click();
@@ -694,4 +732,100 @@ test("the study desk: a playlist, a note and a rule from a video, a trade to loo
   }
   await page.goto("/track/trading?view=journal");
   await expect(page.getByRole("region", { name: "Today’s session" })).toBeVisible();
+});
+
+test("the playbook: conditions on a setup, ticked on a trade, and a drawing on its screenshot", async ({ page }) => {
+  await page.goto("/track/trading/lists?show=setups");
+  await page.getByRole("button", { name: "Add a setup" }).first().click();
+  const adding = page.getByRole("dialog", { name: "Add a setup" });
+  await adding.getByLabel("Name").fill("E2E sweep");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding).toBeHidden();
+  await page.getByRole("link", { name: /^E2E sweep/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E sweep" })).toBeVisible();
+  await expect(page.getByText("No trades yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add conditions" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit setup" });
+  await edit.getByLabel("What it is, and why it works").fill("Stops go first.");
+  await edit.getByLabel("Add a condition").fill("Low swept");
+  await edit.getByRole("button", { name: "Add condition" }).click();
+  // The last one doesn't need the plus.
+  await edit.getByLabel("Add a condition").fill("Gap inverted");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  const before = page.getByRole("region", { name: "Before you take it" });
+  await expect(before.getByRole("listitem")).toHaveText([/Low swept/, /Gap inverted/]);
+  const setupUrl = page.url();
+
+  await page.goto("/track/trading");
+  await page.getByRole("button", { name: "Log a trade" }).first().click();
+  const form = page.getByRole("dialog", { name: "Log a trade" });
+  await form.getByLabel("Choose screenshots").setInputFiles({ name: "chart.png", mimeType: "image/png", buffer: await png() });
+  await pickInstrument(form, "MES");
+  await form.getByRole("radio", { name: "Long" }).check({ force: true });
+  await form.getByLabel("Contracts").fill("1");
+  await form.getByLabel("Entry time").fill("2026-01-06T14:35");
+  await form.getByLabel(/^Exit time/).fill("2026-01-06T14:50");
+  await form.getByLabel("Entry price").fill("6000");
+  await form.getByLabel("Exit price").fill("6010");
+  await form.getByLabel(/^P&L before fees/).fill("50");
+  await form.getByLabel("Setup").fill("E2E sweep");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/track\/trading\/\d+$/);
+
+  const conditions = page.getByRole("region", { name: "Conditions" });
+  await expect(conditions).toContainText("Not checked");
+  await conditions.getByRole("checkbox", { name: "Low swept" }).click();
+  await expect(conditions).toContainText("1 of 2 there");
+  await expect(conditions.getByRole("checkbox", { name: /Gap inverted/ })).toContainText("Missing");
+
+  await page.getByRole("button", { name: "Screenshot 1" }).click();
+  const viewer = page.getByRole("dialog", { name: "Screenshot", exact: true });
+  await viewer.getByRole("button", { name: "Draw on it" }).click();
+  const draw = page.getByRole("dialog", { name: "Draw on the screenshot" });
+  await expect(draw.getByRole("button", { name: "Save" })).toBeDisabled();
+  await draw.getByRole("radio", { name: "Box" }).check({ force: true });
+  const canvas = (await draw.getByTestId("canvas").boundingBox())!;
+  const drag = async (from: number, to: number) => {
+    await page.mouse.move(canvas.x + canvas.width * from, canvas.y + canvas.height * from);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + canvas.width * to, canvas.y + canvas.height * to, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(0.2, 0.6);
+  await drag(0.3, 0.8);
+  await expect(draw.getByTestId("canvas").locator("svg g")).toHaveCount(2);
+  await draw.getByRole("button", { name: "Undo" }).click();
+  await draw.getByRole("button", { name: "Save" }).click();
+  await expect(draw).toBeHidden();
+  await expect(viewer.getByRole("img", { name: "Screenshot, larger, with your drawing" })).toBeVisible();
+  await expect(viewer.locator("svg g path").first()).toHaveAttribute("d", /^M.*Z$/);
+  await viewer.getByRole("button", { name: "Close" }).click();
+
+  await page.goto(setupUrl);
+  await expect(before.getByRole("listitem").first()).toContainText("there 1 of 1");
+  await expect(page.getByRole("region", { name: "Its latest trades" }).getByRole("link", { name: /MES/ })).toBeVisible();
+});
+
+test("MetaTrader 5 connects with a token of its own, and a demo account's trades are left out", async ({ page, playwright }) => {
+  await page.goto("/settings/trading");
+  const section = page.getByRole("region", { name: "MetaTrader 5" });
+  expect((await page.request.get((await section.getByRole("link", { name: "Download" }).getAttribute("href"))!)).ok()).toBe(true);
+  await section.getByRole("button", { name: "Make a token" }).click();
+  const sheet = page.getByRole("dialog", { name: "Connect MetaTrader 5" });
+  await sheet.getByRole("button", { name: "Show" }).click();
+  const token = (await sheet.getByTestId("new-token").textContent())!;
+  await copyAndClose(sheet);
+  // As MetaTrader asks: without his cookie.
+  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const send = (bearer: string) => outside.post("/api/mt5/trades", { headers: { authorization: `Bearer ${bearer}` }, data: { account: { login: "51234567", server: "E2E-Demo", currency: "USD", mode: "demo" }, offsetMinutes: 120, trades: [] } });
+  expect((await send("mt5_wrong")).status()).toBe(401);
+  expect(await (await send(token)).json()).toMatchObject({ ok: true, skipped: "demo" });
+  await outside.dispose();
+  await page.reload();
+  await expect(section).toContainText("E2E-Demo ··4567");
+  await expect(section).toContainText("Its trades are left out");
+  await section.getByRole("button", { name: "Revoke" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke token" }).click();
+  await expect(section.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 });

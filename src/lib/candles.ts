@@ -80,7 +80,8 @@ export function candleChart({ candles, minutes, entryAt, exitAt, direction, pric
   if (highest === lowest) return null;
   const [top, bottom] = [14, height - 26];
   const down = (price: number) => Math.round((top + ((highest - price) / (highest - lowest)) * (bottom - top)) * 10) / 10;
-  const right = width - 84;
+  // Room for the longest label, so no line runs into it.
+  const right = width - 104;
   const step = right / seen.length;
   const across = (index: number) => Math.round((index - start + 0.5) * step * 10) / 10;
 

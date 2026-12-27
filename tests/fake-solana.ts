@@ -10,6 +10,7 @@ import type { SyncDeps } from "../src/server/services/solana-sync";
 import { serveMedia } from "./fake-media";
 import { servePerfumes } from "./fake-perfumes";
 import { fakeFx, FX_PATH } from "./fake-fx";
+import { fakeMassive } from "./fake-massive";
 import { fakeNews, NEWS_PATH } from "./fake-news";
 
 export const FIXTURE_NAMES = ["deposit", "buy_pumpswap", "sell_pumpswap", "rent_reclaim", "buy_curve", "failed_swap", "sell_curve"] as const;
@@ -115,6 +116,8 @@ function serve(port: number) {
     const send = (body: unknown) => response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(body));
     if (request.method === "GET" && request.url === NEWS_PATH) return send(fakeNews());
     if (request.method === "GET" && request.url === FX_PATH) return send(fakeFx());
+    const market = fakeMassive(new URL(request.url!, "http://localhost"));
+    if (market) return response.writeHead(market.status, { "Content-Type": "application/json" }).end(JSON.stringify(market.body));
     if ((await serveMedia(request, response)) || (await servePerfumes(request, response))) return;
     if (request.method === "GET") {
       const { searchParams } = new URL(request.url!, "http://localhost");

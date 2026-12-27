@@ -62,10 +62,14 @@ test("until the wrap-up no page says what futures and forex came to, and then th
   const won = await trade(100);
   await trade(-50);
   const earlier = await trade(75, "2026-11-04T15:00:00Z");
+  // A setup's page has the figures of its trades, and a trade's page its conditions.
+  const setup = (await (await api.patch(`/api/v1/trades/${won}`, { data: { setup: "Lock setup" } })).json()).trade.setup.id;
+  expect((await api.patch(`/api/v1/trading/setups/${setup}`, { data: { conditions: [{ text: "Level held" }] } })).ok()).toBe(true);
+  expect((await api.patch(`/api/v1/trades/${won}`, { data: { conditions: ["Level held"] } })).ok()).toBe(true);
   const goal = (await post("/goals", { period: today().slice(0, 7), name: "Five on paper", source: { type: "pnl", currency: "USD", kind: "paper" }, target: "5000" })).goal.id;
   await post("/goals", { period: today().slice(0, 4), name: "The year on paper", source: { type: "pnl", currency: "USD", kind: "paper" }, target: "9000" });
 
-  const pages = ["/", "/track/trading", "/track/trading?view=journal&days=all", "/track/trading?view=desk", `/track/trading/${won}`, `/track/trading/${earlier}`, `/track/trading/day/${today()}`, "/track/trading/day/2026-11-04", "/track/trading?month=2026-11&view=journal", `/track/trading/account/${account.accountId}`, "/track/trading/lists", "/track/trading/import", "/grow", `/grow/goals/${goal}`, `/grow/reviews/month/${today().slice(0, 7)}`, `/grow/reviews/month/${today().slice(0, 7)}/go`, "/grow/reviews/month/2026-11", `/grow/wrapped/${today().slice(0, 4)}`];
+  const pages = ["/", "/track/trading", "/track/trading?view=journal&days=all", "/track/trading?view=desk", `/track/trading/${won}`, `/track/trading/${earlier}`, `/track/trading/setup/${setup}`, `/track/trading/day/${today()}`, "/track/trading/day/2026-11-04", "/track/trading?month=2026-11&view=journal", `/track/trading/account/${account.accountId}`, "/track/trading/lists", "/track/trading/import", "/grow", `/grow/goals/${goal}`, `/grow/reviews/month/${today().slice(0, 7)}`, `/grow/reviews/month/${today().slice(0, 7)}/go`, "/grow/reviews/month/2026-11", `/grow/wrapped/${today().slice(0, 4)}`];
 
   await setLock(page, true);
   for (const width of [1440, 390]) {

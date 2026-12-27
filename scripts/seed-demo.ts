@@ -783,12 +783,47 @@ async function seedTaskImage(taskId: number) {
 
 /** The playlist he learns from, a few videos in. */
 async function seedLearning() {
-  const { finishVideo, setPlaylist, startFrom } = await import("../src/server/services/learning");
+  const { addMoment, finishVideo, setPlaylist, startFrom } = await import("../src/server/services/learning");
   const titles = ["Start here", "Sessions and the clock", "Market structure", "Breaks of structure", "Equal highs and lows", "What liquidity means", "Liquidity sweeps in practice", "Fair value gaps", "Inversions", "Confirming on a lower timeframe", "Where the stop goes", "Risk on a small account"];
   const { videos } = setPlaylist({ link: "PLexample-playlist", title: "Trading from the start", videos: titles.map((title, i) => ({ video: `example-${String(i + 1).padStart(3, "0")}`, title })) });
   startFrom(videos[4].id);
   finishVideo({ id: videos[4].id, note: "Two touches make a level, three make a target." });
+  addMoment({ id: videos[6].id, at: "2:10", text: "Marks yesterday’s high and low before anything else" });
+  addMoment({ id: videos[6].id, at: "7:45", text: "The sweep needs a close back inside. A wick alone isn’t one" });
+  addMoment({ id: videos[6].id, at: "12:30", text: "Stop goes past the wick, never at it" });
   finishVideo({ id: videos[5].id, note: "Stops sit above equal highs, so price often goes there first.", rule: "Wait for the sweep" });
+}
+
+/** What has to be there before a breakout is taken, and which of it was there on each of its trades. */
+async function seedPlaybook(trading: typeof import("../src/server/services/trading"), latest: number, example: import("../src/server/services/trading-shared").NewImage) {
+  const { addSetupExample, updateSetup } = await import("../src/server/services/setups");
+  const { id, name } = trading.tradingLists().setups.find((setup) => setup.name === "Opening range break")!;
+  const conditions = ["The first 15 minutes have closed", "Price closes outside the range", "Room to the next level is twice the stop", "No news within half an hour"];
+  updateSetup({ id, idea: "The first range shows who is in charge. A close outside it traps the other side, and their stops carry the move.", conditions: conditions.map((text) => ({ text })) });
+  addSetupExample(id, example);
+  for (const [i, trade] of trading.listTrades({ setup: name, kind: "live", limit: 6 }).trades.entries()) {
+    trading.updateTrade({ id: trade.id, conditions: trade.id === latest || trade.outcome === "win" ? conditions : conditions.filter((_, at) => at !== i % 4 && at !== 1) });
+  }
+}
+
+/** Made-up candles for the forex backtest: a slow climb from before its entry to its exit. */
+async function seedCandles(tradeId: number) {
+  const { getDb } = await import("../src/db/client");
+  const { tradeCandles } = await import("../src/db/schema");
+  const { getTrade } = await import("../src/server/services/trading");
+  const { candleSpan, spanKey } = await import("../src/lib/candles");
+  const trade = getTrade(tradeId);
+  const [entryAt, exitAt] = [Date.parse(trade.entryAt!), Date.parse(trade.exitAt!)];
+  const span = candleSpan({ instrument: trade.instrument!, entryAt, exitAt })!;
+  const [entry, exit] = [Number(trade.entryPrice), Number(trade.exitPrice)];
+  const price = (at: number) => entry + (exit - entry) * Math.min(1.1, Math.max(-0.25, (at - entryAt) / (exitAt - entryAt))) + 0.0005 * Math.sin(at / 1_300_000) + 0.0003 * Math.sin(at / 400_000);
+  const round = (value: number) => Number(value.toFixed(5));
+  const candles = Array.from({ length: (span.to - span.from) / (span.minutes * 60_000) }, (_, i): [number, number, number, number, number] => {
+    const at = span.from + i * span.minutes * 60_000;
+    const [open, close] = [price(at), price(at + span.minutes * 60_000)];
+    return [at, round(open), round(Math.max(open, close) + 0.00018), round(Math.min(open, close) - 0.00022), round(close)];
+  });
+  getDb().insert(tradeCandles).values({ tradeId, key: spanKey(span), candles, tries: 1, triedAt: new Date(), fetchedAt: new Date() }).run();
 }
 
 /** Two weeks of trades with a session, tags, a rule, a comment, a screenshot, reviews and an import; plans, a day without trades and a trade that needs details. */
@@ -906,6 +941,18 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   );
   for (const tradeId of [reviewed.id, latest.id, backtest.id]) trading.addScreenshot(tradeId, await storeImage("trade", chart));
   trading.setScreenshotNote({ id: trading.getTrade(backtest.id).screenshots[0].id, note: "Entry on the close back above the level." });
+  trading.setScreenshotDrawing({
+    id: trading.getTrade(backtest.id).screenshots[0].id,
+    drawing: [
+      { tool: "box", colour: "yellow", points: [[0.32, 0.42], [0.55, 0.62]] },
+      { tool: "arrow", colour: "green", points: [[0.5, 0.75], [0.66, 0.42]] },
+    ],
+  });
+  await seedPlaybook(trading, reviewed.id, await storeImage("trade", chart));
+  await seedCandles(backtest.id);
+  const { takeMt5Trades, setMt5Account, listMt5Accounts } = await import("../src/server/services/mt5");
+  takeMt5Trades({ account: { login: "50001234", server: "Broker-Live", currency: "EUR", mode: "real" }, offsetMinutes: 120, trades: [] });
+  setMt5Account(listMt5Accounts()[0].id, forex.id);
 
   // Plans: one for today, one from two days ago still to be answered, and one that never filled on a day without trades.
   createPlan({ instrument: "MES", direction: "short", entryPrice: "6040", stopPrice: "6046", targetPrice: "6022", size: 1, setup: setups[1], status: "order_placed", belief: "Third test of yesterday's high." });

@@ -69,7 +69,7 @@ export function VideoScreen({ video, moments, note, after }: VideoViewData) {
               {note ? (
                 <Link href={note.href} className="-m-2 flex min-h-11 items-center rounded-field p-2 wrap-anywhere hover:bg-row">{note.text}</Link>
               ) : (
-                <FinishForm video={video} label={video.watched ? "Save" : after ? "Watched, go to the next" : "Watched"} onDone={() => !video.watched && after && router.push(videoPath(after.id))} />
+                <FinishForm quiet video={video} label={video.watched ? "Save" : after ? "Watched, go to the next" : "Watched"} onDone={() => !video.watched && after && router.push(videoPath(after.id))} />
               )}
             </Card>
           </Section>
@@ -99,7 +99,7 @@ function Moment({ moment, onGo }: { moment: LearnMoment; onGo: () => void }) {
 
   return (
     <ListRow
-      leading={<button type="button" aria-label={`Go to ${clockOf(moment.at)}`} onClick={onGo} className="mono -ml-2 min-h-11 min-w-14 rounded-field px-2 text-left font-medium text-accent">{clockOf(moment.at)}</button>}
+      leading={<button type="button" aria-label={`Go to ${clockOf(moment.at)}`} onClick={onGo} className="mono -ml-2 min-h-11 min-w-18 rounded-field px-2 text-left font-medium text-accent">{clockOf(moment.at)}</button>}
       title={<span className="font-normal">{moment.text}</span>}
       trailing={<IconButton variant="plain" label={`Remove the note at ${clockOf(moment.at)}`} onClick={() => void remove()} icon={<X aria-hidden strokeWidth={1.8} className="size-5" />} className="-mr-2 text-ink-3!" />}
     />

@@ -106,8 +106,8 @@ function Draw({ open, onClose, shot }: { open: boolean; onClose: () => void; sho
         <div
           data-testid="canvas"
           // As wide as the sheet, or as tall as leaves room for the tools: the marks are measured on exactly this box.
-          style={{ aspectRatio: `${shot.width} / ${shot.height}`, width: `min(100%, calc(52dvh * ${shot.width / shot.height}))` }}
-          className={`relative mx-auto touch-none select-none overflow-hidden rounded-field ${full ? "" : "cursor-crosshair"}`}
+          style={{ aspectRatio: `${shot.width} / ${shot.height}`, width: `min(100%, calc(var(--canvas) * ${shot.width / shot.height}))` }}
+          className={`relative mx-auto touch-none [--canvas:44dvh] desk:[--canvas:36dvh] select-none overflow-hidden rounded-field ${full ? "" : "cursor-crosshair"}`}
           onPointerDown={(event) => {
             if (full || finger.current !== null || event.button !== 0) return;
             finger.current = event.pointerId;

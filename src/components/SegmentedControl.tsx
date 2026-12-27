@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string | number>({ name, legend, hide
         {options.map((option) => (
           <label
             key={option.value}
-            className={`flex min-h-11 min-w-0 flex-auto cursor-pointer items-center justify-center border px-1.5 text-center font-medium ${small ? "-my-px rounded-field text-[0.8125rem]" : "rounded-[11px] text-sm"} transition-colors duration-fast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+            className={`flex min-h-11 min-w-11 flex-auto cursor-pointer items-center justify-center border px-1.5 text-center font-medium ${small ? "-my-px rounded-field text-[0.8125rem]" : "rounded-[11px] text-sm"} transition-colors duration-fast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
               option.value === value ? "border-accent bg-accent-soft text-ink" : "border-transparent text-ink-2 hover:text-ink"
             }`}
           >

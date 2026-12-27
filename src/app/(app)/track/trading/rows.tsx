@@ -60,7 +60,7 @@ export function HeldThrough({ news, className = "" }: { news: HeldNews[]; classN
 }
 
 /** showDay: for a list that isn't grouped by day already. hideKind: the page is about one kind. */
-export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: TradeRow; showDay?: boolean; hideKind?: boolean; onClick?: () => void }) {
+export function TradeListRow({ trade, showDay, hideKind, hideSetup, onClick }: { trade: TradeRow; showDay?: boolean; hideKind?: boolean; /** The page is about one setup. */ hideSetup?: boolean; onClick?: () => void }) {
   const { onChain } = trade;
   const { calm, hidden, locked } = useCalm();
   const planned = calm.plannedLoss && isPlannedLoss(trade);
@@ -74,9 +74,9 @@ export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: Tra
       subtitle={
         <>
           {onChain ? (
-            <>{showDay && `${shortDate(trade.day)} · `}{trade.open ? "still open" : <>held <span className="mono">{lasting(onChain.holdSeconds)}</span></>} · <span className="mono">{onChain.solIn.toFixed(2)}</span> in{trade.setup && ` · ${trade.setup}`}</>
+            <>{showDay && `${shortDate(trade.day)} · `}{trade.open ? "still open" : <>held <span className="mono">{lasting(onChain.holdSeconds)}</span></>} · <span className="mono">{onChain.solIn.toFixed(2)}</span> in{trade.setup && !hideSetup && ` · ${trade.setup}`}</>
           ) : (
-            <>{showDay && `${shortDate(trade.day)} · `}{trade.entryTime && <><span className="mono">{trade.entryTime}</span> · </>}{trade.setup ?? "No setup yet"}</>
+            <>{showDay && `${shortDate(trade.day)} · `}{trade.entryTime && <><span className="mono">{trade.entryTime}</span>{!hideSetup && " · "}</>}{!hideSetup && (trade.setup ?? "No setup yet")}</>
           )}
           {badges && (
             <span className="mt-1 flex flex-wrap gap-1.5">
