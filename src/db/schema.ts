@@ -2016,6 +2016,21 @@ export const learnVideos = sqliteTable(
   (t) => [uniqueIndex("learn_videos_unique").on(t.playlistId, t.youtubeId)],
 );
 
+/** A note at a moment of a video. What he took from the whole of it is a lesson in Brain. */
+export const learnMoments = sqliteTable(
+  "learn_moments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    videoId: integer("video_id").notNull().references(() => learnVideos.id),
+    atSeconds: integer("at_seconds").notNull(),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+    /** Removed. Undo brings it back. */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("learn_moments_video_idx").on(t.videoId)],
+);
+
 /** Two records that belong together, whatever they are. The first is the one that sorts first, so a pair is there once. */
 export const recordLinks = sqliteTable(
   "record_links",

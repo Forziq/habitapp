@@ -10,6 +10,7 @@ import { useToast } from "@/components/Toast";
 import { choosePlaylist, setWatched, startFrom } from "@/server/actions/learning";
 import type { ActionResult } from "@/server/actions/result";
 import type { Learning } from "@/server/services/learning";
+import { videoPath } from "./VideoParts";
 
 const FORM_ID = "playlist-form";
 
@@ -33,6 +34,8 @@ export function VideosSheet({ open, onClose, learning: { playlist, videos, next 
                 <TickMark done={video.watched} icon={video.watched ? undefined : <span className="mono text-xs">{video.position}</span>} className="size-7" />
               </button>
             }
+            href={videoPath(video.id)}
+            chevron={false}
             title={video.title}
             subtitle={video.watched ? "Watched" : video.id === next?.id ? "Next" : undefined}
             trailing={!video.watched && video.id !== next?.id && <Button variant="quiet" size="small" disabled={pending} aria-label={`I’m here: ${video.title}`} onClick={() => run(() => startFrom(video.id))}>I’m here</Button>}

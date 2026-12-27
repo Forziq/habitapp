@@ -71,7 +71,7 @@ import { activityTokens, listActivity } from "@/server/services/activity";
 import { listAppPasswords, listExtensionTokens, listRevokedTokens, listTokens, listWidgetTokens } from "@/server/services/tokens";
 import { listTemplates as listTradeTemplates, recentImports } from "@/server/services/trade-import";
 import { getPlan, openPlans } from "@/server/services/trade-plans";
-import { getLearning } from "@/server/services/learning";
+import { getLearning, videoPage } from "@/server/services/learning";
 import { getSetup, setupResults } from "@/server/services/setups";
 import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
 import { getTradingDay, journalDays, tradingLock } from "@/server/services/trading-days";
@@ -513,6 +513,12 @@ export async function getGradeModuleView(module: string) {
     throw error;
   }
 }
+
+export async function getVideoView(id: number) {
+  await requireUser();
+  return videoPage(id);
+}
+export type VideoViewData = NonNullable<Awaited<ReturnType<typeof getVideoView>>>;
 
 /** A setup's page, with what it came to on one side of the journal: its own, or the one he comes from. */
 export async function getSetupView(id: number, from?: TradingSide) {

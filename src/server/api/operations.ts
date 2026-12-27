@@ -98,6 +98,7 @@ import * as trading from "@/server/services/trading";
 import * as tradingDays from "@/server/services/trading-days";
 import { getRecentForm } from "@/server/services/trading-form";
 import { drawingSchema } from "@/lib/drawing";
+import { clockOf } from "@/lib/learning";
 import { daySide, type Screenshot } from "@/server/services/trading-shared";
 import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 import { getWrapped } from "@/server/services/wrapped";
@@ -688,12 +689,14 @@ const playbookSetup = z.object({
 }) satisfies z.ZodType<playbook.SetupView>;
 
 const learnVideo = z.object({ id, youtubeId: z.string(), title: z.string(), position: z.number().int(), watched: z.boolean(), url: z.string() });
+const learnMoment = z.object({ id, videoId: id, at: z.number().int().describe("Seconds into the video."), text: z.string() });
 const learningOutput = z.object({
   playlist: z.object({ id, youtubeId: z.string(), title: z.string() }).nullable().describe("The YouTube playlist he's learning trading from. null: none yet."),
   videos: z.array(learnVideo).describe("In the playlist's order."),
   next: learnVideo.nullable().describe("The first he hasn't watched."),
   watched: z.number().int(),
   notes: z.array(z.object({ videoId: id, position: z.number().int(), text: z.string(), href: z.string() })).describe("What he took from the videos, the latest first. They're lessons in Brain."),
+  moments: z.array(learnMoment).describe("What he wrote down while watching, by video and moment."),
   rules: z.array(named).describe("Rules to try that came from a video."),
   automatic: z.boolean().describe("The videos come in by themselves. false: you add them, with set_learning_playlist."),
 }) satisfies z.ZodType<learning.Learning>;
@@ -3887,6 +3890,34 @@ export const operations: Operation[] = [
     output: z.object({ learning: learningOutput }),
     run: (input) => ({ learning: learning.finishVideo(input).learning }),
     log: ({ learning: { videos } }, { id: videoId }) => ({ action: "complete", entity: "learning", entityId: videoId, summary: `Watched “${videos.find((video) => video.id === videoId)?.title ?? "a video"}”` }),
+    module: "trading",
+  }),
+  operation({
+    name: "add_video_note",
+    title: "Add a note at a moment of a video",
+    description: "Save something Egor said about one moment of a video he is learning from. What he took from the whole video goes to finish_learning_video instead. His own words, never a summary of yours.",
+    method: "POST",
+    path: "/learning/videos/{id}/notes",
+    input: learning.momentInput,
+    output: z.object({ note: learnMoment }),
+    run: (input) => ({ note: learning.addMoment(input).moment }),
+    log: ({ note }) => ({ action: "create", entity: "learning", entityId: note.id, summary: `Added a note at ${clockOf(note.at)} of a video` }),
+    module: "trading",
+  }),
+  operation({
+    name: "delete_video_note",
+    title: "Remove a note from a video",
+    description: "Take away one of the notes at a moment of a video (moments in get_learning). Only when Egor asks. removed: false puts it back.",
+    method: "POST",
+    path: "/learning/notes/{id}/removed",
+    idempotent: true,
+    input: byId.extend({ removed: z.boolean().default(true) }),
+    output: z.object({ id, removed: z.boolean() }),
+    run: ({ id: noteId, removed }) => {
+      learning.removeMoment(noteId, removed);
+      return { id: noteId, removed };
+    },
+    log: ({ id: noteId, removed }) => ({ action: removed ? "delete" : "restore", entity: "learning", entityId: noteId, summary: removed ? "Removed a note from a video" : "Put a note back on a video" }),
     module: "trading",
   }),
   operation({

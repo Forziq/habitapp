@@ -86,6 +86,21 @@ describe("watching", () => {
     expect(tradingLists().rules).toEqual([]);
   });
 
+  it("keeps notes at their moments, and takes one off and puts it back", () => {
+    const [first, second] = set().videos;
+    learning.addMoment({ id: first.id, at: "4:07", text: "Sweep first, then the gap" });
+    const { moment } = learning.addMoment({ id: first.id, at: 30, text: "He draws the session low" });
+    learning.addMoment({ id: second.id, at: "0:10", text: "Another video" });
+    expect(learning.videoPage(first.id)).toMatchObject({ after: { position: 2 }, moments: [{ at: 30 }, { at: 247, text: "Sweep first, then the gap" }] });
+    learning.removeMoment(moment.id);
+    expect(learning.videoPage(first.id)!.moments).toHaveLength(1);
+    learning.removeMoment(moment.id, false);
+    expect(learning.getLearning().moments).toHaveLength(3);
+    expect(() => learning.addMoment({ id: first.id, at: "4:75", text: "x" })).toThrow("Write the time as 4:07");
+    expect(() => learning.addMoment({ id: 999, at: 0, text: "x" })).toThrow("Unknown video");
+    expect(learning.videoPage(999)).toBeNull();
+  });
+
   it("leaves a rule he had already alone on Undo, and brings an archived one back", () => {
     const [first, second] = set().videos;
     const { id } = addListItem({ kind: "rule", name: "One trade" });

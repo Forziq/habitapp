@@ -1,11 +1,11 @@
 // The YouTube playlist Egor learns trading from: its videos, where he is, and what he took from each.
 // Notes are lessons in Brain and rules are on the journal's list, so both are found and used where the others are.
-import { and, asc, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { brainItems, learnPlaylists, learnVideos, tradingRules } from "@/db/schema";
+import { brainItems, learnMoments, learnPlaylists, learnVideos, tradingRules } from "@/db/schema";
 import { brainHref } from "@/lib/brain";
-import { playlistIdOf, videoIdOf, watchUrl } from "@/lib/learning";
+import { clockOf, MOST_SECONDS, playlistIdOf, secondsOf, videoIdOf, watchUrl } from "@/lib/learning";
 import { env } from "@/server/env";
 import { reportError } from "@/server/report-error";
 import { addBrainItem, brainText, deleteBrainItem } from "./brain";
@@ -29,6 +29,8 @@ const shared = globalThis as unknown as { playlistTriedAt?: number };
 
 type Playlist = typeof learnPlaylists.$inferSelect;
 export type LearnVideo = { id: number; youtubeId: string; title: string; position: number; watched: boolean; /** Opens it on YouTube, with the playlist. */ url: string };
+/** A note at a moment of a video. at: seconds in. */
+export type LearnMoment = { id: number; videoId: number; at: number; text: string };
 export type LearnNote = { videoId: number; position: number; text: string; href: string };
 export type Learning = {
   playlist: { id: number; youtubeId: string; title: string } | null;
@@ -38,6 +40,8 @@ export type Learning = {
   watched: number;
   /** What he took from the videos, the latest first. */
   notes: LearnNote[];
+  /** What he wrote down while watching, by video and moment. */
+  moments: LearnMoment[];
   rules: { id: number; name: string }[];
   /** The server has a key, so the videos come in by themselves. */
   automatic: boolean;
@@ -64,6 +68,7 @@ export function getLearning(): Learning {
       .orderBy(desc(brainItems.id))
       .all()
       .map(({ videoId, position, text, ...item }) => ({ videoId, position, text, href: brainHref(item) })),
+    moments: momentsOf(videos.map((video) => video.id)),
     rules: db
       .selectDistinct({ id: tradingRules.id, name: tradingRules.name })
       .from(learnVideos)
@@ -73,6 +78,24 @@ export function getLearning(): Learning {
       .all(),
     automatic: env.youtubeKey !== null,
   };
+}
+
+function momentsOf(videoIds: number[]): LearnMoment[] {
+  if (videoIds.length === 0) return [];
+  return getDb()
+    .select({ id: learnMoments.id, videoId: learnMoments.videoId, at: learnMoments.atSeconds, text: learnMoments.text })
+    .from(learnMoments)
+    .where(and(inArray(learnMoments.videoId, videoIds), isNull(learnMoments.deletedAt)))
+    .orderBy(asc(learnMoments.videoId), asc(learnMoments.atSeconds), asc(learnMoments.id))
+    .all();
+}
+
+/** A video's own page. Null: there's no such video. */
+export function videoPage(videoId: number): { video: LearnVideo; learning: Learning; moments: LearnMoment[]; note: LearnNote | null; /** The one after it. */ after: LearnVideo | null } | null {
+  const learning = getLearning();
+  const video = learning.videos.find((one) => one.id === videoId);
+  if (!video) return null;
+  return { video, learning, moments: learning.moments.filter((one) => one.videoId === videoId), note: learning.notes.find((one) => one.videoId === videoId) ?? null, after: learning.videos.find((one) => one.position > video.position) ?? null };
 }
 
 // The playlist ----------------------------------------------------------------------------------------
@@ -229,6 +252,34 @@ export function undoFinish(videoId: number, input: Added): void {
     if (added.rule && ruleId !== null) archiveListItem("rule", ruleId, true);
     tx.update(learnVideos).set({ watchedAt: null, ...(added.note && { brainItemId: null }), ...(added.rule && { ruleId: null }) }).where(eq(learnVideos.id, videoId)).run();
   });
+}
+
+export const momentInput = z.strictObject({
+  id: id.describe("The video, from get_learning."),
+  at: z
+    .union([z.number().int().min(0).max(MOST_SECONDS), z.string()])
+    .transform((value, ctx) => {
+      const seconds = typeof value === "number" ? value : secondsOf(value);
+      if (seconds !== null) return seconds;
+      ctx.addIssue({ code: "custom", message: "Write the time as 4:07." });
+      return z.NEVER;
+    })
+    .describe('How far into the video: seconds, or "4:07".'),
+  text: z.string().trim().min(1, "Write the note first.").max(500).describe("In Egor's own words. Never Claude's."),
+});
+
+/** A note at a moment of a video. */
+export function addMoment(input: z.input<typeof momentInput>): { video: LearnVideo; moment: LearnMoment; label: string } {
+  const { id: videoId, at, text } = parseInput(momentInput, input);
+  const row = getDb().insert(learnMoments).values({ videoId: requireVideo(videoId).id, atSeconds: at, text }).returning().get();
+  const video = getLearning().videos.find((one) => one.id === videoId);
+  if (!video) throw notFound("That video isn't in the playlist now.");
+  return { video, moment: { id: row.id, videoId, at, text }, label: clockOf(at) };
+}
+
+/** Takes one off, or puts it back. */
+export function removeMoment(momentId: number, removed = true): void {
+  if (getDb().update(learnMoments).set({ deletedAt: removed ? new Date() : null }).where(eq(learnMoments.id, momentId)).run().changes === 0) throw notFound("Unknown note.");
 }
 
 /** "I'm here": everything before it is watched, and it's the next one. For a playlist he had started already. */

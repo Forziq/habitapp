@@ -1,23 +1,20 @@
 "use client";
 
-import { ListVideo, Play } from "lucide-react";
+import { ListVideo } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { Field, FieldError } from "@/components/Field";
 import { Section } from "@/components/Section";
-import { pressField } from "@/components/shell/press";
-import { useToast } from "@/components/Toast";
 import { shortDate, weekdayName } from "@/lib/dates";
 import { journalPath } from "@/lib/trading";
-import { finishVideo, undoFinish } from "@/server/actions/learning";
 import type { JournalViewData } from "@/server/queries";
 import type { AccountBalance } from "@/server/services/balances";
 import type { Learning, LearnVideo } from "@/server/services/learning";
 import { Balances } from "./Balances";
 import { LookAgain } from "./LookAgain";
 import { NextDaySheet } from "./NextDay";
+import { FinishForm, Poster, videoPath } from "./VideoParts";
 import { PlaylistSheet, VideosSheet } from "./Videos";
 
 const NOTES_SHOWN = 4;
@@ -96,42 +93,15 @@ export function StudyDesk({ desk: { closed, learning, looks, opens }, balances, 
   );
 }
 
-/** Its picture opens it on YouTube. Beside it, what he took from it: the main thing to do here. */
+/** Its picture opens its page, where it plays beside his notes. */
 function NextVideo({ video, learning, onList }: { video: LearnVideo; learning: Learning; onList: () => void }) {
-  const toast = useToast();
-  const [note, setNote] = useState("");
-  const [rule, setRule] = useState("");
-  const [error, setError] = useState<string>();
-  const [saving, setSaving] = useState(false);
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (saving) return;
-    setError(undefined);
-    setSaving(true);
-    const result = await finishVideo({ id: video.id, note: note.trim() || null, rule: rule.trim() || null }).catch(() => ({ ok: false as const, error: "Couldn’t save it. Check your connection." }));
-    setSaving(false);
-    if (!result.ok) return setError(result.error);
-    const { data: added } = result;
-    pressField();
-    toast(added.note ? (rule.trim() ? "Watched, note and rule saved" : "Watched, note saved to Brain") : "Watched", {
-      action: {
-        label: "Undo",
-        onClick: async () => {
-          const undone = await undoFinish(video.id, added);
-          if (!undone.ok) toast(undone.error, { tone: "error" });
-        },
-      },
-    });
-  }
-
   return (
     <div className="flex flex-col gap-4 desk:grid desk:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] desk:items-start desk:gap-6">
       <VideoPicture video={video} />
       <div className="flex min-w-0 flex-col gap-3.5">
         <div>
           <h3 className="text-[1.375rem] font-semibold leading-7 tracking-[-0.02em] wrap-anywhere">{video.title}</h3>
-          <p className="text-small mt-0.5 text-ink-2">Video <span className="mono">{video.position}</span> · opens on YouTube</p>
+          <p className="text-small mt-0.5 text-ink-2">Video <span className="mono">{video.position}</span></p>
         </div>
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -140,31 +110,14 @@ function NextVideo({ video, learning, onList }: { video: LearnVideo; learning: L
           </div>
           <Button variant="quiet" size="small" onClick={onList}><ListVideo aria-hidden strokeWidth={1.8} className="size-4.5" />All videos</Button>
         </div>
-        <form onSubmit={save} className="flex flex-col gap-3.5">
-          {error && <FieldError>{error}</FieldError>}
-          <Field as="textarea" id="video-note" label="What did you take from it?" rows={2} maxLength={300} placeholder="One line, saved to Brain" value={note} onChange={(e) => setNote(e.target.value)} />
-          <Field id="video-rule" label="A rule to try (optional)" maxLength={60} autoComplete="off" value={rule} onChange={(e) => setRule(e.target.value)} />
-          <Button type="submit" working={saving}>{saving ? "Saving…" : "Watched, go to the next"}</Button>
-        </form>
+        <FinishForm video={video} label="Watched, go to the next" />
       </div>
     </div>
   );
 }
 
-/** YouTube's picture over a drawn one, which stays when there's no connection. */
 function VideoPicture({ video }: { video: LearnVideo }) {
-  const [missing, setMissing] = useState(false);
-  return (
-    <a href={video.url} target="_blank" rel="noreferrer" aria-label={`Watch “${video.title}” on YouTube`} className="look-dark group relative grid aspect-video place-items-center overflow-hidden rounded-row">
-      <svg viewBox="0 0 160 90" aria-hidden className="absolute inset-0 size-full">
-        <path d="M0 30H160M0 60H160" strokeWidth={0.5} className="stroke-side" opacity={0.35} />
-        <path d="M0 70L30 52L52 60L84 30L104 42L160 12" fill="none" strokeWidth={1.4} className="stroke-side" />
-      </svg>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {!missing && <img src={`/api/learning/picture/${video.id}`} alt="" onError={() => setMissing(true)} className="absolute inset-0 size-full object-cover" />}
-      <span className="relative grid size-16 place-items-center rounded-full bg-accent text-on-accent transition-[scale] duration-fast group-active:scale-95"><Play aria-hidden strokeWidth={1.8} className="ml-1 size-7 fill-current" /></span>
-    </a>
-  );
+  return <Link href={videoPath(video.id)} aria-label={`Watch “${video.title}”`} className="block overflow-hidden rounded-row"><Poster video={video} /></Link>;
 }
 
 /** No playlist yet, one whose videos haven't come in, or one that's finished. */

@@ -23,3 +23,12 @@ export async function startFrom(videoId: number): Promise<ActionResult> {
 export async function setWatched(videoId: number, watched: boolean): Promise<ActionResult> {
   return runService(() => learning.setWatched(videoId, watched));
 }
+
+export async function addMoment(input: Parameters<typeof learning.addMoment>[0]): Promise<ActionResult> {
+  return runService(() => learning.addMoment(input));
+}
+
+/** removed: false puts it back. */
+export async function removeMoment(momentId: number, removed: boolean): Promise<ActionResult> {
+  return runService(() => learning.removeMoment(momentId, removed));
+}
