@@ -47,7 +47,7 @@ import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
 import { newsFilter, NEWS_IMPACTS, NEWS_TYPES, type HeldNews } from "@/lib/news";
-import { CADENCES, CATEGORY_ICONS, formatMoney, MONEY_KINDS } from "@/lib/money";
+import { CADENCES, CATEGORY_ICONS, formatMoney, MONEY_KINDS, PROFIT_BY } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
@@ -850,6 +850,12 @@ const importRow = z.object({
 }) satisfies z.ZodType<tradeImport.PreviewRow>;
 /** Renewals money_summary mentions. */
 const RENEWALS_AHEAD_DAYS = 30;
+const moneyLine = z.object({
+  id,
+  line: z.string().describe("Date, amount (+ for money in), note, list and category."),
+  profit: z.boolean().describe("Part of his profit from reselling and trading."),
+  profitSaidBy: z.enum(PROFIT_BY).nullable().describe("Who said so for this entry. null: it goes by its list. egor: leave it."),
+});
 const moneyTotals = z.array(z.object({ currency: z.string(), spent: z.string(), cameIn: z.string(), net: z.string() })).describe("One per currency; they are never added together.");
 
 const IMPORT_ROWS_SHOWN = 50;
@@ -1160,7 +1166,7 @@ const practiceMoment = z.object({
   broke: z.array(z.object({ rule: z.enum(RULE_KEYS), does: z.enum(["end", "pause", "warn"]), day: calendarDate, tradeId: id.nullable(), over: z.number().nullable(), openLoss: z.boolean() })),
 }) satisfies z.ZodType<practice.PracticeMoment>;
 
-type PropFacts = Omit<PropAccount, "source" | "rules" | "startedOn" | "dayStartsAt"> & { rules: Pick<PropAccount["rules"], "drawdownKind"> };
+type PropFacts = Omit<PropAccount, "source" | "stops" | "rules" | "startedOn" | "dayStartsAt"> & { rules: Pick<PropAccount["rules"], "drawdownKind"> };
 
 function toProp({ id: accountId, name, firm, stage, currency, today, rules, status, payoutDates, nextPayout, unfinished }: PropFacts): z.output<typeof propOutput> {
   const amount = (minor: number) => minorToDecimal(minor, currency);
@@ -1236,6 +1242,7 @@ const goalOutput = z.object({
   period: z.string().describe("A year (2026) or a month (2026-12)."),
   yearGoalId: id.nullable().describe("The year's goal it's part of."),
   source: z.enum(GOAL_SOURCES),
+  repeats: z.boolean().describe("The next month's or year's goal is added by itself when this one is over."),
   filledBy: z.string().nullable().describe("What it reads its progress from. null: that was deleted, so it stands still until it gets another source."),
   value: z.string().describe("So far."),
   target: z.string(),
@@ -1245,13 +1252,14 @@ const goalOutput = z.object({
   time: z.string().nullable().describe("\"10 days left\", \"Finished 12 days early\"."),
 });
 
-function toGoal({ id: goalId, name, period, yearGoalId, source, filledBy, progress }: goals.GoalView): z.output<typeof goalOutput> {
+function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledBy, progress }: goals.GoalView): z.output<typeof goalOutput> {
   return {
     id: goalId,
     name,
     period,
     yearGoalId,
     source: source.type,
+    repeats,
     filledBy,
     value: goalFigure(progress.value, source),
     target: goalAmount(progress.target, source),
@@ -1264,7 +1272,7 @@ function toGoal({ id: goalId, name, period, yearGoalId, source, filledBy, progre
 
 const oneGoal = z.object({ goal: goalOutput });
 /** A goal shows figures of what fills it, so that module's switch counts too. */
-const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", workout_weeks: "habits" };
+const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", profit: "money", workout_weeks: "habits" };
 const requireGoalAccess = (goalId: number, next?: GoalSourceType) => {
   requireClaudeAccess(GOAL_MODULES[goals.sourceTypeOf(goalId)]);
   if (next) requireClaudeAccess(GOAL_MODULES[next]);
@@ -3562,11 +3570,11 @@ export const operations: Operation[] = [
     path: "/money/entries",
     input: money.namedEntryInput,
     output: z.object({
-      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string(), category: z.string().nullable() }),
+      entry: z.object({ id, kind: z.enum(MONEY_KINDS), amount: z.string().describe("With its currency."), date: calendarDate, note: z.string(), list: z.string(), category: z.string().nullable(), profit: z.boolean().describe("Part of his profit.") }),
     }),
     run: (input) => {
-      const { id: entryId, kind, amountMinor, currency, date, note, listName, category } = money.createNamedEntry(input);
-      return { entry: { id: entryId, kind, amount: formatMoney(amountMinor, currency), date, note, list: listName, category } };
+      const { id: entryId, kind, amountMinor, currency, date, note, listName, category, profit } = money.createNamedEntry(input);
+      return { entry: { id: entryId, kind, amount: formatMoney(amountMinor, currency), date, note, list: listName, category, profit } };
     },
     log: ({ entry }) => ({ action: "create", entity: "money", entityId: entry.id, summary: `Added ${entry.amount} ${entry.kind === "income" ? "that came in" : "spent"} to ${entry.list}` }),
     say: ({ entry }) => `Added ${entry.amount} to ${entry.list}.`,
@@ -3582,7 +3590,7 @@ export const operations: Operation[] = [
     output: z.object({
       from: calendarDate,
       to: calendarDate,
-      entries: z.array(z.object({ id, line: z.string().describe("Date, amount (+ for money in), note, list and category.") })),
+      entries: z.array(moneyLine),
       more: z.boolean().describe("There are more: narrow the dates or raise the limit."),
     }),
     run: (input) => money.listEntryLines(input),
@@ -3599,9 +3607,10 @@ export const operations: Operation[] = [
       from: calendarDate,
       to: calendarDate,
       totals: moneyTotals,
+      profit: z.array(z.object({ currency: z.string(), profit: z.string(), cameIn: z.string(), spent: z.string() })).describe("His profit from reselling and trading with real money: only the entries that count. One per currency. Paper and evaluation results are never in it."),
       categories: z.array(z.object({ category: z.string().nullable().describe("A key. null: expenses without one. categorise_money gives them one."), spent: z.string() })).describe("What the expenses were for, once per currency."),
       categoryChoices: categoryChoices.describe("All categories, also those with nothing in them."),
-      lists: z.array(z.object({ name: z.string(), totals: moneyTotals })),
+      lists: z.array(z.object({ name: z.string(), countsAsProfit: z.boolean().describe("Its entries are part of the profit, unless one says otherwise."), totals: moneyTotals })),
       renewals: z.array(z.object({ name: z.string(), amount: z.string(), date: calendarDate, cadence: z.enum(CADENCES), list: z.string() })),
     }),
     run: (input) => {
@@ -3619,14 +3628,14 @@ export const operations: Operation[] = [
   operation({
     name: "categorise_money",
     title: "Categorise money entries",
-    description: "Say what expenses were for, also to correct one. list_money with category none gives those that have none yet. Go by the note, and by what the same shop was before. Leave out any you aren't sure of and tell Egor which. To split a category up, like other: get its expenses with list_money (that category, and from well before the first one), group them, add what's missing with add_money_categories, then send them here with their new one. Money that came in has no category.",
+    description: "Say what expenses were for, also to correct one, and with profit whether an entry is part of his profit from reselling and trading. list_money with category none gives those that have none yet. Go by the note, and by what the same shop was before. Leave out any you aren't sure of and tell Egor which. To split a category up, like other: get its expenses with list_money (that category, and from well before the first one), group them, add what's missing with add_money_categories, then send them here with their new one. Money that came in has no category.",
     method: "POST",
     path: "/money/entries/categories",
     idempotent: true,
     input: z.strictObject({ entries: money.categoryPicks }),
-    output: z.object({ entries: z.array(z.object({ id, line: z.string() })) }),
-    run: ({ entries }) => ({ entries: money.categoriseEntries(entries).map((entry) => ({ id: entry.id, line: money.entryLine(entry) })) }),
-    log: ({ entries }) => ({ action: "update", entity: "money", entityId: null, summary: `Categorised ${entries.length === 1 ? "1 expense" : `${entries.length} expenses`}` }),
+    output: z.object({ entries: z.array(moneyLine) }),
+    run: ({ entries }) => ({ entries: money.categoriseEntries(entries, "claude").map(money.toLine) }),
+    log: ({ entries }) => ({ action: "update", entity: "money", entityId: null, summary: `Sorted ${entries.length === 1 ? "1 money entry" : `${entries.length} money entries`}` }),
     module: "money",
   }),
   operation({
@@ -3695,7 +3704,7 @@ export const operations: Operation[] = [
     name: "import_bank_statement",
     title: "Import a bank statement",
     description:
-      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Always add a Category column too when you make or can edit the table: a key or name from categoryChoices in money_summary, left empty when you aren't sure. If several payments fit none of them, add one with add_money_categories first: a name it doesn't know is passed over and given back in unknownCategories. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
+      "Put past payments from a bank statement into one of Egor's money lists. csv is Revolut's own export, or a table you made from a PDF with the columns Date (YYYY-MM-DD), Description, Amount (negative for what he spent), Currency and, to sort them into several lists, List. Always add a Category column too when you make or can edit the table: a key or name from categoryChoices in money_summary, left empty when you aren't sure, and a Profit column: yes or no, whether it counts as his profit from reselling and trading (the rule is in add_money_entry), left empty when unsure. If several payments fit none of them, add one with add_money_categories first: a name it doesn't know is passed over and given back in unknownCategories. Send the whole statement, every row, in one call (up to 5000 rows). Call it first without commit: it saves nothing and shows each row, with the ones left out and why (recorded: in Money already, own: between his own accounts, unfinished, zero, currency: not EUR, USD or GBP). Show Egor the counts and the total, then call it again with commit true, and rows if he wants other ones than the suggested. The statement itself is never stored.",
     method: "POST",
     path: "/money/statement",
     input: z.strictObject({

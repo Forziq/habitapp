@@ -4,6 +4,7 @@ import { CircleAlert, FileUp, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/Badge";
+import { useCalm } from "@/components/Calm";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Field } from "@/components/Field";
@@ -48,6 +49,7 @@ const BUY_SELL: [keyof CsvMapping, string, boolean][] = [
 /** CSV import: choose a file, check the columns, look at the rows, import. Nothing is saved before Import. */
 export function ImportView({ mode, templates, accounts, imports }: Props) {
   const router = useRouter();
+  const { locked } = useCalm();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
@@ -189,7 +191,7 @@ export function ImportView({ mode, templates, accounts, imports }: Props) {
                           key={row}
                           leading={<LevelTile direction={trade!.direction === "short" ? "short" : "long"} />}
                           title={<>{trade!.instrument} <span className="font-normal text-ink-2">{trade!.direction}</span></>}
-                          subtitle={`${shortDate(at.date)} ${at.time} · size ${trade!.size} · fees ${trade!.fees}`}
+                          subtitle={`${shortDate(at.date)} ${at.time} · size ${trade!.size}${locked ? "" : ` · fees ${trade!.fees}`}`}
                           after={pnl !== null ? <Pnl always minor={pnl} currency={currency} /> : <span className="text-ink-2">{trade!.exitAt ? "–" : "Open"}</span>}
                         />
                       );

@@ -30,11 +30,11 @@ export function WrapUpSheets({ day, isToday, asked, onClose }: { day: DayView; i
   const [saving, setSaving] = useState(false);
   const [pending, start] = useTransition();
   const { wrapUp, date, side } = day;
-  const { writeFirst } = useCalm().calm;
+  const { calm: { writeFirst }, locked } = useCalm();
   /** Saved just now, words first: here is what they were written without. */
   const [result, setResult] = useState(false);
   const closed = day.trades.some((trade) => trade.netMinor !== null);
-  const isFirst = writeFirst && closed && !isWritten(day);
+  const isFirst = (writeFirst || locked) && closed && !isWritten(day);
 
   function pick(noTradesReason: NoTradeReason) {
     if (pending) return;
@@ -57,7 +57,8 @@ export function WrapUpSheets({ day, isToday, asked, onClose }: { day: DayView; i
           ))}
         </div>
       </Sheet>
-      <Sheet open={result} onClose={() => setResult(false)} title="What the day came to" intro={longDate(date)} primaryAction={{ label: "Done", onClick: () => setResult(false) }}>
+      {/* Saving the latest market day unlocks it. Another day's wrap-up doesn't, so there's nothing to show yet. */}
+      <Sheet open={result && !locked} onClose={() => setResult(false)} title="What the day came to" intro={longDate(date)} primaryAction={{ label: "Done", onClick: () => setResult(false) }}>
         {result && <div><DayNet trades={day.trades} /><MoneyToggle className="-ml-3.5 mt-1" /></div>}
       </Sheet>
       <Sheet open={asked === "write"} onClose={onClose} locked={saving} title="Wrap up the day" heading="How did the day go?" intro={longDate(date)} primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/Button";
+import { useCalm } from "@/components/Calm";
 import { Field } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
@@ -45,6 +47,7 @@ export function PositionSizeSheet(props: Props) {
 
 function Calculator({ open, onClose, from, onUse, instruments, accountId = null, kind }: Props) {
   const toast = useToast();
+  const { locked } = useCalm();
   const [start, setStart] = useState<SizingStart | null>(null);
   const loading = useRef<Promise<SizingStart | null>>(null);
   const [by, setBy] = useState<"prices" | "distance">("prices");
@@ -53,6 +56,8 @@ function Calculator({ open, onClose, from, onUse, instruments, accountId = null,
 
   /** Another account than the trade's, or null for a balance of his own. */
   const [picked, setPicked] = useState<number | null>();
+  /** He asked to type another balance, so the field shows without the saved one. */
+  const [retyping, setRetyping] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -147,6 +152,7 @@ function Calculator({ open, onClose, from, onUse, instruments, accountId = null,
     close();
   }
 
+  const balanceKept = locked && !account && !retyping && !!saved.balance;
   const lots = size && size.lots > 0 ? size.lots.toFixed(2) : null;
   const decimal = { figure: true, inputMode: "decimal" as const, autoComplete: "off" };
   return (
@@ -160,7 +166,7 @@ function Calculator({ open, onClose, from, onUse, instruments, accountId = null,
         {/* Stays in sight above the keyboard while the fields scroll. */}
         <div className="sticky top-0 z-10 -mb-2 bg-surface pb-2">
           <div aria-live="polite" className="row flex min-h-24 flex-col justify-center rounded-panel px-4 py-3">
-            {size ? <Result size={size} currency={currency} gold={gold} /> : "problem" in result && <p className="text-sm text-ink-2">{PROBLEMS[result.problem]}</p>}
+            {size ? <Result size={size} currency={currency} gold={gold} balance={locked ? Number(values.balance) : null} /> : "problem" in result && <p className="text-sm text-ink-2">{PROBLEMS[result.problem]}</p>}
           </div>
         </div>
         {open && prices && lots && <StopLine accountId={account?.practice ? account.accountId : null} market={{ source: "forex", kind, accountId: account?.accountId ?? null }} instrument={values.instrument} direction={sideOf(entry, stop)} entryPrice={entry} stopPrice={stop} size={lots} />}
@@ -192,11 +198,17 @@ function Calculator({ open, onClose, from, onUse, instruments, accountId = null,
               {accounts.map((one) => <option key={one.accountId} value={one.accountId}>{one.name} · {one.stage}</option>)}
               <option value="">Another balance</option>
             </Field>
-            {account && <p className="text-small mt-1.5 text-ink-2">Balance now <span className="mono text-ink">{formatMoney(account.balance, account.currency)}</span></p>}
+            {account && !locked && <p className="text-small mt-1.5 text-ink-2">Balance now <span className="mono text-ink">{formatMoney(account.balance, account.currency)}</span></p>}
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          {!account && <Field label="Balance" {...decimal} {...bind("balance")} />}
+          {balanceKept && (
+            <div className="flex min-w-0 flex-col items-start justify-end">
+              <span className="text-field-label">Balance</span>
+              <Button variant="ghost" size="small" onClick={() => { setRetyping(true); setTyped((all) => ({ ...all, balance: "" })); }} className="-ml-3">Saved · change it</Button>
+            </div>
+          )}
+          {!account && !balanceKept && <Field label="Balance" {...decimal} {...bind("balance")} />}
           {!account && <Field as="select" id="size-currency" label="Account currency" value={currency} onChange={(e) => setTyped((all) => ({ ...all, rate: "", currency: e.target.value as PositionSizing["currency"] }))}>
             {ACCOUNT_CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
           </Field>}
@@ -221,14 +233,16 @@ function Calculator({ open, onClose, from, onUse, instruments, accountId = null,
   );
 }
 
-function Result({ size, currency, gold }: { size: Size; currency: string; gold: boolean }) {
+/** balance: given while amounts are out of sight, so the risk is a part of it. */
+function Result({ size, currency, gold, balance }: { size: Size; currency: string; gold: boolean; balance: number | null }) {
   const { lots, units, asked, atRisk, smallest, pips, distance } = size;
+  const risk = (amount: number) => (balance === null ? money(amount, currency) : balance > 0 ? `${(Math.round((amount / balance) * 1000) / 10).toLocaleString("en-GB")}%` : null);
   if (lots === 0) {
     return (
       <>
         <p className="text-title">Too small for <span className="mono">0.01</span> lots</p>
         <p className="mt-1 text-sm text-ink-2">
-          That would risk <span className="mono">{money(smallest, currency)}</span>, over your <span className="mono">{money(asked, currency)}</span>.
+          {risk(smallest) ? <>That would risk <span className="mono">{risk(smallest)}</span>, over your <span className="mono">{risk(asked)}</span>.</> : "That would risk more than you asked for."}
         </p>
       </>
     );
@@ -240,7 +254,7 @@ function Result({ size, currency, gold }: { size: Size; currency: string; gold: 
         <span className="text-sm text-ink-2"><span className="mono">{units.toLocaleString("en-GB")}</span> {gold ? "oz" : "units"}</span>
       </p>
       <p className="mt-1 text-sm text-ink-2">
-        Risks <span className="mono text-ink">{money(atRisk, currency)}</span> of <span className="mono">{money(asked, currency)}</span> · <span className="mono">{pips === null ? distance.toLocaleString("en-GB") : pips.toFixed(1)}</span> {pips === null ? "away" : "pips"}
+        {risk(atRisk) && <>Risks <span className="mono text-ink">{risk(atRisk)}</span> of {balance === null ? <span className="mono">{risk(asked)}</span> : "the account"} · </>}<span className="mono">{pips === null ? distance.toLocaleString("en-GB") : pips.toFixed(1)}</span> {pips === null ? "away" : "pips"}
       </p>
     </>
   );

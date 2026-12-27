@@ -2,6 +2,10 @@
 import type { Tone } from "./classes";
 import { addDays } from "./day";
 
+/** Who said whether an entry is part of the profit. */
+export const PROFIT_BY = ["egor", "claude"] as const;
+export type ProfitBy = (typeof PROFIT_BY)[number];
+
 export const MONEY_KINDS = ["expense", "income"] as const;
 export type MoneyKind = (typeof MONEY_KINDS)[number];
 export const MONEY_KIND_LABELS: Record<MoneyKind, string> = { expense: "Spent", income: "Came in" };

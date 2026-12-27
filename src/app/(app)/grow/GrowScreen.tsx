@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -12,13 +13,13 @@ import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { dayMonth, monthName } from "@/lib/dates";
-import { goalAmount, goalFigure, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
+import { goalAmount, goalFigure, goalHref, goalStanding, goalTime, isMonthPeriod, periodName } from "@/lib/goals";
 import { wrappedHref } from "@/lib/wrapped";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
 import type { ReviewsDue } from "@/server/services/reviews";
 import { GrowIcon } from "@/components/shell/icons";
 import { GoalSheet } from "./GoalSheet";
-import { GoalMeter, goalHref, GoalRow } from "./parts";
+import { GoalMeter, GoalRow, useGoalLocked } from "./parts";
 
 const EARLIER_SHOWN = 5;
 
@@ -139,6 +140,7 @@ function Goals({ label, goals, today, named }: { label: string; goals: GoalView[
 function MonthHero({ goal, today, title }: { goal: GoalView; today: string; title: string }) {
   const { name, source, period, progress } = goal;
   const time = goalTime(progress, period, today);
+  const locked = useGoalLocked(goal);
   return (
     <section aria-label={title}>
       <Link href={goalHref(goal.id)} className="glass glass-strong pressable flex flex-col gap-5 rounded-hero p-5 desk:p-8">
@@ -149,6 +151,7 @@ function MonthHero({ goal, today, title }: { goal: GoalView; today: string; titl
           </span>
           <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
         </span>
+        {locked ? <span className="text-sm text-ink-2">{AFTER_WRAP_UP}</span> : <>
         <span className="block">
           <span className="figure-xl block tracking-[-0.03em]">{goalFigure(progress.value, source)}</span>
           <span className="mt-1 block text-sm text-ink-2">of <span className="mono">{goalAmount(progress.target, source)}</span></span>
@@ -158,6 +161,7 @@ function MonthHero({ goal, today, title }: { goal: GoalView; today: string; titl
           <span>{goalStanding(progress, source)}</span>
           {time && <span>{time}</span>}
         </span>
+        </>}
       </Link>
     </section>
   );

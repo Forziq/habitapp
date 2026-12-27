@@ -118,6 +118,9 @@ export function tradingParts({ from, to }: Range): TradingPart[] {
 
 export type PlanDay = { date: string; classes: { title: string; start: string }[]; tasks: TaskRef[] };
 
+/** For the screens: whether futures and forex results wait for the wrap-up. */
+export type Viewed<T> = T & { tradingLocked: boolean };
+
 export type WeekReview = Range & {
   today: string;
   saved: SavedReview | null;

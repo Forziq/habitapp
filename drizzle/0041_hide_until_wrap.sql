@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `trading_hide_until_wrap` integer DEFAULT true NOT NULL;

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { MoneyToggle, useCalm } from "@/components/Calm";
+import { LockedLine, MoneyToggle, useCalm } from "@/components/Calm";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Menu, type MenuItem } from "@/components/Menu";
@@ -60,6 +60,7 @@ export function JournalView(props: JournalViewData) {
   const [sized, setSized] = useState<SizedTrade>();
   const [finding, setFinding] = useState(false);
   const { folded, open: openTotals } = useFold(whole);
+  const { locked } = useCalm();
   const thisMonth = today.slice(0, 7);
 
   /** What the address holds, apart from the filters. */
@@ -84,7 +85,12 @@ export function JournalView(props: JournalViewData) {
   ];
   const ranges = [{ value: "month" as const, label: monthName(month, today) }, { value: "90" as const, label: "90 days" }, { value: "all" as const, label: "All" }];
   const period = backtests ? "all" : ranges.find((one) => one.value === range)!.label;
-  const figures = <Figures data={props} period={period} range={backtests ? null : { value: range, options: ranges, onChange: (days) => go({ days }) }} filters={filters} keep={place} gaps={gaps} />;
+  const figures = locked ? (
+    <section aria-label="Totals" className="px-5 desk:px-6">
+      <LockedLine title={`Totals, ${period}`} />
+      <FilterLine path={PATH} groups={filters} keep={place} />
+    </section>
+  ) : <Figures data={props} period={period} range={backtests ? null : { value: range, options: ranges, onChange: (days) => go({ days }) }} filters={filters} keep={place} gaps={gaps} />;
 
   const sheets = (
     <>

@@ -43,20 +43,21 @@ export function StopLine({ accountId, market: { source, kind, accountId: account
   return <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">{check && <Lines check={check} />}{note && <div className="rounded-field bg-warn-soft px-4 py-3"><SizeLine note={note} /></div>}</div>;
 }
 
-function Lines({ check: { currency, stop, pausedUntil, mostSize, mostRisk, news } }: { check: TradeCheck }) {
+function Lines({ check: { currency, stop, pausedUntil, mostSize, mostRisk, mostRiskPercent, news } }: { check: TradeCheck }) {
+  const { locked } = useCalm();
   const money = (minor: number) => <span className="mono">{shortMoney(minor, currency)}</span>;
-  const effect = stop && (stop.effect.does === "ends" ? "ends the account" : stop.effect.does === "pauses" ? "pauses you until tomorrow" : <>leaves {money(stop.effect.left)} today</>);
+  const effect = stop && (stop.effect.does === "ends" ? "ends the account" : stop.effect.does === "pauses" ? "pauses you until tomorrow" : locked ? (stop.losses === null ? "leaves room today" : <>leaves <span className="mono">{stop.losses}</span> full {stop.losses === 1 ? "loss" : "losses"}</>) : <>leaves {money(stop.effect.left)} today</>);
   const warnings = [
     pausedUntil && <>Paused until <span className="mono">{instantParts(pausedUntil).time}</span>: this trade won’t count</>,
     mostSize !== null && <>Too big: at most <span className="mono">{mostSize}</span></>,
-    mostRisk !== null && <>Too much risk: at most {money(mostRisk)}</>,
+    mostRisk !== null && <>Too much risk: at most {locked ? <><span className="mono">{mostRiskPercent}%</span> of the account</> : money(mostRisk)}</>,
     news && <>Too close to {news.title}, <span className="mono">{news.time}</span></>,
   ].filter(Boolean);
   if (!stop && warnings.length === 0) return null;
   const bad = stop !== null && stop.effect.does !== "leaves";
   return (
     <div className={`flex flex-col gap-1.5 rounded-field px-4 py-3 text-sm ${bad || warnings.length > 0 ? "bg-warn-soft" : "row"}`}>
-      {stop && <Line alert={bad}>A full stop loses {money(stop.risk)} and {effect}</Line>}
+      {stop && <Line alert={bad}>{locked ? <>A full stop {effect}</> : <>A full stop loses {money(stop.risk)} and {effect}</>}</Line>}
       {warnings.map((warning, i) => <Line key={i} alert>{warning}</Line>)}
     </div>
   );

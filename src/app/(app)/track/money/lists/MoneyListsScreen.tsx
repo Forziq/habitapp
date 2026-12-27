@@ -12,6 +12,7 @@ import { Sheet } from "@/components/Sheet";
 import { SortableGroup } from "@/components/SortableGroup";
 import { TonePicker, ToneSquare } from "@/components/TonePicker";
 import { useToast } from "@/components/Toast";
+import { Toggle } from "@/components/Toggle";
 import { TONE_CHOICES, type Tone } from "@/lib/classes";
 import { formatMoney } from "@/lib/money";
 import { archiveMoneyList, createMoneyList, reorderMoneyLists, updateMoneyList } from "@/server/actions/money";
@@ -77,7 +78,7 @@ export function MoneyListsScreen({ lists }: { lists: Row[] }) {
             as="div"
             leading={<ToneSquare tone={list.colour} className="size-3.5" />}
             title={list.name}
-            subtitle={thisMonth(list.sums)}
+            subtitle={[list.countsAsProfit && "Counts as profit", thisMonth(list.sums)].filter(Boolean).join(" · ")}
             onClick={reordering ? undefined : () => setSheet({ list })}
             disclosure={!reordering}
             trailing={controls}
@@ -115,12 +116,13 @@ function ListForm({ list, used, setSaving, onDone }: { list?: MoneyListItem; use
   const [name, setName] = useState(list?.name ?? "");
   // A new list gets the first colour no other one has.
   const [colour, setColour] = useState<Tone>(list?.colour ?? TONE_CHOICES.find((tone) => !used.includes(tone)) ?? TONE_CHOICES[0]);
+  const [countsAsProfit, setCounts] = useState(list?.countsAsProfit ?? false);
   const [error, setError] = useState<string>();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
-    const result = list ? await updateMoneyList(list.id, { name, colour }) : await createMoneyList({ name, colour });
+    const result = list ? await updateMoneyList(list.id, { name, colour, countsAsProfit }) : await createMoneyList({ name, colour, countsAsProfit });
     setSaving(false);
     if (!result.ok) return setError(result.error);
     onDone();
@@ -130,6 +132,13 @@ function ListForm({ list, used, setSaving, onDone }: { list?: MoneyListItem; use
     <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
       <Field id="money-list-name" label="Name" strong maxLength={40} autoComplete="off" placeholder="Side project" data-autofocus error={error} value={name} onChange={(event) => setName(event.target.value)} />
       <TonePicker name="money-list-colour" value={colour} onChange={setColour} />
+      <div className="flex min-h-11 items-center gap-3">
+        <span aria-hidden className="flex-1">
+          <span className="block font-medium">Counts as profit</span>
+          <span className="text-small block text-ink-2">What it makes less what it costs, on the Money page</span>
+        </span>
+        <Toggle id="money-list-profit" label="Counts as profit" checked={countsAsProfit} onChange={setCounts} />
+      </div>
     </form>
   );
 }

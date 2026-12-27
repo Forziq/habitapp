@@ -7,7 +7,8 @@ import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { PickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { DEFAULT_WORKOUTS_A_WEEK, GOAL_SOURCES, isMonthPeriod, periodName, SOURCE_NAMES, type GoalSource, type GoalSourceType } from "@/lib/goals";
+import { Toggle } from "@/components/Toggle";
+import { DEFAULT_WORKOUTS_A_WEEK, GOAL_SOURCES, goalCurrency, isMonthPeriod, periodName, SOURCE_NAMES, type GoalSource, type GoalSourceType } from "@/lib/goals";
 import { addMonths, CURRENCIES, HOME_CURRENCY, type Currency } from "@/lib/money";
 import { KIND_LABELS, minorPerUnit, SOL_CURRENCY, TRADING_MODES, type TradingMode, type TradingSide } from "@/lib/trading";
 import { createGoal, updateGoal } from "@/server/actions/goals";
@@ -28,6 +29,7 @@ export type GoalDraft = {
   /** As stored. */
   target?: number;
   yearGoalId?: number | null;
+  repeats?: boolean;
 };
 
 type Props = {
@@ -47,6 +49,7 @@ const TARGET_LABELS: Record<Exclude<GoalSourceType, "tasks">, string> = {
   list: "Tasks to finish",
   trades: "Trades",
   pnl: "Result after fees",
+  profit: "To make",
   saved: "To save",
   workout_weeks: "Weeks",
 };
@@ -66,10 +69,13 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
   const [side, setSide] = useState<TradingSide | null>(source?.type === "trades" ? source.side : null);
   const [kind, setKind] = useState<TradingMode>(source?.type === "trades" || source?.type === "pnl" ? source.kind : choices.tradingMode);
   const [pnlCurrency, setPnlCurrency] = useState(source?.type === "pnl" ? source.currency : (choices.currencies[0] ?? "USD"));
-  const [moneyListId, setMoneyListId] = useState(source?.type === "saved" ? source.listId : (choices.moneyLists[0]?.id ?? 0));
-  const [moneyCurrency, setMoneyCurrency] = useState<Currency>(source?.type === "saved" ? source.currency : HOME_CURRENCY);
+  const [moneyListId, setMoneyListId] = useState<number>(source?.type === "saved" || (source?.type === "profit" && source.listId !== null) ? source.listId! : (choices.moneyLists[0]?.id ?? 0));
+  const [moneyCurrency, setMoneyCurrency] = useState<Currency>(source?.type === "saved" || source?.type === "profit" ? source.currency : HOME_CURRENCY);
+  /** Profit of one list only. */
+  const [oneList, setOneList] = useState(source?.type === "profit" && source.listId !== null);
+  const [repeats, setRepeats] = useState(draft.repeats ?? false);
   const [perWeek, setPerWeek] = useState(source?.type === "workout_weeks" ? source.perWeek : DEFAULT_WORKOUTS_A_WEEK);
-  const [target, setTarget] = useState(() => (draft.target === undefined || source?.type === "tasks" ? "" : String(draft.target / (source?.type === "pnl" || source?.type === "saved" ? minorPerUnit(source.currency) : 1))));
+  const [target, setTarget] = useState(() => (draft.target === undefined || source?.type === "tasks" ? "" : String(draft.target / (source && goalCurrency(source) !== null ? minorPerUnit(goalCurrency(source)!) : 1))));
   const [yearGoalId, setYearGoalId] = useState(draft.yearGoalId ?? null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -96,6 +102,8 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
         return { type, currency: pnlCurrency, kind };
       case "saved":
         return { type, list: moneyListId, currency: moneyCurrency };
+      case "profit":
+        return { type, list: oneList ? moneyListId : null, currency: moneyCurrency };
       case "workout_weeks":
         return { type, perWeek };
     }
@@ -105,7 +113,7 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    const values = { name, period, source: chosenSource(), target: type === "tasks" ? null : target, yearGoalId: parent };
+    const values = { name, period, source: chosenSource(), target: type === "tasks" ? null : target, yearGoalId: parent, repeats: repeats && type !== "tasks" };
     if (draft.id !== undefined) {
       const result = await updateGoal(draft.id, values);
       setSaving(false);
@@ -122,6 +130,7 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
     onAdded?.(result.data.id);
   }
 
+  const repeatLabel = isMonthPeriod(period) ? "Every month" : "Every year";
   const kindPicker = (
     <SegmentedControl name="goal-kind" legend="Which trades" options={TRADING_MODES.map((value) => ({ value, label: KIND_LABELS[value] }))} value={kind} onChange={setKind} />
   );
@@ -169,9 +178,10 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
             {pnlCurrency !== SOL_CURRENCY && kindPicker}
           </>
         )}
-        {type === "saved" && (
+        {(type === "saved" || type === "profit") && (
           <div className="grid grid-cols-[2fr_1fr] gap-3">
-            <Field as="select" id="goal-money-list" label="Which money list" value={moneyListId} onChange={(event) => setMoneyListId(Number(event.target.value))}>
+            <Field as="select" id="goal-money-list" label={type === "profit" ? "Profit from" : "Which money list"} value={type === "profit" && !oneList ? "" : moneyListId} onChange={(event) => { setOneList(event.target.value !== ""); if (event.target.value) setMoneyListId(Number(event.target.value)); }}>
+              {type === "profit" && <option value="">Everything that counts</option>}
               {choices.moneyLists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
             </Field>
             <Field as="select" id="goal-money-currency" label="Currency" value={moneyCurrency} onChange={(event) => setMoneyCurrency(event.target.value as Currency)}>
@@ -186,7 +196,16 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
         )}
 
         {type !== "tasks" && (
-          <Field id="goal-target" label={`${TARGET_LABELS[type]}${type === "pnl" ? `, ${pnlCurrency}` : type === "saved" ? `, ${moneyCurrency}` : ""}`} figure inputMode="decimal" maxLength={14} autoComplete="off" placeholder={type === "pnl" || type === "saved" ? "1000" : "12"} value={target} onChange={(event) => setTarget(event.target.value)} />
+          <Field id="goal-target" label={`${TARGET_LABELS[type]}${type === "pnl" ? `, ${pnlCurrency}` : type === "saved" || type === "profit" ? `, ${moneyCurrency}` : ""}`} figure inputMode="decimal" maxLength={14} autoComplete="off" placeholder={type === "pnl" || type === "saved" || type === "profit" ? "1000" : "12"} value={target} onChange={(event) => setTarget(event.target.value)} />
+        )}
+        {type !== "tasks" && (
+          <div className="flex min-h-11 items-center gap-3">
+            <span aria-hidden className="flex-1">
+              <span className="block font-medium">{repeatLabel}</span>
+              <span className="text-small block text-ink-2">The next one is added by itself</span>
+            </span>
+            <Toggle id="goal-repeats" label={repeatLabel} checked={repeats} onChange={setRepeats} />
+          </div>
         )}
         {parents.length > 0 && (
           <Field as="select" id="goal-year-goal" label={`Part of a goal for ${period.slice(0, 4)}`} value={parent ?? ""} onChange={(event) => setYearGoalId(event.target.value === "" ? null : Number(event.target.value))}>

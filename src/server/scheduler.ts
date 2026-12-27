@@ -6,6 +6,7 @@ import { dueNotifications, withinSoftCap, type NotificationSettings } from "@/li
 import { pushEnabled, sendToAllDevices } from "@/server/push";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
+import { renewGoals } from "@/server/services/goals";
 import { listHabits } from "@/server/services/habits";
 import { removeClosedShots } from "@/server/services/money-shots";
 import { refreshDueRates } from "@/server/services/fx-rates";
@@ -106,6 +107,7 @@ export function startScheduler(): void {
     try {
       tidyConnections();
       recordRenewals();
+      renewGoals();
       // These run on by themselves: a long import must not hold up the reminders.
       void startDailySync();
       void removeClosedShots();

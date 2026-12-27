@@ -760,3 +760,18 @@ describe("0040_learning", () => {
     expect(db.prepare("SELECT * FROM trades").get()).toEqual({ ...before, take_again: null });
   });
 });
+
+describe("0042_profit_goals", () => {
+  it("turns profit on for Reselling and Trading only, and says nothing about entries", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0042").forEach((file) => apply(db, file));
+    for (const name of ["Reselling", "trading", "Trading course"]) db.prepare("INSERT INTO money_lists (name, colour) VALUES (?, 'violet')").run(name);
+    db.exec("INSERT INTO money_entries (list_id, kind, amount_minor, date, updated_at) VALUES (1, 'expense', 500, '2026-12-01', 1)");
+    db.exec(`INSERT INTO goals (name, period, source, updated_at) VALUES ('Read', '2026-12', '{"type":"habits","habitIds":[1]}', 1)`);
+    apply(db, files.find((file) => file.startsWith("0042"))!);
+    expect(db.prepare("SELECT name FROM money_lists WHERE counts_as_profit = 1 ORDER BY id").pluck().all()).toEqual(["Reselling", "trading"]);
+    expect(db.prepare("SELECT profit, profit_by FROM money_entries").get()).toEqual({ profit: null, profit_by: null });
+    expect(db.prepare("SELECT repeats, seen_reached_at FROM goals").get()).toEqual({ repeats: 0, seen_reached_at: null });
+  });
+});

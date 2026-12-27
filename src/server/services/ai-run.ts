@@ -9,6 +9,7 @@ import { weekdayName } from "@/lib/dates";
 import { dublinParts, isValidDate } from "@/lib/day";
 import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
 import { CURRENCIES, MONEY_KINDS } from "@/lib/money";
+import { PROFIT_HELP } from "./money";
 import { categoryNamed } from "./money-categories";
 import { DIRECTIONS, PRICE_AFTER } from "@/lib/trading";
 import { readImages } from "@/server/media";
@@ -59,7 +60,7 @@ const tradeAnswer = coachAnswer.extend({ tradeFields: z.object({ ...facts, entry
 const planAnswer = coachAnswer.extend({ planFields: z.object({ ...facts, priceAfter: z.enum(PRICE_AFTER).nullable() }).nullable() });
 
 const moneyAnswer = z.object({
-  entries: z.array(z.object({ kind: z.enum(MONEY_KINDS), amount: z.string().describe("Like 23.40."), currency: z.enum(CURRENCIES), date: z.string().describe("YYYY-MM-DD"), note: z.string(), list: words.describe("The name of one of shot.lists, or null."), category: words.describe("The key of one of shot.categories. null for income, or when it isn't clear.") })),
+  entries: z.array(z.object({ kind: z.enum(MONEY_KINDS), amount: z.string().describe("Like 23.40."), currency: z.enum(CURRENCIES), date: z.string().describe("YYYY-MM-DD"), note: z.string(), list: words.describe("The name of one of shot.lists, or null."), category: words.describe("The key of one of shot.categories. null for income, or when it isn't clear."), profit: z.boolean().nullable().describe(`${PROFIT_HELP.replace("Leave it out", "null")}`) })),
   readable: z.boolean().describe("false if the image isn't a list of payments or can't be read."),
 });
 
@@ -169,7 +170,7 @@ async function answerFor(job: JobDetail): Promise<{ input: Omit<CompleteInput, "
     const listOf = (name: string | null) => shot.lists.find((list) => list.toLowerCase() === name?.trim().toLowerCase());
     const categoryOf = (name: string | null) => (name ? categoryNamed(name)?.key : undefined);
     return {
-      input: { entries: entries.map(({ note, list, category, ...entry }) => ({ ...entry, note: clip(note, 200), list: listOf(list), category: categoryOf(category) })) },
+      input: { entries: entries.map(({ note, list, category, profit, ...entry }) => ({ ...entry, profit: profit ?? undefined, note: clip(note, 200), list: listOf(list), category: categoryOf(category) })) },
       say: entries.length === 0 ? "Nothing new in it" : entries.length === 1 ? "Added 1 entry" : `Added ${entries.length} entries`,
       textOnly,
       model,

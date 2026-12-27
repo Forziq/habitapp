@@ -37,8 +37,8 @@ const share = ({ kept, marked }: FormSpan["rules"]) => (marked === 0 ? "–" : p
 
 /** The last trades against as many before them, whatever the period: one day against another says nothing. */
 export function LastTrades({ compare, currency }: { compare: RecentForm["compare"]; currency: string }): ReactNode {
-  const { hidden } = useCalm();
-  if (!compare || compare.trades === 0) return null;
+  const { hidden, locked } = useCalm();
+  if (locked || !compare || compare.trades === 0) return null;
   const { size, trades, last, before } = compare;
   const money = (minor: number) => (currency === SOL_CURRENCY ? solFigure(minor) : formatPnl(minor, currency));
   const inR = last?.avgR != null && before?.avgR != null;

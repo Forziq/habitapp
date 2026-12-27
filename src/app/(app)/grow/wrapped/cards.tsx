@@ -1,24 +1,31 @@
-import { Check, Quote } from "lucide-react";
+import { Check, EyeOff, Quote } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { Bars } from "@/components/Bars";
 import { Ring } from "@/components/Ring";
 import { brainHref } from "@/lib/brain";
 import { dayMonth, monthName, shortDate } from "@/lib/dates";
-import { goalShort, goalStanding, isMonthPeriod, periodName } from "@/lib/goals";
+import { followsLock, goalHref, goalShort, goalStanding, isMonthPeriod, periodName } from "@/lib/goals";
 import { MEDIA_KINDS, MEDIA_WORDS, mediaHref } from "@/lib/media";
 import { formatMoney } from "@/lib/money";
 import { formatSleep } from "@/lib/sleep";
 import { formatPnl, KIND_LABELS } from "@/lib/trading";
 import type { WrappedCard } from "@/lib/wrapped";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
+import type { Viewed } from "@/server/services/reviews";
 import type { Wrapped } from "@/server/services/wrapped";
+import { AfterWrapUp } from "@/components/Calm";
 import { Cover, Rating } from "../../brain/parts";
 import { whole } from "../../track/money/MonthCharts";
-import { goalHref } from "../parts";
-import { HeatKey, MonthHeat, netOf, shadeOf } from "../reviews/charts";
+import { HeatKey, isWithheld, MonthHeat, netOf, shadeOf } from "../reviews/charts";
 import type { DeckCard } from "./CardDeck";
 
 const count = (value: number) => value.toLocaleString("en-GB");
+/** Goals reached of those that can be shown. */
+function reached({ goals: { all }, tradingLocked }: Viewed<Wrapped>): { done: number; of: number; waiting: number } {
+  const shown = all.filter(({ source }) => !(tradingLocked && followsLock(source)));
+  return { done: shown.filter(({ progress }) => progress.state === "done").length, of: shown.length, waiting: all.length - shown.length };
+}
 const counted = (value: number, one: string) => `${count(value)} ${one}${value === 1 ? "" : "s"}`;
 const initial = (month: string) => monthName(month, month).charAt(0);
 const TOP_TITLES = 3;
@@ -26,11 +33,11 @@ const GOALS_SHOWN = 6;
 const LISTS_SHOWN = 5;
 
 /** One of the cards with what is on it. Only for a card the service listed. */
-export function cardOf(card: WrappedCard, found: Wrapped): DeckCard {
+export function cardOf(card: WrappedCard, found: Viewed<Wrapped>): DeckCard {
   return { key: card, ...CARDS[card](found) };
 }
 
-const CARDS: Record<WrappedCard, (found: Wrapped) => Omit<DeckCard, "key">> = {
+const CARDS: Record<WrappedCard, (found: Viewed<Wrapped>) => Omit<DeckCard, "key">> = {
   total: ({ habits, tasksDone, period, today, to, weekStart }) => {
     const ticks = habits?.ticks ?? 0;
     const parts = [ticks > 0 && counted(ticks, "habit tick"), tasksDone > 0 && counted(tasksDone, "task")].filter(Boolean);
@@ -70,18 +77,23 @@ const CARDS: Record<WrappedCard, (found: Wrapped) => Omit<DeckCard, "key">> = {
     words: workouts.days === 1 ? "day with a workout" : "days with a workout",
     body: <YearBars year={period} label="Days with a workout each month" values={new Map(workouts.months.map(({ month, days }) => [month, days]))} />,
   }),
-  goals: ({ goals, today }) => ({
+  goals: (found) => {
+    const { goals, today, tradingLocked } = found;
+    const { done, of, waiting } = reached(found);
+    return {
     title: "What you aimed for",
-    figure: `${goals.done}/${goals.all.length}`,
-    words: "goals reached",
-    note: [goals.all.some(({ progress }) => progress.state === "open") && "Some are still open", goals.all.length > GOALS_SHOWN && `${goals.all.length - GOALS_SHOWN} more in Grow`].filter(Boolean).join(" · "),
+    figure: of > 0 ? `${done}/${of}` : undefined,
+    words: of > 0 ? "goals reached" : AFTER_WRAP_UP,
+    note: [waiting > 0 && of > 0 && `${waiting} ${waiting === 1 ? "shows" : "show"} after your wrap-up`, goals.all.some(({ progress }) => progress.state === "open") && "Some are still open", goals.all.length > GOALS_SHOWN && `${goals.all.length - GOALS_SHOWN} more in Grow`].filter(Boolean).join(" · "),
     body: (
       <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
-        {goals.all.slice(0, GOALS_SHOWN).map((goal, index) => (
+        {goals.all.slice(0, GOALS_SHOWN).map((goal, index) => {
+          const locked = tradingLocked && followsLock(goal.source);
+          return (
           <li key={goal.id} className="min-w-0">
             <Link href={goalHref(goal.id)} className="flex flex-col items-center gap-2 rounded-field text-center">
-              <Ring part={goal.progress.part} label={goalStanding(goal.progress, goal.source)} index={index} className="size-18">
-                {goal.progress.state === "done" ? <Check strokeWidth={2.4} className="size-6" /> : <span className="mono text-xs font-medium">{goalShort(goal.progress, goal.source)}</span>}
+              <Ring part={locked ? 0 : goal.progress.part} label={locked ? AFTER_WRAP_UP : goalStanding(goal.progress, goal.source)} index={index} className="size-18">
+                {locked ? <EyeOff strokeWidth={1.8} className="size-5 text-ink-2" /> : goal.progress.state === "done" ? <Check strokeWidth={2.4} className="size-6" /> : <span className="mono text-xs font-medium">{goalShort(goal.progress, goal.source)}</span>}
               </Ring>
               <span className="w-full">
                 <span className="line-clamp-2 text-small font-medium wrap-anywhere">{goal.name}</span>
@@ -89,23 +101,26 @@ const CARDS: Record<WrappedCard, (found: Wrapped) => Omit<DeckCard, "key">> = {
               </span>
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     ),
-  }),
-  trading: ({ trading }) => {
-    const [main] = trading;
+    };
+  },
+  trading: ({ trading, tradingLocked }) => {
+    const main = trading.find((part) => !isWithheld(part, tradingLocked));
     return {
       title: "What trading came to",
-      figure: netOf(main).replace(/\.00$/, ""),
-      words: `after fees, over ${counted(main.stats.overall.trades, "trade")}`,
-      note: trading.length > 1 ? main.name : undefined,
+      figure: main && netOf(main).replace(/\.00$/, ""),
+      words: main ? `after fees, over ${counted(main.stats.overall.trades, "trade")}` : AFTER_WRAP_UP,
+      note: main && trading.length > 1 ? main.name : undefined,
       body: (
         <ul className="divide-y divide-line">
           {trading.map((part) => {
             const { overall, bySetup } = part.stats;
             const setups = bySetup.filter(({ key }) => key !== "");
             const others = part.currencies.filter((one) => one !== part.currency);
+            if (isWithheld(part, tradingLocked)) return <li key={part.side} className="flex flex-wrap items-center justify-between gap-x-3 py-2 first:pt-0 last:pb-0"><span className="font-medium">{part.name}</span><AfterWrapUp /></li>;
             return (
               <li key={part.side} className="flex flex-col gap-1.5 py-4 first:pt-0 last:pb-0">
                 <span className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -191,10 +206,12 @@ const CARDS: Record<WrappedCard, (found: Wrapped) => Omit<DeckCard, "key">> = {
       ),
     };
   },
-  rings: ({ habits, goals, sleep, rules, period, today }) => {
+  rings: (found) => {
+    const { habits, sleep, rules, period, today } = found;
+    const goals = reached(found);
     const rings = [
       habits?.percent != null && { name: "Habits", part: habits.percent / 100, figure: `${habits.percent}%`, note: "kept" },
-      goals.all.length > 0 && { name: "Goals", part: goals.done / goals.all.length, figure: `${goals.done}/${goals.all.length}`, note: "reached" },
+      goals.of > 0 && { name: "Goals", part: goals.done / goals.of, figure: `${goals.done}/${goals.of}`, note: "reached" },
       sleep && { name: "Nights", part: sleep.good / sleep.nights, figure: `${Math.round((sleep.good / sleep.nights) * 100)}%`, note: `of ${formatSleep(sleep.target)} or more` },
       rules && { name: "Trading rules", part: rules.kept / rules.marked, figure: `${Math.round((rules.kept / rules.marked) * 100)}%`, note: "of trades kept them" },
     ].filter((ring) => !!ring);

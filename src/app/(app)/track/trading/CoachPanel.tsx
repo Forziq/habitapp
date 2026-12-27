@@ -9,7 +9,8 @@ import { longDate, shortDate } from "@/lib/dates";
 import { requestDayReview } from "@/server/actions/trading";
 import type { TradeReview } from "@/server/services/trading";
 import type { DayView } from "@/server/services/trading-days";
-import { ReviewBadge, ReviewBody, type Review } from "./Coach";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
+import { ReviewBadge, ReviewBody, useWithheld, type Review } from "./Coach";
 
 const NOTHING: Review = { coach: null, reviewQueued: false, reviewQueuedAt: null, reviewStopped: null };
 
@@ -57,6 +58,7 @@ export function CoachPanel({ reviews, day }: { /** Oldest first. */ reviews: Tra
   );
 
   const newest = finished === -1 ? (day.review?.coach && !day.review.reviewQueued ? day.review : null) : reviews[finished];
+  const withheld = useWithheld(newest?.coach);
   const shown: Review = newest ?? reviews[reviews.length - 1] ?? day.review ?? NOTHING;
   return (
     <>
@@ -76,7 +78,7 @@ export function CoachPanel({ reviews, day }: { /** Oldest first. */ reviews: Tra
         <span className="grid size-10 shrink-0 place-items-center rounded-field bg-row text-ink-2"><Sparkles aria-hidden strokeWidth={1.8} className="size-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="text-[0.9375rem] font-medium">Review coach</span><ReviewBadge {...shown} /></span>
-          <span className="text-small mt-0.5 line-clamp-2 text-ink-2">{newest?.coach ? newest.coach.nextTime : shown.reviewQueued ? "It appears here once Claude has done the AI tasks." : "What to do next time shows here."}</span>
+          <span className="text-small mt-0.5 line-clamp-2 text-ink-2">{withheld ? AFTER_WRAP_UP : newest?.coach ? newest.coach.nextTime : shown.reviewQueued ? "It appears here once Claude has done the AI tasks." : "What to do next time shows here."}</span>
         </span>
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
       </button>

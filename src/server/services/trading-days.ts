@@ -4,11 +4,14 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
 import type { MarketClosed } from "@/lib/market-days";
+import { addDays } from "@/lib/day";
+import type { TradingLock } from "@/lib/trading-calm";
 import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind, type TradeSource, type TradingSide } from "@/lib/trading";
 import { queueJobRow, requeueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
 import { getSession, listTrades, tradesOn, type SessionView, type TradeRow } from "./trading";
+import { currentTradingCalm } from "./settings";
 import { attachImages, closedOn, coachReview, daySide, requirePastDay, reviewState, screenshotsOf, TEXT_MAX, tradingDay, type CoachInput, type NewImage, type ReviewState, type Screenshot } from "./trading-shared";
 import { calendarDate, defined } from "./validation";
 
@@ -68,6 +71,20 @@ function wrapUpOf(row: TradingDay, trades: number): WrapUp {
     coach: row.coach,
     reviewQueued: reviewState("review_day", row.id).reviewQueued,
   };
+}
+
+/**
+ * Whether what futures and forex came to is out of sight: from the start of a market day until its wrap-up. The lock
+ * belongs to the latest market day, so one with trades and no wrap-up stays locked over a weekend or a holiday.
+ */
+export function tradingLock(now = new Date()): TradingLock {
+  const side = "futures_forex";
+  const today = tradingDay(now);
+  let date = today;
+  while (closedOn(date, side)) date = addDays(date, -1);
+  if (!currentTradingCalm().hideUntilWrap) return { locked: false, date };
+  const wrapped = dayRow(date, side)?.reviewOnly === false;
+  return { locked: !wrapped && (date === today || tradesOn(date, side) > 0), date };
 }
 
 /** What a day's row says: the wrap-up, unless it's only there for a review, and the review. */

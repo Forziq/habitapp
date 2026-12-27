@@ -51,7 +51,7 @@ import type { StageStatus } from "@/lib/prop-engine";
 import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@/lib/position-size";
 import type { CalmSettings } from "@/lib/trading-calm";
 import { REVIEW_KINDS, type PlannedTask } from "@/lib/reviews";
-import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS } from "@/lib/money";
+import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS, PROFIT_BY } from "@/lib/money";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -162,6 +162,7 @@ export const settings = sqliteTable("settings", {
   tradingLuck: integer("trading_luck", { mode: "boolean" }).notNull().default(true),
   tradingLosingRuns: integer("trading_losing_runs", { mode: "boolean" }).notNull().default(true),
   tradingPlannedLoss: integer("trading_planned_loss", { mode: "boolean" }).notNull().default(true),
+  tradingHideUntilWrap: integer("trading_hide_until_wrap", { mode: "boolean" }).notNull().default(true),
   tradingCompareLast: integer("trading_compare_last").$type<CalmSettings["tradingCompareLast"]>().notNull().default(20),
   /** Not used any more: the task on the Now card the app had until December 2026. */
   nowTaskId: integer("now_task_id"),
@@ -1624,6 +1625,8 @@ export const moneyLists = sqliteTable("money_lists", {
   name: text("name").notNull(),
   colour: text("colour", { enum: TONES }).notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Its entries are part of the profit, unless one says otherwise. */
+  countsAsProfit: integer("counts_as_profit", { mode: "boolean" }).notNull().default(false),
   /** Hidden from the pickers; its entries still count. */
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
@@ -1711,6 +1714,10 @@ export const moneyEntries = sqliteTable(
     note: text("note").notNull().default(""),
     /** What an expense was for: a key of money_categories. null: nobody has said, or money that came in. */
     category: text("category"),
+    /** Part of the profit or not. null: as its list says. */
+    profit: integer("profit", { mode: "boolean" }),
+    /** Who said so. Claude never changes what Egor said. */
+    profitBy: text("profit_by", { enum: PROFIT_BY }),
     /** The subscription that added it. */
     subscriptionId: integer("subscription_id").references(() => subscriptions.id),
     /** The screenshot it was read from. */
@@ -1736,6 +1743,10 @@ export const goals = sqliteTable(
     target: integer("target"),
     /** The year's goal a month's goal is part of. */
     yearGoalId: integer("year_goal_id").references((): AnySQLiteColumn => goals.id),
+    /** When its time is over the next one is added, with the same source and target. That one repeats then, and this one stops. */
+    repeats: integer("repeats", { mode: "boolean" }).notNull().default(false),
+    /** When Egor first saw on the Money page that it was reached: the background answers once. */
+    seenReachedAt: integer("seen_reached_at", { mode: "timestamp_ms" }),
     /** The first of the current month's goals is the one on Today. */
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),

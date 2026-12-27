@@ -3,6 +3,7 @@
 import { CircleArrowRight, CircleCheck, CircleX, ImageOff, Sparkles } from "lucide-react";
 import { useTransition, type ReactNode } from "react";
 import { RunButton } from "@/components/Ai";
+import { AfterWrapUp, useCalm } from "@/components/Calm";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -10,6 +11,7 @@ import { useToast } from "@/components/Toast";
 import { instantParts, shortDate } from "@/lib/dates";
 import type { JobRef } from "@/lib/ai";
 import type { CoachReview } from "@/lib/trading";
+import { saysResult } from "@/lib/trading-calm";
 import { cancelReview, queueReview } from "@/server/actions/trading";
 import type { ActionResult } from "@/server/actions/result";
 import type { TradeView } from "@/server/services/trading";
@@ -38,8 +40,15 @@ function Moment({ iso, today }: { iso: string; today?: string }) {
   return <>{today !== undefined && date !== today && `${shortDate(date)}, `}<span className="mono">{time}</span></>;
 }
 
+/** Whether a review has to wait for the wrap-up: its words have an amount or an R in them. */
+export function useWithheld(coach: CoachReview | null | undefined): boolean {
+  const { locked } = useCalm();
+  return locked && !!coach && saysResult(coach.headline, coach.wentWrong, coach.didWell, coach.nextTime);
+}
+
 /** The three parts, beside each other where there is room. */
 export function CoachParts({ coach, across }: { coach: CoachReview; across?: boolean }) {
+  if (useWithheld(coach)) return <AfterWrapUp className="self-start" />;
   return (
     <div className="flex flex-col gap-4">
       <div className={`flex flex-col gap-4 ${across ? "desk:grid desk:grid-cols-3 desk:gap-0 desk:divide-x desk:divide-line" : ""}`}>
@@ -139,6 +148,8 @@ export function ReviewBody({ job, review, waiting, ask, today, across }: {
 }
 
 function OlderReview({ review }: { review: NonNullable<TradeView["claude"]> }) {
+  const { locked } = useCalm();
+  if (locked && saysResult(...review.flags, review.notes, review.addition)) return <AfterWrapUp className="self-start" />;
   return (
     <div className="row flex flex-col gap-2.5 rounded-row p-4 text-sm">
       <h3><Badge>Earlier review</Badge></h3>

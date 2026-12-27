@@ -36,6 +36,10 @@ export function TradingView({ settings }: { settings: AppSettings }) {
 
   return (
     <>
+      <Section title="While you trade" note="Futures and forex. Loss limits show as full losses left, and Solana stays as it is.">
+        {onOff("tradingHideUntilWrap", "Hide results until the wrap-up", "On a market day, no balance, result or R until you save it")}
+      </Section>
+
       <Section title="Calmer screens" note="What’s left before a loss limit always shows, and so does a broken rule.">
         {onOff("tradingNeutralColours", "Neutral colours", "Won is solid and lost is outlined, without green and red")}
         {pick("tradingLead", "Show first", "With Rules or R, money waits behind a tap", [{ value: "rules", label: "Rules" }, { value: "r", label: "R" }, { value: "money", label: "Money" }])}

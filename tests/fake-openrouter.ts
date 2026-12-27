@@ -38,7 +38,7 @@ export const ANSWERS: Record<string, object> = {
     planFields: { ...NO_FIELDS, priceAfter: null },
   },
   entries: {
-    entries: [{ kind: "expense", amount: "3.80", currency: "EUR", date: "2026-12-21", note: "Coffee", list: null, category: "eating_out" }],
+    entries: [{ kind: "expense", amount: "3.80", currency: "EUR", date: "2026-12-21", note: "Coffee", list: null, category: "eating_out", profit: null }],
     readable: true,
   },
   tasks: {

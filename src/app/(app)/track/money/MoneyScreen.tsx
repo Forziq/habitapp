@@ -26,6 +26,7 @@ import { EntrySheet } from "./EntrySheet";
 import { ExportSheet } from "./ExportSheet";
 import { PaceChart, PaceFinding, SixMonths } from "./MonthCharts";
 import { AddScreenshot, WaitingScreenshots } from "./Screenshots";
+import { ProfitCard } from "./ProfitCard";
 import { BigAmount } from "./shared";
 
 const PATH = "/track/money";
@@ -41,7 +42,7 @@ function pathTo(month: string | null, list: number | null): string {
 
 /** One month of money: what went against last month, on what, and on which days. The chips narrow all of it to one list. */
 export function MoneyScreen(props: MoneyView) {
-  const { today, month, previous, lists, chosen, usualList, renewsSoon, entries, currency, categories, choices, months, shots } = props;
+  const { today, month, previous, lists, chosen, usualList, renewsSoon, entries, currency, categories, choices, months, shots, profit } = props;
   const router = useRouter();
   const [sheet, setSheet] = useState<{ entry?: EntryItem } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -68,6 +69,7 @@ export function MoneyScreen(props: MoneyView) {
       />
 
       <Hero {...props} onAdd={() => setSheet({})} />
+      {profit?.card && <ProfitCard today={today} card={profit.card} choices={profit.choices} yearGoals={profit.yearGoals} />}
       <WaitingScreenshots shots={shots} />
       <AskCategories entries={entries} choices={choices} onOpen={open} />
       <ListChips lists={lists} chosen={chosen?.id ?? null} month={asked} />

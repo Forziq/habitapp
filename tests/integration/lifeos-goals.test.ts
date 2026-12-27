@@ -238,3 +238,98 @@ describe("the API and Claude", () => {
     expect(await call("list_goals")).toMatchObject({ error: true, text: expect.stringContaining("Goals is switched off") });
   });
 });
+
+describe("profit", () => {
+  const entry = (listId: number, kind: "income" | "expense", amount: string, more: Partial<money.EntryInput> = {}) => money.createEntry({ kind, amount, currency: "EUR", listId, date: "2026-12-10", note: "", ...more });
+
+  it("goes by the list, unless the entry says otherwise, in one currency", () => {
+    const selling = money.createMoneyList({ name: "Reselling", colour: "violet", countsAsProfit: true }).id;
+    entry(selling, "income", "305");
+    entry(selling, "expense", "200");
+    entry(selling, "expense", "9.99", { profit: false });
+    entry(1, "expense", "27.88", { profit: true });
+    entry(1, "income", "50", { note: "Lunch money" });
+    entry(selling, "income", "20", { currency: "USD" });
+    entry(selling, "income", "80", { date: "2026-11-30" });
+    const all = monthly({ type: "profit" }, "300");
+    expect(all.progress).toMatchObject({ value: 7712, target: 30000 });
+    expect(monthly({ type: "profit", list: "Reselling" }, "300").progress.value).toBe(10500);
+
+    const card = goals.profitCard()!;
+    expect(card.month).toMatchObject({ net: 7712, others: [{ currency: "USD", net: 2000 }], goal: { id: all.id, seen: false } });
+    expect(card.month.lists.map(({ list, net }) => [list.name, net])).toEqual([["Personal", -2788], ["Reselling", 10500]]);
+    expect(card.year).toMatchObject({ net: 15712, goal: null });
+    goals.markReachedSeen(all.id);
+    expect(goals.profitCard()!.month.goal!.seen).toBe(true);
+  });
+
+  it("isn't on the Money page until something counts", () => {
+    entry(1, "expense", "5");
+    expect(goals.profitCard()).toBeNull();
+  });
+
+  it("is said by Claude, but never over Egor", async () => {
+    const token = newToken("write");
+    const { entry: added } = (await rest("POST", "/money/entries", { token, body: { amount: "12", note: "Shipping", profit: true } })).body;
+    expect(added.profit).toBe(true);
+    const own = entry(1, "expense", "8", { profit: false }).id;
+    const income = entry(1, "income", "40").id;
+    const { body } = await rest("POST", "/money/entries/categories", { token, body: { entries: [{ id: added.id, profit: false }, { id: own, profit: true }, { id: income, profit: true }] } });
+    expect(body.entries.map((one: { profit: boolean; profitSaidBy: string }) => [one.profit, one.profitSaidBy])).toEqual([[false, "claude"], [false, "egor"], [true, "claude"]]);
+    expect((await rest("POST", "/money/entries/categories", { token, body: { entries: [{ id: own }] } })).status).toBe(400);
+    const summary = (await rest("GET", "/money/summary", { token })).body;
+    expect(summary.profit).toEqual([{ currency: "EUR", profit: "€40.00", cameIn: "€40.00", spent: "€0.00" }]);
+    expect(summary.lists[0].countsAsProfit).toBe(false);
+    // Saved again in the app without touching the switch, it stays Claude's.
+    money.updateEntry(income, { kind: "income", amount: "45", currency: "EUR", listId: 1, date: "2026-12-10", note: "" });
+    expect(money.getEntry(income)).toMatchObject({ profit: true, profitBy: "claude" });
+  });
+
+  it("is read from a statement's Profit column, for Claude only", async () => {
+    const csv = "Date,Description,Amount,Currency,Profit\n2026-12-01,Sold a jacket,40,EUR,yes\n2026-12-02,Tesco,-10,EUR,no\n2026-12-03,Unknown,-5,EUR,";
+    await rest("POST", "/money/statement", { token: newToken("write"), body: { csv, commit: true } });
+    expect(money.entriesBetween({ from: "2026-12-01", to: "2026-12-03" }).map(({ note, profit, profitBy }) => [note, profit, profitBy])).toEqual([["Unknown", false, null], ["Tesco", false, "claude"], ["Sold a jacket", true, "claude"]]);
+  });
+});
+
+describe("a goal that repeats", () => {
+  const all = () => goals.listGoals().map(({ name, period, repeats, yearGoalId }) => ({ name, period, repeats, yearGoalId }));
+
+  it("is added again for each new month, once, and keeps its parent while it fits", () => {
+    const year = goals.createGoal({ name: "Read", period: "2026", source: { type: "habits", habitIds: [habit()] }, target: 200 }).id;
+    const list = money.createMoneyList({ name: "Trading", colour: "violet", countsAsProfit: true }).id;
+    goals.createGoal({ name: "Profit", period: "2026-12", source: { type: "profit" }, target: "300", repeats: true, yearGoalId: year });
+    expect(goals.renewGoals()).toBe(0);
+    // The server was off for a month: January still gets its own.
+    vi.setSystemTime(new Date("2027-02-03T12:00:00Z"));
+    expect(goals.renewGoals()).toBe(2);
+    expect(goals.renewGoals()).toBe(0);
+    expect(all().filter(({ name }) => name === "Profit")).toEqual([
+      { name: "Profit", period: "2026-12", repeats: false, yearGoalId: year },
+      { name: "Profit", period: "2027-01", repeats: false, yearGoalId: null },
+      { name: "Profit", period: "2027-02", repeats: true, yearGoalId: null },
+    ]);
+    money.createEntry({ kind: "income", amount: "300", currency: "EUR", listId: list, date: "2027-01-20", note: "" });
+    const january = goals.listGoals("2027-01")[0];
+    expect(january.progress).toMatchObject({ state: "done", target: 30000, reachedOn: "2027-01-20" });
+    expect(goals.getGoal(january.id).followedBy).toMatchObject({ period: "2027-02" });
+  });
+
+  it("stops when it's switched off or deleted, and isn't for tasks", () => {
+    const off = monthly({ type: "workout_weeks" }, 5, { name: "Train", repeats: true }).id;
+    const gone = monthly({ type: "profit" }, "300", { repeats: true }).id;
+    goals.updateGoal(off, { repeats: false });
+    goals.deleteGoal(gone);
+    vi.setSystemTime(new Date("2027-01-04T12:00:00Z"));
+    expect(goals.renewGoals()).toBe(0);
+    const task = tasks.createTask({ title: "Pack" }).id;
+    expect(() => monthly({ type: "tasks", taskIds: [task] }, undefined, { repeats: true, period: "2027-01" })).toThrow("can't repeat");
+  });
+
+  it("takes fewer weeks when the month has fewer", () => {
+    monthly({ type: "workout_weeks" }, 5, { repeats: true });
+    vi.setSystemTime(new Date("2027-01-04T12:00:00Z"));
+    goals.renewGoals();
+    expect(goals.listGoals("2027-01")[0].progress.target).toBe(4);
+  });
+});

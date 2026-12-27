@@ -1,9 +1,16 @@
+"use client";
+
+import { useCalm } from "@/components/Calm";
 import { ListRow } from "@/components/ListGroup";
 import { Meter } from "@/components/Meter";
-import { goalAmount, goalCurrency, goalFigure, goalShort, goalStanding, goalTime, periodName } from "@/lib/goals";
+import { followsLock, goalAmount, goalCurrency, goalFigure, goalHref, goalShort, goalStanding, goalTime, periodName } from "@/lib/goals";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import type { GoalView } from "@/server/services/goals";
 
-export const goalHref = (id: number) => `/grow/goals/${id}`;
+/** Whether how far a goal is waits for the trading wrap-up. */
+export function useGoalLocked({ source }: Pick<GoalView, "source">): boolean {
+  return useCalm().locked && followsLock(source);
+}
 
 /** How far a goal is, with an upright line where today should be. */
 export function GoalMeter({ goal: { source, progress }, className }: { goal: GoalView; className?: string }) {
@@ -18,6 +25,7 @@ export function goalLine({ source, period, progress }: GoalView, today: string):
 }
 
 export function GoalRow({ goal, today, named }: { goal: GoalView; today: string; /** Says which month or year it's for. */ named?: boolean }) {
+  const locked = useGoalLocked(goal);
   return (
     <ListRow
       tall
@@ -26,11 +34,11 @@ export function GoalRow({ goal, today, named }: { goal: GoalView; today: string;
       subtitle={
         <>
           {named && `${periodName(goal.period, today)} · `}
-          {goalLine(goal, today)}
-          <GoalMeter goal={goal} className="mb-1 mt-2.5" />
+          {locked ? AFTER_WRAP_UP : goalLine(goal, today)}
+          {!locked && <GoalMeter goal={goal} className="mb-1 mt-2.5" />}
         </>
       }
-      after={<span className="mono shrink-0 text-lg font-medium">{goalShort(goal.progress, goal.source)}</span>}
+      after={!locked && <span className="mono shrink-0 text-lg font-medium">{goalShort(goal.progress, goal.source)}</span>}
     />
   );
 }

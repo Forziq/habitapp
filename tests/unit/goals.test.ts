@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bodySummary, type BodyDay } from "@/lib/body";
-import { goalAmount, goalFigure, goalProgress, goalStanding, goalTime, isPeriod, periodName, periodRange, weeksOf, type GoalSource, type GoalStep } from "@/lib/goals";
+import { goalAmount, goalEstimate, goalFigure, goalProgress, goalStanding, goalTime, isPeriod, nextPeriod, periodName, periodRange, weeksOf, type GoalSource, type GoalStep } from "@/lib/goals";
 
 const HABITS: GoalSource = { type: "habits", habitIds: [1] };
 const PNL: GoalSource = { type: "pnl", currency: "USD", kind: "live" };
@@ -109,5 +109,35 @@ describe("a week of Body", () => {
     const days = [day("2026-12-21", { sleepMinutes: 420, steps: 8000, workout: true }), day("2026-12-22", { steps: 6001 }), day("2026-12-23", { sleepMinutes: 481, steps: 300, workout: true })];
     expect(bodySummary(days, "2026-12-23")).toEqual({ sleep: 451, steps: 7001, workouts: 2 });
     expect(bodySummary([day("2026-12-21")], "2026-12-23")).toEqual({ sleep: null, steps: null, workouts: 0 });
+  });
+});
+
+describe("profit", () => {
+  const PROFIT: GoalSource = { type: "profit", listId: null, currency: "EUR" };
+  const at = (today: string, steps: GoalStep[], target = 30000) => {
+    const progress = december(today, steps, target, PROFIT);
+    return { progress, estimate: goalEstimate(progress, "2026-12", today) };
+  };
+
+  it("says when it gets there once there are seven days and a profit", () => {
+    // €100 in ten days: €300 takes thirty.
+    expect(at("2026-12-10", [step("2026-12-03", 10000)]).estimate).toEqual({ by: "2026-12-30" });
+    // Half as fast goes past the month.
+    expect(at("2026-12-10", [step("2026-12-03", 5000)]).estimate).toEqual({ by: "2027-01-29" });
+  });
+  it("says what a week would have to bring before that, or after a loss", () => {
+    expect(at("2026-12-04", [step("2026-12-03", 10000)]).estimate).toEqual({ perWeek: 5000 });
+    expect(at("2026-12-25", [step("2026-12-03", -5000)]).estimate).toEqual({ perWeek: 35000 });
+  });
+  it("says nothing more once it's reached or over", () => {
+    expect(at("2026-12-10", [step("2026-12-03", 30000)]).estimate).toBeNull();
+    expect(at("2027-01-02", []).estimate).toBeNull();
+  });
+  it("shows a loss with its sign", () => {
+    expect(goalFigure(-1250, PROFIT)).toBe("−€12.50");
+    expect(goalAmount(30000, PROFIT)).toBe("€300");
+  });
+  it("goes on to the next month or year", () => {
+    expect(["2026-12", "2027-01", "2026"].map(nextPeriod)).toEqual(["2027-01", "2027-02", "2027"]);
   });
 });

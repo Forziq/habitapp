@@ -10,7 +10,7 @@ import { monthName } from "@/lib/dates";
 import { addMonths } from "@/lib/money";
 import { CHANGE_MAX, reviewHref } from "@/lib/reviews";
 import { saveReview } from "@/server/actions/reviews";
-import type { MonthReview, WeekReview } from "@/server/services/reviews";
+import type { MonthReview, Viewed, WeekReview } from "@/server/services/reviews";
 import { PartName, PatternRows } from "./charts";
 import { weekName } from "./names";
 import { PlanWeek, planName, type Placed } from "./PlanWeek";
@@ -19,7 +19,7 @@ import { monthSections, weekSections, type ReviewSection } from "./sections";
 const toStep = ({ name, finding, note, chart, body, bare }: ReviewSection): Step => ({ name, title: finding, subtitle: note, body: bare ? body : <Card className="p-5 desk:max-w-160 desk:p-7">{chart ? <div className="flex flex-col gap-5">{chart}{body}</div> : body}</Card> });
 
 /** The week, one part at a time, and then a day for what has none. */
-export function WeekSteps({ review }: { review: WeekReview }) {
+export function WeekSteps({ review }: { review: Viewed<WeekReview> }) {
   const { from, to, today, next } = review;
   const [placed, setPlaced] = useState<Placed>({});
   const waiting = next.toPlace.length;
@@ -37,7 +37,7 @@ export function WeekSteps({ review }: { review: WeekReview }) {
 }
 
 /** The month, one part at a time, and then one thing to change. */
-export function MonthSteps({ review }: { review: MonthReview }) {
+export function MonthSteps({ review }: { review: Viewed<MonthReview> }) {
   const { month, today, aim, patterns, saved } = review;
   const [change, setChange] = useState(saved?.change ?? "");
   const nextMonth = monthName(addMonths(month, 1), today);

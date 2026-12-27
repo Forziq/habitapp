@@ -5,12 +5,13 @@ import { IconButton } from "@/components/IconButton";
 import { GrowIcon } from "@/components/shell/icons";
 import { isMonthPeriod, periodName } from "@/lib/goals";
 import { reviewHref } from "@/lib/reviews";
+import type { Viewed } from "@/server/services/reviews";
 import type { Wrapped } from "@/server/services/wrapped";
 import { CardDeck } from "./CardDeck";
 import { cardOf } from "./cards";
 
 /** A year or a month, a card at a time. A month goes back to its review. */
-export function WrappedPage({ found }: { found: Wrapped }) {
+export function WrappedPage({ found }: { found: Viewed<Wrapped> }) {
   const { period, today, cards } = found;
   const month = isMonthPeriod(period);
   const name = periodName(period, today);

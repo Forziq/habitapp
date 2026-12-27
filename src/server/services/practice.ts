@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { practiceAttempts, practicePayouts, practiceRuleSets, practiceStages, trades, tradingAccounts, type PracticeAttempt, type PracticePayout, type PracticeStage, type Trade } from "@/db/schema";
 import { dublinParts } from "@/lib/day";
-import { dailyRate, type PositionSizing } from "@/lib/position-size";
+import { dailyRate } from "@/lib/position-size";
 import { cannotCheck, contradictions, openQuestions, practiceRules, rulesInWords, stageName, stageRules, type PracticeRules, type StageRules } from "@/lib/practice-rules";
 import { afterFullStop, attemptFees, dayWindow, lossesLeft, payoutQuote, replayStage, type Break, type EnginePayout, type EngineTrade, type FeeLine, type NotCounted, type PayoutQuote, type StageStatus, type StopEffect } from "@/lib/prop-engine";
 import { isTradingDay, propDay, roomToday } from "@/lib/prop-firm";
@@ -17,7 +17,7 @@ import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { storedRates } from "./fx-rates";
 import { storedNews } from "./news";
 import { getTradingAccount, savePropRules } from "./prop-firms";
-import { currentPositionSizing } from "./settings";
+import { fullStops, type FullStops } from "./risk";
 import { instant, money, name } from "./trading-shared";
 import { id } from "./validation";
 
@@ -200,14 +200,6 @@ function readAttempt(attempt: PracticeAttempt, first: boolean, now: Date): { vie
   };
 }
 
-export type FullStop = {
-  /** What one full loss is, from the risk set in position size. */
-  risk: number;
-  /** How many fit before today's limit, and before the floor. */
-  today: number;
-  floor: number;
-};
-
 export type PracticeAccount = {
   id: number;
   name: string;
@@ -226,7 +218,8 @@ export type PracticeAccount = {
   newer: { version: number; rules: PracticeRules } | null;
   /** What still can be lost before a rule stops the day. */
   room: { left: number; rule: "daily_loss" | "drawdown" };
-  stops: FullStop | null;
+  /** How many full losses fit before today's limit, and before the floor. */
+  stops: FullStops | null;
   payout: PayoutQuote | null;
   /** The stage that comes next once this one is passed. */
   next: { stage: number; name: string } | null;
@@ -237,13 +230,6 @@ export type PracticeAccount = {
   unfinished: number;
 };
 
-/** The risk he set in position size, in this account's money. */
-function riskIn(currency: string, balance: number, sizing: PositionSizing): number | null {
-  if (sizing.riskIn === "percent") return Math.round((balance * Number(sizing.risk)) / 100);
-  const rate = sizing.currency === currency ? 1 : dailyRate(sizing.currency, currency, storedRates());
-  return rate === null ? null : Math.round(Number(sizing.risk) * rate * 100);
-}
-
 function readAccount(account: AccountRow, now: Date): PracticeAccount {
   const [latest, before] = attemptsFor(account.id);
   const newest = getDb().select().from(practiceRuleSets).where(eq(practiceRuleSets.accountId, account.id)).orderBy(desc(practiceRuleSets.version)).get()!;
@@ -252,7 +238,6 @@ function readAccount(account: AccountRow, now: Date): PracticeAccount {
   const { rules } = latest;
   const over = view.state === "failed" || view.state === "stopped" || view.state === "passed";
   const room = over || status.pause ? { left: 0, rule: roomToday(status).rule } : roomToday(status);
-  const risk = riskIn(account.currency, status.balance, currentPositionSizing());
   const nextStage = stage.stage + 1;
   const start = attemptFees(newest.rules.fees, { first: false, startedOn: view.stage.startedAt.slice(0, 10), evaluatedTo: view.stage.startedAt.slice(0, 10), fundedOn: null, firstPayoutOn: null });
   return {
@@ -269,7 +254,7 @@ function readAccount(account: AccountRow, now: Date): PracticeAccount {
     rules,
     newer: newest.version === latest.version ? null : { version: newest.version, rules: newest.rules },
     room,
-    stops: over || risk === null || risk <= 0 ? null : { risk, today: lossesLeft(room.left, risk), floor: lossesLeft(status.drawdown.left, risk) },
+    stops: over ? null : fullStops({ currency: account.currency, balance: status.balance, today: room.left, floor: status.drawdown.left }),
     payout: over ? null : payoutQuote(run.rules, status),
     next: view.state === "passed" && nextStage < rules.stages.length ? { stage: nextStage, name: stageName(rules, nextStage) } : null,
     again: start.reduce((sum, line) => sum + line.amount, 0),
@@ -425,13 +410,15 @@ export const checkInput = z.strictObject({
 export type TradeCheck = {
   currency: string;
   /** What the stop would lose, and what that would do. Null without the prices and the size. */
-  stop: { risk: number; effect: StopEffect } | null;
+  stop: { risk: number; effect: StopEffect; /** The full losses today still takes after it, of the usual risk. Null when that isn't known. */ losses: number | null } | null;
   /** ISO: the account is paused until then. */
   pausedUntil: string | null;
   /** The most contracts or lots, when this is more. */
   mostSize: number | null;
   /** The most a trade may risk, when this is more. */
   mostRisk: number | null;
+  /** The same as a percentage of what the account started with. */
+  mostRiskPercent: number | null;
   /** High impact news his firm wouldn't let him trade through now. */
   news: { title: string; time: string } | null;
 };
@@ -441,7 +428,7 @@ export function checkTrade(input: z.input<typeof checkInput>, now = new Date()):
   const { accountId, instrument, direction, entryPrice, stopPrice, size } = parseInput(checkInput, input);
   const row = getDb().select().from(tradingAccounts).where(eq(tradingAccounts.id, accountId)).get();
   if (!row?.practice) return null;
-  const { attempt, stage, currency, source, pausedUntil } = readAccount(row, now);
+  const { attempt, stage, currency, source, pausedUntil, stops } = readAccount(row, now);
   const { status } = attempt.stage;
   if (attempt.state !== "running" && attempt.state !== "paused") return null;
   const risk = lossAtStop({ source, instrument, direction, entryPrice, stopPrice, size, currency }, { rates: storedRates() });
@@ -451,12 +438,17 @@ export function checkTrade(input: z.input<typeof checkInput>, now = new Date()):
     const away = now.getTime() - Date.parse(event.at);
     return event.impact === "high" && event.time !== null && currencies.includes(event.currency) && away >= -rule.before * 60_000 && away <= rule.after * 60_000;
   });
+  const stopOf = (loss: number) => {
+    const effect = afterFullStop(status, stage, loss);
+    return { risk: loss, effect, losses: effect.does === "leaves" && stops ? lossesLeft(effect.left, stops.risk) : null };
+  };
   return {
     currency,
-    stop: risk === null || risk === 0 || pausedUntil ? null : { risk, effect: afterFullStop(status, stage, risk) },
+    stop: risk === null || risk === 0 || pausedUntil ? null : stopOf(risk),
     pausedUntil,
     mostSize: status.sizeNow !== null && size !== null && Number(size) > status.sizeNow ? status.sizeNow : null,
     mostRisk: stage.risk && risk !== null && risk > stage.risk.most ? stage.risk.most : null,
+    mostRiskPercent: stage.risk && risk !== null && risk > stage.risk.most ? Math.round((stage.risk.most / stage.start) * 1000) / 10 : null,
     news: news ? { title: news.title, time: news.time! } : null,
   };
 }

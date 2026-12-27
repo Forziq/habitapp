@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { MoneyToggle } from "@/components/Calm";
+import { AfterWrapUp, LockedLine, MoneyToggle, useCalm } from "@/components/Calm";
 import { EmptyState } from "@/components/EmptyState";
 import { ListGroup } from "@/components/ListGroup";
 import { Menu } from "@/components/Menu";
@@ -13,8 +13,10 @@ import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
 import { useToast } from "@/components/Toast";
 import { dayMonth, shortDate } from "@/lib/dates";
+import { lossesLeft } from "@/lib/prop-engine";
 import { roomToday, RULE_LABELS, shortMoney, STAGE_LABELS, type DrawdownKind } from "@/lib/prop-firm";
 import { formatPnl, SIDE_LABELS, SOURCE_LABELS } from "@/lib/trading";
+import type { FullStops } from "@/server/services/risk";
 import { removeFirmRules } from "@/server/actions/trading";
 import type { AccountViewData } from "@/server/queries";
 import type { PropAccount } from "@/server/services/prop-firms";
@@ -41,6 +43,7 @@ function RealAccount({ today, mode, account, trades, lists }: AccountViewData) {
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
   const { prop } = account;
+  const { locked } = useCalm();
 
   async function removeRules() {
     const result = await removeFirmRules(account.id, true);
@@ -90,7 +93,7 @@ function RealAccount({ today, mode, account, trades, lists }: AccountViewData) {
           <div className="flex flex-col gap-5.5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
             <Rules prop={prop} />
             <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
-              {prop.status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={chartedReal(prop)} days={prop.status.days} /></div></Section>}
+              {!locked && prop.status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={chartedReal(prop)} days={prop.status.days} /></div></Section>}
               {latest}
             </div>
           </div>
@@ -115,7 +118,17 @@ function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; o
   const { left, rule } = roomToday(status);
   const money = (minor: number) => shortMoney(minor, currency);
   const figure = money(left);
-  const over = status.broken !== null || status.reached;
+  const { locked } = useCalm();
+  const over = status.broken !== null || (status.reached && !locked);
+  if (locked) {
+    return (
+      <LockedHero badge={status.broken ? <StateBadge status={status} /> : <Badge tone="good">On track</Badge>} stops={prop.stops} left={left} limit={rule === "drawdown" ? prop.rules.drawdownMinor : (status.daily?.limit ?? 0)} days={status.daysTraded}>
+        {status.broken && <Broken broken={status.broken} today={today} />}
+        {unfinished > 0 && <LeftOut><span className="mono">{unfinished}</span> {unfinished === 1 ? "trade" : "trades"} without a result, not counted</LeftOut>}
+        {over ? <Button variant="quiet" onClick={onEdit}>Edit the rules</Button> : <Button onClick={onLog}>Log a trade</Button>}
+      </LockedHero>
+    );
+  }
   return (
     <section aria-label="Left to lose today" className="glass side-wash overflow-hidden rounded-hero desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)] desk:items-center">
       <div className="flex flex-col gap-3.5 p-5 pb-3 desk:self-start desk:p-6 desk:pb-0">
@@ -127,7 +140,7 @@ function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; o
           <p className={`mono whitespace-nowrap font-medium leading-none tracking-[-0.04em] ${figure.length > 8 ? "text-[2.75rem]" : "text-[3.75rem]"} ${left === 0 ? "text-danger" : ""}`}>{figure}</p>
           <p className="mt-2 text-sm text-ink-2">to the {rule === "drawdown" ? "drawdown floor" : "daily limit"} · today <span className="mono">{formatPnl(status.today, currency).replace(/\.00$/, "")}</span></p>
         </div>
-        {status.broken && <p className="flex items-center gap-2 text-sm text-danger"><CircleAlert aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />The {RULE_LABELS[status.broken.rule]} was broken {status.broken.day === today ? "today" : `on ${shortDate(status.broken.day)}`}.</p>}
+        {status.broken && <Broken broken={status.broken} today={today} />}
       </div>
       <div className="desk:col-start-2 desk:row-span-2 desk:row-start-1"><Ladder account={chartedReal(prop)} /></div>
       <div className="flex flex-col gap-3.5 p-5 pt-0 desk:self-end desk:p-6 desk:pt-3.5">
@@ -146,6 +159,45 @@ function Hero({ prop, onLog, onEdit }: { prop: PropAccount; onLog: () => void; o
   );
 }
 
+function Broken({ broken, today }: { broken: NonNullable<PropAccount["status"]["broken"]>; today: string }) {
+  return <p className="flex items-center gap-2 text-sm text-danger"><CircleAlert aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />The {RULE_LABELS[broken.rule]} was broken {broken.day === today ? "today" : `on ${shortDate(broken.day)}`}.</p>;
+}
+
+/** Until the wrap-up: what can still be lost in full losses, or as a part of the limit. No balance and no amounts. */
+export function LockedHero({ badge, stops, left, limit, days, dashed, children }: { badge: ReactNode; stops: FullStops | null; left: number; limit: number; /** Traded. */ days: number; dashed?: boolean; children: ReactNode }) {
+  const part = limit > 0 ? Math.min(1, left / limit) : 0;
+  return (
+    <section aria-label="Left to lose today" className={`glass side-wash flex flex-col gap-3.5 rounded-hero p-5 desk:p-6 ${dashed ? "border-[1.5px]! border-dashed! border-ink-3!" : ""}`}>
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <h2 className="eyebrow">Left to lose today</h2>
+        {badge}
+      </div>
+      <div className="flex flex-col gap-3">
+        <p className={`flex flex-wrap items-baseline gap-x-3 leading-none ${left === 0 ? "text-danger" : ""}`}>
+          <span className="mono text-[3.75rem] font-medium tracking-[-0.04em]">{left === 0 || !stops ? percentLeft(part) : stops.today}</span>
+          <span className="text-lg text-ink-2">{left === 0 ? "left, limit reached" : stops ? fullLosses(stops.today) : "of the limit left"}</span>
+        </p>
+        <LevelBar part={part} label={`${percentLeft(part)} of the limit left`} />
+        {stops && stops.floor !== stops.today && left > 0 && <p className="text-sm text-ink-2"><span className="mono">{stops.floor}</span> to the floor</p>}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line pt-1.5 text-sm text-ink-2">
+        <span><span className="mono">{days}</span> {days === 1 ? "day" : "days"} traded</span>
+        <AfterWrapUp />
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const percentLeft = (part: number) => `${Math.round(part * 100)}%`;
+export const fullLosses = (count: number) => `full ${count === 1 ? "loss" : "losses"} left`;
+
+/** A limit's row without amounts. */
+export function LockedRule({ name, losses, part, children }: { name: string; losses: number | null; part: number; children: ReactNode }) {
+  const shown = losses === null ? `${percentLeft(part)} left` : `${losses} ${fullLosses(losses)}`;
+  return <RuleRow name={name} figure={<span className={part <= 0 ? "text-danger" : ""}>{part <= 0 ? "Reached" : shown}</span>} meter={<LevelBar part={part} label={`${percentLeft(part)} of the limit left`} />}>{children}</RuleRow>;
+}
+
 export function RuleRow({ name, figure, meter, children }: { name: string; figure: ReactNode; meter: ReactNode; children: ReactNode }) {
   return (
     <li className="flex flex-col gap-2 px-5 py-4">
@@ -160,10 +212,24 @@ export function RuleRow({ name, figure, meter, children }: { name: string; figur
 }
 
 /** Every rule as a figure and a bar. A fuller bar is always better, except for the best day, which has a mark to stay under. */
-function Rules({ prop: { status, rules, currency } }: { prop: PropAccount }) {
+function Rules({ prop: { status, rules, currency, stops } }: { prop: PropAccount }) {
   const { target, daily, drawdown, consistency, profit } = status;
+  const { locked } = useCalm();
   const money = (minor: number) => shortMoney(minor, currency);
   const mono = (minor: number) => <span className="mono">{money(minor)}</span>;
+  if (locked) {
+    return (
+      <Section label="Rules">
+        <div className="glass overflow-hidden rounded-panel">
+          <ul aria-label="Rules" className="divide-y divide-line">
+            {daily && <LockedRule name="Daily loss limit" losses={stops && lossesLeft(daily.left, stops.risk)} part={daily.left / daily.limit}>Starts again each day</LockedRule>}
+            <LockedRule name="Drawdown" losses={stops && stops.floor} part={drawdown.left / rules.drawdownMinor}>The floor {FLOOR_WORDS[rules.drawdownKind].replace("and it ", "")}</LockedRule>
+          </ul>
+          <div className="border-t border-line px-5"><LockedLine title="Target and best day" /></div>
+        </div>
+      </Section>
+    );
+  }
   return (
     <Section label="Rules">
       <ul aria-label="Rules" className="glass divide-y divide-line overflow-hidden rounded-panel">

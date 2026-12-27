@@ -6,10 +6,10 @@ import { formatPnl } from "@/lib/trading";
 import type { AccountBalance } from "@/server/services/balances";
 import { toneOf } from "./shared";
 
-/** What each account holds now, by its closed trades. The position size starts from the same figure. */
+/** What each account holds now, by its closed trades. The position size starts from the same figure. Until the wrap-up there's no list. */
 export function Balances({ accounts }: { accounts: AccountBalance[] }) {
-  const { hidden } = useCalm();
-  if (accounts.length === 0) return null;
+  const { hidden, locked } = useCalm();
+  if (accounts.length === 0 || locked) return null;
   return (
     <ul aria-label="Balance" className="border-b border-line desk:flex">
       {accounts.map(({ accountId, name, stage, currency, balance, profit }) => (

@@ -61,7 +61,7 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live", positionSizing: { ...DEFAULT_POSITION_SIZING, balance: "10000" } })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live", /* The demo and its pictures are there to show results. */ tradingHideUntilWrap: false, positionSizing: { ...DEFAULT_POSITION_SIZING, balance: "10000" } })
     .run();
   // The buttons only show where the server has a key, which the screenshots' server has (a made-up one).
   db.insert(aiUsage).values([1_200_000, 635_000, 5_000].map((costMicros) => ({ at: new Date(), kind: "review_trade" as const, model: "fake/vision-1", costMicros }))).run();

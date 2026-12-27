@@ -171,3 +171,43 @@ test("a bank statement is read, checked and added, and can be taken out again", 
   await expect(page.getByRole("button", { name: /^Bookshop/ }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Bakery/ })).toHaveCount(0);
 });
+
+test("what counts as profit fills a goal for the month, and the card says when it's hit", async ({ page }) => {
+  await page.goto("/track/money/lists");
+  await page.getByRole("button", { name: "New list" }).filter({ visible: true }).first().click();
+  const list = page.getByRole("dialog", { name: "New list" });
+  await list.getByLabel("Name").fill("Reselling");
+  await list.getByRole("switch", { name: "Counts as profit" }).click();
+  await list.getByRole("button", { name: "Save" }).click();
+  await expect(list).toBeHidden();
+
+  await page.goto("/track/money");
+  const month = page.getByRole("group", { name: /^Profit, [A-Z]/ });
+  await expect(month).toContainText("€0.00");
+  await month.getByRole("button", { name: /^Set a goal for/ }).click();
+  const goal = page.getByRole("dialog", { name: "Add a goal" });
+  await expect(goal.getByLabel("Goal")).toHaveValue("Profit");
+  await expect(goal.getByRole("switch", { name: "Every month" })).toBeChecked();
+  await goal.getByLabel("To make, EUR").fill("50");
+  await goal.getByRole("button", { name: "Save" }).click();
+  await expect(month).toContainText("€50.00 to go".replace(".00", ""));
+
+  const add = async (amount: string, note: string, act?: (sheet: ReturnType<typeof page.getByRole>) => Promise<void>) => {
+    await page.getByRole("button", { name: "Type one in" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add an entry" });
+    await sheet.getByLabel("Amount in euro").fill(amount);
+    await sheet.getByRole("radio", { name: "Reselling" }).check({ force: true });
+    await sheet.getByLabel("Note (optional)").fill(note);
+    await act?.(sheet);
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toBeHidden();
+  };
+  await add("10", "Postage");
+  await expect(month).toContainText("−€10.00");
+  // Not part of it, though it's in the list.
+  await add("4", "Coffee", async (sheet) => void (await sheet.getByRole("switch", { name: "Counts as profit" }).click()));
+  await expect(month).toContainText("−€10.00");
+  await add("70", "Jacket sold", async (sheet) => void (await sheet.getByRole("radio", { name: "Came in" }).check({ force: true })));
+  await expect(month).toContainText("€60.00");
+  await expect(month).toContainText(/Hit on \d+ [A-Z]/);
+});

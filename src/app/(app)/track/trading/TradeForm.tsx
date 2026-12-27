@@ -4,6 +4,7 @@ import { Calculator } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { useCalm } from "@/components/Calm";
 import { Chip } from "@/components/Chip";
 import { Field, FieldError } from "@/components/Field";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -12,6 +13,7 @@ import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { forexPnl, formatPips, parsePair, tradePips, typedPrice } from "@/lib/forex";
 import { DIRECTIONS, DIRECTION_LABELS, formatPnl, KIND_LABELS, LOGGED_SOURCES, SOURCE_LABELS, TRADE_KINDS, type Direction, type TradeKind } from "@/lib/trading";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { createTrade, updateTrade } from "@/server/actions/trading";
 import { SolanaForm } from "./Solana";
 import type { PlanRow } from "@/server/services/trade-plans";
@@ -79,6 +81,7 @@ type FormProps = Omit<Props, "open"> & { saving: boolean; setSaving: (saving: bo
 function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose, onCreated, saving, setSaving }: FormProps) {
   const toast = useToast();
   const upload = useNewShots();
+  const { locked } = useCalm();
   const start = trade ?? plan;
   const [kind, setKind] = useState<TradeKind>(start?.kind ?? startKind);
   const [sizing, setSizing] = useState(false);
@@ -108,6 +111,9 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
     lesson: trade?.lesson ?? "",
     comment: "",
   });
+  /** What he saved before the wrap-up is kept as it is, unless he types another. */
+  const [replacing, setReplacing] = useState(false);
+  const kept = locked && !replacing && !!trade?.pnl && !trade.pnlAuto;
   const bind = (key: keyof typeof values) => ({
     id: `trade-${key}`,
     value: values[key],
@@ -228,7 +234,15 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
           <Field label="Exit price" {...decimal} {...bind("exitPrice")} />
           <Field label="Stop" {...decimal} {...bind("stopPrice")} />
           <Field label="Target" {...decimal} {...bind("targetPrice")} />
-          <Field label={`P&L before fees (${currency})`} figure autoComplete="off" {...bind("pnl")} />
+          {kept ? (
+            <div className="flex min-w-0 flex-col items-start justify-end">
+              <span className="text-field-label">P&amp;L before fees ({currency})</span>
+              <span className="text-small mt-1 text-ink-2">Saved, {AFTER_WRAP_UP.toLowerCase()}</span>
+              <Button variant="ghost" size="small" onClick={() => { setReplacing(true); setValues((all) => ({ ...all, pnl: "" })); }} className="-ml-3">Replace it</Button>
+            </div>
+          ) : (
+            <Field label={`P&L before fees (${currency})`} figure autoComplete="off" {...bind("pnl")} />
+          )}
           <Field label={`Fees (${currency})`} {...decimal} {...bind("fees")} />
         </div>
         {(chosen?.wantsRange || values.worstPrice || values.bestPrice) && (
@@ -272,6 +286,7 @@ function TradeForm({ trade, plan, account, day, lists, kind: startKind, onClose,
 
 /** What the pair and prices typed so far come to, and whether the P&L can be left empty. */
 function ForexLine({ prices, size, currency, typedPnl }: { prices: Parameters<typeof tradePips>[0]; size: string; currency: string; typedPnl: boolean }) {
+  const { locked } = useCalm();
   const instrument = prices.instrument ?? "";
   const pair = parsePair(instrument);
   if (!pair) {
@@ -282,7 +297,7 @@ function ForexLine({ prices, size, currency, typedPnl }: { prices: Parameters<ty
   const pips = tradePips(prices);
   const pnl = forexPnl({ ...prices, size: typedPrice(size), currency });
   const parts = [
-    pips?.result != null && `Result ${formatPips(pips.result)}`,
+    pips?.result != null && !locked && `Result ${formatPips(pips.result)}`,
     pips?.risk != null && `risk ${pips.risk.toFixed(1)}`,
     pips?.target != null && `target ${pips.target.toFixed(1)}`,
   ].filter(Boolean);
@@ -290,7 +305,7 @@ function ForexLine({ prices, size, currency, typedPnl }: { prices: Parameters<ty
   return (
     <div className="text-small row flex flex-col gap-1 rounded-field px-4 py-3 text-ink-2" aria-live="polite">
       {parts.length > 0 && <p className="mono">{parts.join(" · ")}</p>}
-      {!typedPnl && pnl !== null && <p>P&amp;L left empty: worked out as {formatPnl(pnl, currency)}.</p>}
+      {!typedPnl && pnl !== null && <p>P&amp;L left empty: {locked ? "worked out from the prices" : <>worked out as {formatPnl(pnl, currency)}</>}.</p>}
       {!typedPnl && !canWorkOut && <p>{pair.base}{pair.quote} can&apos;t be worked out in {currency}, so type the P&amp;L.</p>}
     </div>
   );

@@ -1,3 +1,4 @@
+import { useCalm } from "@/components/Calm";
 import { instantParts } from "@/lib/dates";
 import { formatPips } from "@/lib/forex";
 import { fillsThread, priceLevels, type LevelsChart } from "@/lib/trade-charts";
@@ -6,33 +7,34 @@ import type { SolanaDetail } from "@/server/services/solana-positions";
 import type { TradeView } from "@/server/services/trading";
 import { AxisText, BeadShape, ChartLabel } from "./marks";
 
-/** What was planned beside what came of it, on the same price levels. Profit is up, on a short too. */
+/** What was planned beside what came of it, on the same price levels. Profit is up, on a short too. Until the wrap-up it's only what was planned. */
 export function PriceLevels({ trade }: { trade: TradeView }) {
+  const { locked } = useCalm();
   const input = {
     direction: trade.direction,
     trade: { entry: trade.entryPrice, stop: trade.stopPrice, target: trade.targetPrice },
     plan: trade.plan && { entry: trade.plan.entryPrice, stop: trade.plan.stopPrice, target: trade.plan.targetPrice },
-    exit: trade.exitPrice,
+    exit: locked ? null : trade.exitPrice,
   };
   const phone = priceLevels({ ...input, height: 220 });
   const desk = priceLevels({ ...input, height: 270 });
   if (!phone || !desk) return null;
-  const result = trade.pips?.result != null ? formatPips(trade.pips.result) : trade.r !== null ? shortR(trade.r) : null;
+  const result = locked ? null : trade.pips?.result != null ? formatPips(trade.pips.result) : trade.r !== null ? shortR(trade.r) : null;
   return (
     <>
-      <Levels chart={phone} result={result} width={362} height={220} className="desk:hidden" />
-      <Levels chart={desk} result={result} width={700} height={270} className="max-desk:hidden" />
+      <Levels chart={phone} result={result} inR={!locked} width={362} height={220} className="desk:hidden" />
+      <Levels chart={desk} result={result} inR={!locked} width={700} height={270} className="max-desk:hidden" />
     </>
   );
 }
 
-function Levels({ chart: { lines, planned, real }, result, width, height, className }: { chart: LevelsChart; result: string | null; width: number; height: number; className: string }) {
+function Levels({ chart: { lines, planned, real }, result, inR, width, height, className }: { chart: LevelsChart; result: string | null; /** The plan's reward and stop in R, too. */ inR: boolean; width: number; height: number; className: string }) {
   const column = width > 500 ? 140 : 72;
   const [first, second] = width > 500 ? [70, 250] : [36, 130];
   const right = width - 14;
   const words = lines.map((line) => `${line.name} ${line.price}`).join(", ");
   return (
-    <svg role="img" aria-label={`${words}${planned?.rr ? `. Planned ${planned.rr}R` : ""}${result ? `, came to ${result}` : ""}`} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
+    <svg role="img" aria-label={`${words}${inR && planned?.rr ? `. Planned ${planned.rr}R` : ""}${result ? `, came to ${result}` : ""}`} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
       {planned && (
         <g strokeWidth={1.2} strokeDasharray="4 3" className="stroke-ink-2">
           {planned.target !== null && <rect x={first} y={Math.min(planned.target, planned.entry)} width={column} height={Math.abs(planned.entry - planned.target)} style={{ fill: "color-mix(in srgb, var(--side) 16%, transparent)" }} />}
@@ -50,11 +52,11 @@ function Levels({ chart: { lines, planned, real }, result, width, height, classN
       {planned && planned.target !== null && (
         <>
           <ChartLabel x={first + column / 2} y={(planned.target + planned.entry) / 2}>Planned</ChartLabel>
-          {planned.rr !== null && <AxisText x={first + column / 2} y={(planned.target + planned.entry) / 2 + 15} anchor="middle">{planned.rr}R</AxisText>}
+          {inR && planned.rr !== null && <AxisText x={first + column / 2} y={(planned.target + planned.entry) / 2 + 15} anchor="middle">{planned.rr}R</AxisText>}
         </>
       )}
       {planned && planned.target === null && planned.stop !== null && <ChartLabel x={first + column / 2} y={planned.entry - 8}>Planned</ChartLabel>}
-      {planned && planned.stop !== null && Math.abs(planned.stop - planned.entry) > 18 && <AxisText x={first + column / 2} y={(planned.stop + planned.entry) / 2 + 4} anchor="middle">−1R</AxisText>}
+      {inR && planned && planned.stop !== null && Math.abs(planned.stop - planned.entry) > 18 && <AxisText x={first + column / 2} y={(planned.stop + planned.entry) / 2 + 4} anchor="middle">−1R</AxisText>}
     </svg>
   );
 }

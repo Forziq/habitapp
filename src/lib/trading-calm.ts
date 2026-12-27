@@ -11,6 +11,7 @@ export const COMPARE_LAST = [0, 10, 20, 50] as const;
 
 /** One setting for each idea. The first part of a name keeps them together in the list of settings. */
 export const calmFields = {
+  tradingHideUntilWrap: z.boolean().describe("Hides what futures and forex trades, days and accounts came to in the app, from the start of a market day until its wrap-up is saved. Limits show as full losses left. Solana and what Claude reads stay as they are."),
   tradingNeutralColours: z.boolean().describe("Trading results in the text colour, won solid and lost outlined, in place of green and red."),
   tradingLead: z.enum(["rules", "r", "money"]).describe("What is biggest on the trading pages: whether the rules were kept, the result in R, or money. Unless it's money, amounts stay hidden until Egor asks for them. Distances to a limit always show."),
   tradingWriteFirst: z.boolean().describe("The trading wrap-up shows the day's result only once it's saved."),
@@ -29,6 +30,7 @@ export type CalmSettings = { [Key in keyof typeof calmFields]: z.output<(typeof 
 
 /** The same choices under short names, for the trading pages. */
 export type TradingCalm = {
+  hideUntilWrap: boolean;
   neutralColours: boolean;
   lead: CalmSettings["tradingLead"];
   writeFirst: boolean;
@@ -46,6 +48,7 @@ export type TradingCalm = {
 
 export function calmOf(settings: CalmSettings): TradingCalm {
   return {
+    hideUntilWrap: settings.tradingHideUntilWrap,
     neutralColours: settings.tradingNeutralColours,
     lead: settings.tradingLead,
     writeFirst: settings.tradingWriteFirst,
@@ -63,6 +66,7 @@ export function calmOf(settings: CalmSettings): TradingCalm {
 }
 
 export const DEFAULT_CALM_SETTINGS: CalmSettings = {
+  tradingHideUntilWrap: true,
   tradingNeutralColours: true,
   tradingLead: "rules",
   tradingWriteFirst: true,
@@ -80,6 +84,7 @@ export const DEFAULT_CALM_SETTINGS: CalmSettings = {
 
 /** Every idea off: the journal as it was before. */
 export const CALM_SETTINGS_OFF: CalmSettings = {
+  tradingHideUntilWrap: false,
   tradingNeutralColours: false,
   tradingLead: "money",
   tradingWriteFirst: false,
@@ -96,6 +101,28 @@ export const CALM_SETTINGS_OFF: CalmSettings = {
 };
 
 export const DEFAULT_CALM = calmOf(DEFAULT_CALM_SETTINGS);
+
+// The lock -----------------------------------------------------------------------------------------------
+
+/** Results of futures and forex are out of sight. date: the day whose wrap-up brings them back. */
+export type TradingLock = { locked: boolean; date: string };
+
+/** What stands in a result's place while it's locked. */
+export const AFTER_WRAP_UP = "Shows after your wrap-up";
+
+/** The choices while results are locked: the rules lead, and nothing is shown that says how the trades went. */
+export const lockedCalm = (calm: TradingCalm): TradingCalm => ({ ...calm, lead: "rules", calendar: "rules", foldTotals: "never", luck: false, withoutBest: false, plannedLoss: false, compareLast: 0 });
+
+const AMOUNT = String.raw`\d[\d.,]*`;
+const RESULT = new RegExp([
+  String.raw`[$€£¥]\s*${AMOUNT}`,
+  String.raw`${AMOUNT}\s*(?:[$€£¥]|(?:usd|eur|gbp|dollars?|euros?|pounds?|pips?)\b)`,
+  String.raw`\b(?:usd|eur|gbp)\s*${AMOUNT}`,
+  String.raw`${AMOUNT}\s*R\b`,
+].join("|"), "i");
+
+/** Whether someone's words have an amount of money, pips or R in them, so they'd give a hidden result away. */
+export const saysResult = (...texts: (string | null | undefined)[]): boolean => texts.some((text) => !!text && RESULT.test(text));
 
 // Rules --------------------------------------------------------------------------------------------------
 

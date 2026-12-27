@@ -9,12 +9,14 @@ import { formatMoney } from "@/lib/money";
 import { DAY_PARTS, topReason } from "@/lib/reviews";
 import { formatSleep } from "@/lib/sleep";
 import { STUCK_LABELS } from "@/lib/stuck";
-import type { HabitsPart, MonthReview, TradingPart, WeekReview } from "@/server/services/reviews";
+import type { HabitsPart, MonthReview, TradingPart, Viewed, WeekReview } from "@/server/services/reviews";
 import Link from "next/link";
 import { Cover, Rating } from "../../brain/parts";
 import { InOutBars, InOutKey, whole } from "../../track/money/MonthCharts";
+import { followsLock } from "@/lib/goals";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { GoalRow } from "../parts";
-import { EnergyBars, HabitLists, MonthHeat, netOf, PartName, PatternRows, SleepChart, StuckBars, TaskRows, TradingCharts, WeekBars, Why } from "./charts";
+import { EnergyBars, HabitLists, MonthHeat, isWithheld, netOf, PartName, PatternRows, SleepChart, StuckBars, TaskRows, TradingCharts, WeekBars, Why } from "./charts";
 
 /** One part of a review: what it found in a sentence, and the chart that shows it. */
 export type ReviewSection = {
@@ -38,15 +40,15 @@ export function changeInWords(change: number | null, before: string): string | u
 
 const habitsFinding = ({ percent }: HabitsPart) => (percent === null ? "No habits were due" : `You kept ${percent}% of your habits`);
 
-const tradingSection = (parts: TradingPart[]): ReviewSection => ({
+const tradingSection = (parts: TradingPart[], locked: boolean): ReviewSection => ({
   name: "Trading",
-  finding: parts.map(netOf).join(" and "),
+  finding: parts.filter((part) => !isWithheld(part, locked)).map(netOf).join(" and ") || AFTER_WRAP_UP,
   note: `After fees, over ${counted(parts.reduce((sum, { stats }) => sum + stats.overall.trades, 0), "trade")}`,
-  body: <TradingCharts parts={parts} />,
+  body: <TradingCharts parts={parts} locked={locked} />,
 });
 
 /** What there is to say about a week. A part with nothing in it is left out. */
-export function weekSections({ tasks, habits, trading, patterns, today }: WeekReview): ReviewSection[] {
+export function weekSections({ tasks, habits, trading, patterns, today, tradingLocked }: Viewed<WeekReview>): ReviewSection[] {
   const behind = tasks.overdue.length + tasks.carriedOver.length;
   return [
     {
@@ -78,15 +80,19 @@ export function weekSections({ tasks, habits, trading, patterns, today }: WeekRe
     ...(habits
       ? [{ name: "Habits", finding: habitsFinding(habits), note: changeInWords(habits.change, "the week before"), chart: <WeekBars days={habits.days} today={today} />, body: <HabitLists habits={habits} /> }]
       : []),
-    ...(trading.length > 0 ? [tradingSection(trading)] : []),
+    ...(trading.length > 0 ? [tradingSection(trading, tradingLocked)] : []),
     ...(patterns.length > 0 ? [{ name: "Patterns", finding: patterns.length === 1 ? "One thing keeps happening" : `${patterns.length} things keep happening`, body: <PatternRows patterns={patterns} />, bare: true }] : []),
   ];
 }
 
 const LONG_STREAK = { day: 7, week: 3 };
 
-function highlightsSection({ highlights }: MonthReview): ReviewSection | null {
-  const { streak, tasksDone, workouts, goalsDone, media } = highlights;
+/** Goals reached, without the ones that would give a hidden trading result away. */
+const goalsReached = ({ goals, highlights, month, tradingLocked }: Viewed<MonthReview>) => highlights.goalsDone - (tradingLocked ? goals.filter((goal) => goal.period === month && goal.progress.state === "done" && followsLock(goal.source)).length : 0);
+
+function highlightsSection(review: Viewed<MonthReview>): ReviewSection | null {
+  const { streak, tasksDone, workouts, media } = review.highlights;
+  const goalsDone = goalsReached(review);
   const tiles = [
     streak && { label: "Streak", figure: String(streak.length), note: streakText(streak.length, streak.unit).replace(/^\d+ /, "") + `, ${streak.name}` },
     tasksDone > 0 && { label: "Tasks", figure: String(tasksDone), note: "done" },
@@ -127,7 +133,7 @@ function highlightsSection({ highlights }: MonthReview): ReviewSection | null {
   };
 }
 
-function moneySection({ money }: MonthReview): ReviewSection | null {
+function moneySection({ money }: Viewed<MonthReview>): ReviewSection | null {
   if (!money) return null;
   const { currency, total, weeks, lists, categories, others } = money;
   const kept = total.income - total.expense;
@@ -176,7 +182,7 @@ function moneySection({ money }: MonthReview): ReviewSection | null {
   };
 }
 
-function restSection({ sleep, energy, stuck, to }: MonthReview): ReviewSection | null {
+function restSection({ sleep, energy, stuck, to }: Viewed<MonthReview>): ReviewSection | null {
   const top = topReason(stuck);
   if (!sleep && !energy && !top) return null;
   // One time of day has nothing to be better than.
@@ -201,25 +207,26 @@ function restSection({ sleep, energy, stuck, to }: MonthReview): ReviewSection |
   };
 }
 
-function goalsSection({ goals, highlights, month, today }: MonthReview): ReviewSection | null {
+function goalsSection(review: Viewed<MonthReview>): ReviewSection | null {
+  const { goals, month, today, tradingLocked } = review;
   if (goals.length === 0) return null;
-  const own = goals.filter((goal) => goal.period === month).length;
+  const own = goals.filter((goal) => goal.period === month && !(tradingLocked && followsLock(goal.source))).length;
   return {
     name: "Goals",
-    finding: own === 0 ? "The year so far" : `${highlights.goalsDone} of ${counted(own, "goal")} reached`,
+    finding: own === 0 ? "The year so far" : `${goalsReached(review)} of ${counted(own, "goal")} reached`,
     body: <ListGroup label="Goals">{goals.map((goal) => <GoalRow key={goal.id} goal={goal} today={today} named />)}</ListGroup>,
     bare: true,
   };
 }
 
 /** What there is to say about a month. A part with nothing in it is left out. Patterns come with what to change. */
-export function monthSections(review: MonthReview): ReviewSection[] {
-  const { habits, trading, today, weekStart } = review;
+export function monthSections(review: Viewed<MonthReview>): ReviewSection[] {
+  const { habits, trading, today, weekStart, tradingLocked } = review;
   return [
     highlightsSection(review),
     habits && { name: "Habits", finding: habitsFinding(habits), note: changeInWords(habits.change, "the month before"), chart: <MonthHeat days={habits.days} today={today} weekStart={weekStart} />, body: <HabitLists habits={habits} /> },
     moneySection(review),
-    trading.length > 0 ? tradingSection(trading) : null,
+    trading.length > 0 ? tradingSection(trading, tradingLocked) : null,
     restSection(review),
     goalsSection(review),
   ].filter((section) => section !== null);

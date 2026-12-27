@@ -25,7 +25,7 @@ import { linkStatus } from "@/server/services/class-link";
 import { classModules, classesBetween, listSeries, nextClass } from "@/server/services/classes";
 import { bodyInUse, bodyWeek, workoutHabits } from "@/server/services/body";
 import { getCockpit } from "@/server/services/cockpit";
-import { getGoal, goalChoices, listGoals } from "@/server/services/goals";
+import { getGoal, goalChoices, listGoals, profitCard } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
 import { getPracticeAccount, listAttempts, listPracticeAccounts } from "@/server/services/practice";
 import { getTradingAccount, listPropAccounts } from "@/server/services/prop-firms";
@@ -65,7 +65,7 @@ import { listTemplates as listTradeTemplates, recentImports } from "@/server/ser
 import { getPlan, openPlans } from "@/server/services/trade-plans";
 import { getLearning } from "@/server/services/learning";
 import { getSession, getTrade, getTradingStats, hasTrades, latestReviews, listTrades, linkableTrades, tradesNeedingDetails, tradesToLookAt, tradingLists, tradingToday } from "@/server/services/trading";
-import { getTradingDay, journalDays } from "@/server/services/trading-days";
+import { getTradingDay, journalDays, tradingLock } from "@/server/services/trading-days";
 import { getRecentForm, sizeNoteOf } from "@/server/services/trading-form";
 import { getWrapped, wrappedYears } from "@/server/services/wrapped";
 
@@ -109,6 +109,7 @@ export async function getShell() {
     aiReady: aiStatus().ready,
     tradingSide: s.tradingSide,
     calm: calmOf(s),
+    lock: tradingLock(),
     books: openBooks(),
     demo: env.demo,
   };
@@ -209,18 +210,18 @@ export async function getReviewsView() {
 /** null: there is no such week or month, or it hasn't come yet. */
 export async function getWeekReview(date: string) {
   await requireUser();
-  return orNull(() => weekReview(date));
+  return orNull(() => ({ ...weekReview(date), tradingLocked: tradingLock().locked }));
 }
 
 export async function getMonthReview(month: string) {
   await requireUser();
-  return orNull(() => monthReview(month));
+  return orNull(() => ({ ...monthReview(month), tradingLocked: tradingLock().locked }));
 }
 
 /** A year or a month, or the latest year. null: there is no such one, or it hasn't come yet. */
 export async function getWrappedView(period?: string) {
   await requireUser();
-  return orNull(() => getWrapped(period));
+  return orNull(() => ({ ...getWrapped(period), tradingLocked: tradingLock().locked }));
 }
 
 function orNull<T>(read: () => T): T | null {
@@ -512,6 +513,8 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     renewsSoon: month === current ? subscriptions.filter((one) => one.nextRenewal <= soon) : [],
     /** For the calendar. */
     renewals: subscriptions.filter((one) => one.nextRenewal.startsWith(month)),
+    /** Only on the whole of the current month: a list or an earlier month has its own figures. */
+    profit: month === current && !chosen ? { card: profitCard(today), choices: goalChoices(), yearGoals: listGoals(today.slice(0, 4)).map(({ id, name, period }) => ({ id, name, period })) } : null,
     shots: waitingShots(),
     /** To pick from. */
     choices: categoryItems(),

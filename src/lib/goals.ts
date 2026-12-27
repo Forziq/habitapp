@@ -16,9 +16,11 @@ export type GoalSource =
   | { type: "pnl"; currency: string; kind: TradingMode }
   /** What came into a money list less what was spent from it. */
   | { type: "saved"; listId: number; currency: Currency }
+  /** What reselling and trading made with real money: the money entries that count as profit. listId null: of every list. */
+  | { type: "profit"; listId: number | null; currency: Currency }
   | { type: "workout_weeks"; perWeek: number };
 export type GoalSourceType = GoalSource["type"];
-export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "pnl", "saved", "workout_weeks"] as const satisfies readonly GoalSourceType[];
+export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "pnl", "profit", "saved", "workout_weeks"] as const satisfies readonly GoalSourceType[];
 
 export const SOURCE_NAMES: Record<GoalSourceType, string> = {
   habits: "Habits",
@@ -26,21 +28,27 @@ export const SOURCE_NAMES: Record<GoalSourceType, string> = {
   list: "A task list",
   trades: "Trades logged",
   pnl: "Trading result",
+  profit: "Profit",
   saved: "Money saved",
   workout_weeks: "Workout weeks",
 };
 
 export const DEFAULT_WORKOUTS_A_WEEK = 3;
 
+export const goalHref = (id: number) => `/grow/goals/${id}`;
+
+/** Filled from what futures and forex trades came to, so it's out of sight while the trading results are. */
+export const followsLock = (source: GoalSource): boolean => source.type === "pnl" && source.currency !== SOL_CURRENCY;
+
 /** The currency a goal is measured in. null: it counts things. */
 export function goalCurrency(source: GoalSource): string | null {
-  return source.type === "pnl" || source.type === "saved" ? source.currency : null;
+  return source.type === "pnl" || source.type === "profit" || source.type === "saved" ? source.currency : null;
 }
 
 /** "9", "€412" or "+$120.50": an amount the way its goal counts. */
 export function goalFigure(amount: number, source: GoalSource): string {
   if (source.type === "pnl") return formatPnl(amount, source.currency).replace(/\.00$/, "");
-  if (source.type === "saved") return shortMoney(amount, source.currency);
+  if (source.type === "saved" || source.type === "profit") return shortMoney(amount, source.currency);
   return amount.toLocaleString("en-GB");
 }
 
@@ -180,6 +188,24 @@ function barsOf(period: string, steps: GoalStep[], today: string, weekStart: Wee
     current: from <= today && today <= to,
   }));
 }
+
+/** Days a pace needs before it says something. */
+const ESTIMATE_FROM = 7;
+
+/** When an amount gets there at the pace so far, or what a week would have to bring. Null when it's reached, over or not begun. */
+export function goalEstimate({ state, value, target, daysLeft }: GoalProgress, period: string, today: string): { by: string } | { perWeek: number } | null {
+  if (state !== "open") return null;
+  const { from } = periodRange(period);
+  const days = daysBetween(from, today) + 1;
+  if (days >= ESTIMATE_FROM && value > 0) return { by: addDays(from, Math.ceil((target * days) / value) - 1) };
+  return { perWeek: Math.ceil((target - value) / Math.max(1, daysLeft / 7)) };
+}
+
+/** What can come back every month or year: not a set of tasks, which is done once. */
+export const canRepeat = (source: GoalSource): boolean => source.type !== "tasks";
+
+/** The period after this one, of the same length. */
+export const nextPeriod = (period: string): string => (isMonthPeriod(period) ? addMonths(period, 1) : String(Number(period) + 1));
 
 // Words --------------------------------------------------------------------------------------
 

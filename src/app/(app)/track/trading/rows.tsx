@@ -62,9 +62,9 @@ export function HeldThrough({ news, className = "" }: { news: HeldNews[]; classN
 /** showDay: for a list that isn't grouped by day already. hideKind: the page is about one kind. */
 export function TradeListRow({ trade, showDay, hideKind, onClick }: { trade: TradeRow; showDay?: boolean; hideKind?: boolean; onClick?: () => void }) {
   const { onChain } = trade;
-  const { calm, hidden } = useCalm();
+  const { calm, hidden, locked } = useCalm();
   const planned = calm.plannedLoss && isPlannedLoss(trade);
-  const result = onChain ? (onChain.roi === null ? null : `${onChain.roi > 0 ? "+" : onChain.roi < 0 ? "−" : ""}${Math.abs(onChain.roi * 100).toFixed(0)}%`) : [trade.pips !== null && formatPips(trade.pips), trade.r !== null && !hidden && shortR(trade.r)].filter(Boolean).join(" · ");
+  const result = locked ? null : onChain ? (onChain.roi === null ? null : `${onChain.roi > 0 ? "+" : onChain.roi < 0 ? "−" : ""}${Math.abs(onChain.roi * 100).toFixed(0)}%`) : [trade.pips !== null && formatPips(trade.pips), trade.r !== null && !hidden && shortR(trade.r)].filter(Boolean).join(" · ");
   const badges = (!hideKind && trade.kind !== "live") || trade.missing.length > 0 || trade.notCounted !== null || planned;
   return (
     <ListRow

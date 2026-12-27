@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { calmFields, calmOf, CALM_SETTINGS_OFF, DEFAULT_CALM, DEFAULT_CALM_SETTINGS, dayRules, dayRulesWords, isPlannedLoss, losingRun, luckOf, netWithoutBest, normalRun, recentForm, rWithoutBest, sizeNote, sizeNoteWords, usualRisk, winRange, type FormTrade } from "@/lib/trading-calm";
+import { calmFields, calmOf, CALM_SETTINGS_OFF, DEFAULT_CALM, DEFAULT_CALM_SETTINGS, dayRules, dayRulesWords, isPlannedLoss, losingRun, luckOf, netWithoutBest, normalRun, recentForm, rWithoutBest, saysResult, sizeNote, sizeNoteWords, usualRisk, winRange, type FormTrade } from "@/lib/trading-calm";
 
 const trade = (id: number, over: Partial<FormTrade> = {}): FormTrade => ({ id, net: 1000, r: 1, outcome: "win", rules: "kept", risk: 100, ...over });
 const lost = (id: number, over: Partial<FormTrade> = {}) => trade(id, { net: -1000, r: -1, outcome: "loss", ...over });
@@ -14,6 +14,15 @@ describe("the settings", () => {
     expect(all.parse(CALM_SETTINGS_OFF)).toEqual(CALM_SETTINGS_OFF);
     expect(all.partial().parse({ tradingLuck: false })).toEqual({ tradingLuck: false });
     expect(all.partial().safeParse({ tradingRatesFrom: 15 }).success).toBe(false);
+  });
+});
+
+describe("words with a result in them", () => {
+  it("finds an amount of money, pips or R", () => {
+    for (const text of ["You lost $250 on it", "That gave back 1.5R", "Up €1,200.50 by noon", "Closed at −2R", "It made 40 pips", "Down 300 USD", "cost 25 dollars"]) expect(saysResult(null, text), text).toBe(true);
+  });
+  it("leaves prices, times, counts and percentages", () => {
+    for (const text of ["Entry at 6012.25 was late", "Wait until 15:30", "Two of 3 trades broke a rule", "Risk 1% at most", "Read the 5 rules first", "MES 03-27 at 21000"]) expect(saysResult(text, undefined), text).toBe(false);
   });
 });
 

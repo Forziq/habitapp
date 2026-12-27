@@ -21,6 +21,13 @@ async function change(page: Page, act: (page: Page) => Promise<unknown>) {
 const pick = (group: string, name: string) => (page: Page) => page.getByRole("group", { name: group }).getByRole("radio", { name }).check({ force: true });
 const all = (state: "on" | "off") => (page: Page) => page.getByRole("button", { name: `Turn everything ${state}` }).click();
 
+/** "Turn everything on" also hides results until the wrap-up, which has a spec of its own. */
+async function backToStart(page: Page) {
+  await page.goto("/settings/trading");
+  if (await page.getByRole("button", { name: "Turn everything on" }).isEnabled()) await change(page, all("on"));
+  await change(page, (at) => at.getByRole("switch", { name: "Hide results until the wrap-up" }).click());
+}
+
 test("each setting is kept apart, and all can go off and on", async ({ page }) => {
   await change(page, (at) => at.getByRole("switch", { name: "Planned losses" }).click());
   await change(page, pick("Bigger than usual", "+100%"));
@@ -39,6 +46,7 @@ test("each setting is kept apart, and all can go off and on", async ({ page }) =
   await expect(page.getByRole("link", { name: /^Trading/ }).filter({ visible: true })).toContainText("Money first");
   await change(page, all("on"));
   await expect(page.getByRole("switch", { checked: false })).toHaveCount(0);
+  await backToStart(page);
 });
 
 test("a losing day is written about before its result, and can be shown either way", async ({ page }) => {
@@ -89,7 +97,7 @@ test("a losing day is written about before its result, and can be shown either w
   await change(page, pick("Calendar shows", "Result"));
   await page.goto("/track/trading?month=2026-02");
   await expect(page.getByRole("button", { name: /^3 Feb 2026.*−\$25\.00, 1 trade/ })).toBeVisible();
-  await change(page, all("on"));
+  await backToStart(page);
   await page.goto("/track/trading?month=2026-02");
   await expect(page.getByRole("button", { name: /^3 Feb 2026.*1 trade, 1 not checked yet/ })).toBeVisible();
 });
@@ -105,5 +113,5 @@ test("the totals fold while a day is open, and the choice is his", async ({ page
   await change(page, pick("Fold the totals", "Never"));
   await page.goto("/track/trading?days=all&month=2026-02");
   await expect(folded).toHaveCount(0);
-  await change(page, all("on"));
+  await backToStart(page);
 });

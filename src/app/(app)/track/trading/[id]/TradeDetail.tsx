@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { MoneyToggle, useCalm } from "@/components/Calm";
+import { AfterWrapUp, MoneyToggle, useCalm } from "@/components/Calm";
 import { Card } from "@/components/Card";
 import { chipClass } from "@/components/Chip";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
@@ -45,7 +45,7 @@ function together<T extends { id: number }>(own: T[], planned: T[] = []): (T & {
 
 /** One trade: its numbers, screenshots, Egor's notes, and Claude's review kept apart from them. */
 export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Props) {
-  const { calm, hidden } = useCalm();
+  const { calm, hidden, locked } = useCalm();
   const planned = calm.plannedLoss && isPlannedLoss({ ...trade, rules: rulesKept(trade.rules.length === 0 ? null : trade.rules.filter(({ result }) => result === "broken").map(({ name }) => name)) });
   const router = useRouter();
   const toast = useToast();
@@ -74,10 +74,10 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
         <dl className="grid grid-cols-3 gap-x-3 gap-y-4">
           <Fact label="Entry" read={read("entryPrice")}><span className="mono">{trade.entryPrice ?? "–"}</span></Fact>
           <Fact label="Stop" read={read("stopPrice")}><span className="mono">{trade.stopPrice ?? "–"}</span></Fact>
-          <Fact label="Exit" read={read("exitPrice")}>{open ? "Open" : <span className="mono">{trade.exitPrice ?? "–"}</span>}</Fact>
+          <Fact label="Exit" read={read("exitPrice")}>{open ? "Open" : locked && trade.exitPrice ? "Saved" : <span className="mono">{trade.exitPrice ?? "–"}</span>}</Fact>
           <Fact label="Target" read={read("targetPrice")}><span className="mono">{trade.targetPrice ?? "–"}</span></Fact>
           <Fact label="Size" read={read("size")}><span className="mono">{trade.size ?? "–"}</span>{trade.size && trade.source === "forex" && " lots"}</Fact>
-          <Fact label="Fees"><span className="mono">{trade.fees}</span></Fact>
+          <Fact label="Fees">{locked ? "Saved" : <span className="mono">{trade.fees}</span>}</Fact>
           <Fact label="In" read={read("entryAt")}><span className="mono">{trade.entryTime ?? "–"}</span></Fact>
           <Fact label="Out" read={read("exitAt")}><span className="mono">{trade.exitTime ?? "–"}</span></Fact>
           <Fact label="Account">{trade.account ? <Link href={`/track/trading/account/${trade.account.id}`} className="-my-3 inline-flex min-h-11 min-w-11 items-center text-accent underline">{trade.account.name}</Link> : "–"}</Fact>
@@ -89,7 +89,7 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
           )}
           {trade.pips && (
             <>
-              <Fact label="Pips"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact>
+              {!locked && <Fact label="Pips"><span className="mono">{trade.pips.result === null ? "–" : formatPips(trade.pips.result)}</span></Fact>}
               <Fact label="Risk"><span className="mono">{trade.pips.risk === null ? "–" : `${trade.pips.risk.toFixed(1)} pips`}</span></Fact>
               <Fact label="Reward"><span className="mono">{trade.pips.target === null ? "–" : `${trade.pips.target.toFixed(1)} pips`}</span></Fact>
             </>
@@ -146,13 +146,15 @@ export function TradeDetail({ today, now, trade, sizeNote, lists, linked }: Prop
             <div>
               {trade.netMinor === null ? (
                 <p className="text-[2.25rem] font-semibold leading-tight tracking-[-0.02em]">{open ? "Still open" : "No P&L"}</p>
+              ) : locked ? (
+                <AfterWrapUp className="-my-2 text-base!" />
               ) : (
                 <NetFigure minor={trade.netMinor} currency={trade.currency} r={trade.r} className={`leading-none! ${planned ? "text-ink!" : ""}`} />
               )}
               <p className="mt-2 flex flex-wrap gap-x-1.5 text-sm text-ink-2">
                 {[
-                  trade.r !== null && !(hidden && trade.netMinor !== null) && <span key="r" className="mono">{formatR(trade.r)}</span>,
-                  trade.pips?.result != null && <span key="pips" className="mono">{formatPips(trade.pips.result)}</span>,
+                  trade.r !== null && !locked && !(hidden && trade.netMinor !== null) && <span key="r" className="mono">{formatR(trade.r)}</span>,
+                  trade.pips?.result != null && !locked && <span key="pips" className="mono">{formatPips(trade.pips.result)}</span>,
                   trade.netMinor !== null && !hidden && <span key="fees">after <span className="mono">{trade.fees} {trade.currency}</span> fees</span>,
                 ].filter(Boolean).flatMap((part, i) => (i === 0 ? [part] : [<span key={`dot-${i}`}>·</span>, part]))}
               </p>

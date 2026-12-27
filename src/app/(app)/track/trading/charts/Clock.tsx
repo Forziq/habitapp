@@ -12,15 +12,16 @@ import { AxisText, ChartLabel, ImpactBars } from "./marks";
 /** For a trade without a stop, so without an R. */
 const amountOf = (trade: TradeRow, hidden: boolean) => (trade.netMinor === null ? "no P&L" : hidden ? OUTCOME_WORDS[trade.outcome ?? "breakeven"] : formatPnl(trade.netMinor, trade.currency));
 
-const clockTrade = (trade: TradeRow, hidden: boolean): ClockTrade => ({
+/** locked: only when it was, all of them drawn alike. */
+const clockTrade = (trade: TradeRow, hidden: boolean, locked: boolean): ClockTrade => ({
   id: trade.id,
   name: trade.instrument ?? "Trade",
   entry: trade.entryAt === null ? null : Date.parse(trade.entryAt),
   exit: trade.exitAt === null ? null : Date.parse(trade.exitAt),
   open: trade.open,
-  r: trade.r,
-  amount: amountOf(trade, hidden),
-  outcome: trade.outcome,
+  r: locked ? null : trade.r,
+  amount: locked ? "" : amountOf(trade, hidden),
+  outcome: locked ? null : trade.outcome,
 });
 
 const time = (at: number) => instantParts(new Date(at).toISOString()).time;
@@ -49,14 +50,14 @@ export function Clock(props: Props) {
   );
 }
 
-function sentence({ trades, maxTrades, now }: Props, hidden: boolean, from: number, to: number, over: number): string {
+function sentence({ trades, maxTrades, now }: Props, { hidden, locked }: { hidden: boolean; locked: boolean }, from: number, to: number, over: number): string {
   const each = trades
     .filter((trade) => trade.entryTime)
     .map((trade) => {
       const name = trade.instrument ?? "Trade";
       if (trade.open) return `${name} ${trade.entryTime} to now, still open, no result yet`;
       const result = trade.r === null ? `${amountOf(trade, hidden)}, no stop` : shortR(trade.r);
-      return `${name} ${trade.entryTime}${trade.exitTime ? ` to ${trade.exitTime}` : ""}, ${result}`;
+      return `${name} ${trade.entryTime}${trade.exitTime ? ` to ${trade.exitTime}` : ""}${locked ? "" : `, ${result}`}`;
     });
   const limit = maxTrades === null ? "No maximum set" : over > 0 ? `${over} over the maximum of ${maxTrades}` : now === null ? null : `${maxTrades - trades.length} left of ${maxTrades}`;
   return [`${now === null ? "The day" : "Today"} by the clock, ${time(from)} to ${time(to)}`, each.join("; ") || "No trades", limit].filter(Boolean).join(". ") + ".";
@@ -64,9 +65,9 @@ function sentence({ trades, maxTrades, now }: Props, hidden: boolean, from: numb
 
 function Drawing({ trades, news, maxTrades, now, width, height, withResults, className }: Props & { width: number; height: number; withResults?: boolean; className: string }) {
   const svg = useRef<SVGSVGElement>(null);
-  const { hidden } = useCalm();
+  const { hidden, locked } = useCalm();
   // Oldest first: the ones past the maximum are the last ones taken.
-  const chart = clockChart({ trades: trades.map((trade) => clockTrade(trade, hidden)), news, maxTrades, now, width, height, withResults });
+  const chart = clockChart({ trades: trades.map((trade) => clockTrade(trade, hidden, locked)), news, maxTrades, now, width, height, withResults });
   const { zero, floor, bars, left } = chart;
   const right = width - 14;
 
@@ -83,12 +84,12 @@ function Drawing({ trades, news, maxTrades, now, width, height, withResults, cla
   }, [trades]);
 
   return (
-    <svg ref={svg} role="img" aria-label={sentence({ trades, news, maxTrades, now }, hidden, chart.from, chart.to, chart.over)} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
+    <svg ref={svg} role="img" aria-label={sentence({ trades, news, maxTrades, now }, { hidden, locked }, chart.from, chart.to, chart.over)} viewBox={`0 0 ${width} ${height}`} className={`block w-full ${className}`}>
       {chart.now !== null && <rect width={chart.now} height={floor} className="fill-side" opacity={0.1} />}
-      {chart.levels.map(({ r, y }) => (
+      {chart.levels.filter(({ r }) => !locked || r === 0).map(({ r, y }) => (
         <g key={r}>
           {r === -1 ? <path d={`M0 ${y}H${width}`} strokeDasharray="6 4" className="stroke-ink-2" /> : <path d={`M0 ${y}H${width}`} className={r === 0 ? "stroke-ink-3" : "stroke-side"} strokeOpacity={r === 0 ? 0.7 : 0.45} />}
-          <AxisText x={right} y={y - 5}>{r === 0 ? "0" : `${r > 0 ? "+" : "−"}${Math.abs(r)}R`}</AxisText>
+          {!locked && <AxisText x={right} y={y - 5}>{r === 0 ? "0" : `${r > 0 ? "+" : "−"}${Math.abs(r)}R`}</AxisText>}
         </g>
       ))}
       {left && (

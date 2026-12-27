@@ -5,6 +5,7 @@ import { calmOf, CALM_SETTINGS_OFF, DEFAULT_CALM_SETTINGS } from "@/lib/trading-
 import { settingsFor, updateSettings } from "@/server/services/settings";
 import { addListItem, createTrade, listTrades } from "@/server/services/trading";
 import { checkSize, getRecentForm, sizeNoteOf } from "@/server/services/trading-form";
+import { requestDayReview, saveTradingDay, tradingLock } from "@/server/services/trading-days";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 let ownerId: number;
@@ -89,5 +90,62 @@ describe("the figures", () => {
     expect(body.recent).toMatchObject({ losingRun: { losses: 2, normal: null }, compare: { size: 20, trades: 12, last: null }, biggerThanUsual: [{ times: 2, after: "loss" }] });
     const empty = await rest("GET", "/trades/stats?from=2025-01-01&to=2025-01-31", { token: newToken("read") });
     expect(empty.body).toMatchObject({ winRange: null, withoutBest: null });
+  });
+});
+
+describe("the lock until the wrap-up", () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  const lock = () => tradingLock();
+
+  it("runs from the start of a market day until the wrap-up", () => {
+    expect(lock()).toEqual({ locked: true, date: "2026-12-21" });
+    trade(21, false);
+    // A review he only asked for isn't a wrap-up.
+    requestDayReview({ date: "2026-12-21", side: "futures_forex" });
+    expect(lock().locked).toBe(true);
+    saveTradingDay({ date: "2026-12-21", side: "futures_forex", comment: "Took the setup." });
+    expect(lock()).toEqual({ locked: false, date: "2026-12-21" });
+  });
+
+  it("ends with a reason for no trades", () => {
+    saveTradingDay({ side: "futures_forex", noTradesReason: "no_setup" });
+    expect(lock().locked).toBe(false);
+  });
+
+  it("starts again at the day-end hour, not at midnight", () => {
+    saveTradingDay({ side: "futures_forex", comment: "Done." });
+    at("2026-12-22T03:59:00Z");
+    expect(lock()).toEqual({ locked: false, date: "2026-12-21" });
+    at("2026-12-22T04:00:00Z");
+    expect(lock()).toEqual({ locked: true, date: "2026-12-22" });
+  });
+
+  it("carries a day with trades over closed ones, and only such a day", () => {
+    // Christmas is a Friday; the 24th is the last market day before it.
+    at("2026-12-26T12:00:00Z");
+    expect(lock()).toEqual({ locked: false, date: "2026-12-24" });
+    trade(24, true);
+    expect(lock()).toEqual({ locked: true, date: "2026-12-24" });
+    saveTradingDay({ date: "2026-12-24", side: "futures_forex", comment: "Closed early." });
+    expect(lock().locked).toBe(false);
+  });
+
+  it("keeps an unwrapped Friday locked on Saturday", () => {
+    trade(18, true);
+    at("2026-12-19T12:00:00Z");
+    expect(lock()).toEqual({ locked: true, date: "2026-12-18" });
+  });
+
+  it("leaves a past day alone once a new market day has started", () => {
+    trade(18, true);
+    saveTradingDay({ date: "2026-12-21", side: "futures_forex", comment: "Quiet." });
+    expect(lock()).toEqual({ locked: false, date: "2026-12-21" });
+  });
+
+  it("isn't lifted by Solana's wrap-up, and can be turned off", () => {
+    saveTradingDay({ side: "solana", comment: "Only memes." });
+    expect(lock().locked).toBe(true);
+    updateSettings(ownerId, { tradingHideUntilWrap: false });
+    expect(lock().locked).toBe(false);
   });
 });

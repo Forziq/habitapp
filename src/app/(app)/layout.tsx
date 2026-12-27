@@ -13,7 +13,7 @@ import { ToastProvider } from "@/components/Toast";
 import { getShell } from "@/server/queries";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { today, classChanges, aiReady, books, calm, ...sidebar } = await getShell();
+  const { today, classChanges, aiReady, books, calm, lock, ...sidebar } = await getShell();
   return (
     <AppShell>
       <ToastProvider>
@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 <ReadingProvider today={today} books={books}>
                   <Sidebar {...sidebar} />
                   <main className="relative desk:pl-(--sidebar)">
-                    <CalmProvider calm={calm}><PageTransition>{children}</PageTransition></CalmProvider>
+                    <CalmProvider calm={calm} lock={lock}><PageTransition>{children}</PageTransition></CalmProvider>
                   </main>
                   <TabBar />
                 </ReadingProvider>

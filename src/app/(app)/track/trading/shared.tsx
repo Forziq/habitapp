@@ -24,10 +24,11 @@ type PnlProps = {
   className?: string;
 };
 
-/** A signed result, in its colour as well. While money is hidden it's in R, or only a word. A closed trade can have no P&L, e.g. a backtest. */
+/** A signed result, in its colour as well. While money is hidden it's in R, or only a word, and until the wrap-up there's nothing. A closed trade can have no P&L, e.g. a backtest. */
 export function Pnl({ minor, currency, open = true, short, r = null, sum, always, className = "" }: PnlProps) {
-  const { hidden } = useCalm();
+  const { hidden, locked } = useCalm();
   if (minor === null) return <span className={`text-ink-2 ${className}`}>{open ? "Open" : "No P&L"}</span>;
+  if (locked) return null;
   if (hidden && !always) {
     if (r !== null) return <span className={`mono whitespace-nowrap font-medium ${toneOf(r)} ${className}`}>{shortR(r)}</span>;
     return <span className={`whitespace-nowrap font-medium ${toneOf(minor)} ${className}`}>{minor === 0 ? "Even" : sum ? (minor > 0 ? "Up" : "Down") : minor > 0 ? "Won" : "Lost"}</span>;
@@ -80,9 +81,9 @@ export function Fact({ label, read, className = "", children }: { label: string;
 
 /** What a day came to, big, with its R and the trades won. */
 export function DayNet({ trades, children }: { trades: Netted[]; children?: ReactNode }) {
-  const { hidden } = useCalm();
+  const { hidden, locked } = useCalm();
   const { sums, r, won, paper } = netOf(trades);
-  if (sums.length === 0) return null;
+  if (sums.length === 0 || locked) return null;
   const [main, ...others] = sums;
   return (
     <div>
@@ -174,7 +175,7 @@ const LEAD_SIZE = "leading-none tracking-[-0.04em]";
  * What a day or a period came to, the way Settings → Trading wants it: the rules kept, R or money first. It falls
  * back on the next one when there's nothing to say, e.g. no rule marked. The other figures are for the line under it.
  */
-export function Lead({ kept, marked, r, sum, none, className = "text-[3.75rem] desk:text-[3.25rem]" }: {
+export function Lead({ kept, marked, r: result, sum, none, className = "text-[3.75rem] desk:text-[3.25rem]" }: {
   /** Trades that kept every rule marked on them, and trades with a rule marked. */
   kept: number;
   marked: number;
@@ -183,7 +184,8 @@ export function Lead({ kept, marked, r, sum, none, className = "text-[3.75rem] d
   none: ReactNode;
   className?: string;
 }) {
-  const { calm: { lead } } = useCalm();
+  const { calm: { lead }, locked } = useCalm();
+  const r = locked ? null : result;
   const long = (text: string) => (text.length > 8 ? className.replace("text-[3.75rem]", "text-[2.75rem]") : className);
   if (lead === "money" && sum?.currency === SOL_CURRENCY) {
     return <p className={`mono whitespace-nowrap font-medium ${LEAD_SIZE} ${long(`${solFigure(sum.minor)}  `)} ${toneOf(sum.minor)}`}>{solFigure(sum.minor)}<span className="ml-2 text-[1.375rem] tracking-normal text-ink-2">SOL</span></p>;
@@ -200,9 +202,9 @@ export function Lead({ kept, marked, r, sum, none, className = "text-[3.75rem] d
 
 /** Which figure Lead shows, so the line under it doesn't repeat it. */
 export function useLead({ marked, r }: { marked: number; r: number | null }): "money" | "rules" | "r" | null {
-  const { calm: { lead } } = useCalm();
+  const { calm: { lead }, locked } = useCalm();
   if (lead === "money") return "money";
-  const has = { rules: marked > 0, r: r !== null };
+  const has = { rules: marked > 0, r: r !== null && !locked };
   return lead === "rules" ? (has.rules ? "rules" : has.r ? "r" : null) : has.r ? "r" : has.rules ? "rules" : null;
 }
 
@@ -213,8 +215,9 @@ export function rulesLeft(rules: DayRules | null, said: { broken?: boolean } = {
   return rest.broken + rest.unchecked > 0 ? dayRulesWords({ ...rest, verdict: "unchecked" }) : null;
 }
 
-/** A trade that risks more than usual. */
-export function SizeLine({ note, name }: { note: SizeNote; name?: string }) {
+/** A trade that risks more than usual. How the one before it ended is a result, so it waits for the wrap-up. */
+export function SizeLine({ note: said, name }: { note: SizeNote; name?: string }) {
+  const note = useCalm().locked ? { ...said, after: null } : said;
   return <p className="flex items-start gap-2 text-sm"><TriangleAlert aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-warn" /><span>{name ? `${name} ${sizeNoteWords(note).replace("Risks", "risks")}` : sizeNoteWords(note)}</span></p>;
 }
 

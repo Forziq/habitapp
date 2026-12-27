@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { MoneyToggle } from "@/components/Calm";
+import { AfterWrapUp, LockedLine, MoneyToggle, useCalm } from "@/components/Calm";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { ListGroup } from "@/components/ListGroup";
@@ -18,7 +18,7 @@ import { useToast } from "@/components/Toast";
 import { capitalise, instantParts, relativeDay, shortDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import type { StageRules } from "@/lib/practice-rules";
-import type { FeeKind } from "@/lib/prop-engine";
+import { lossesLeft, type FeeKind } from "@/lib/prop-engine";
 import { blockerText, RULE_LABELS, shortMoney } from "@/lib/prop-firm";
 import { formatPnl, SIDE_LABELS } from "@/lib/trading";
 import { startPractice, stopPractice } from "@/server/actions/trading";
@@ -29,7 +29,7 @@ import { Ladder, LevelBar, ProfitAndFloor } from "../../charts/Account";
 import { TradeListRow } from "../../rows";
 import { LeftOut, Rates } from "../../shared";
 import { TradeSheet } from "../../TradeForm";
-import { RuleRow } from "./AccountScreen";
+import { LockedHero, LockedRule, RuleRow } from "./AccountScreen";
 import { CopySheet } from "./CopySheet";
 import { PayoutSheet } from "./PayoutSheet";
 import { PracticeRulesSheet } from "./PracticeRulesSheet";
@@ -46,6 +46,7 @@ export function PracticeScreen({ practice: { account, history }, trades, lists, 
   const [open, setOpen] = useState<"rules" | "log" | "payout" | "copy" | "stop" | null>(null);
   const [working, setWorking] = useState(false);
   const { attempt, currency } = account;
+  const { locked } = useCalm();
   const { status } = attempt.stage;
   const close = () => setOpen(null);
 
@@ -81,11 +82,11 @@ export function PracticeScreen({ practice: { account, history }, trades, lists, 
       <Hero account={account} now={now} working={working} onLog={() => setOpen("log")} onStart={start} />
       <div className="flex flex-col gap-5.5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
         <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
-          {account.payout && <Payout account={account} onOpen={() => setOpen("payout")} />}
+          {account.payout && !locked && <Payout account={account} onOpen={() => setOpen("payout")} />}
           <Rules account={account} />
         </div>
         <div className="flex min-w-0 flex-col gap-5.5 desk:gap-6">
-          {status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={charted(account)} days={status.days} /></div></Section>}
+          {!locked && status.days.length > 1 && <Section label="Profit and floor"><div className="glass overflow-hidden rounded-panel py-4"><ProfitAndFloor account={charted(account)} days={status.days} /></div></Section>}
           <Section label="Latest trades" aside={trades.length > 0 && <MoneyToggle className="on-field -my-3 -mr-3" />}>
             {trades.length > 0 ? (
               <ListGroup label="Latest trades">{trades.map((trade) => <TradeListRow key={trade.id} trade={trade} showDay hideKind />)}</ListGroup>
@@ -93,7 +94,7 @@ export function PracticeScreen({ practice: { account, history }, trades, lists, 
               <EmptyState icon={ChartCandlestick} title="No trades in this account yet" className="py-6" />
             )}
           </Section>
-          <Attempts history={history} currency={currency} />
+          {locked ? <Section label="Attempts"><div className="glass rounded-panel px-5"><LockedLine title="Fees, payouts and past attempts" /></div></Section> : <Attempts history={history} currency={currency} />}
         </div>
       </div>
       <PracticeRulesSheet open={open === "rules"} onClose={close} account={account} />
@@ -121,6 +122,30 @@ function Hero({ account, now, working, onLog, onStart }: { account: PracticeAcco
   const money = (minor: number) => shortMoney(minor, currency);
   const over = attempt.endedAt !== null;
   const figure = money(room.left);
+  const { locked } = useCalm();
+  const pause = status.pause && !over && (
+    <p className="flex items-start gap-2 text-sm text-warn"><Hourglass aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0" /><span>The {RULE_LABELS[status.pause.rule]} was reached. Trading goes on {pausedUntil && when(pausedUntil, now)}.</span></p>
+  );
+  const open = unfinished > 0 && <LeftOut><span className="mono">{unfinished}</span> {unfinished === 1 ? "trade" : "trades"} without a result, not counted</LeftOut>;
+  if (locked && state === "passed") {
+    // That it's passed is a result too. All he needs to know now is that no more trades count here.
+    return (
+      <section aria-label="This attempt" className="glass side-wash flex flex-col gap-3.5 rounded-hero border-[1.5px]! border-dashed! border-ink-3! p-5 desk:p-6">
+        <p className="text-title">No more trades count in this stage</p>
+        <AfterWrapUp />
+      </section>
+    );
+  }
+  if (locked) {
+    return (
+      <LockedHero dashed badge={<AttemptBadge state={state} />} stops={stops} left={room.left} limit={room.rule === "drawdown" ? account.stage.maxLoss.limit : (status.daily?.limit ?? 0)} days={status.daysTraded}>
+        {pause}
+        {attempt.ended && <Ending attempt={attempt} currency={currency} />}
+        {open}
+        {over ? <Button working={working} onClick={() => onStart("attempt")}>Start again</Button> : <Button onClick={onLog}>Log a trade</Button>}
+      </LockedHero>
+    );
+  }
   return (
     <section aria-label="Left to lose today" className="glass side-wash overflow-hidden rounded-hero border-[1.5px]! border-dashed! border-ink-3! desk:grid desk:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)] desk:items-center">
       <div className="flex flex-col gap-3.5 p-5 pb-3 desk:self-start desk:p-6 desk:pb-0">
@@ -132,9 +157,7 @@ function Hero({ account, now, working, onLog, onStart }: { account: PracticeAcco
           <p className={`mono whitespace-nowrap font-medium leading-none tracking-[-0.04em] ${figure.length > 8 ? "text-[2.75rem]" : "text-[3.75rem]"} ${state === "passed" ? "text-ok-text" : room.left === 0 && state === "failed" ? "text-danger" : ""}`}>{state === "passed" ? money(status.profit) : figure}</p>
           {state === "running" && <p className="mt-2 text-sm text-ink-2">to the {room.rule === "drawdown" ? "floor" : "daily limit"} · today <span className="mono">{formatPnl(status.today, currency).replace(/\.00$/, "")}</span></p>}
         </div>
-        {status.pause && !over && (
-          <p className="flex items-start gap-2 text-sm text-warn"><Hourglass aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0" /><span>The {RULE_LABELS[status.pause.rule]} was reached. Trading goes on {pausedUntil && when(pausedUntil, now)}.</span></p>
-        )}
+        {pause}
         {state === "running" && stops && (
           <p className="text-sm">
             <span className="mono font-medium">{stops.today}</span> full {stops.today === 1 ? "loss" : "losses"} left{stops.today !== stops.floor && <> today, <span className="mono font-medium">{stops.floor}</span> to the floor</>}, at <span className="mono">{money(stops.risk)}</span> each
@@ -149,7 +172,7 @@ function Hero({ account, now, working, onLog, onStart }: { account: PracticeAcco
           <Rates rates={[{ label: "Balance", figure: money(Math.round(status.balance / 100) * 100) }, { label: "Days", note: "traded", figure: status.daysTraded }, { label: "Paid", note: "in fees", figure: money(attempt.paid) }]} />
         )}
         <Doubts account={account} />
-        {unfinished > 0 && <LeftOut><span className="mono">{unfinished}</span> {unfinished === 1 ? "trade" : "trades"} without a result, not counted</LeftOut>}
+        {open}
         {next ? (
           <Button working={working} onClick={() => onStart("next_stage")}>Start {next.name.toLowerCase()}</Button>
         ) : over ? (
@@ -164,14 +187,15 @@ function Hero({ account, now, working, onLog, onStart }: { account: PracticeAcco
 
 /** Why it ended, in facts. */
 function Ending({ attempt: { ended, paid, days: traded, startedAt, endedAt }, currency }: { attempt: AttemptView; currency: string }) {
+  const { locked } = useCalm();
   if (!ended) return null;
   const facts: [string, ReactNode][] = [
     ["Rule", capitalise(RULE_LABELS[ended.rule])],
     ...(ended.trade ? [["Trade", <Link key="trade" href={`/track/trading/${ended.trade.id}`} className="inline-flex min-h-11 items-center font-medium text-accent underline">{ended.trade.name}</Link>] satisfies [string, ReactNode]] : []),
-    ...(ended.over !== null ? [["Past it by", ended.over === 0 ? "Exactly on it" : <span key="over" className="mono">{formatMoney(ended.over, currency)}</span>] satisfies [string, ReactNode]] : []),
+    ...(ended.over !== null && !locked ? [["Past it by", ended.over === 0 ? "Exactly on it" : <span key="over" className="mono">{formatMoney(ended.over, currency)}</span>] satisfies [string, ReactNode]] : []),
     ["When", <>{shortDate(ended.day)}{endedAt && ended.trade && <>, <span className="mono">{instantParts(endedAt).time}</span></>}{ended.openLoss && ", on open loss"}</>],
     ["Lasted", <>{days(traded)} traded, from {shortDate(instantParts(startedAt).date)}</>],
-    ["Would have cost", <span key="cost" className="mono">{shortMoney(paid, currency)}</span>],
+    ...(locked ? [] : [["Would have cost", <span key="cost" className="mono">{shortMoney(paid, currency)}</span>] satisfies [string, ReactNode]]),
   ];
   return (
     <dl aria-label="What ended it" className="divide-y divide-line border-t border-line">
@@ -215,16 +239,19 @@ function Payout({ account: { payout, currency, attempt }, onOpen }: { account: P
 }
 
 /** Every rule with its bar, then those that are only a line. */
-function Rules({ account: { attempt, stage, currency, rules, newer } }: { account: PracticeAccount }) {
+function Rules({ account: { attempt, stage, currency, rules, newer, stops } }: { account: PracticeAccount }) {
   const { status } = attempt.stage;
   const { target, daily, drawdown, consistency, winningDays, breaks, sizeNow, blockers, pause } = status;
+  const { locked } = useCalm();
   const money = (minor: number) => shortMoney(minor, currency);
+  /** An amount of the rules, or the part of the account it is. */
+  const share = (minor: number) => (locked ? <><span className="mono">{Math.round((minor / stage.start) * 1000) / 10}%</span> of the account</> : mono(minor));
   const mono = (minor: number) => <span className="mono">{money(minor)}</span>;
   const warned = breaks.filter((one) => one.does === "warn");
   const plain = [
     stage.size && <>At most <span className="mono">{sizeNow}</span> {rules.market === "forex" ? "lots" : sizeNow === 1 ? "contract" : "contracts"} in a trade now</>,
     stage.stop && "Every trade needs a stop",
-    stage.risk && <>At most {mono(stage.risk.most)} at risk in a trade</>,
+    stage.risk && <>At most {share(stage.risk.most)} at risk in a trade</>,
     stage.flatBy && <>Flat by <span className="mono">{stage.flatBy.time}</span>, {stage.flatBy.timeZone.split("/").at(-1)!.replaceAll("_", " ")} time</>,
     stage.overnight && "No holding overnight",
     stage.weekend && "No holding over the weekend",
@@ -237,20 +264,22 @@ function Rules({ account: { attempt, stage, currency, rules, newer } }: { accoun
     <Section label="Rules">
       <div className="glass overflow-hidden rounded-panel">
         <ul aria-label="Rules" className="divide-y divide-line">
-          {target && (
+          {target && !locked && (
             <RuleRow name="Profit target" figure={`${money(status.profit)} of ${money(target.goal)}`} meter={<LevelBar part={target.part} label={`${Math.floor(target.part * 100)}% of the profit target`} />}>
               {target.left > 0 ? <>{mono(target.left)} to go</> : blockers.length > 0 ? <>Made, but not passed yet: {blockers.map((one) => blockerText(one, currency)).join(". ").replace(/^./, (letter) => letter.toLowerCase())}</> : "Reached"}
             </RuleRow>
           )}
-          {daily && (
+          {daily && locked && <LockedRule name="Daily loss limit" losses={stops && lossesLeft(daily.left, stops.risk)} part={daily.left / daily.limit}>{share(daily.limit)} a day{pause && ". Paused now"}</LockedRule>}
+          {locked && <LockedRule name="Maximum loss" losses={stops && stops.floor} part={drawdown.left / stage.maxLoss.limit}>{share(stage.maxLoss.limit)}</LockedRule>}
+          {daily && !locked && (
             <RuleRow name="Daily loss limit" figure={`${money(daily.left)} left`} meter={<LevelBar part={daily.left / daily.limit} label={`${money(daily.left)} left of ${money(daily.limit)}`} />}>
               {mono(daily.limit)} a day{stage.dailyLoss?.onBreak === "pause" ? ", then paused until the next one" : stage.dailyLoss?.onBreak === "warn" ? ", only a warning" : ", or it’s over"}{pause && ". Paused now"}
             </RuleRow>
           )}
-          <RuleRow name="Maximum loss" figure={`${money(drawdown.left)} left`} meter={<LevelBar part={drawdown.left / stage.maxLoss.limit} label={`${money(drawdown.left)} left to the floor`} />}>
+          {!locked && <RuleRow name="Maximum loss" figure={`${money(drawdown.left)} left`} meter={<LevelBar part={drawdown.left / stage.maxLoss.limit} label={`${money(drawdown.left)} left to the floor`} />}>
             Floor at {mono(drawdown.floor)}, {status.payouts > 0 && stage.maxLoss.afterPayout !== null ? "and it stays there" : FLOOR_WORDS[stage.maxLoss.floor]}{stage.maxLoss.open && ". Open profit and loss counts"}
-          </RuleRow>
-          {consistency && (
+          </RuleRow>}
+          {consistency && !locked && (
             <RuleRow name="Best day" figure={consistency.share === null ? "–" : `${consistency.share}%`} meter={<LevelBar part={(consistency.share ?? 0) / 100} mark={consistency.limit / 100} label={`Best day ${consistency.share ?? 0}% of the profit, ${consistency.limit}% at most`} />}>
               <span className="mono">{consistency.limit}%</span> of the profit at most
             </RuleRow>
@@ -260,12 +289,13 @@ function Rules({ account: { attempt, stage, currency, rules, newer } }: { accoun
               {status.daysTraded >= stage.tradingDays ? "Enough" : `${days(stage.tradingDays - status.daysTraded)} to go`}
             </RuleRow>
           )}
-          {winningDays && (
+          {winningDays && !locked && (
             <RuleRow name="Winning days" figure={`${winningDays.done} of ${winningDays.count}`} meter={<LevelBar part={winningDays.done / winningDays.count} label={`${winningDays.done} of ${winningDays.count} winning days`} />}>
               {winningDays.profit > 1 ? <>A day counts from {mono(winningDays.profit)}</> : "Any profit counts"}
             </RuleRow>
           )}
         </ul>
+        {locked && (target || consistency || winningDays) && <div className="border-t border-line px-5"><LockedLine title="Target and results" /></div>}
         {plain.length > 0 && <ul aria-label="Other rules" className="flex flex-col gap-2 border-t border-line px-5 py-4 text-sm">{plain.map((line, i) => <li key={i} className="flex gap-2"><CircleCheck aria-hidden strokeWidth={1.8} className="mt-px size-4.5 shrink-0 text-ink-3" /><span>{line}</span></li>)}</ul>}
         {warned.length > 0 && (
           <ul aria-label="Warnings" className="flex flex-col border-t border-line bg-warn-soft px-5 py-2 text-sm">

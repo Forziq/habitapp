@@ -4,6 +4,7 @@ import { CalendarOff, ExternalLink, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
+import { useCalm } from "@/components/Calm";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { IconButton } from "@/components/IconButton";
@@ -101,28 +102,32 @@ function NextLine({ next, today }: { next: NewsEvent | undefined; today: string 
 
 /** What an account with a firm's rules can still lose today, as a bar down to its limit. */
 function RoomRow({ account }: { account: PropAccount | PracticeAccount }) {
-  const { id, name, currency } = account;
+  const { id, name, currency, stops } = account;
+  const { locked } = useCalm();
   const practice = "practice" in account;
   const status = practice ? account.attempt.stage.status : account.status;
   const { left, rule } = practice ? account.room : roomToday(account.status);
   /** Passed, failed or stopped: there's nothing left to lose, so there's no figure. */
   const resting = practice && account.attempt.state !== "running" && account.attempt.state !== "paused";
   const whole = rule === "daily_loss" ? status.daily!.limit : practice ? account.stage.maxLoss.limit : account.rules.drawdownMinor;
+  // Until the wrap-up in full losses, and without how far the target is or that it was made.
+  const losses = stops && stops.today;
+  const made = locked && (practice ? account.attempt.state === "passed" : account.status.reached && !account.status.broken);
   return (
     <li className="border-t border-line first:border-t-0">
       <Link href={`/track/trading/account/${id}`} className="flex flex-col gap-2 px-(--row-x) py-3 -outline-offset-2 hover:bg-row">
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block font-medium wrap-anywhere">{name}</span>
-            <span className="text-small block text-ink-2">{status.target ? <><span className="mono">{Math.floor(status.target.part * 100)}%</span> of the target</> : practice ? account.attempt.stage.name : STAGE_LABELS[account.stage]}</span>
+            <span className="text-small block text-ink-2">{status.target && !locked ? <><span className="mono">{Math.floor(status.target.part * 100)}%</span> of the target</> : practice ? account.attempt.stage.name : STAGE_LABELS[account.stage]}</span>
             <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
-              {practice ? <><Badge tone="dashed">Practice</Badge>{account.attempt.state !== "running" && <AttemptBadge state={account.attempt.state} />}</> : <StateBadge status={account.status} />}
+              {practice ? <><Badge tone="dashed">Practice</Badge>{!made && account.attempt.state !== "running" && <AttemptBadge state={account.attempt.state} />}</> : !made && <StateBadge status={account.status} />}
             </span>
           </span>
           {!resting && (
             <span className="shrink-0 text-right">
-              <span className={`mono block font-medium ${left === 0 && !practice ? "text-danger" : ""}`}>{shortMoney(left, currency)}</span>
-              <span className="text-small block text-ink-2">to the {rule === "drawdown" ? "floor" : "daily limit"}</span>
+              <span className={`mono block font-medium ${left === 0 && !practice ? "text-danger" : ""}`}>{!locked ? shortMoney(left, currency) : left === 0 ? "None" : (losses ?? `${Math.round((left / whole) * 100)}%`)}</span>
+              <span className="text-small block text-ink-2">{!locked || left === 0 ? `to the ${rule === "drawdown" ? "floor" : "daily limit"}` : losses === null ? "of the limit left" : `full ${losses === 1 ? "loss" : "losses"} left`}</span>
             </span>
           )}
         </span>

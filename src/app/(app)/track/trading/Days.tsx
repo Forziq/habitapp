@@ -19,6 +19,7 @@ import { dayRules, dayRulesWords, type DayRules } from "@/lib/trading-calm";
 import type { WeekStart } from "@/lib/day";
 import type { DayView } from "@/server/services/trading-days";
 import { dayTitle, PlanListRow, TradeListRow } from "./rows";
+import { useWithheld } from "./Coach";
 import { netOf, Pnl, sessionLine } from "./shared";
 import { WrapUpRows } from "./WrapUp";
 
@@ -130,6 +131,7 @@ function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date:
   const wrapUp = day?.wrapUp;
   const href = dayPath(side, date);
   const review = day?.review;
+  const withheld = useWithheld(review?.coach);
   const closed = side === "solana" ? null : marketClosed(date);
   return (
     <section aria-label={dayTitle(date, today)} className="min-w-0 border-t border-line py-2 desk:border-l desk:border-t-0">
@@ -150,7 +152,7 @@ function PickedDay({ side, date, day, today, whole }: { side: TradingSide; date:
           />
         )}
         {!isToday && wrapUp?.comment && !wrapUp.noTradesReason && <ListRow href={href} leading={<Mark Icon={NotebookPen} />} title={<span className="line-clamp-2">{wrapUp.comment}</span>} subtitle="Wrap-up" />}
-        {review?.coach && !review.reviewQueued && <ListRow href={`${href}#review`} leading={<Mark Icon={Sparkles} />} title={review.coach.headline ?? "Reviewed"} subtitle={`${review.coach.model ? "OpenRouter" : "Claude"}’s review of the day`} />}
+        {review?.coach && !review.reviewQueued && <ListRow href={`${href}#review`} leading={<Mark Icon={Sparkles} />} title={(!withheld && review.coach.headline) || "Reviewed"} subtitle={`${review.coach.model ? "OpenRouter" : "Claude"}’s review of the day`} />}
       </ul>
       {isToday && <WrapUpRows day={whole} />}
     </section>

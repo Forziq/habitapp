@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MoneyToggle, useCalm } from "@/components/Calm";
+import { AfterWrapUp, MoneyToggle, useCalm } from "@/components/Calm";
 import { shortDate } from "@/lib/dates";
 import { nextMarketDay, type MarketClosed } from "@/lib/market-days";
 import { shortR, tradeName } from "@/lib/trading";
@@ -26,8 +26,10 @@ function ClosedDay({ closed, opens }: { closed: MarketClosed; opens: string | nu
 }
 
 function Result({ trades, session, isToday, none, children }: Omit<Props, "closed">) {
-  const { hidden } = useCalm();
-  const { sums, r } = netOf(trades);
+  const { hidden, locked } = useCalm();
+  const net = netOf(trades);
+  const { sums } = net;
+  const r = locked ? null : net.r;
   const rules = dayRules(trades, session.maxTrades);
   const { kept, broken } = rules ?? { kept: 0, broken: 0 };
   const marked = kept + broken;
@@ -47,7 +49,7 @@ function Result({ trades, session, isToday, none, children }: Omit<Props, "close
         </span>
         <OverBadge {...session} />
       </p>
-      {sums.length > 0 && <MoneyToggle className="-mb-3 -ml-3.5" />}
+      {sums.length > 0 && (locked ? <AfterWrapUp className="-mb-3" /> : <MoneyToggle className="-mb-3 -ml-3.5" />)}
     </div>
   );
 }

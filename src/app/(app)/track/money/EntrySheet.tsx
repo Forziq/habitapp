@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
+import { Toggle } from "@/components/Toggle";
 import { addDays } from "@/lib/day";
 import { CURRENCIES, formatMoney, HOME_CURRENCY, MONEY_KIND_LABELS, MONEY_KINDS, type CategoryItem, type Currency, type MoneyKind } from "@/lib/money";
 import { minorToDecimal, parseMoney } from "@/lib/trading";
@@ -72,6 +73,10 @@ function EntryForm({ entry, today, lists, usualList, categories, saving, setSavi
   const [picking, setPicking] = useState(entry !== undefined && entry.date !== today && entry.date !== yesterday);
   const [note, setNote] = useState(entry?.note ?? "");
   const [category, setCategory] = useState<string | null>(entry?.category ?? null);
+  /** What he said here. undefined: he hasn't, so it stays as it is, or goes by the list. */
+  const [profit, setProfit] = useState<boolean>();
+  const byList = lists.find((list) => list.id === listId)?.countsAsProfit ?? false;
+  const counts = profit ?? (entry && (entry.profitBy !== null || entry.listId === listId) ? entry.profit : byList);
   const [currency, setCurrency] = useState<Currency>(entry?.currency ?? HOME_CURRENCY);
   const [error, setError] = useState<string>();
 
@@ -79,7 +84,7 @@ function EntryForm({ entry, today, lists, usualList, categories, saving, setSavi
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    const input = { kind, amount, currency, listId, date, note };
+    const input = { kind, amount, currency, listId, date, note, profit };
     // Left open on a new entry, it takes what the same note had last time.
     const result = entry ? await updateEntry(entry.id, { ...input, category }) : await createEntry({ ...input, category: category ?? undefined });
     setSaving(false);
@@ -125,6 +130,13 @@ function EntryForm({ entry, today, lists, usualList, categories, saving, setSavi
       </div>
       <Field id="entry-note" label="Note (optional)" maxLength={200} autoComplete="off" placeholder={kind === "income" ? "Wages" : "Groceries"} value={note} onChange={(event) => setNote(event.target.value)} />
       {kind === "expense" && <CategoryPicker choices={categories} value={category} onChange={setCategory} />}
+      <div className="flex min-h-11 items-center gap-3">
+        <span aria-hidden className="flex-1">
+          <span className="block font-medium">Counts as profit</span>
+          <span className="text-small block text-ink-2">{profit === undefined && entry?.profitBy === "claude" ? "Added by Claude" : "From reselling and trading"}</span>
+        </span>
+        <Toggle id="entry-profit" label="Counts as profit" checked={counts} onChange={setProfit} />
+      </div>
       <details open={currency !== HOME_CURRENCY || undefined} className="group">
         <summary className="-mx-2 flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-lg px-2 text-sm font-medium text-accent [&::-webkit-details-marker]:hidden">
           Another currency

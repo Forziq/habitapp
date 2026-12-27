@@ -51,8 +51,8 @@ describe("lists", () => {
   it("start with Personal, and take new ones, in order", () => {
     const trading = money.createMoneyList({ name: " Trading ", colour: "violet" }).id;
     expect(money.moneyListItems()).toEqual([
-      { id: PERSONAL, name: "Personal", colour: "cobalt", archived: false },
-      { id: trading, name: "Trading", colour: "violet", archived: false },
+      { id: PERSONAL, name: "Personal", colour: "cobalt", archived: false, countsAsProfit: false },
+      { id: trading, name: "Trading", colour: "violet", archived: false, countsAsProfit: false },
     ]);
     money.reorderMoneyLists([trading, PERSONAL]);
     money.updateMoneyList(trading, { name: "Practice", colour: "berry" });
@@ -234,11 +234,11 @@ describe("categories", () => {
     const { categories } = await call("add_money_categories", { categories: [craft, { name: "Pets", help: "Food and the vet.", icon: "pet" }] });
     expect(categories.map((one: { key: string }) => one.key)).toEqual(["craft_hobby", "pets"]);
     await call("categorise_money", { entries: [{ id: wool, category: "craft_hobby" }, { id: vet, category: "Pets" }] });
-    expect((await call("list_money", { category: "other" })).entries).toEqual([{ id: stamps, line: "16 Dec: €10.00 Stamps (Personal, other)" }]);
+    expect((await call("list_money", { category: "other" })).entries).toEqual([{ id: stamps, line: "16 Dec: €10.00 Stamps (Personal, other)", profit: false, profitSaidBy: null }]);
     // The same shop goes to the new one from now on.
     expect(add("4", { note: "vet" }).category).toBe("pets");
     expect((await call("update_money_category", { key: "pets", name: "Cat" })).category).toMatchObject({ key: "pets", name: "Cat" });
-    expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toEqual(["Added the categories Craft & hobby, Pets", "Categorised 2 expenses", "Changed the category Cat"]);
+    expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toEqual(["Added the categories Craft & hobby, Pets", "Sorted 2 money entries", "Changed the category Cat"]);
     expect((await rest("POST", "/money/categories", { token: newToken("read"), body: { categories: [{ name: "Gifts", help: "x" }] } })).status).toBe(403);
     expect((await rest("PATCH", "/money/categories/pets", { token: newToken("write"), body: { icon: "heart" } })).body.category.icon).toBe("heart");
   });
@@ -424,7 +424,7 @@ describe("the API and Claude", () => {
     add("23.40", { note: "Groceries" });
     const last = add("320", { kind: "income", note: "Wages" });
     add("5", { date: "2026-11-02" });
-    expect((await rest("GET", "/money/entries?limit=1", { token })).body).toEqual({ from: "2026-12-01", to: TODAY, entries: [{ id: last.id, line: "16 Dec: +€320.00 Wages (Personal)" }], more: true });
+    expect((await rest("GET", "/money/entries?limit=1", { token })).body).toEqual({ from: "2026-12-01", to: TODAY, entries: [{ id: last.id, line: "16 Dec: +€320.00 Wages (Personal)", profit: false, profitSaidBy: null }], more: true });
     expect((await rest("GET", "/money/entries?search=GROC", { token })).body).toMatchObject({ entries: [{ line: "16 Dec: €23.40 Groceries (Personal)" }], more: false });
     expect((await rest("GET", "/money/entries?from=2026-11-01&to=2026-11-30", { token })).body.entries).toHaveLength(1);
   });
@@ -442,7 +442,8 @@ describe("the API and Claude", () => {
       totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }],
       categories: [{ category: null, spent: "€23.40" }],
       categoryChoices: expect.arrayContaining([{ key: "other", name: "Other", help: expect.any(String) }]),
-      lists: [{ name: "Personal", totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }] }],
+      profit: [],
+      lists: [{ name: "Personal", countsAsProfit: false, totals: [{ currency: "EUR", spent: "€23.40", cameIn: "€100.00", net: "€76.60" }] }],
       renewals: [{ name: "Netflix", amount: "€12.99", date: "2026-12-31", cadence: "monthly", list: "Personal" }],
     });
     const exported = JSON.parse(await call("export_money_list", { list: "Personal", from: "2026-12-01", to: TODAY, format: "pdf" }));

@@ -7,7 +7,7 @@ import { Section } from "@/components/Section";
 import { monthName } from "@/lib/dates";
 import { reviewHref } from "@/lib/reviews";
 import { wrappedHref } from "@/lib/wrapped";
-import type { HabitsPart, MonthReview, SavedReview, WeekReview } from "@/server/services/reviews";
+import type { HabitsPart, MonthReview, SavedReview, Viewed, WeekReview } from "@/server/services/reviews";
 import { MakeLesson } from "../../brain/NoteSheet";
 import { RecordLinks } from "../../brain/RecordLinks";
 import { PatternRows } from "./charts";
@@ -15,7 +15,7 @@ import { weekName } from "./names";
 import { changeInWords, monthSections, weekSections, type ReviewSection } from "./sections";
 
 /** A week on one page. */
-export function WeekPage({ review }: { review: WeekReview }) {
+export function WeekPage({ review }: { review: Viewed<WeekReview> }) {
   const { from, to, today, habits, saved, tasks } = review;
   return (
     <ReviewLayout
@@ -30,7 +30,7 @@ export function WeekPage({ review }: { review: WeekReview }) {
 }
 
 /** A month on one page. */
-export function MonthPage({ review }: { review: MonthReview }) {
+export function MonthPage({ review }: { review: Viewed<MonthReview> }) {
   const { month, today, habits, saved, highlights, patterns } = review;
   const sections = monthSections(review);
   return (

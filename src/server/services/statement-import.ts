@@ -29,6 +29,7 @@ export type StatementLine = {
   note: string;
   list: string | null;
   category: string | null;
+  profit: boolean | null;
   /** Why it isn't picked. recorded: it's in Money already. */
   leftOut: LeftOut | "recorded" | null;
 };
@@ -125,10 +126,10 @@ export function importStatement(input: StatementInput, { byColumn = false } = {}
       return category;
     };
     // Oldest first, so the newest payment also has the newest entry.
-    const ids = picked.toReversed().map(({ row, date, kind, amountMinor, currency, note, list, category }) => {
+    const ids = picked.toReversed().map(({ row, date, kind, amountMinor, currency, note, list, category, profit }) => {
       const money = CURRENCIES.find((one) => one === currency);
       if (!money || amountMinor === 0) throw invalid(`Row ${row} can’t be an entry.`);
-      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: money, date, note, category: kind === "income" ? null : categoryFor(note, category), updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
+      return tx.insert(moneyEntries).values({ listId: byColumn && list ? moneyListNamed(list).id : listId, kind, amountMinor, currency: money, date, note, category: kind === "income" ? null : categoryFor(note, category), ...(byColumn && profit !== null && { profit, profitBy: "claude" as const }), updatedAt: new Date() }).returning({ id: moneyEntries.id }).get().id;
     });
     return { ids };
   });

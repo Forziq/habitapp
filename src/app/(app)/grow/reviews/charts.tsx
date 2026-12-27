@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Badge } from "@/components/Badge";
+import { AfterWrapUp } from "@/components/Calm";
 import { Bars } from "@/components/Bars";
 import { buttonClass } from "@/components/Button";
 import { LineChart } from "@/components/LineChart";
@@ -175,27 +176,32 @@ export function HabitLists({ habits: { habits, best, slipping, quit } }: { habit
 
 export const netOf = ({ stats, currency }: TradingPart) => (currency === SOL_CURRENCY ? `${solFigure(stats.overall.net)} SOL` : formatPnl(stats.overall.net, currency));
 
+/** Futures and forex results wait for the wrap-up; Solana's never do. */
+export const isWithheld = ({ side }: TradingPart, locked: boolean) => locked && side === "futures_forex";
+
 /** Reviews have no side of their own, so the lines that take a side's tint are drawn in ink. */
 const PLAIN = { "--side": "var(--ink-3)", "--side-2": "var(--ink-3)" } as CSSProperties;
 
 /** Each side apart: its net trade by trade, what was won, and the rules broken by the mood before. */
-export function TradingCharts({ parts }: { parts: TradingPart[] }) {
+export function TradingCharts({ parts, locked }: { parts: TradingPart[]; locked: boolean }) {
   return (
     <div style={PLAIN} className="flex flex-col gap-6">
       {parts.map((part) => {
         const { overall, curve, brokenRules, byRules, moodRules } = part.stats;
         const broken = byRules.find((group) => group.key === "broken")?.trades ?? 0;
         const marked = moodRules.reduce((sum, one) => sum + one.marked, 0);
+        const withheld = isWithheld(part, locked);
         const others = part.currencies.filter((one) => one !== part.currency);
         return (
           <div key={part.side} className="flex flex-col gap-3">
             <PartName aside={part.kind === "live" ? undefined : <Badge tone="dashed">{KIND_LABELS[part.kind]}</Badge>}>{part.name}</PartName>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               {/* With one side, the finding above has it already. */}
-              {parts.length > 1 && <span className={`figure-md whitespace-nowrap ${overall.net > 0 ? "text-up-text" : overall.net < 0 ? "text-down" : ""}`}>{netOf(part)}</span>}
-              <span className="text-small text-ink-2">{parts.length > 1 && `${counted(overall.trades, "trade")} · `}{overall.wins} won, {overall.losses} lost</span>
+              {withheld && <AfterWrapUp />}
+              {!withheld && parts.length > 1 && <span className={`figure-md whitespace-nowrap ${overall.net > 0 ? "text-up-text" : overall.net < 0 ? "text-down" : ""}`}>{netOf(part)}</span>}
+              <span className="text-small text-ink-2">{withheld ? counted(overall.trades, "trade") : <>{parts.length > 1 && `${counted(overall.trades, "trade")} · `}{overall.wins} won, {overall.losses} lost</>}</span>
             </div>
-            {part.currency === SOL_CURRENCY ? <NetThread curve={curve} open={0} /> : <NetSteps curve={curve} currency={part.currency} />}
+            {withheld ? null : part.currency === SOL_CURRENCY ? <NetThread curve={curve} open={0} /> : <NetSteps curve={curve} currency={part.currency} />}
             {broken > 0 && <p className="text-small text-ink-2">{counted(broken, "trade")} broke a rule, most often “{brokenRules[0].name}”</p>}
             {marked > 0 && (
               <div>

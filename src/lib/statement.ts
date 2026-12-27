@@ -20,6 +20,8 @@ export type StatementRow = {
   list: string | null;
   /** The same for what an expense was for. */
   category: string | null;
+  /** From a Profit column. null: it says nothing. */
+  profit: boolean | null;
   leftOut: LeftOut | null;
 };
 export type StatementProblem = { row: number; error: string };
@@ -41,6 +43,7 @@ const COLUMNS = {
   product: ["product"],
   list: ["list"],
   category: ["category"],
+  profit: ["profit", "counts as profit"],
 } as const;
 type Column = keyof typeof COLUMNS;
 
@@ -55,6 +58,9 @@ function findColumns(headers: string[]): Partial<Record<Column, string>> {
     }),
   );
 }
+
+/** "yes", "true" or "1", and their opposites. Anything else says nothing, such as an amount a bank calls profit. */
+const yesOrNo = (text: string): boolean | null => (/^(yes|true|1)$/i.test(text.trim()) ? true : /^(no|false|0)$/i.test(text.trim()) ? false : null);
 
 /** Day first, as banks here write it, unless a date in the file can only be month first. */
 function dateOrder(dates: string[]): DateOrder {
@@ -112,7 +118,7 @@ export function readStatement(text: string, dayEndHour: number): Statement {
     else if (minor === 0) leftOut = "zero";
     else if (UNFINISHED.test(get("state").toLowerCase())) leftOut = "unfinished";
     else if (isOwn(type, get("product").toLowerCase(), note)) leftOut = "own";
-    rows.push({ row, date, kind: minor > 0 ? "income" : "expense", amountMinor: Math.abs(minor), currency, note, list: get("list") || null, category: get("category") || null, leftOut });
+    rows.push({ row, date, kind: minor > 0 ? "income" : "expense", amountMinor: Math.abs(minor), currency, note, list: get("list") || null, category: get("category") || null, profit: yesOrNo(get("profit")), leftOut });
   });
   return { rows, problems };
 }

@@ -4,10 +4,12 @@ import { CalendarOff, Check, CircleAlert, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
-import { useCalm } from "@/components/Calm";
+import { CalmSide, useCalm } from "@/components/Calm";
 import { Sheet } from "@/components/Sheet";
 import { journalPath, KIND_LABELS, MOOD_LABELS, PLAN_STATUS_LABELS, SOL_CURRENCY, formatPnl, tradeName } from "@/lib/trading";
+import { lossesLeft } from "@/lib/prop-engine";
 import { RULE_LABELS, shortMoney } from "@/lib/prop-firm";
+import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { instantParts, shortDate } from "@/lib/dates";
 import { nextMarketDay } from "@/lib/market-days";
 import type { PracticeAccount } from "@/server/services/practice";
@@ -53,7 +55,7 @@ export function TradingStrip({ trading, main, prop, open, onPlan, onOpenPlan }: 
           {planDone ? "Edit" : "Plan"}
         </button>
       </div>}
-      {solana && <SolanaLine solana={solana} />}
+      {solana && <CalmSide side="solana"><SolanaLine solana={solana} /></CalmSide>}
       {prop.length > 0 && (
         <ul aria-label="Prop firm accounts" className="flex flex-col gap-2">
           {prop.map((account) => ("practice" in account ? <PracticeLine key={account.id} account={account} /> : <PropLine key={account.id} account={account} />))}
@@ -94,20 +96,30 @@ function SolanaLine({ solana: { trades, netMinor } }: { solana: NonNullable<Trad
   );
 }
 
+/** What an account can still lose until the wrap-up: full losses, or the part of the limit when the risk of a trade isn't known. */
+function LossesLeft({ losses, part, stop }: { losses: number | null; part: number; stop?: boolean }) {
+  return <span className={`mono text-lg font-medium ${stop ? "text-danger" : ""}`}>{losses ?? `${Math.round(part * 100)}%`}</span>;
+}
+
+const leftWords = (losses: number | null) => (losses === null ? "of the limit left" : `full ${losses === 1 ? "loss" : "losses"} left`);
+
 /** The distance to today's loss limit. The drawdown floor is named too when it's closer, or when there's no daily limit. */
-function PropLine({ account: { id, name, currency, status } }: { account: PropAccount }) {
+function PropLine({ account: { id, name, currency, status, stops, rules } }: { account: PropAccount }) {
+  const { locked } = useCalm();
   const { daily, drawdown, broken } = status;
   const floor = shortMoney(drawdown.left, currency);
   const words = broken?.rule === "drawdown" ? `${RULE_LABELS.drawdown} reached` : !daily ? "to the drawdown floor" : daily.left === 0 ? "daily loss limit reached" : `to the daily loss limit${drawdown.left < daily.left ? `, but ${floor} to the floor` : ""}`;
   const stop = broken?.rule === "drawdown" || daily?.left === 0;
+  const losses = stops && (daily ? lossesLeft(daily.left, stops.risk) : stops.floor);
+  const lockedWords = stop ? words : `${leftWords(losses)} ${daily ? "today" : "to the floor"}${daily && stops && losses !== null && stops.floor < losses ? `, but ${stops.floor} to the floor` : ""}`;
   return (
     <li>
       <Link href={`/track/trading/account/${id}`} className={`row pressable flex min-h-14 items-center gap-3 rounded-[14px] px-3.5 py-2 ${stop ? "bg-danger-soft!" : ""}`}>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-medium">{name}</span>
-          <span className="text-small block text-ink-2">{words}</span>
+          <span className="text-small block text-ink-2">{locked ? lockedWords : words}</span>
         </span>
-        <span className={`mono text-lg font-medium ${stop ? "text-danger" : ""}`}>{daily ? shortMoney(daily.left, currency) : floor}</span>
+        {locked ? <LossesLeft losses={stop ? 0 : losses} part={daily ? daily.left / daily.limit : drawdown.left / rules.drawdownMinor} stop={stop} /> : <span className={`mono text-lg font-medium ${stop ? "text-danger" : ""}`}>{daily ? shortMoney(daily.left, currency) : floor}</span>}
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
       </Link>
     </li>
@@ -115,9 +127,10 @@ function PropLine({ account: { id, name, currency, status } }: { account: PropAc
 }
 
 /** What the practice account can still lose today, or why it's resting. */
-function PracticeLine({ account: { id, name, currency, room, attempt, next, pausedUntil } }: { account: PracticeAccount }) {
+function PracticeLine({ account: { id, name, currency, room, attempt, next, pausedUntil, stops, stage } }: { account: PracticeAccount }) {
+  const { locked } = useCalm();
   const paused = attempt.state === "paused" && pausedUntil !== null;
-  const words = paused ? <>paused until <span className="mono">{instantParts(pausedUntil).time}</span></> : next ? `passed, start ${next.name.toLowerCase()}` : `to the ${room.rule === "drawdown" ? "floor" : "daily loss limit"}`;
+  const words = paused ? <>paused until <span className="mono">{instantParts(pausedUntil).time}</span></> : locked && attempt.state === "passed" ? AFTER_WRAP_UP.toLowerCase() : locked ? `${leftWords(stops && stops.today)} today` : next ? `passed, start ${next.name.toLowerCase()}` : `to the ${room.rule === "drawdown" ? "floor" : "daily loss limit"}`;
   return (
     <li>
       <Link href={`/track/trading/account/${id}`} className={`row pressable flex min-h-14 items-center gap-3 rounded-[14px] border-dashed! border-ink-3! px-3.5 py-2 ${paused ? "bg-warn-soft!" : ""}`}>
@@ -125,7 +138,7 @@ function PracticeLine({ account: { id, name, currency, room, attempt, next, paus
           <span className="block truncate text-[0.9375rem] font-medium">{name}</span>
           <span className="text-small block text-ink-2">Practice · {words}</span>
         </span>
-        {attempt.state !== "passed" && <span className="mono text-lg font-medium">{shortMoney(room.left, currency)}</span>}
+        {attempt.state !== "passed" && (locked ? !paused && <LossesLeft losses={stops && stops.today} part={room.left / (room.rule === "drawdown" ? stage.maxLoss.limit : (attempt.stage.status.daily?.limit ?? room.left))} /> : <span className="mono text-lg font-medium">{shortMoney(room.left, currency)}</span>)}
         <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0 text-ink-3" />
       </Link>
     </li>

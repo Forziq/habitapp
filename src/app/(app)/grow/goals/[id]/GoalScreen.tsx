@@ -6,6 +6,7 @@ import { startTransition, useOptimistic, useRef, useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Bars } from "@/components/Bars";
 import { Button } from "@/components/Button";
+import { AfterWrapUp } from "@/components/Calm";
 import { Card } from "@/components/Card";
 import { IconButton } from "@/components/IconButton";
 import { LineChart } from "@/components/LineChart";
@@ -21,14 +22,14 @@ import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { dayMonth, relativeDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/day";
-import { currentPeriod, goalAmount, goalCurrency, goalFigure, goalShort, goalStanding, goalTime, isMonthPeriod, periodName, periodRange, type GoalBar, type GoalStep } from "@/lib/goals";
+import { currentPeriod, goalAmount, goalCurrency, goalFigure, goalHref, goalShort, goalStanding, goalTime, isMonthPeriod, periodName, periodRange, type GoalBar, type GoalStep } from "@/lib/goals";
 import { currencySymbol } from "@/lib/money";
 import { minorPerUnit, SOL_CURRENCY } from "@/lib/trading";
 import { deleteGoal, putGoalFirst, restoreGoal } from "@/server/actions/goals";
 import { completeTask, reopenTask } from "@/server/actions/tasks";
 import type { GoalChoices, GoalDetail } from "@/server/services/goals";
 import { GoalSheet, type GoalDraft } from "../../GoalSheet";
-import { goalHref, GoalRow } from "../../parts";
+import { GoalRow, useGoalLocked } from "../../parts";
 
 type Props = { today: string; goal: GoalDetail; canGoFirst: boolean; yearGoals: { id: number; name: string; period: string }[]; choices: GoalChoices };
 
@@ -45,10 +46,11 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
   const halo = useRef<HTMLSpanElement>(null);
   const { id, name, period, source, progress, filledBy, feeds, steps, nextTask, yearGoal, monthGoals } = goal;
   const [ticked, setTicked] = useOptimistic(false);
-  const own: GoalDraft = { period, name, source, target: progress.target, yearGoalId: goal.yearGoalId };
+  const own: GoalDraft = { period, name, source, target: progress.target, yearGoalId: goal.yearGoalId, repeats: goal.repeats };
   const again = currentPeriod(period, today);
   const over = periodRange(period).to < today;
   const time = goalTime(progress, period, today);
+  const locked = useGoalLocked(goal);
 
   function report(result: { ok: true } | { ok: false; error: string }) {
     if (!result.ok) toast(result.error, { tone: "error" });
@@ -82,7 +84,7 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
       <PageHeader
         title={name}
         back={{ href: "/grow", label: "Goals" }}
-        subtitle={[periodName(period, today), yearGoal && `part of ${yearGoal.name}`].filter(Boolean).join(" · ")}
+        subtitle={[periodName(period, today), goal.repeats && (isMonthPeriod(period) ? "every month" : "every year"), yearGoal && `part of ${yearGoal.name}`].filter(Boolean).join(" · ")}
         actions={
           <>
             <IconButton label="Edit the goal" onClick={() => setDraft({ id, ...own })} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
@@ -100,7 +102,7 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
         {/* Phone: the next step comes right after the progress, the log last. */}
         <div className="contents desk:flex desk:min-w-0 desk:flex-col desk:gap-6">
           <Card as="section" hero aria-label="Progress" className="flex flex-col gap-6 p-5 desk:p-8">
-            <div className="flex items-center gap-5 desk:gap-8">
+            {locked ? <AfterWrapUp className="text-base! self-start" /> : <div className="flex items-center gap-5 desk:gap-8">
               <span className="relative shrink-0">
                 <span ref={halo} aria-hidden className="halo pointer-events-none absolute inset-0 rounded-full border-2 border-accent" />
                 <Ring node part={progress.part} label={`${name}, ${inWords}`} className="size-32 desk:size-36">
@@ -112,8 +114,8 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
                 {!short.includes("/") && progress.state !== "missed" && <p className="text-sm text-ink-2"><span className="mono">{goalFigure(progress.value, source)}</span> of <span className="mono">{goalAmount(progress.target, source)}</span></p>}
                 {time && <p className="text-sm text-ink-2">{time}</p>}
               </div>
-            </div>
-            <Chart goal={goal} today={today} />
+            </div>}
+            {!locked && <Chart goal={goal} today={today} />}
             {filledBy === null ? (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-ink-2">What filled this goal was deleted, so it stands still.</p>
@@ -122,9 +124,9 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
             ) : (
               <p className="self-start rounded-tag bg-track px-2 py-1 text-xs font-medium text-ink-2 wrap-anywhere">Fills itself from {filledBy}</p>
             )}
-            {over && <Button onClick={() => setDraft({ ...own, period: again, yearGoalId: null })}>Set it again for {periodName(again, today)}</Button>}
+            {over && (goal.followedBy ? <Button variant="quiet" href={goalHref(goal.followedBy.id)}>Open {periodName(goal.followedBy.period, today)}’s</Button> : <Button onClick={() => setDraft({ ...own, period: again, yearGoalId: null })}>Set it again for {periodName(again, today)}</Button>)}
           </Card>
-          {steps.length > 0 && <div className="max-desk:order-last"><Log steps={steps} goal={goal} today={today} all={allSteps} onAll={() => setAllSteps(true)} /></div>}
+          {steps.length > 0 && !locked && <div className="max-desk:order-last"><Log steps={steps} goal={goal} today={today} all={allSteps} onAll={() => setAllSteps(true)} /></div>}
         </div>
         <div className="contents desk:flex desk:min-w-0 desk:flex-col desk:gap-6">
           {nextTask && (
@@ -147,7 +149,7 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
               <ListGroup label="By month">{monthGoals.map((one) => <GoalRow key={one.id} goal={one} today={today} named />)}</ListGroup>
             </Section>
           )}
-          {feeds.length > 0 && (
+          {feeds.length > 0 && !locked && (
             <Section label="What fills it">
               <ListGroup label="What fills it">
                 {feeds.map((feed, index) => (

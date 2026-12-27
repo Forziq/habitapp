@@ -161,7 +161,7 @@ export function clockChart({ trades, news, maxTrades, now, width, height, withRe
     const top = shape === "bar" ? Math.min(zero, down(trade.r!)) : zero - 8;
     const bottom = shape === "bar" ? Math.max(zero, down(trade.r!), top + 3) : zero + 8;
     const name = short ? shortInstrument(trade.name) : trade.name;
-    const text = shape === "open" ? `${name} open` : shape === "diamond" ? `${name} ${trade.amount}` : withResults && !short ? `${name} ${trade.r! > 0 ? "+" : trade.r! < 0 ? "−" : ""}${Math.abs(trade.r!).toFixed(1)}R` : name;
+    const text = shape === "open" ? `${name} open` : shape === "diamond" ? `${name} ${trade.amount}`.trimEnd() : withResults && !short ? `${name} ${trade.r! > 0 ? "+" : trade.r! < 0 ? "−" : ""}${Math.abs(trade.r!).toFixed(1)}R` : name;
     const half = (text.length * LETTER) / 2;
     const middle = clamp(x + size / 2, half + 2, width - half - 2);
     // Past the maximum there is a frame around it.

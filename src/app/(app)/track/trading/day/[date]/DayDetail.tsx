@@ -109,7 +109,7 @@ export function DayDetail({ today, now, mode, day, lists, news, newsFilter }: Pr
             </Section>
           )}
         </div>
-        <div className="min-w-0 max-desk:order-3"><WrapUpCard day={day} isToday={isToday} /></div>
+        <div id="wrap-up" className="min-w-0 scroll-mt-20 max-desk:order-3"><WrapUpCard day={day} isToday={isToday} /></div>
       </div>
 
       <SessionSheet open={editing} onClose={() => setEditing(false)} session={session} />

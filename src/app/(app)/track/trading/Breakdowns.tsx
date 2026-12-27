@@ -26,8 +26,8 @@ export function Breakdowns({ data, period }: { data: StatsResult; /** "December"
   const { stats, solana, currency } = data;
   const [phoneTab, setPhoneTab] = useState(0);
   const [deskTab, setDeskTab] = useState(0);
-  const { calm } = useCalm();
-  if (currency === null || stats.overall.trades === 0) return null;
+  const { calm, locked } = useCalm();
+  if (locked || currency === null || stats.overall.trades === 0) return null;
   const shape = solana ? "stems" : "bars";
 
   const setup: Chart = { name: "Setup", groups: isUnmarked(stats.bySetup) ? null : plainGroups(stats.bySetup), none: { Icon: Tag, text: "No setups yet. Add one on a trade’s page." } };

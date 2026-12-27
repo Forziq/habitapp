@@ -3,9 +3,10 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { propAccounts, trades, tradingAccounts, type PropAccountRow } from "@/db/schema";
-import { DRAWDOWN_KINDS, isTradingDay, propDay, propStatus, PROP_STAGES, type PropRules, type PropStage, type PropStatus } from "@/lib/prop-firm";
+import { DRAWDOWN_KINDS, isTradingDay, propDay, propStatus, PROP_STAGES, roomToday, type PropRules, type PropStage, type PropStatus } from "@/lib/prop-firm";
 import { netMinor } from "@/lib/trading";
 import { invalid, notFound, parseInput } from "./errors";
+import { fullStops, type FullStops } from "./risk";
 import { money, name } from "./trading-shared";
 import { calendarDate, id, timeOfDay } from "./validation";
 
@@ -42,6 +43,8 @@ export type PropAccount = AccountName & {
   /** The firm's day now, which can already be tomorrow's. */
   today: string;
   status: PropStatus;
+  /** How many full losses fit before today's limit, and before the floor. Null when the risk of a trade isn't known. */
+  stops: FullStops | null;
   /** Its trades without a result yet: open, or not filled in. The figures leave them out. */
   unfinished: number;
 };
@@ -64,6 +67,7 @@ function toAccount(account: AccountName & Pick<PropAccount, "source">, row: Prop
     .map((trade) => ({ day: propDay(new Date(trade.at), row.dayStartsAt), net: netMinor(trade.pnlMinor, trade.feesMinor) }))
     .filter((trade) => trade.day >= row.startedOn);
   const closed = counted.flatMap(({ day, net }) => (net === null ? [] : [{ day, net }]));
+  const status = propStatus(rulesOf(row), closed, today);
   return {
     ...account,
     firm: row.firm,
@@ -74,7 +78,8 @@ function toAccount(account: AccountName & Pick<PropAccount, "source">, row: Prop
     startedOn: row.startedOn,
     dayStartsAt: row.dayStartsAt,
     today,
-    status: propStatus(rulesOf(row), closed, today),
+    status,
+    stops: fullStops({ currency: account.currency, balance: status.balance, today: roomToday(status).left, floor: status.drawdown.left }),
     unfinished: counted.length - closed.length,
   };
 }
