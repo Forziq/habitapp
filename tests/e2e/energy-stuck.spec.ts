@@ -46,12 +46,18 @@ test("changing the energy re-sorts the Top 3", async ({ page }) => {
   await expect(first).toContainText("Hard one");
   const energy = page.getByRole("group", { name: "Energy right now" });
 
+  // The choice shows at once, so a reload has to wait until it's saved.
+  const saved = () => page.waitForResponse((response) => response.request().method() === "POST");
+  const lowSaved = saved();
   await energy.getByText("Low", { exact: true }).click();
   await expect(first).toContainText("Easy one");
   await expect(first).toContainText("Best now");
+  await lowSaved;
+  const highSaved = saved();
   await energy.getByText("High", { exact: true }).click();
   await expect(first).toContainText("Hard one");
   await expect(energy.getByRole("radio", { name: "High" })).toBeChecked();
+  await highSaved;
   await page.reload();
   await expect(energy.getByRole("radio", { name: "High" })).toBeChecked();
   await expect(first).toContainText("Hard one");
