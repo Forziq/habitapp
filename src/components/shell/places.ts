@@ -22,7 +22,7 @@ export const BRAIN_PLACES: { href: string; label: string; roots: string[]; Icon:
   { href: "/brain/lessons", label: "Lessons", roots: ["/brain/lessons"], Icon: Lightbulb },
   { href: "/brain/ideas", label: "Ideas", roots: ["/brain/ideas"], Icon: Sparkle },
   { href: "/brain/memories", label: "Memories", roots: ["/brain/memories"], Icon: Bookmark },
-  { href: "/brain/media", label: "Media", roots: ["/brain/media", "/brain/books"], Icon: Layers },
+  { href: "/brain/media", label: "Media", roots: ["/brain/media", "/brain/books", "/brain/perfumes"], Icon: Layers },
 ];
 
 /** The places inside Grow. Goals are on its first page. */

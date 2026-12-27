@@ -12,3 +12,107 @@
 .bottle-layer { opacity: 0; transition: opacity 300ms; }
 .vial-glass { fill: light-dark(rgb(255 255 255 / 0.92), rgb(38 44 58 / 0.95)); stroke: light-dark(rgb(20 28 50 / 0.5), rgb(255 255 255 / 0.6)); stroke-width: 0.9; }
 .vial-cap { fill: light-dark(#1b2233, #dfe5ee); }
+.note-tile { background: color-mix(in srgb, var(--note) 38%, transparent); color: light-dark(color-mix(in srgb, var(--note) 40%, #0b1222), color-mix(in srgb, var(--note) 45%, #ffffff)); }
+
+/* The cabinet. A shelf is as wide as its bottles need, so two short ones share a line on desktop. */
+.shelves { display: flex; flex-wrap: wrap; gap: 30px 26px; }
+.shelf { flex: var(--n) 1 min(100%, calc(var(--n) * 118px)); min-width: 0; }
+.shelf-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 20px 0; }
+/* Off screen a bottle isn't drawn, so sixty of them still scroll smoothly. */
+.on-shelf { isolation: isolate; padding-top: 6px; content-visibility: auto; contain-intrinsic-size: auto 110px auto 252px; }
+.on-shelf .bottle { transition: translate var(--sheet) var(--ease-calm); }
+.plank { width: 100%; height: 10px; margin: -9px 0 12px; z-index: -1; background: linear-gradient(180deg, light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.3)), light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.08))); box-shadow: 0 1px 0 light-dark(rgb(40 50 110 / 0.16), rgb(0 0 0 / 0.5)), 0 12px 14px -9px light-dark(rgb(40 50 110 / 0.32), rgb(0 0 0 / 0.8)); }
+.on-shelf:first-child .plank { border-radius: 3px 0 0 3px; }
+.on-shelf:last-child .plank { border-radius: 0 3px 3px 0; }
+@media (min-width: 1024px) { .shelf-row { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } }
+@media (hover: hover) { .on-shelf a:hover .bottle { translate: 0 -6px; } }
+
+/* One perfume's page. Its colours are the --p, --g and accent values ScentLook writes; quiet words are a little stronger, because the ground is. */
+@property --w1 { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+@property --w2 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
+@property --w3 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
+.lifeos:has([data-scent]) {
+  --ink: light-dark(#0b1222, #f3f6fb);
+  --ink-2: light-dark(#26314a, #d3dae6);
+  --ink-3: light-dark(#26314a, #d3dae6);
+  --glass-strong: light-dark(rgb(255 255 255 / 0.52), rgb(8 10 16 / 0.42));
+  --hairline: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.13));
+  --track: light-dark(rgb(20 32 70 / 0.14), rgb(255 255 255 / 0.18));
+  --line: light-dark(rgb(20 32 70 / 0.12), rgb(255 255 255 / 0.13));
+  --row: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
+}
+/* What floats stays on its own solid ground. */
+.lifeos:has([data-scent]) :is(dialog, .solid) { --row: var(--fill); --hairline: var(--line); --glass-strong: transparent; }
+.lifeos:has([data-scent]) .glass-bar { background: color-mix(in oklab, var(--g3) 78%, transparent); }
+.lifeos:has([data-scent]) > nav { --ground: var(--g3); }
+.lifeos:has([data-scent]) .page-spine { opacity: 0; }
+
+/* Between the field (-20) and the page. */
+.scent { position: fixed; inset: 0; z-index: -10; overflow: hidden; pointer-events: none; }
+.scent-wash {
+  position: absolute; inset: 0;
+  transition: --w1 400ms, --w2 400ms, --w3 400ms;
+  background:
+    radial-gradient(85% 75% at 8% 0, color-mix(in oklab, var(--g1) var(--w1), transparent), transparent),
+    radial-gradient(75% 85% at 100% 38%, color-mix(in oklab, var(--g2) var(--w2), transparent), transparent),
+    radial-gradient(110% 75% at 22% 108%, color-mix(in oklab, var(--g3) var(--w3), transparent), transparent),
+    linear-gradient(160deg, color-mix(in oklab, var(--g1) 72%, var(--ground)), color-mix(in oklab, var(--g2) 62%, var(--ground)) 55%, color-mix(in oklab, var(--g3) 72%, var(--ground)));
+}
+.scent-plants { position: absolute; inset: 0; color: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.2)); animation: field-drift 60s ease-in-out infinite alternate; }
+.scent-plants > span { position: absolute; opacity: 0.5; }
+.scent-plants .note-picture { stroke-width: 0.35; }
+.scent-plants .note-picture .f { fill-opacity: 0.16; }
+[data-motion="calm"] .scent-plants { animation: none; }
+[data-asleep] .scent-plants { animation-play-state: paused; }
+
+.scent-hero { display: grid; gap: 22px; }
+.scent-name { font-size: 2.875rem; line-height: 1; font-weight: 600; letter-spacing: -0.04em; text-wrap: balance; overflow-wrap: anywhere; outline: 0; }
+.scent-name[data-long] { font-size: 2.375rem; line-height: 1.05; }
+.scent-stand { display: grid; justify-items: center; gap: 6px; order: -1; }
+.scent-bottle { width: min(56vw, 230px); filter: drop-shadow(0 18px 24px rgb(5 8 20 / 0.22)); }
+.bottle-slosh { animation: slosh 1.9s var(--ease-soft); }
+@keyframes slosh { from { transform: translate(34px, 3px) rotate(-3deg); } 35% { transform: translate(-14px, 0) rotate(2deg); } 65% { transform: translate(7px, 0) rotate(-1deg); } }
+[data-phase="top"] .bottle-layer[data-phase="top"], [data-phase="heart"] .bottle-layer[data-phase="heart"], [data-phase="base"] .bottle-layer[data-phase="base"] { opacity: 0.38; }
+
+.scent-drop { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; rotate: 135deg; box-shadow: 0 0 0 1.5px light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.35)); transition: scale 300ms; }
+.scent-note { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 5px 14px 5px 5px; border-radius: 15px; font-size: 0.9375rem; font-weight: 500; text-align: left; background: var(--row); box-shadow: inset 0 0 0 1px var(--track); }
+.scent-note[data-said="1"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.scent-note[data-said="-1"] { background: none; box-shadow: none; outline: 1.5px dashed var(--ink-2); outline-offset: -1.5px; }
+.scent-note[data-said="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scent-note[data-said="-1"] > span:last-of-type { text-decoration: line-through; }
+
+.skin { position: relative; height: 200px; overflow: hidden; }
+.skin > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.skin-notes { position: absolute; display: flex; gap: 9px; color: #0b1222; transition: opacity 300ms; }
+.skin-notes[data-phase="top"] { left: 22px; top: 44%; }
+.skin-notes[data-phase="heart"] { left: 46%; top: 48%; translate: -50%; }
+.skin-notes[data-phase="base"] { right: 28px; top: 54%; }
+.skin-note { width: 48px; height: 48px; padding: 9px; border-radius: 50%; background: rgb(255 255 255 / 0.8); }
+.skin-now { position: absolute; inset-block: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.skin-slider { appearance: none; display: block; position: relative; width: 100%; height: 44px; margin: -22px 0 -8px; background: none; cursor: grab; }
+.skin-slider::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; border: 4px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--accent); box-shadow: 0 2px 10px rgb(5 8 20 / 0.4); }
+.skin-slider::-moz-range-thumb { width: 24px; height: 24px; border: 4px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--accent); }
+
+.scent-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.scent-rail { position: relative; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--track), var(--ink-2)); }
+.scent-rail > i { position: absolute; top: -6px; width: 16px; height: 16px; margin-left: -8px; border: 3px solid light-dark(#ffffff, #10141d); border-radius: 50%; background: var(--ink); }
+
+@media (max-width: 1023.98px) { .skin-note:nth-child(n + 2) { display: none; } .scent-plants { scale: 0.8; } }
+@media (min-width: 1024px) {
+  .scent-hero { grid-template-columns: minmax(0, 1fr) minmax(200px, 270px) minmax(0, 1.05fr); gap: 36px; align-items: center; min-height: min(600px, calc(100dvh - 190px)); }
+  .scent-stand { order: 0; }
+  .scent-bottle { width: 100%; }
+  .scent-name { font-size: clamp(3.25rem, 5vw, 5rem); line-height: 0.96; }
+  .scent-name[data-long] { font-size: clamp(2.25rem, 3.2vw, 3.25rem); line-height: 1; }
+  .skin { height: 250px; }
+  .skin-note { width: 44px; height: 44px; padding: 7px; }
+  /* Six columns, so two to six cards always fill their rows. */
+  .scent-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px; }
+  .scent-cards > * { grid-column: span 3; }
+  .scent-cards:is([data-count="1"], [data-count="3"], [data-count="5"]) > :last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1280px) {
+  .scent-cards > *, .scent-cards[data-count="3"] > :last-child { grid-column: span 2; }
+  .scent-cards:is([data-count="2"], [data-count="4"]) > *, .scent-cards[data-count="5"] > :nth-child(n + 4) { grid-column: span 3; }
+}
+@media (prefers-reduced-motion: reduce) { .bottle-slosh, .scent-plants { animation: none !important; } }

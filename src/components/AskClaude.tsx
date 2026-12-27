@@ -42,8 +42,8 @@ export function AskClaude({ label, queued: saved, closed, job, onAsk, onCancel }
   if (!queued) {
     return (
       <div className="flex flex-col gap-2">
-        <Button variant="quiet" onClick={run} disabled={busy} className="w-full">
-          <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5" />
+        <Button variant="quiet" onClick={run} disabled={busy} className="w-full px-3! whitespace-normal!">
+          <Sparkles aria-hidden strokeWidth={1.8} className="size-4.5 shrink-0" />
           {label}
         </Button>
         {closed && <p className="text-small px-1 text-ink-2 wrap-anywhere">Claude closed it: {closed}</p>}

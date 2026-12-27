@@ -2,7 +2,7 @@
 
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 type Props = {
   title: string;
@@ -30,42 +30,10 @@ const BACK = "-ml-2 inline-flex h-11 items-center gap-0.5 rounded-field pl-1 pr-
  */
 export function PageHeader({ title, phoneTitle = title, eyebrow, back, backOnPhoneOnly, subtitle, beside, actions, desktopActions = actions }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const [compact, setCompact] = useState(false);
-
-  useEffect(() => {
-    const node = heading.current;
-    if (!node) return;
-    const line = Math.round(node.closest("header")!.getBoundingClientRect().top + window.scrollY + 44);
-    const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting && entry.boundingClientRect.top < line), {
-      rootMargin: `${-line}px 0px 0px 0px`,
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <header>
-      {/* Phone: fixed layers */}
-      <div
-        aria-hidden
-        className={`glass glass-bar pointer-events-none fixed inset-x-0 top-0 z-20 flex h-[calc(env(safe-area-inset-top)+60px)] items-center justify-center border-x-0! border-t-0! pt-[env(safe-area-inset-top)] transition-opacity duration-base desk:hidden ${
-          compact ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        <span className="text-head max-w-[46%] truncate">{phoneTitle}</span>
-      </div>
-      {(back || actions) && (
-        <div
-          data-compact={compact ? "" : undefined}
-          className={`group pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 flex justify-between pl-6 pr-4 transition-transform duration-base desk:hidden ${
-            compact ? "translate-y-2" : "translate-y-5"
-          }`}
-        >
-          <span className="pointer-events-auto">{back && <BackLink {...back} />}</span>
-          <span className="pointer-events-auto flex gap-2">{actions}</span>
-        </div>
-      )}
-
+      <PhoneBar title={phoneTitle} back={back} actions={actions} heading={heading} />
       <div className="flex min-h-11 items-center desk:min-h-0">
         {back && !backOnPhoneOnly ? (
           <span className="max-desk:hidden"><BackLink {...back} /></span>
@@ -96,7 +64,47 @@ export function PageHeader({ title, phoneTitle = title, eyebrow, back, backOnPho
   );
 }
 
-function BackLink({ href, label }: { href: string; label: string }) {
+/** The phone's fixed layers: the link back and the actions, and behind them the bar with the small title once `heading` has scrolled away. */
+export function PhoneBar({ title, back, actions, heading }: Pick<Props, "title" | "back" | "actions"> & { heading: RefObject<HTMLHeadingElement | null> }) {
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const node = heading.current;
+    if (!node) return;
+    const line = Math.round(node.closest("header")!.getBoundingClientRect().top + window.scrollY + 44);
+    const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting && entry.boundingClientRect.top < line), {
+      rootMargin: `${-line}px 0px 0px 0px`,
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [heading]);
+
+  return (
+    <>
+      <div
+        aria-hidden
+        className={`glass glass-bar pointer-events-none fixed inset-x-0 top-0 z-20 flex h-[calc(env(safe-area-inset-top)+60px)] items-center justify-center border-x-0! border-t-0! pt-[env(safe-area-inset-top)] transition-opacity duration-base desk:hidden ${
+          compact ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <span className="text-head max-w-[46%] truncate">{title}</span>
+      </div>
+      {(back || actions) && (
+        <div
+          data-compact={compact ? "" : undefined}
+          className={`group pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 flex justify-between pl-6 pr-4 transition-transform duration-base desk:hidden ${
+            compact ? "translate-y-2" : "translate-y-5"
+          }`}
+        >
+          <span className="pointer-events-auto">{back && <BackLink {...back} />}</span>
+          <span className="pointer-events-auto flex gap-2">{actions}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <Link href={href} aria-label={`Back to ${label}`} className={BACK}>
       <ChevronLeft aria-hidden strokeWidth={1.8} className="size-5" />

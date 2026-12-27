@@ -41,6 +41,7 @@ import { listLists } from "@/server/services/lists";
 import type { ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { listMedia } from "@/server/services/media-items";
+import { listPerfumes } from "@/server/services/perfumes";
 import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
 import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
@@ -419,10 +420,22 @@ export async function getMediaView() {
   return { today, items: mediaShelf(), waiting: waitingReading(today) };
 }
 
+export async function getPerfumes() {
+  await requireUser();
+  return listPerfumes();
+}
+
+/** One perfume, and the others it is compared with. */
+export async function getPerfumeView(perfumeId: number) {
+  const all = await getPerfumes();
+  const perfume = all.find(({ id }) => id === perfumeId);
+  return perfume ? { perfume, all } : null;
+}
+
 /** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */
 export async function getBrainView() {
   const { today } = await getAppContext();
-  return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length } };
+  return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length + listPerfumes().length } };
 }
 
 /** What only the Ideas shelf has. */

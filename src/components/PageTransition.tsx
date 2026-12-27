@@ -26,7 +26,7 @@ class Mover extends Component<MoverProps> {
   private readonly root = createRef<HTMLDivElement>();
 
   getSnapshotBeforeUpdate(before: MoverProps): Leaving | null {
-    return before.pathname !== this.props.pathname && this.root.current ? beforeLeaving(this.root.current) : null;
+    return before.pathname !== this.props.pathname && this.root.current ? beforeLeaving(this.root.current, this.props.pathname) : null;
   }
 
   componentDidUpdate(before: MoverProps, _: unknown, leaving: Leaving | null) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Plus, Search, UserRound, type LucideIcon } from "lucide-react";
+import { Layers, Plus, Search, UserRound, type LucideIcon, SprayCan } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BRAIN_ICONS } from "@/components/brain-icons";
@@ -16,6 +16,7 @@ import { useOpenKey } from "@/components/useSheetDialog";
 import { BRAIN_WORDS } from "@/lib/brain";
 import { shortDate } from "@/lib/dates";
 import { MEDIA_KIND_NAMES, mediaHref } from "@/lib/media";
+import { perfumeHref } from "@/lib/perfumes";
 import { personHref } from "@/lib/people";
 import { searchAll } from "@/server/actions/search";
 import type { getBrainView } from "@/server/queries";
@@ -107,8 +108,8 @@ function useFindAnything(query: string): SearchResults | null {
   return text === "" ? null : found;
 }
 
-function Found({ results: { people, brain, books, media, reading }, onClear }: { results: SearchResults; onClear: () => void }) {
-  if (people.length + brain.length + books.length + media.length + reading.length === 0) {
+function Found({ results: { people, brain, books, media, perfumes, reading }, onClear }: { results: SearchResults; onClear: () => void }) {
+  if (people.length + brain.length + books.length + media.length + perfumes.length + reading.length === 0) {
     return <EmptyState icon={Search} title="Nothing matches"><Button variant="quiet" onClick={onClear}>Clear</Button></EmptyState>;
   }
   const tile = (Icon: LucideIcon) => <span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>;
@@ -124,11 +125,12 @@ function Found({ results: { people, brain, books, media, reading }, onClear }: {
           <ListGroup label="Lessons, ideas and memories">{brain.map((item) => <NoteRow key={item.id} item={item} named />)}</ListGroup>
         </Section>
       )}
-      {books.length + media.length + reading.length > 0 && (
+      {books.length + media.length + perfumes.length + reading.length > 0 && (
         <Section label="Media">
           <ListGroup label="Media">
             {books.map(({ id, title, creator }) => <ListRow key={`book-${id}`} href={mediaHref({ id, kind: "book" })} chevron={false} leading={tile(MEDIA_ICONS.book)} title={title} subtitle={creator || undefined} />)}
             {media.map((item) => <ListRow key={item.id} href={mediaHref(item)} chevron={false} leading={tile(MEDIA_ICONS[item.kind])} title={item.title} subtitle={[MEDIA_KIND_NAMES[item.kind], item.creator].filter(Boolean).join(" · ")} />)}
+            {perfumes.map(({ id, title, house }) => <ListRow key={`perfume-${id}`} href={perfumeHref(id)} chevron={false} leading={tile(SprayCan)} title={title} subtitle={house || undefined} />)}
             {reading.map((entry) => <ListRow key={`reading-${entry.id}`} href={mediaHref({ id: entry.bookId, kind: "book" })} chevron={false} leading={tile(MEDIA_ICONS.book)} title={<span className="line-clamp-2">{entry.text}</span>} subtitle={`${entry.bookTitle} · ${shortDate(entry.date)}`} />)}
           </ListGroup>
         </Section>

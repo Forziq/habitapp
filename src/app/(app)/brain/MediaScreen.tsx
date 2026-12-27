@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
-import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
@@ -22,14 +21,13 @@ import { relativeDay } from "@/lib/dates";
 import { dayCount, MEDIA_KIND_NAMES, MEDIA_KINDS, MEDIA_STATUS_LABELS, MEDIA_STATUSES, MEDIA_WORDS, mediaHref, type MediaKind, type MediaStatus, type ReadingPrompt } from "@/lib/media";
 import { updateMedia } from "@/server/actions/media";
 import type { ShelfItem } from "@/server/services/books";
+import { KindChips } from "./KindChips";
 import { MediaSheet } from "./MediaSheet";
 import { Cover, Rating, startedText } from "./parts";
 import { FinishSheet } from "./Verdict";
 
 /** Eight rows of covers on the phone, four on desktop. */
 const SHOWN = 24;
-/** All five on one line of the phone. */
-const KIND_CHIP = "max-desk:flex-auto max-desk:px-2!";
 
 function anyOf<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
@@ -93,12 +91,7 @@ export function MediaScreen({ today, items, waiting }: { today: string; items: S
         actions={mine.length > 0 && <IconButton label={addLabel} onClick={() => setAdding(true)} icon={<Plus aria-hidden strokeWidth={2} className="size-5" />} />}
         desktopActions={mine.length > 0 && <Button variant="quiet" size="small" onClick={() => setAdding(true)}>{plus}{addLabel}</Button>}
       />
-      {items.length > 0 && (
-        <div role="group" aria-label="Kind" className="flex gap-1.5 desk:gap-2">
-          <Chip className={KIND_CHIP} selected={kind === null} onClick={() => choose(null)}>All</Chip>
-          {MEDIA_KINDS.map((one) => <Chip key={one} className={KIND_CHIP} selected={kind === one} onClick={() => choose(one)}>{MEDIA_WORDS[one].many}</Chip>)}
-        </div>
-      )}
+      <KindChips kind={kind} onChoose={choose} />
       {mine.length === 0 && (
         <EmptyState
           ring

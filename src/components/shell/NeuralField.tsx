@@ -196,7 +196,7 @@ export function NeuralField() {
     };
   }, []);
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-20 overflow-hidden">
       {BLOBS.map(({ colour, delay, place }) => (
         <span key={colour} className={`field-blob ${place}`} style={{ background: `radial-gradient(closest-side, var(${colour}), transparent)`, animationDelay: delay }} />
       ))}
