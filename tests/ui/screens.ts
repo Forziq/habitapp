@@ -24,6 +24,13 @@ async function goToHabitDetail(page: Page, name = /^Drink water/) {
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
 
+/** Keeps a tab pressed until its menu is there. `recent`: pages he has gone back to. */
+async function holdTab(page: Page, name: string, recent: string[] = []) {
+  await page.evaluate((hrefs) => localStorage.setItem("recent-pages", JSON.stringify(Object.fromEntries(hrefs.map((href, i) => [href, { score: 9 - i, at: Date.now() }])))), recent);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click({ delay: 600 });
+  await page.getByRole("menu").waitFor();
+}
+
 /** A trade's row in the journal, not a plan's. */
 const tradeRow = (page: Page, name: RegExp) => page.getByRole("region", { name: /^(Your days|Days)$/ }).locator('a[href^="/track/trading/"]:not([href*="/plan/"])').filter({ hasText: name }).first();
 
@@ -549,6 +556,9 @@ async function sizeGold(page: Page) {
 /** Dialogs and states opened on top of a screen. */
 export const openStates: ScreenEntry[] = [
   { id: "today-day-closed", path: "/", signedIn: true, open: closeTheDay },
+  { id: "tab-menu-today", path: "/track", signedIn: true, open: (page) => holdTab(page, "Today", ["/brain/media?kind=perfume", "/track/money", "/brain/people"]) },
+  { id: "tab-menu-track", path: "/track", signedIn: true, open: (page) => holdTab(page, "Track") },
+  { id: "tab-menu-brain", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => holdTab(page, "Brain") },
   { id: "today-capture", path: "/", signedIn: true, open: (page) => openDialog(page, "Capture", click(page, "button", "Capture")) },
   { id: "today-wake-up", path: "/", signedIn: true, open: (page) => openDialog(page, /^Wake-up (today|tomorrow)$/, click(page, "button", /^Wake-up/)) },
   { id: "today-top-3", path: "/", signedIn: true, open: (page) => openDialog(page, "Today’s Top 3", () => page.getByRole("region", { name: "Top 3 today" }).getByRole("button", { name: "Edit" }).click()) },

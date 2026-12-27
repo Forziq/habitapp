@@ -1,29 +1,15 @@
 "use client";
 
-import { Activity, Bell, Calendar, ChartCandlestick, Database, KeyRound, Palette, Plug, SlidersHorizontal, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-const SECTIONS: { href: string; label: string; Icon: LucideIcon }[] = [
-  { href: "/settings", label: "General", Icon: SlidersHorizontal },
-  { href: "/settings/appearance", label: "Appearance", Icon: Palette },
-  { href: "/settings/notifications", label: "Notifications", Icon: Bell },
-  { href: "/settings/calendar", label: "Calendars", Icon: Calendar },
-  { href: "/settings/ai", label: "AI", Icon: Sparkles },
-  { href: "/settings/trading", label: "Trading", Icon: ChartCandlestick },
-  { href: "/settings/solana", label: "Solana wallet", Icon: Wallet },
-  { href: "/settings/integrations", label: "Integrations", Icon: Plug },
-  { href: "/settings/activity", label: "Activity", Icon: Activity },
-  { href: "/settings/sign-in", label: "Sign-in", Icon: KeyRound },
-  { href: "/settings/data", label: "Data", Icon: Database },
-];
+import { SETTINGS_PLACES } from "@/components/shell/places";
 
 /** Desktop: the groups beside the open one, so there is no going back and forth. */
 export function SettingsNav() {
   const pathname = usePathname();
   return (
     <nav aria-label="Settings sections" className="flex w-52 shrink-0 flex-col gap-1 max-desk:hidden">
-      {SECTIONS.map(({ href, label, Icon }) => {
+      {SETTINGS_PLACES.map(({ href, label, Icon }) => {
         const active = pathname === href || (href !== "/settings" && pathname?.startsWith(`${href}/`));
         return (
           <Link

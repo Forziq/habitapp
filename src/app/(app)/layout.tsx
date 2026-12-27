@@ -7,6 +7,7 @@ import { PageTransition } from "@/components/PageTransition";
 import { ReadingProvider } from "@/components/Reading";
 import { SearchProvider } from "@/components/Search";
 import { AppShell } from "@/components/shell/AppShell";
+import { CountVisits } from "@/components/shell/recent";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TabBar } from "@/components/shell/TabBar";
 import { ToastProvider } from "@/components/Toast";
@@ -26,7 +27,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                   <main className="relative desk:pl-(--sidebar)">
                     <CalmProvider calm={calm} lock={lock}><PageTransition>{children}</PageTransition></CalmProvider>
                   </main>
-                  <TabBar />
+                  <TabBar tradingSide={sidebar.tradingSide} />
+                  <CountVisits />
                 </ReadingProvider>
               </CaptureProvider>
             </AiProvider>

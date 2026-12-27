@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Plus, Search, UserRound, type LucideIcon, SprayCan } from "lucide-react";
+import { Plus, Search, SprayCan, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BRAIN_ICONS } from "@/components/brain-icons";
@@ -12,6 +12,8 @@ import { ListGroup, ListRow } from "@/components/ListGroup";
 import { MEDIA_ICONS } from "@/components/media-icons";
 import { PageHeader } from "@/components/PageHeader";
 import { Section } from "@/components/Section";
+import { findPages } from "@/components/shell/pages";
+import { MEDIA_PLACES } from "@/components/shell/places";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { BRAIN_WORDS } from "@/lib/brain";
 import { shortDate } from "@/lib/dates";
@@ -36,7 +38,6 @@ export function BrainHome({ lesson, waiting, counts, categories }: Awaited<Retur
   const shelves: { href: string; label: string; count: number; Icon: LucideIcon }[] = [
     { href: "/brain/people", label: "People", count: counts.people, Icon: UserRound },
     ...(["lesson", "idea", "memory"] as const).map((kind) => ({ href: `/brain/${BRAIN_WORDS[kind].shelf}`, label: BRAIN_WORDS[kind].many, count: counts[kind], Icon: BRAIN_ICONS[kind] })),
-    { href: "/brain/media", label: "Media", count: counts.media, Icon: Layers },
   ];
 
   return (
@@ -62,7 +63,7 @@ export function BrainHome({ lesson, waiting, counts, categories }: Awaited<Retur
         />
       </div>
       {query.trim() !== "" ? (
-        <div aria-live="polite" className="flex flex-col gap-6">{found && <Found results={found} onClear={() => setQuery("")} />}</div>
+        <div aria-live="polite" className="flex flex-col gap-6">{found && <Found query={query} results={found} onClear={() => setQuery("")} />}</div>
       ) : (
         <>
           {(lesson || waiting.length > 0) && (
@@ -71,9 +72,9 @@ export function BrainHome({ lesson, waiting, counts, categories }: Awaited<Retur
               <ToLookAt waiting={waiting} />
             </div>
           )}
-          <nav aria-label="Shelves" className="grid grid-cols-2 gap-3 desk:grid-cols-5 desk:gap-4">
+          <nav aria-label="Shelves" className="grid grid-cols-2 gap-3 desk:grid-cols-4 desk:gap-4">
             {shelves.map(({ href, label, count, Icon }) => (
-              <Link key={href} href={href} className="row pressable flex flex-col gap-6 rounded-row p-4 max-desk:last:col-span-2 max-desk:last:flex-row max-desk:last:items-center max-desk:last:gap-3 desk:gap-9 desk:p-5">
+              <Link key={href} href={href} className="row pressable flex flex-col gap-6 rounded-row p-4 desk:gap-9 desk:p-5">
                 <Icon aria-hidden strokeWidth={1.8} className="size-5.5" />
                 <span className="flex flex-1 items-end justify-between gap-2">
                   <span className="text-control font-medium">{label}</span>
@@ -82,6 +83,17 @@ export function BrainHome({ lesson, waiting, counts, categories }: Awaited<Retur
               </Link>
             ))}
           </nav>
+          <Section label="Media" aside={<Link href="/brain/media" className="-my-3 flex min-h-11 items-center rounded-lg font-medium text-accent hover:underline">All of it</Link>}>
+            <nav aria-label="Kinds of media" className="row grid grid-cols-5 rounded-row p-1.5 desk:p-2">
+              {MEDIA_PLACES.map(({ kind, href, label, Icon }) => (
+                <Link key={kind} href={href} className="pressable flex min-h-18 flex-col items-center justify-center gap-1.5 rounded-field text-xs font-medium hover:bg-fill desk:min-h-14 desk:flex-row desk:gap-3 desk:text-control">
+                  <Icon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />
+                  {label}
+                  <span className="mono text-ink-2 max-desk:sr-only">{counts.media[kind]}</span>
+                </Link>
+              ))}
+            </nav>
+          </Section>
         </>
       )}
       <NoteSheet key={key} open={adding} onClose={() => setAdding(false)} kind="idea" categories={categories} />
@@ -108,13 +120,19 @@ function useFindAnything(query: string): SearchResults | null {
   return text === "" ? null : found;
 }
 
-function Found({ results: { people, brain, books, media, perfumes, reading }, onClear }: { results: SearchResults; onClear: () => void }) {
-  if (people.length + brain.length + books.length + media.length + perfumes.length + reading.length === 0) {
+function Found({ query, results: { people, brain, books, media, perfumes, reading }, onClear }: { query: string; results: SearchResults; onClear: () => void }) {
+  const pages = findPages(query).filter(({ href }) => href.startsWith("/brain/"));
+  if (pages.length + people.length + brain.length + books.length + media.length + perfumes.length + reading.length === 0) {
     return <EmptyState icon={Search} title="Nothing matches"><Button variant="quiet" onClick={onClear}>Clear</Button></EmptyState>;
   }
   const tile = (Icon: LucideIcon) => <span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>;
   return (
     <div className="flex flex-col gap-6 desk:grid desk:grid-cols-2 desk:items-start">
+      {pages.length > 0 && (
+        <Section label="Pages">
+          <ListGroup label="Pages">{pages.map(({ href, label, within, Icon }) => <ListRow key={href} href={href} leading={tile(Icon)} title={label} subtitle={within} />)}</ListGroup>
+        </Section>
+      )}
       {people.length > 0 && (
         <Section label="People">
           <ListGroup label="People">{people.map(({ id, name, detail }) => <ListRow key={id} href={personHref(id)} chevron={false} leading={<PersonTile name={name} />} title={name} subtitle={detail || undefined} />)}</ListGroup>

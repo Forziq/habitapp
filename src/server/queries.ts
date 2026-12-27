@@ -443,7 +443,9 @@ export async function getPerfumeView(perfumeId: number) {
 /** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */
 export async function getBrainView() {
   const { today } = await getAppContext();
-  return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media: listMedia().length + listPerfumes().length } };
+  const media = { film: 0, show: 0, book: 0, game: 0, perfume: listPerfumes().length };
+  for (const { kind } of listMedia()) media[kind]++;
+  return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media } };
 }
 
 /** What only the Ideas shelf has. */

@@ -17,6 +17,8 @@ import { fieldClass } from "./Field";
 import { IconButton } from "./IconButton";
 import { BRAIN_ICONS } from "./brain-icons";
 import { MEDIA_ICONS } from "./media-icons";
+import { findPages, type AppPage } from "./shell/pages";
+import { recentPages } from "./shell/recent";
 import { UnderstoodChips, useQuickAdd, useUnderstood } from "./QuickAdd";
 import { Sheet } from "./Sheet";
 
@@ -47,7 +49,7 @@ export function SearchOrAddButton() {
   );
 }
 
-/** Search or add, from Track's header, the sidebar and ⌘K anywhere. */
+/** Search or add, from Track's header, the sidebar, the menu under Today's tab and ⌘K anywhere. */
 export function SearchProvider({ today, lists, children }: { today: string; lists: ListItem[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
@@ -81,6 +83,7 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; results: SearchResults } | null>(null);
   const [active, setActive] = useState(0);
+  const [recent] = useState(recentPages);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
   const text = query.trim();
@@ -112,8 +115,10 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
   }
 
   const results = text === "" ? null : found?.results;
-  const ready = found?.query === text;
+  const ready = text === "" || found?.query === text;
+  const toPage = (group: string) => ({ href, label, within, Icon }: AppPage) => ({ key: `page-${href}`, group, label, detail: within, Icon, run: () => open(href) });
   const options: Option[] = [
+    ...(text === "" ? recent.map(toPage("Recent pages")) : findPages(text).map(toPage("Pages"))),
     ...(results?.habits ?? []).map((habit) => ({ key: `habit-${habit.id}`, group: "Habits", label: habit.name, Icon: Repeat, run: () => open(`/habits/${habit.id}`) })),
     ...(results?.tasks ?? []).map((task) => ({
       key: `task-${task.id}`,
@@ -176,7 +181,7 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
           data-autofocus
           type="search"
           role="combobox"
-          aria-label="Search habits, tasks, lists, people, Brain, books and films, or add a task"
+          aria-label="Search pages, habits, tasks, lists, people, Brain, books and films, or add a task"
           aria-expanded={options.length > 0}
           aria-controls={id}
           aria-activedescendant={options.length > 0 ? `${id}-${current}` : undefined}
@@ -185,7 +190,10 @@ function SearchPanel({ today, lists, onClose }: { today: string; lists: ListItem
           maxLength={MAX_TITLE}
           placeholder="Find or add something"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
           onKeyDown={onKeyDown}
           className={`${fieldClass} appearance-none pl-11 [&::-webkit-search-cancel-button]:hidden`}
         />
