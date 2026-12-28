@@ -44,6 +44,15 @@ export function SettingsView({ now, demo, settings, passkeys, notifications, cal
           {row("/settings/data", Database, "Data", "")}
         </ListGroup>
       </Section>
+      <Section label="Credits">
+        <div className="flex flex-col items-start gap-2 px-1">
+          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="-my-2 flex min-h-11 items-center rounded-lg">
+            {/* eslint-disable-next-line @next/next/no-img-element -- TMDB's own logo, which may not be changed */}
+            <img src="/credits/tmdb.svg" alt="TMDB" width={108} height={14} />
+          </a>
+          <p className="text-small text-ink-2">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
+        </div>
+      </Section>
     </div>
   );
 }

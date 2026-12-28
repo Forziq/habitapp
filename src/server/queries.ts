@@ -41,8 +41,9 @@ import { habitHistory, habitOverview, type HabitHistory } from "@/server/service
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
 import { listLists } from "@/server/services/lists";
-import type { ReadingPrompt } from "@/lib/media";
+import { tabOf, type ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
+import { getCollection, listCollections } from "@/server/services/collections";
 import { listMedia } from "@/server/services/media-items";
 import { listPerfumes } from "@/server/services/perfumes";
 import { larp } from "@/lib/perfume-larp";
@@ -402,7 +403,19 @@ export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountVi
 /** Media: every film, show, book and game, and the ticks that still want a summary. */
 export async function getMediaView() {
   const { today } = await getAppContext();
-  return { today, items: mediaShelf(), waiting: waitingReading(today) };
+  // The titles are in items: a collection only says where each one stands in it.
+  const collections = listCollections().map(({ items, ...collection }) => ({ ...collection, places: items.map(({ id, section, tag, note }) => ({ id, section, tag, note })) }));
+  return { today, items: mediaShelf(), collections, waiting: waitingReading(today) };
+}
+
+/** One theme or collection, and the titles that could still go in it. */
+export async function getCollectionView(collectionId: number) {
+  const { today } = await getAppContext();
+  const collection = orNull(() => getCollection(collectionId));
+  if (!collection) return null;
+  const inside = new Set(collection.items.map(({ id }) => id));
+  const others = listMedia().filter(({ id }) => !inside.has(id)).map(({ id, kind, title, year, creator }) => ({ id, kind, title, year, creator }));
+  return { today, collection, others };
 }
 
 /** Whether larp mode is on in this browser. */
@@ -425,8 +438,8 @@ export async function getPerfumeView(perfumeId: number) {
 /** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */
 export async function getBrainView() {
   const { today } = await getAppContext();
-  const media = { film: 0, show: 0, book: 0, game: 0, perfume: listPerfumes().length };
-  for (const { kind } of listMedia()) media[kind]++;
+  const media = { watch: 0, book: 0, game: 0, perfume: listPerfumes().length };
+  for (const { kind } of listMedia()) media[tabOf(kind)]++;
   return { today, categories: listIdeaCategories(), lesson: lessonOfTheDay(today), waiting: waitingInBrain(), counts: { ...brainCounts(), people: listPeople().length, media } };
 }
 
@@ -464,20 +477,28 @@ export async function getPersonView(personId: number) {
   return person && { today, person, groups: listGroups() };
 }
 
-export async function getMediaItem(mediaId: number) {
+/** What a title is in, and what the one he came from says about it. */
+function standsIn(mediaId: number, from: number | null) {
+  const own = listCollections().filter(({ items }) => items.some(({ id }) => id === mediaId));
+  const came = own.find(({ id }) => id === from);
+  const place = came?.items.find(({ id }) => id === mediaId);
+  return {
+    collections: own.map(({ id, name, style }) => ({ id, name, style })),
+    from: came && place ? { id: came.id, name: came.name, style: came.style, note: place.note, section: place.section, tag: place.tag } : null,
+  };
+}
+export type StandsIn = ReturnType<typeof standsIn>;
+
+export async function getMediaItem(mediaId: number, from: number | null) {
   const { today } = await getAppContext();
   const item = listMedia().find(({ id }) => id === mediaId);
-  return item ? { today, item } : null;
+  return item ? { today, item, ...standsIn(mediaId, from) } : null;
 }
 
-export async function getBookView(bookId: number) {
+export async function getBookView(bookId: number, from: number | null) {
   const { today } = await getAppContext();
-  try {
-    return { today, book: getBook(bookId), possible: possibleSources() };
-  } catch (error) {
-    if (error instanceof ServiceError) return null;
-    throw error;
-  }
+  const book = orNull(() => getBook(bookId));
+  return book && { today, book, possible: possibleSources(), ...standsIn(bookId, from) };
 }
 
 export async function getGradesView() {

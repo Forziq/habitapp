@@ -9,6 +9,7 @@ import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { MEDIA_KIND_NAMES, MEDIA_KINDS, MEDIA_STATUSES, MEDIA_WORDS, mediaHref, type MediaKind, type MediaStatus } from "@/lib/media";
+import { addTitles } from "@/server/actions/collections";
 import { addMedia, findMedia, updateMedia } from "@/server/actions/media";
 import type { FoundMedia } from "@/server/media-lookup";
 import type { MediaView } from "@/server/services/media-items";
@@ -18,15 +19,17 @@ const TYPING_PAUSE_MS = 500;
 const MIN_QUERY = 3;
 const KIND_OPTIONS = MEDIA_KINDS.map((value) => ({ value, label: MEDIA_KIND_NAMES[value] }));
 
-type Props = { open: boolean; onClose: () => void } & ({ item: MediaView; kind?: never } | { item?: never; /** What it starts on. */ kind: MediaKind });
+type Props = { open: boolean; onClose: () => void; /** The theme or collection a new one goes straight into, instead of opening its page. */ into?: number } & ({ item: MediaView; kind?: never } | { item?: never; /** What it starts on. */ kind: MediaKind });
 
 /** Finds a film, show, book or game by its name and fills in the rest, or takes it typed. Also changes one that's there. */
-export function MediaSheet({ open, item, kind: first, onClose }: Props) {
+export function MediaSheet({ open, item, kind: first, into, onClose }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [kind, setKind] = useState<MediaKind>(item?.kind ?? first ?? "film");
   const [title, setTitle] = useState(item?.title ?? "");
   const [creator, setCreator] = useState(item?.creator ?? "");
+  const before = String((item?.kind === "book" ? item.pages : item?.minutes) ?? "");
+  const [length, setLength] = useState(before);
   const [status, setStatus] = useState<MediaStatus>("backlog");
   /** The one picked from the results: its year and cover come along. */
   const [picked, setPicked] = useState<FoundMedia | null>(null);
@@ -63,16 +66,28 @@ export function MediaSheet({ open, item, kind: first, onClose }: Props) {
     if (saving) return;
     setSaving(true);
     setError(undefined);
-    const details = { title, creator, ...(picked && { year: picked.year, externalId: picked.externalId }) };
+    // What came from TMDB is marked, so it never passes for something he typed.
+    const isTmdb = picked?.externalId.startsWith("tmdb:");
+    const fromTmdb = isTmdb ? [...(picked!.year !== null ? (["year"] as const) : []), ...(creator !== "" && creator === picked!.creator ? (["creator"] as const) : [])] : undefined;
+    const details = {
+      title,
+      creator,
+      ...(length !== before && { [kind === "book" ? "pages" : "minutes"]: length === "" ? null : Number(length) }),
+      ...(picked && { year: picked.year, externalId: picked.externalId, fromTmdb }),
+    };
     try {
       const added = item ? null : await addMedia({ ...details, kind, status }, picked?.cover);
       const result = added ?? (await updateMedia(item!.id, details, picked?.cover));
       if (!result.ok) return setError(result.error);
+      if (added?.ok && into !== undefined) {
+        const placed = await addTitles(into, [added.data]);
+        if (!placed.ok) return setError(placed.error);
+      }
       pressField();
       onClose();
       if (!added?.ok) return;
       toast(`${title.trim()} added`);
-      router.push(mediaHref({ id: added.data, kind }));
+      if (into === undefined) router.push(mediaHref({ id: added.data, kind }));
     } catch {
       setError("Couldn’t reach the server. Try again.");
     } finally {
@@ -123,6 +138,7 @@ export function MediaSheet({ open, item, kind: first, onClose }: Props) {
         <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4">
           <Field id="media-title" label="Title" strong required maxLength={200} autoComplete="off" value={title} onChange={(e) => { setTitle(e.target.value); setPicked(null); }} />
           <Field id="media-creator" label={words.creator} maxLength={120} autoComplete="off" placeholder="Optional" value={creator} onChange={(e) => setCreator(e.target.value)} />
+          {item && <Field id="media-length" label={kind === "book" ? "Pages" : "Minutes, all of it"} figure type="number" inputMode="numeric" min={1} max={kind === "book" ? 20_000 : 200_000} placeholder="Optional" value={length} onChange={(e) => setLength(e.target.value)} />}
           {!item && <SegmentedControl name="media-status-new" legend="Where it goes" options={MEDIA_STATUSES.map((value) => ({ value, label: words.status[value] }))} value={status} onChange={setStatus} />}
           {picked?.cover && <p className="text-small text-ink-2">Its cover comes along.</p>}
           {error && <FieldError>{error}</FieldError>}

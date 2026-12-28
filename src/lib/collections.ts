@@ -1,5 +1,6 @@
 // Themes and collections (Brain → Media). A collection is an order to go through: what's next, how far he is and how much
 // is left. A theme is a filter, and can fill itself with a genre.
+import { dayMonth, fullDate } from "./dates";
 import { plainTitle, type MediaKind, type MediaStatus } from "./media";
 
 export const COLLECTION_STYLES = ["theme", "collection"] as const;
@@ -115,6 +116,12 @@ export function standingOf(items: readonly Counted[]): MediaStatus {
   return items.some(({ status }) => status !== "backlog") ? "in_progress" : "backlog";
 }
 
+/** "Out 17 Dec", or "Out in 2027" when only its year is known. */
+export function outText({ releasedOn, year }: Pick<Entry, "releasedOn" | "year">, today: string): string {
+  if (!releasedOn) return `Out in ${year}`;
+  return `Out ${releasedOn.slice(0, 4) === today.slice(0, 4) ? dayMonth(releasedOn) : fullDate(releasedOn)}`;
+}
+
 /** The titles whose posters make its card: the next one in front, then what comes after it, then whatever else there is. */
 export function cardFronts<T extends Placed>(items: readonly T[], route: Route, today: string, most = 3): T[] {
   const next = watchNext(items, route, today)?.item;
@@ -145,6 +152,15 @@ export function moveEntry<T extends Pick<Entry, "id" | "section">>(items: readon
   const moved = { ...items[from], section: items[place].section };
   const rest = items.filter((item) => item.id !== id);
   return [...rest.slice(0, place), moved, ...rest.slice(place)];
+}
+
+/** Which title was dragged, and where it went: the one whose leaving makes both orders the same. */
+export function draggedTo(before: readonly number[], after: readonly number[]): { id: number; to: number } | null {
+  const first = before.findIndex((id, i) => id !== after[i]);
+  if (first === -1) return null;
+  // Everything after it moved up one when it went down the list. Otherwise it came up from below.
+  const id = after[first] === before[first + 1] ? before[first] : after[first];
+  return { id, to: after.indexOf(id) };
 }
 
 /** The titles he has that a new collection probably wants: its name is in theirs, or they start with the same word. */

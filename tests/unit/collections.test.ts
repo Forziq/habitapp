@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySection, cardFronts, genreFor, hasGenre, hasRoutes, leftText, looksLike, moveEntry, routeProgress, standingOf, watchNext, type CollectionTag, type Entry } from "@/lib/collections";
+import { bySection, cardFronts, draggedTo, genreFor, hasGenre, hasRoutes, leftText, looksLike, moveEntry, outText, routeProgress, standingOf, watchNext, type CollectionTag, type Entry } from "@/lib/collections";
 import { plainTitle, seasonOf, timeText } from "@/lib/media";
 
 const TODAY = "2026-12-28";
@@ -83,6 +83,20 @@ describe("the order", () => {
     expect(moveEntry(items, 0, 2)).toEqual(items);
     expect(bySection(items).map(({ section, items: own }) => [section, own.length])).toEqual([["One", 2], ["Two", 2]]);
   });
+});
+
+it("knows which title was dragged, up, down or past its neighbour", () => {
+  expect(draggedTo([1, 2, 3, 4], [2, 3, 1, 4])).toEqual({ id: 1, to: 2 });
+  expect(draggedTo([1, 2, 3, 4], [4, 1, 2, 3])).toEqual({ id: 4, to: 0 });
+  // Either could have been dragged past the other: the order is the same.
+  expect(draggedTo([1, 2, 3], [1, 3, 2])).toEqual({ id: 2, to: 2 });
+  expect(draggedTo([1, 2], [1, 2])).toBeNull();
+});
+
+it("says when something comes out", () => {
+  expect(outText({ releasedOn: "2026-12-31", year: 2026 }, TODAY)).toBe("Out 31 Dec");
+  expect(outText({ releasedOn: "2027-05-04", year: 2027 }, TODAY)).toBe("Out 4 May 2027");
+  expect(outText({ releasedOn: null, year: 2028 }, TODAY)).toBe("Out in 2028");
 });
 
 describe("genres and names", () => {

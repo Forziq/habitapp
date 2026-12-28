@@ -235,7 +235,7 @@ async function main() {
   const { date, rates } = fakeFx(ago(1));
   db.insert(fxRates).values({ id: 1, date, rates, fetchedAt: new Date() }).run();
   await seedGoals({ read: read.id, meditate: meditate.id, tasks: ["Reply to Sam", "Send invoice to the accountant", "Water the plants"].map((title) => taskIds.get(title)!) });
-  await seedMedia(read.id);
+  await seedMedia(read.id, ahead);
   await seedPerfumes();
   await seedPeople();
   await seedReviews(taskIds.get("Reply to Sam")!);
@@ -690,15 +690,20 @@ async function seedPeople() {
   addPerson({ name: "Sam" });
 }
 
-async function seedMedia(readHabit: number) {
-  const { addMedia, setCover, updateMedia } = await import("../src/server/services/media-items");
+async function seedMedia(readHabit: number, ahead: (days: number) => string) {
+  const { addMedia, setCover: saveCover, updateMedia } = await import("../src/server/services/media-items");
+  const { createCollection, updatePlace, updateCollection } = await import("../src/server/services/collections");
+  const { coverColours } = await import("../src/server/media-covers");
   const { logReading } = await import("../src/server/services/reading");
   const { getDb } = await import("../src/db/client");
   const { habits, mediaItems } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { default: sharp } = await import("sharp");
-  const cover = async (ground: string, band: string) =>
-    (await storeImage("cover", await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer())).key;
+  const cover = async (ground: string, band: string) => {
+    const picture = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer();
+    return { key: (await storeImage("cover", picture)).key, colours: await coverColours(picture) };
+  };
+  const setCover = (mediaId: number, { key, colours }: Awaited<ReturnType<typeof cover>>) => saveCover(mediaId, key, colours);
 
   const habitsBook = addMedia({ kind: "book", title: "Atomic Habits", creator: "James Clear", year: 2018, status: "in_progress" }).id;
   setCover(habitsBook, await cover("#f4ecd8", "#b45309"));
@@ -736,7 +741,7 @@ async function seedMedia(readHabit: number) {
 
   // Started before the books were last written about, so the book being read stays the big one.
   const others: { kind: "film" | "show" | "game"; title: string; creator?: string; year?: number; colours?: [string, string]; externalId?: string; startedAgo?: number; finishedAgo?: number; rating?: number; take?: string }[] = [
-    { kind: "film", title: "Arrival", creator: "Denis Villeneuve", year: 2016, colours: ["#33424f", "#c9d6df"], externalId: "wikipedia:43991244" },
+    { kind: "film", title: "Arrival", creator: "Denis Villeneuve", year: 2016, colours: ["#1f4a6b", "#c9d6df"], externalId: "wikipedia:43991244" },
     { kind: "film", title: "Everything Everywhere All at Once", creator: "Daniel Kwan and Daniel Scheinert", year: 2022 },
     { kind: "film", title: "The Grand Budapest Hotel", creator: "Wes Anderson", year: 2014, colours: ["#d98aa3", "#5b2333"] },
     { kind: "film", title: "Spirited Away", creator: "Hayao Miyazaki", year: 2001, colours: ["#7a1f2b", "#f2c14e"], externalId: "wikipedia:113414", finishedAgo: 6, rating: 5, take: "The train over the water, with nobody saying a word." },
@@ -759,6 +764,37 @@ async function seedMedia(readHabit: number) {
       getDb().update(mediaItems).set({ finishedOn: ago(finishedAgo) }).where(eq(mediaItems.id, id)).run();
     }
   }
+
+  // A made-up saga with everything a collection can have: parts, both routes, an extra, a missing time and one that isn't out.
+  const saga: { title: string; year: number; minutes?: number; colours?: [string, string]; section: string; tag?: "optional" | "extra"; note?: string; seen?: number; kind?: "show"; out?: string }[] = [
+    { title: "Tidewatch", year: 2011, minutes: 124, colours: ["#0f3b57", "#f2b134"], section: "The first tide", note: "Where the lighthouse crew meets.", seen: 40 },
+    { title: "Tidewatch: Low Water", year: 2013, minutes: 118, colours: ["#1d6f6a", "#f4e9cd"], section: "The first tide", tag: "optional", seen: 33 },
+    { title: "The Keeper’s Oath", year: 2014, minutes: 131, colours: ["#6b1e2e", "#e8c39e"], section: "The first tide", note: "Ends on the night everything else goes back to.", seen: 21 },
+    { title: "Harbour Lights, season 1", year: 2016, minutes: 312, colours: ["#3b2a63", "#f59e6c"], section: "The long night", tag: "extra", kind: "show" },
+    { title: "Tidewatch: Undertow", year: 2017, minutes: 142, colours: ["#b4481e", "#0e2433"], section: "The long night", note: "Watch it before anyone tells you who was in the boat." },
+    { title: "Saltglass", year: 2019, section: "The long night", tag: "optional", colours: ["#d7dbe0", "#8a9099"] },
+    { title: "The Ninth Wave", year: 2021, minutes: 163, colours: ["#101820", "#4fb3bf"], section: "The long night", note: "The one it was all for." },
+    { title: "Tidewatch: Landfall", year: Number(ahead(120).slice(0, 4)), out: ahead(120), section: "The long night", colours: ["#e2b714", "#5a2a0c"] },
+  ];
+  const places: { id: number; section: string; tag?: "optional" | "extra"; note?: string }[] = [];
+  for (const { colours, section, tag, note, seen, kind = "film", out, ...details } of saga) {
+    const { id } = addMedia({ kind, creator: "Made up", ...details, status: seen === undefined ? "backlog" : "done" });
+    getDb().update(mediaItems).set({ releasedOn: out ?? null, ...(seen !== undefined && { finishedOn: ago(seen) }) }).where(eq(mediaItems.id, id)).run();
+    if (colours) setCover(id, await cover(...colours));
+    places.push({ id, section, tag, note });
+  }
+  const collection = createCollection({ name: "Tidewatch", style: "collection", line: "In the order the story happens", mediaIds: places.map(({ id }) => id) }).id;
+  for (const { id, ...place } of places) updatePlace(collection, id, place);
+  updateCollection(collection, { pinned: true });
+
+  // A theme, with one that's in the collection too.
+  const byTitle = (title: string) => getDb().select().from(mediaItems).where(eq(mediaItems.title, title)).get()!.id;
+  createCollection({ name: "Comfort", style: "theme", mediaIds: ["Spirited Away", "The Grand Budapest Hotel", "The Keeper’s Oath", "Portal 2"].map(byTitle) });
+
+  // Two that share a name, so he's asked which it is. Everything else counts as looked up, or it would be on the first start.
+  const unsure = addMedia({ kind: "film", title: "Echo", year: 2019 }).id;
+  getDb().update(mediaItems).set({ detailsState: "done" }).run();
+  getDb().update(mediaItems).set({ detailsState: "unsure" }).where(eq(mediaItems.id, unsure)).run();
 }
 
 /** Made-up perfumes by made-up houses: a pale one, a dark one, a red one and one nobody knows, on all four shelves. */

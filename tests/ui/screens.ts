@@ -158,8 +158,14 @@ async function openAccount(page: Page, name: string) {
   await page.getByRole("heading", { level: 1, name }).waitFor();
 }
 
+/** From the plus of Media, by what it says in its menu. */
+const addToMedia = (page: Page, item: string) => async () => {
+  await page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+
 async function findTitle(page: Page, kind: "book" | "film", query: string) {
-  await openDialog(page, `Add a ${kind}`, () => page.getByRole("button", { name: `Add a ${kind}` }).filter({ visible: true }).first().click());
+  await openDialog(page, `Add a ${kind}`, addToMedia(page, `Add a ${kind}`));
   await page.getByLabel("Find it").fill(query);
   await page.getByRole("list", { name: "Found" }).waitFor();
 }
@@ -169,6 +175,25 @@ async function openTitle(page: Page, title: string) {
   await page.getByRole("link", { name: new RegExp(title) }).filter({ visible: true }).first().click();
   await page.waitForURL(/\/brain\/(books|media)\/\d+$/);
   await page.getByRole("heading", { level: 1, name: new RegExp(title) }).waitFor();
+}
+
+/** A theme's or a collection's own page. */
+async function openCollection(page: Page, name: string) {
+  await page.getByRole("link", { name: name === "Comfort" ? "Open the theme" : new RegExp(`^${name}`) }).filter({ visible: true }).first().click();
+  await page.waitForURL(/\/brain\/collections\/\d+$/);
+  await page.getByRole("heading", { level: 1, name }).waitFor();
+}
+
+async function openTheme(page: Page) {
+  await page.getByRole("button", { name: "Comfort", exact: true }).click();
+  await page.waitForURL(/theme=\d+/);
+}
+
+/** One title's place in the collection, from Edit. */
+async function openPlace(page: Page, title: string) {
+  await openCollection(page, "Tidewatch");
+  await page.getByRole("button", { name: "Edit the titles" }).filter({ visible: true }).click();
+  await openDialog(page, title, () => page.getByRole("button", { name: new RegExp(`^${title}`) }).click());
 }
 
 /** From the cabinet, by its name. */
@@ -439,10 +464,17 @@ export const screens: ScreenEntry[] = [
   { id: "idea", path: "/brain/ideas", signedIn: true, open: (page) => openNote(page, "when to leave for the bus") },
   { id: "memory", path: "/brain/memories", signedIn: true, open: (page) => openNote(page, "walked home from Howth") },
   { id: "media", path: "/brain/media", signedIn: true },
+  { id: "media-theme", path: "/brain/media", signedIn: true, open: openTheme },
+  { id: "collection", path: "/brain/media", signedIn: true, open: (page) => openCollection(page, "Tidewatch") },
+  { id: "collection-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("button", { name: "Edit the titles" }).filter({ visible: true }).click(); } },
+  { id: "theme", path: "/brain/media", signedIn: true, open: async (page) => { await openTheme(page); await openCollection(page, "Comfort"); } },
+  { id: "film-in-collection", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Tidewatch: Undertow/ }).last().click(); await page.getByRole("heading", { level: 1, name: "Tidewatch: Undertow" }).waitFor(); } },
+  { id: "film-grey", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Saltglass/ }).click(); await page.getByRole("heading", { level: 1, name: "Saltglass" }).waitFor(); } },
+  { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },
   { id: "shows", path: "/brain/media?kind=show&status=done", signedIn: true },
-  { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
+  { id: "film", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
   { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
   { id: "perfumes-larp", path: "/brain/media?kind=perfume", signedIn: true, open: larp },
@@ -627,6 +659,11 @@ export const openStates: ScreenEntry[] = [
   { id: "person-add", path: "/brain/people", signedIn: true, open: (page) => openDialog(page, "Add someone", click(page, "button", "Add someone")) },
   { id: "person-edit", path: "/brain/people", signedIn: true, open: async (page) => { await openPerson(page, "Aoife"); await openDialog(page, /^Edit Aoife/, click(page, "button", "Edit")); } },
   { id: "people-groups", path: "/brain/people", signedIn: true, open: async (page) => { await click(page, "button", "More actions")(); await openDialog(page, "Groups", click(page, "menuitem", "Groups")); } },
+  { id: "collection-new", path: "/brain/media", signedIn: true, open: async (page) => { await openDialog(page, "New collection", addToMedia(page, "New collection")); await page.getByLabel("Name").fill("Harbour Lights"); await page.getByRole("list", { name: "You have these already" }).waitFor(); } },
+  { id: "theme-new", path: "/brain/media", signedIn: true, open: async (page) => { await openDialog(page, "New theme", addToMedia(page, "New theme")); await page.getByLabel("Name").fill("Horror nights"); } },
+  { id: "collection-place", path: "/brain/media", signedIn: true, open: (page) => openPlace(page, "The Ninth Wave") },
+  { id: "collection-add", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("button", { name: "Edit the titles" }).filter({ visible: true }).click(); await openDialog(page, "Add titles", click(page, "button", "Add titles")); } },
+  { id: "film-which", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: async (page) => { await openTitle(page, "Echo"); await openDialog(page, "Which one is it?", () => page.getByRole("button", { name: /^Echo/ }).click()); await page.getByRole("list", { name: "It could be" }).waitFor(); } },
   { id: "film-add", path: "/brain/media?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
   { id: "perfume-check", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "dior sauvage") },
   { id: "perfume-check-unsure", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "angel") },
@@ -1032,10 +1069,17 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "idea", path: "/brain/ideas", signedIn: true, open: (page) => openNote(page, "when to leave for the bus") },
   { id: "memory", path: "/brain/memories", signedIn: true, open: (page) => openNote(page, "walked home from Howth") },
   { id: "media", path: "/brain/media", signedIn: true },
+  { id: "media-theme", path: "/brain/media", signedIn: true, open: openTheme },
+  { id: "collection", path: "/brain/media", signedIn: true, open: (page) => openCollection(page, "Tidewatch") },
+  { id: "collection-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("button", { name: "Edit the titles" }).filter({ visible: true }).click(); } },
+  { id: "theme", path: "/brain/media", signedIn: true, open: async (page) => { await openTheme(page); await openCollection(page, "Comfort"); } },
+  { id: "film-in-collection", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Tidewatch: Undertow/ }).last().click(); await page.getByRole("heading", { level: 1, name: "Tidewatch: Undertow" }).waitFor(); } },
+  { id: "film-grey", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Saltglass/ }).click(); await page.getByRole("heading", { level: 1, name: "Saltglass" }).waitFor(); } },
+  { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },
   { id: "shows", path: "/brain/media?kind=show&status=done", signedIn: true },
-  { id: "film", path: "/brain/media?kind=film", signedIn: true, open: (page) => openTitle(page, "Arrival") },
+  { id: "film", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Arrival") },
   { id: "film-watched", path: "/brain/media?kind=film&status=done", signedIn: true, open: (page) => openTitle(page, "Spirited Away") },
   { id: "perfumes", path: "/brain/media?kind=perfume", signedIn: true },
   { id: "perfumes-larp", path: "/brain/media?kind=perfume", signedIn: true, open: larp },
@@ -1085,6 +1129,11 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "person-add", path: "/brain/people", signedIn: true, open: (page) => openDialog(page, "Add someone", click(page, "button", "Add someone")) },
   { id: "person-edit", path: "/brain/people", signedIn: true, open: async (page) => { await openPerson(page, "Aoife"); await openDialog(page, /^Edit Aoife/, click(page, "button", "Edit")); } },
   { id: "people-groups", path: "/brain/people", signedIn: true, open: async (page) => { await click(page, "button", "More actions")(); await openDialog(page, "Groups", click(page, "menuitem", "Groups")); } },
+  { id: "collection-new", path: "/brain/media", signedIn: true, open: async (page) => { await openDialog(page, "New collection", addToMedia(page, "New collection")); await page.getByLabel("Name").fill("Harbour Lights"); await page.getByRole("list", { name: "You have these already" }).waitFor(); } },
+  { id: "theme-new", path: "/brain/media", signedIn: true, open: async (page) => { await openDialog(page, "New theme", addToMedia(page, "New theme")); await page.getByLabel("Name").fill("Horror nights"); } },
+  { id: "collection-place", path: "/brain/media", signedIn: true, open: (page) => openPlace(page, "The Ninth Wave") },
+  { id: "collection-add", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("button", { name: "Edit the titles" }).filter({ visible: true }).click(); await openDialog(page, "Add titles", click(page, "button", "Add titles")); } },
+  { id: "film-which", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: async (page) => { await openTitle(page, "Echo"); await openDialog(page, "Which one is it?", () => page.getByRole("button", { name: /^Echo/ }).click()); await page.getByRole("list", { name: "It could be" }).waitFor(); } },
   { id: "film-add", path: "/brain/media?kind=film", signedIn: true, open: (page) => findTitle(page, "film", "arrival") },
   { id: "perfume-check", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "dior sauvage") },
   { id: "perfume-check-unsure", path: "/brain/media?kind=perfume", signedIn: true, open: (page) => checkPerfume(page, "angel") },

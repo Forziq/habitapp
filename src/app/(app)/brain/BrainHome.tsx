@@ -84,7 +84,7 @@ export function BrainHome({ lesson, waiting, counts, categories }: Awaited<Retur
             ))}
           </nav>
           <Section label="Media" aside={<Link href="/brain/media" className="-my-3 flex min-h-11 items-center rounded-lg font-medium text-accent hover:underline">All of it</Link>}>
-            <nav aria-label="Kinds of media" className="row grid grid-cols-5 rounded-row p-1.5 desk:p-2">
+            <nav aria-label="Kinds of media" className="row grid grid-cols-4 rounded-row p-1.5 desk:p-2">
               {MEDIA_PLACES.map(({ kind, href, label, Icon }) => (
                 <Link key={kind} href={href} className="pressable flex min-h-18 flex-col items-center justify-center gap-1.5 rounded-field text-xs font-medium hover:bg-fill desk:min-h-14 desk:flex-row desk:gap-3 desk:text-control">
                   <Icon aria-hidden strokeWidth={1.8} className="size-5.5 shrink-0" />

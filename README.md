@@ -38,6 +38,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - Ideas, lessons and memories, linked to trades, tasks, people or anything else. Ideas have categories of your own. One lesson comes back on Today every so often
 - People: facts, birthdays and gift ideas, found by any word, a typo or a group's other names
 - Films, shows, books and games, with a reading log that asks what you read when you tick the habit
+- Collections with a watch order, what's next and the hours left, and themes that fill themselves by genre. Posters and running times come by themselves, and a title's page takes its poster's colours
 - Perfumes: a cabinet of drawn bottles in the real ones' colours, and a page for each that takes its colours from its notes and says in plain words what it smells like. A quick check shows how well one you don't have fits your taste, from your own stars
 
 ### Grow
@@ -63,7 +64,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - The official MCP TypeScript SDK
 - node-ical for reading other calendars
 - Free public databases without a key, for details that are looked up: Open Library, TVmaze, Wikipedia, and for perfumes [ScentVerdict](https://scentverdict.com) (through its MCP server) and [Scento](https://www.scento.com)
-- With a free key of your own, all optional: Helius (Solana transactions), the YouTube Data API (a playlist's videos), Massive (forex candles) and 17TRACK (parcels)
+- With a free key of your own, all optional: Helius (Solana transactions), the YouTube Data API (a playlist's videos), Massive (forex candles), 17TRACK (parcels) and TMDB (films and shows; this application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB)
 - Sentry for error reports (optional)
 - Vitest for unit and integration tests, Playwright for end-to-end and visual tests, axe and Lighthouse in CI
 

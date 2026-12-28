@@ -36,7 +36,7 @@ describe("finding a page by its name", () => {
 describe("what a tab lists", () => {
   it("has every kind of media under Brain, so Media itself isn't a stop on the way", () => {
     const brain = tabPages("brain", "futures_forex").map(({ label }) => label);
-    expect(brain).toEqual(["People", "Lessons", "Ideas", "Memories", "Films", "Shows", "Books", "Games", "Perfumes"]);
+    expect(brain).toEqual(["People", "Lessons", "Ideas", "Memories", "Watch", "Books", "Games", "Perfumes"]);
   });
 
   it("opens Trading on the side that was open last", () => {

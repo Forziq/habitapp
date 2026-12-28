@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openNewHabit, openNewTask } from "./helpers";
+import { addToMedia, openNewHabit, openNewTask } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -17,7 +17,7 @@ test("a habit about a book asks what was read, and keeps it with the book", asyn
   await page.getByRole("region", { name: "Media" }).getByRole("link", { name: "All of it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
   await page.goto("/brain/media?kind=book");
-  await page.getByRole("button", { name: "Add a book" }).click();
+  await addToMedia(page, "Add a book");
   const add = page.getByRole("dialog", { name: "Add a book" });
   await add.getByLabel("Find it").fill("atomic hab");
   await add.getByRole("button", { name: /^Atomic Habits James Clear · 2018/ }).click();
@@ -92,7 +92,7 @@ test("a habit about a book asks what was read, and keeps it with the book", asyn
 
 test("a task about a book asks once it's done, and links can be made from the book", async ({ page }) => {
   await page.goto("/brain/media?kind=book");
-  await page.getByRole("button", { name: "Add a book" }).click();
+  await addToMedia(page, "Add a book");
   const add = page.getByRole("dialog", { name: "Add a book" });
   await add.getByLabel("Title").fill("Deep Work");
   await add.getByRole("button", { name: "Add book" }).click();

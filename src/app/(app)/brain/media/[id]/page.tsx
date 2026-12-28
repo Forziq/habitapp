@@ -4,8 +4,10 @@ import { getMediaItem } from "@/server/queries";
 import { RecordLinks } from "../../RecordLinks";
 import { TitleScreen } from "./TitleScreen";
 
-export default async function TitlePage({ params }: { params: Promise<{ id: string }> }) {
-  const view = await getMediaItem(Number((await params).id));
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ in?: string }> };
+
+export default async function TitlePage({ params, searchParams }: Props) {
+  const view = await getMediaItem(Number((await params).id), Number((await searchParams).in) || null);
   if (!view) notFound();
   if (view.item.kind === "book") redirect(mediaHref(view.item));
   return (

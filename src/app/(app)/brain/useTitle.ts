@@ -9,7 +9,7 @@ import { deleteMedia, restoreMedia, updateMedia } from "@/server/actions/media";
 import type { MediaView } from "@/server/services/media-items";
 
 /** What every title's page can do: move it on, which asks how it was once it's done, and delete it. */
-export function useTitle({ id, kind, title, status: saved }: MediaView) {
+export function useTitle({ id, title, status: saved }: MediaView, /** Where he goes once it's deleted. */ back: string) {
   const router = useRouter();
   const toast = useToast();
   const [status, showStatus] = useOptimistic(saved);
@@ -29,7 +29,7 @@ export function useTitle({ id, kind, title, status: saved }: MediaView) {
     startTransition(async () => {
       const result = await deleteMedia(id);
       if (!result.ok) return toast(result.error, { tone: "error" });
-      router.push(`/brain/media?kind=${kind}`);
+      router.push(back);
       toast(`${title} deleted`, { action: { label: "Undo", onClick: () => void restoreMedia(id).then((undone) => !undone.ok && toast(undone.error, { tone: "error" })) } });
     });
   }

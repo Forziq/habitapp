@@ -1,6 +1,6 @@
-import { Activity, Award, Bell, Bookmark, Calendar, CalendarCheck, ChartCandlestick, Database, GraduationCap, HeartPulse, Hourglass, Inbox, KeyRound, Layers, Lightbulb, ListChecks, Moon, Orbit, Package, Palette, Plug, Repeat, SlidersHorizontal, Sparkle, Sparkles, SprayCan, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Award, Bell, Bookmark, Calendar, CalendarCheck, ChartCandlestick, Database, GraduationCap, HeartPulse, Hourglass, Inbox, KeyRound, Layers, Lightbulb, ListChecks, Moon, Orbit, Package, Palette, Plug, Repeat, SlidersHorizontal, Sparkle, Sparkles, SprayCan, Target, Clapperboard, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { MEDIA_ICONS } from "@/components/media-icons";
-import { MEDIA_KINDS, MEDIA_WORDS, type MediaKind } from "@/lib/media";
+import { MEDIA_TABS, TAB_NAMES, type MediaTab } from "@/lib/media";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
 export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money" | "parcels";
@@ -25,12 +25,13 @@ export const BRAIN_PLACES: { href: string; label: string; roots: string[]; Icon:
   { href: "/brain/lessons", label: "Lessons", roots: ["/brain/lessons"], Icon: Lightbulb },
   { href: "/brain/ideas", label: "Ideas", roots: ["/brain/ideas"], Icon: Sparkle },
   { href: "/brain/memories", label: "Memories", roots: ["/brain/memories"], Icon: Bookmark },
-  { href: "/brain/media", label: "Media", roots: ["/brain/media", "/brain/books", "/brain/perfumes"], Icon: Layers },
+  { href: "/brain/media", label: "Media", roots: ["/brain/media", "/brain/books", "/brain/collections", "/brain/perfumes"], Icon: Layers },
 ];
 
-/** The kinds inside Media, in the order its chips have them. Perfumes have a page of their own there. */
-export const MEDIA_PLACES: { kind: MediaKind | "perfume"; href: string; label: string; Icon: LucideIcon }[] = [
-  ...MEDIA_KINDS.map((kind) => ({ kind, href: `/brain/media?kind=${kind}`, label: MEDIA_WORDS[kind].many, Icon: MEDIA_ICONS[kind] })),
+const TAB_ICONS: Record<MediaTab, LucideIcon> = { watch: Clapperboard, book: MEDIA_ICONS.book, game: MEDIA_ICONS.game };
+/** The tabs inside Media, in the order its chips have them. Perfumes have a page of their own there. */
+export const MEDIA_PLACES: { kind: MediaTab | "perfume"; href: string; label: string; Icon: LucideIcon }[] = [
+  ...MEDIA_TABS.map((kind) => ({ kind, href: `/brain/media?kind=${kind}`, label: TAB_NAMES[kind], Icon: TAB_ICONS[kind] })),
   { kind: "perfume", href: "/brain/media?kind=perfume", label: "Perfumes", Icon: SprayCan },
 ];
 

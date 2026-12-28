@@ -12,6 +12,12 @@ export async function openNewHabit(page: Page) {
   await page.getByRole("button", { name: /^(New habit|Add a habit)$/ }).click();
 }
 
+/** From the plus of Media, by what it says in its menu. */
+export async function addToMedia(page: Page, item: string) {
+  await page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 export const png = () => sharp({ create: { width: 1800, height: 900, channels: 3, background: "#224466" } }).png().toBuffer();
 
 /** Copies some text or, without any, a picture. The test browser keeps a clipboard of its own. */

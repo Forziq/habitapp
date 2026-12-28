@@ -27,9 +27,8 @@ const ALSO: Record<string, string> = {
   "/track/money": "spending income budget expenses profit",
   "/track/parcels": "orders deliveries packages shipments shipping tracking post",
   "/brain/people": "friends birthdays contacts",
-  "/brain/media": "backlog",
-  "/brain/media?kind=film": "movies",
-  "/brain/media?kind=show": "tv series",
+  "/brain/media": "backlog collections themes",
+  "/brain/media?kind=watch": "films movies shows tv series",
   "/brain/media?kind=book": "reading",
   "/brain/media?kind=perfume": "fragrances scents cologne cabinet",
   "/grow/reviews": "weekly monthly",
@@ -62,7 +61,7 @@ export const PAGES: AppPage[] = [
   ...inside("Settings", SETTINGS_PLACES.map((place) => (place.href === "/settings" ? { ...place, label: "Settings", Icon: Settings } : place))),
 ];
 
-/** What holding a tab lists. Brain has each kind of media instead of Media itself, which saves a page on the way. */
+/** What holding a tab lists. Brain has each tab of Media instead of Media itself, which saves a page on the way. */
 export function tabPages(space: "track" | "brain" | "grow", tradingSide: TradingSide): AppPage[] {
   if (space === "grow") return GROW_PLACES;
   if (space === "brain") return [...BRAIN_PLACES.filter(({ href }) => href !== "/brain/media"), ...MEDIA_PLACES];
@@ -83,10 +82,13 @@ export function findPages(query: string, limit = 4): AppPage[] {
   return [...named, ...other].slice(0, limit);
 }
 
+/** Films and shows had a page each before Watch. Links and visits from then still count for it. */
+export const movedTo = (href: string): string => href.replace(/^(\/brain\/media\?kind=)(?:film|show)$/, "$1watch");
+
 /** The page an address counts for, or null for a record and for what a tab opens. */
 export function pageAt(pathname: string, kind: string | null): AppPage | null {
   // His own lists change; they all count for Tasks.
   const path = /^\/tasks\/(\d+|inbox)$/.test(pathname) ? "/tasks/today" : pathname;
-  const href = path === "/brain/media" && kind ? `${path}?kind=${kind}` : path;
+  const href = movedTo(path === "/brain/media" && kind ? `${path}?kind=${kind}` : path);
   return TABS.includes(href) ? null : (PAGES.find((page) => page.href === href) ?? null);
 }

@@ -9,6 +9,7 @@ import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
+import { PosterLook } from "@/components/PosterLook";
 import { useReading } from "@/components/Reading";
 import { Section } from "@/components/Section";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -17,11 +18,14 @@ import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
 import { MEDIA_STATUSES, MEDIA_WORDS } from "@/lib/media";
 import { deleteReading, restoreReading } from "@/server/actions/books";
+import type { StandsIn } from "@/server/queries";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
 import { MediaSheet } from "../../MediaSheet";
 import { Cover } from "../../parts";
+import { StandsInNote, wayBack } from "../../StandsIn";
 import { useTitle } from "../../useTitle";
 import { FinishSheet, Verdict } from "../../Verdict";
+import { useDetailsComing, WhichOne } from "../../WhichOne";
 import { LinkSheet } from "./LinkSheet";
 
 const LOG_SHOWN = 20;
@@ -30,13 +34,15 @@ const LONG_ENTRY = 420;
 const WORDS = MEDIA_WORDS.book.status;
 const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
-type Props = { today: string; book: BookDetail; possible: ReturnType<typeof possibleSources> };
+type Props = { today: string; book: BookDetail; possible: ReturnType<typeof possibleSources> } & StandsIn;
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
-export function BookScreen({ today, book, possible }: Props) {
+export function BookScreen({ today, book, possible, collections, from }: Props) {
   const toast = useToast();
   const { ask } = useReading();
-  const { status, move, remove, finishing, setFinishing } = useTitle(book);
+  const back = wayBack({ from }, "/brain/media?kind=book");
+  const { status, move, remove, finishing, setFinishing } = useTitle(book, back.href);
+  useDetailsComing(book.detailsState === "waiting");
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allShown, setAllShown] = useState(false);
@@ -57,10 +63,11 @@ export function BookScreen({ today, book, possible }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
+      <PosterLook colours={book.colours} />
       <PageHeader
         title={book.title}
-        back={{ href: "/brain/media?kind=book", label: "Media" }}
-        subtitle={[book.creator, book.year].filter(Boolean).join(" · ") || undefined}
+        back={back}
+        subtitle={[book.creator, book.year, book.pages && `${book.pages} pages`].filter(Boolean).join(" · ") || undefined}
         actions={
           <>
             <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
@@ -92,7 +99,9 @@ export function BookScreen({ today, book, possible }: Props) {
             ) : (
               <Button onClick={() => ask({ book, date: today, entry: null, anyDay: true })}><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add what you read</Button>
             )}
+            <StandsInNote collections={collections} from={from} />
           </Card>
+          {book.detailsState === "unsure" && <WhichOne items={[book]} />}
           <div className="max-desk:order-1">
             <Section label="Asks what you read">
               <ListGroup label="Asks what you read">

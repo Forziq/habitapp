@@ -4,7 +4,7 @@ export const MEDIA_KINDS = ["film", "show", "book", "game"] as const;
 export const MEDIA_STATUSES = ["backlog", "in_progress", "done"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 /** Who said how long a title takes. */
-export const MINUTES_FROM = ["tmdb", "claude", "egor"] as const;
+export const MINUTES_FROM = ["tmdb", "claude", "owner"] as const;
 /**
  * How far looking a title up has come. waiting: in the queue. unsure: several could be it, or none quite is, so he's asked.
  * missing: nobody knows it. done: looked up, or he said not to.
@@ -34,11 +34,20 @@ export const MEDIA_WORDS: Record<MediaKind, Words> = {
 };
 /** A kind by itself, as a tag or a choice. */
 export const MEDIA_KIND_NAMES: Record<MediaKind, string> = { film: "Film", show: "Show", book: "Book", game: "Game" };
+/** What Media is split into. Films and shows are one tab, with either of them a filter inside it. */
+export const MEDIA_TABS = ["watch", "book", "game"] as const;
+export type MediaTab = (typeof MEDIA_TABS)[number];
+export const TAB_NAMES: Record<MediaTab, string> = { watch: "Watch", book: "Books", game: "Games" };
+export const tabOf = (kind: MediaKind): MediaTab => (kind === "film" || kind === "show" ? "watch" : kind);
 /** For all kinds together. */
 export const MEDIA_STATUS_LABELS: Record<MediaStatus, string> = { backlog: "Backlog", in_progress: "In progress", done: "Done" };
 
 /** A book's page has its reading log, so it has an address of its own. */
 export const mediaHref = ({ id, kind }: { id: number; kind: MediaKind }) => (kind === "book" ? `/brain/books/${id}` : `/brain/media/${id}`);
+
+/** The same, opened from a collection: its page says why it's in it, and leads back there. */
+export const placedHref = (item: { id: number; kind: MediaKind }, collectionId: number) => `${mediaHref(item)}?in=${collectionId}`;
+export const collectionHref = (collectionId: number) => `/brain/collections/${collectionId}`;
 
 /** The public page a title's details came from. */
 export function mediaSource(externalId: string | null): { name: string; href: string } | null {

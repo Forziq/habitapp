@@ -79,7 +79,7 @@ test("a page counts once he stays on it, and not when he passes through", async 
 test("Brain has every kind of media one tap away, inside the screen", async ({ page }) => {
   await page.goto("/brain");
   const kinds = page.getByRole("navigation", { name: "Kinds of media" });
-  await expect(kinds.getByRole("link")).toHaveCount(5);
+  await expect(kinds.getByRole("link")).toHaveCount(4);
   for (const link of await kinds.getByRole("link").all()) {
     const { fits } = await link.evaluate((node) => ({ fits: node.scrollWidth <= node.clientWidth }));
     expect(fits, (await link.textContent()) ?? "").toBe(true);

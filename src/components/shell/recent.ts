@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { addVisit, oftenVisited, readVisits } from "@/lib/recent-pages";
-import { PAGES, pageAt, type AppPage } from "./pages";
+import { movedTo, PAGES, pageAt, type AppPage } from "./pages";
 
 const KEY = "recent-pages";
 /** Passing through on the way to somewhere else isn't a visit. */
@@ -41,7 +41,7 @@ export function CountVisits() {
 export function recentPages(): AppPage[] {
   if (typeof window === "undefined") return [];
   const here = pageAt(location.pathname, new URLSearchParams(location.search).get("kind"))?.href;
-  return oftenVisited(saved(), Date.now())
+  return [...new Set(oftenVisited(saved(), Date.now()).map(movedTo))]
     .filter((href) => href !== here)
     .flatMap((href) => PAGES.find((page) => page.href === href) ?? [])
     .slice(0, SHOWN);
