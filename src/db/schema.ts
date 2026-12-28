@@ -191,6 +191,9 @@ export const settings = sqliteTable("settings", {
   parcelsOn: integer("parcels_on", { mode: "boolean" }).notNull().default(true),
   /** How many more parcels 17TRACK will follow. null: it hasn't been asked yet. */
   parcelsLeft: integer("parcels_left"),
+  /** When the newest backup was made, and when the app last looked (services/backups.ts). */
+  backupAt: integer("backup_at", { mode: "timestamp_ms" }),
+  backupCheckedAt: integer("backup_checked_at", { mode: "timestamp_ms" }),
 });
 
 /** Films, shows, books and games. Books also have a reading log. */

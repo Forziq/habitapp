@@ -1,4 +1,5 @@
-import { shortDate } from "./dates";
+import { BACKUP_CHECK_TIME, backupProblem, type BackupCheck } from "./backups";
+import { instantParts, shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
 import { countedToday, eitherOf } from "./habits";
 import { formatMoney } from "./money";
@@ -91,6 +92,7 @@ type Input = {
   /** The first day of the week whose review is due. null: it has been done. */
   weekToReview?: string | null;
   parcels?: NewsParcel[];
+  backup?: BackupCheck | null;
 };
 
 function isDueNow(at: Date, now: Date): boolean {
@@ -119,7 +121,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, parcels = [] }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, parcels = [], backup = null }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -226,6 +228,21 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   }
 
   if (settings.parcelsOn) out.push(...parcels.map((parcel) => parcelNews(parcel, now)).filter((news) => news !== null));
+
+  const problem = backup && backupProblem(backup, now, at(BACKUP_CHECK_TIME));
+  if (problem) {
+    const when = (moment: Date) => {
+      const { date, time } = instantParts(moment.toISOString());
+      return `${shortDate(date)} at ${time}`;
+    };
+    out.push({
+      key: `backup:${today}`,
+      title: problem === "late" ? "Last night's backup didn't run" : "Can't check your backups",
+      body: problem === "unreachable" ? `The storage they're in hasn't answered since ${when(backup.checkedAt)}.` : backup.newestAt ? `The last good one is from ${when(backup.newestAt)}.` : "There's no backup in storage at all.",
+      url: "/settings/data",
+      essential: true,
+    });
+  }
 
   return out;
 }

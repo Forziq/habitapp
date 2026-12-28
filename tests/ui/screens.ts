@@ -779,6 +779,15 @@ export const openStates: ScreenEntry[] = [
     },
   },
   {
+    id: "habit-detail-paused",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page, /Cycle to college/);
+      await page.getByRole("button", { name: "Resume" }).waitFor();
+    },
+  },
+  {
     id: "habit-quit-slip",
     path: "/habits",
     signedIn: true,

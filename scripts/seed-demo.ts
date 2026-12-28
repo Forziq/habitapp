@@ -40,7 +40,7 @@ async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { fakeFx } = await import("../tests/fake-fx");
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, fxRates, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, fxRates, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitPauses, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -88,10 +88,11 @@ async function main() {
     { name: "Practise guitar", emoji: "🎸", type: "duration" as const, target: 20, reminderTime: "18:30" },
     { name: "No phone in bed", emoji: "📵", type: "quit" as const },
     { name: "Yoga", emoji: "" },
+    { name: "Cycle to college", emoji: "🚲" },
   ].map((h, sortOrder) =>
     db.insert(habits).values({ ...h, sortOrder, createdAt: new Date(Date.now() - HISTORY_DAYS * 86_400_000) }).returning().get(),
   );
-  const [water, read, meditate, stretch, walk, spanish, run, guitar, phone, yoga] = habitRows;
+  const [water, read, meditate, stretch, walk, spanish, run, guitar, phone, yoga, cycle] = habitRows;
 
   // 13-day streak up to yesterday (today partly done), then patchy history.
   logsFor(water.id, (d) => (d === 0 ? 5 : d < 14 ? (gap(d, 3) ? 9 : 8) : gap(d, 7) ? null : gap(d, 5) ? 5 : 8));
@@ -103,6 +104,9 @@ async function main() {
   // Shares its streak with stretching, which is done today, so this one isn't needed.
   logsFor(yoga.id, (d) => (d === 2 || d === 4 || d === 5 || (d < 30 && d % 6 === 0 && d > 0) ? 1 : null));
   db.update(habits).set({ streakGroup: 1 }).where(inArray(habits.id, [stretch.id, yoga.id])).run();
+  // Paused over the holidays, and done anyway one day since.
+  logsFor(cycle.id, (d) => (d === 1 || (d > 3 && !gap(d, 8)) ? 1 : null));
+  db.insert(habitPauses).values({ habitId: cycle.id, fromDate: ago(3), toDate: ahead(6) }).run();
   // Mon to Sat.
   logsFor(walk.id, (d) => (weekdayBit(ago(d)) & MON_TO_SAT ? (gap(d, 11) ? 4210 : 8000 + ((d * 97) % 900)) : null));
   logsFor(spanish.id, (d) => (d > 20 && gap(d, 2) ? 1 : null));
@@ -640,7 +644,7 @@ async function seedParcels() {
     markArrived(id);
     db.update(parcels).set({ arrivedAt: hoursAgo(days * 24) }).where(eq(parcels.id, id)).run();
   }
-  db.update(settings).set({ parcelsLeft: 194 }).run();
+  db.update(settings).set({ parcelsLeft: 194, backupAt: dublinInstant(today, "03:30"), backupCheckedAt: dublinInstant(today, "09:00") }).run();
 }
 
 /** Every shelf of Brain: a lesson for today, one from a trade, a draft, an idea Claude expanded, links kept and suggested, a long memory. */

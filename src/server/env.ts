@@ -111,6 +111,10 @@ export const env = {
   get track17Url(): string {
     return process.env.TRACK17_URL || "https://api.17track.net";
   },
+  /** The storage account with the nightly backups, in its container "backups". Null anywhere but on the server. */
+  get backupAccount(): string | null {
+    return process.env.BACKUP_ACCOUNT?.trim() || null;
+  },
   /** Only the tests set it: a weekend or a holiday is then a day like any other, so they pass on every day. */
   get tradesEveryDay(): boolean {
     return process.env.TRADES_EVERY_DAY === "1";

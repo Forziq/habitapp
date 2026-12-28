@@ -4,6 +4,7 @@ import { notificationLog, settings, tasks } from "@/db/schema";
 import { appDayRange, dayFor } from "@/lib/day";
 import { dueNotifications, withinSoftCap, type NotificationSettings } from "@/lib/notifications";
 import { pushEnabled, sendToAllDevices } from "@/server/push";
+import { backupCheck, refreshBackupCheck } from "@/server/services/backups";
 import { refreshDueCandles } from "@/server/services/candles";
 import { refreshDueCalendars } from "@/server/services/calendars";
 import { refreshDueLink } from "@/server/services/class-link";
@@ -70,6 +71,7 @@ export async function runTick(now = new Date()): Promise<void> {
     renewals: listSubscriptions().filter((one) => one.remind),
     weekToReview: dueWeek(now),
     parcels: newsParcels(),
+    backup: row ? backupCheck(row) : null,
   });
 
   // New ones only, then the daily soft cap over what's left.
@@ -119,6 +121,8 @@ export function startScheduler(): void {
       void refreshDuePlaylist();
       void refreshDueCandles();
       void refreshDueParcels();
+      // Waited for, so a warning goes by what it finds. It gives up after a few seconds, and asks once a day.
+      await refreshBackupCheck();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

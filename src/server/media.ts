@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp, { type OutputInfo } from "sharp";
+import { containerUrl, storageHeaders } from "./azure-storage";
 import { env } from "./env";
 import { VARIANTS, isMediaKey, type MediaKind, type Variant } from "./media-links";
 import { reportError } from "./report-error";
@@ -40,52 +41,32 @@ function localStore(dir: string): Store {
   };
 }
 
-let cachedToken: { value: string; expires: number } | null = null;
-
-/** A storage token from the VM's managed identity (Azure instance metadata). */
-async function storageToken(): Promise<string> {
-  if (cachedToken && cachedToken.expires - 300_000 > Date.now()) return cachedToken.value;
-  const response = await fetch(
-    "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://storage.azure.com/",
-    { headers: { Metadata: "true" }, signal: AbortSignal.timeout(5000) },
-  );
-  if (!response.ok) throw new Error(`Managed identity token failed: ${response.status}`);
-  const body = (await response.json()) as { access_token: string; expires_on: string };
-  cachedToken = { value: body.access_token, expires: Number(body.expires_on) * 1000 };
-  return cachedToken.value;
-}
-
 function azureStore(account: string, container: string): Store {
-  const url = (name: string) => `https://${account}.blob.core.windows.net/${container}/${name}`;
-  const headers = async (extra: Record<string, string> = {}) => ({
-    Authorization: `Bearer ${await storageToken()}`,
-    "x-ms-version": "2023-11-03",
-    ...extra,
-  });
+  const url = (name: string) => `${containerUrl(account, container)}/${name}`;
   return {
     async put(name, bytes) {
       const response = await fetch(url(name), {
         method: "PUT",
-        headers: await headers({ "x-ms-blob-type": "BlockBlob", "Content-Type": "image/webp" }),
+        headers: await storageHeaders({ "x-ms-blob-type": "BlockBlob", "Content-Type": "image/webp" }),
         body: new Uint8Array(bytes),
       });
       if (!response.ok) throw new Error(`Blob upload failed: ${response.status}`);
     },
     async get(name) {
-      const response = await fetch(url(name), { headers: await headers() });
+      const response = await fetch(url(name), { headers: await storageHeaders() });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`Blob read failed: ${response.status}`);
       return Buffer.from(await response.arrayBuffer());
     },
     async remove(name) {
-      const response = await fetch(url(name), { method: "DELETE", headers: await headers() });
+      const response = await fetch(url(name), { method: "DELETE", headers: await storageHeaders() });
       if (!response.ok && response.status !== 404) throw new Error(`Blob delete failed: ${response.status}`);
     },
   };
 }
 
 function store(): Store {
-  const account = process.env.MEDIA_ACCOUNT || process.env.BACKUP_ACCOUNT;
+  const account = process.env.MEDIA_ACCOUNT || env.backupAccount;
   if (account) return azureStore(account, process.env.MEDIA_CONTAINER || "media");
   const database = process.env.DATABASE_PATH ?? "./data/app.db";
   return localStore(process.env.MEDIA_DIR || path.join(path.dirname(database), "media"));

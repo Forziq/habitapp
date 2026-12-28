@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { startRegistration } from "@simplewebauthn/browser";
 import { Download, KeyRound, Laptop, Lock, LogOut, Pencil, Plus, Smartphone, Trash2 } from "lucide-react";
 import { startTransition, useState } from "react";
+import { Badge } from "@/components/Badge";
 import { Button, buttonClass } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
@@ -197,18 +198,29 @@ export function SignOutButton() {
   );
 }
 
-export function DataSection() {
+/** backup: null where there are none to look at. */
+export function DataSection({ backup }: { backup: { when: string; late: boolean } | null }) {
   return (
-    <Card as="section" hero aria-label="Export" className="flex flex-col gap-4 p-5 desk:max-w-xl desk:p-8">
-      <div>
-        <h2 className="text-title">Take everything with you</h2>
-        <p className="mt-1 text-sm text-ink-2">Habits, tasks, classes, sleep and trades in one JSON file.</p>
-      </div>
-      <a href="/api/export" download className={buttonClass()}>
-        <Download aria-hidden strokeWidth={1.8} className="size-5" />
-        Export everything
-      </a>
-    </Card>
+    <>
+      <Card as="section" hero aria-label="Export" className="flex flex-col gap-4 p-5 desk:max-w-xl desk:p-8">
+        <div>
+          <h2 className="text-title">Take everything with you</h2>
+          <p className="mt-1 text-sm text-ink-2">All you’ve logged, planned and written in one file. No pictures.</p>
+        </div>
+        <a href="/api/export" download className={buttonClass()}>
+          <Download aria-hidden strokeWidth={1.8} className="size-5" />
+          Export everything
+        </a>
+      </Card>
+      {backup && (
+        <Section title="Backups" className="desk:max-w-xl">
+          <Row>
+            <RowLabel title={`Last backup: ${backup.when}`} note="Every night, kept for 30 days" />
+            <Badge tone={backup.late ? "warn" : "good"}>{backup.late ? "Late" : "Safe"}</Badge>
+          </Row>
+        </Section>
+      )}
+    </>
   );
 }
 
