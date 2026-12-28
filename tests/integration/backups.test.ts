@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.stubEnv("BACKUP_ACCOUNT", "account");
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", async (url: string) => {
-    if (url.startsWith("http://169.254.169.254/")) return Response.json({ access_token: "t", expires_on: String(Date.parse("2030-01-01") / 1000) });
+    if (url.includes("/metadata/identity/")) return Response.json({ access_token: "t", expires_on: String(Date.parse("2030-01-01") / 1000) });
     asked.push(url);
     return files ? new Response(listing(files)) : new Response("", { status: 403 });
   });
