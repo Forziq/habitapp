@@ -4,6 +4,7 @@ import { MEDIA_ICONS } from "@/components/media-icons";
 import { relativeDay } from "@/lib/dates";
 import { pressStar, RATINGS, starFill, type MediaKind } from "@/lib/media";
 import type { ImageLinks } from "@/server/media-links";
+import { SharpCover } from "./SharpCover";
 
 /** "Started today", "Started Tue 8 Dec". */
 export function startedText(date: string, today: string): string {
@@ -11,21 +12,25 @@ export function startedText(date: string, today: string): string {
   return `Started ${/\d/.test(day) ? day : day.toLowerCase()}`;
 }
 
-/** A 2:3 cover, or its place with the kind's icon. The title is always beside it, so it says nothing itself. */
-export function Cover({ kind, cover, large = false, className = "" }: { kind: MediaKind; cover: ImageLinks | null; large?: boolean; className?: string }) {
+/**
+ * A 2:3 cover, or its place with the kind's icon. The title is always beside it, so it says nothing itself.
+ * `data-poster` is what glides to a title's page and back (page-motion.ts): "big" is where it lands.
+ */
+export function Cover({ kind, cover, large = false, still = false, className = "" }: { kind: MediaKind; cover: ImageLinks | null; large?: boolean; /** Never glides. */ still?: boolean; className?: string }) {
+  const poster = still ? undefined : large ? "big" : "small";
   const box = `block aspect-2/3 shrink-0 overflow-hidden rounded-field ${className}`;
   if (!cover) {
     const Icon = MEDIA_ICONS[kind];
     return (
-      <span aria-hidden className={`${box} grid! place-items-center bg-linear-to-br from-(--blob-lilac) to-(--blob-teal) text-ink-2 inset-ring inset-ring-line`}>
+      <span aria-hidden data-poster={poster} className={`${box} grid! place-items-center bg-linear-to-br from-(--blob-lilac) to-(--blob-teal) text-ink-2 inset-ring inset-ring-line`}>
         <Icon strokeWidth={1.8} className="size-6" />
       </span>
     );
   }
   return (
-    <span className={box}>
+    <span data-poster={poster} className={box}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to the app's own storage */}
-      <img src={large ? cover.full : cover.thumb} alt="" loading="lazy" className="size-full object-cover" />
+      {large ? <SharpCover cover={cover} /> : <img src={cover.thumb} alt="" loading="lazy" className="size-full object-cover" />}
     </span>
   );
 }

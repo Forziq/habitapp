@@ -15,24 +15,34 @@ const LEAVE_MS = { depth: 180, glide: 120 } as const;
 function partsOf(root: Element): HTMLElement[] {
   const found: HTMLElement[] = [];
   const visit = (element: Element) => {
-    // What lies behind the page moves by its own rules (openScent, leaveScent).
+    // What lies behind the page moves by its own rules (openLook, leaveWash).
     if (element.tagName === "DIALOG" || element.matches("[data-backdrop], style")) return;
-    if (!element.matches(PART)) return [...element.children].forEach(visit);
+    // A few loose words, such as a count beside a heading, are a part too.
+    if (!element.matches(PART) && element.childElementCount > 0) return [...element.children].forEach(visit);
     const { top, bottom, width } = element.getBoundingClientRect();
     if (width > 0 && bottom > 0 && top < window.innerHeight) found.push(element as HTMLElement);
+    // Scrolled away, a header still has its bar and its buttons at the top of the screen.
+    else if (element.tagName === "HEADER") found.push(...[...element.children].filter((child): child is HTMLElement => getComputedStyle(child).position === "fixed"));
   };
   [...root.children].forEach(visit);
   return found;
 }
 
 /** Rows that grow into the page they open. */
-const GROWS = /^\/(?:grow\/goals|brain\/(?:ideas|lessons|memories|people|media|books)|track\/trading|habits)\/\d+$/;
-/** A perfume opens in its own way: its bottle glides from where it stood and its colours spread from there. */
+const GROWS = /^\/(?:grow\/goals|brain\/(?:ideas|lessons|memories|people)|track\/trading|habits)\/\d+$/;
+/** A perfume and a title open in a way of their own: the bottle or the poster glides from where it stood, and the page's colours spread from there. */
 const PERFUME = /^\/brain\/perfumes\/\d+$/;
-const BOTTLE_MS = 620;
+const TITLE = /^\/brain\/(?:media|books)\/\d+$/;
+/** Its posters lead to titles and back, so they glide here too. */
+const COLLECTION = /^\/brain\/collections\/\d+$/;
+const hasLook = (path: string) => PERFUME.test(path) || TITLE.test(path) || COLLECTION.test(path);
+/** What glides, and where it lands. */
+const PICTURE = ".bottle, [data-poster]";
+const LANDS = ".scent-bottle, [data-poster=big]";
+const GLIDE_MS = 620;
 const SPREAD_MS = 900;
 const FADE_MS = 350;
-type Pressed = { path: string; at: number; bottle: DOMRect | null; box: DOMRect; words: { text: string; box: DOMRect; size: number }[] };
+type Pressed = { path: string; at: number; picture: DOMRect | null; box: DOMRect; words: { text: string; box: DOMRect; size: number }[] };
 let pressed: Pressed | null = null;
 const PRESS_LASTS_MS = 5000;
 
@@ -42,47 +52,49 @@ export function rememberRow(event: MouseEvent): void {
   pageIsUp();
   const link = (event.target as Element).closest?.("a[href]");
   pressed = null;
-  if (!(link instanceof HTMLAnchorElement) || !(GROWS.test(link.pathname) || PERFUME.test(link.pathname))) return;
+  if (!(link instanceof HTMLAnchorElement) || !(GROWS.test(link.pathname) || hasLook(link.pathname))) return;
   const row = link.closest("li, .row") ?? link;
+  // Beside a poster its words are a link too, and the way back to a collection starts from the big one.
+  const picture = link.querySelector(PICTURE) ?? link.closest("li, section")?.querySelector(PICTURE) ?? (COLLECTION.test(link.pathname) ? document.querySelector(LANDS) : null);
   pressed = {
     path: link.pathname,
     at: Date.now(),
     box: row.getBoundingClientRect(),
-    bottle: link.querySelector(".bottle")?.getBoundingClientRect() ?? null,
+    picture: picture?.getBoundingClientRect() ?? null,
     words: [...row.querySelectorAll("span, h3, b")].map((one) => ({ text: one.textContent!.trim(), box: one.getBoundingClientRect(), size: parseFloat(getComputedStyle(one).fontSize) })),
   };
 }
 
-export type Leaving = { parts: Set<Element>; copy: HTMLElement | null; scent: HTMLElement | null };
+export type Leaving = { parts: Set<Element>; copy: HTMLElement | null; wash: HTMLElement | null };
 
 /** Before the old page goes: what is on it, and a copy that can still be seen on its way out. */
 export function beforeLeaving(root: HTMLElement, to: string): Leaving | null {
   const level = motionLevel();
   if (!cameByLink()) return null;
-  const scent = copyScent(root);
-  // Without motion nothing moves, but a perfume's colours still come and go in a short fade.
-  if (level === "reduced") return scent || PERFUME.test(to) ? { parts: new Set(partsOf(root)), copy: null, scent } : null;
-  return { parts: new Set(partsOf(root)), copy: level === "full" ? copyOf(root) : null, scent };
+  const wash = copyWash(root);
+  // Without motion nothing moves, but a page's own colours still come and go in a short fade.
+  if (level === "reduced") return wash || PERFUME.test(to) || TITLE.test(to) ? { parts: new Set(partsOf(root)), copy: null, wash } : null;
+  return { parts: new Set(partsOf(root)), copy: level === "full" ? copyOf(root) : null, wash };
 }
 
-/** A perfume's colours, held on to while they fade: its page has taken their values with it by then. */
-const SCENT_VALUES = ["--g1", "--g2", "--g3"];
-function copyScent(root: HTMLElement): HTMLElement | null {
-  const scent = root.querySelector<HTMLElement>(".scent");
-  if (!scent) return null;
-  const copy = scent.cloneNode(true) as HTMLElement;
-  copy.removeAttribute("data-scent");
+/** A page's own colours, held on to while they fade: it has taken their values with it by then. */
+const WASH_VALUES = ["--g1", "--g2", "--g3"];
+function copyWash(root: HTMLElement): HTMLElement | null {
+  const wash = root.querySelector<HTMLElement>(".page-wash");
+  if (!wash) return null;
+  const copy = wash.cloneNode(true) as HTMLElement;
+  copy.removeAttribute("data-wash");
   copy.dataset.leaving = "";
-  const now = getComputedStyle(scent);
-  for (const name of SCENT_VALUES) copy.style.setProperty(name, now.getPropertyValue(name));
+  const now = getComputedStyle(wash);
+  for (const name of WASH_VALUES) copy.style.setProperty(name, now.getPropertyValue(name));
   return copy;
 }
 
 /** Fades them over the page that has come. */
-function leaveScent(root: HTMLElement, scent: HTMLElement): void {
-  root.before(scent);
-  const fade = scent.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: EASE.enter, fill: "forwards" });
-  const gone = () => scent.remove();
+function leaveWash(root: HTMLElement, wash: HTMLElement): void {
+  root.before(wash);
+  const fade = wash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: EASE.enter, fill: "forwards" });
+  const gone = () => wash.remove();
   fade.finished.then(gone, gone);
 }
 
@@ -92,8 +104,8 @@ function copyOf(root: HTMLElement): HTMLElement {
   const side = getComputedStyle(root);
   const copy = document.createElement("div");
   copy.append(...[...root.children].map((child) => child.cloneNode(true)));
-  // A perfume's colours go by themselves, and its <style> would go on colouring the whole app.
-  copy.querySelectorAll("dialog, .scent, style").forEach((one) => one.remove());
+  // Its own colours go by themselves, and their <style> would go on colouring the whole app.
+  copy.querySelectorAll("dialog, .page-wash, style").forEach((one) => one.remove());
   // A second radio button with the same name would switch off the one on the new page.
   copy.querySelectorAll("[name]").forEach((field) => field.removeAttribute("name"));
   copy.querySelectorAll("[id]:not(linearGradient, radialGradient, clipPath, mask, pattern)").forEach((one) => one.removeAttribute("id"));
@@ -115,10 +127,10 @@ export function directionOf(from: string, to: string): 1 | -1 {
 }
 
 /** The new page is in place: moves it in, and the old one out behind it. */
-export function playPage(root: HTMLElement, { parts: before, copy, scent }: Leaving, from: string, to: string): void {
-  if (scent) leaveScent(root, scent);
+export function playPage(root: HTMLElement, { parts: before, copy, wash }: Leaving, from: string, to: string): void {
+  if (wash) leaveWash(root, wash);
   if (isAlone(to)) return;
-  if (PERFUME.test(to) && (from === "/brain/media" || PERFUME.test(from))) return openScent(root, before, copy);
+  if ((PERFUME.test(to) && (from === "/brain/media" || PERFUME.test(from))) || TITLE.test(to) || (COLLECTION.test(to) && picturePressed())) return openLook(root, before, copy, from);
   // What was there already, such as the list beside a note, stays still.
   const parts = partsOf(root).filter((part) => !before.has(part));
   if (parts.length === 0) return;
@@ -154,15 +166,25 @@ export function playPage(root: HTMLElement, { parts: before, copy, scent }: Leav
   });
 }
 
-/** From its shelf to its page: this replaces Glide and Depth here. In Calm the page only fades in. */
-function openScent(root: HTMLElement, before: Set<Element>, copy: HTMLElement | null): void {
-  const from = pressed && Date.now() - pressed.at < PRESS_LASTS_MS ? pressed.bottle : null;
+const isFresh = (one: Pressed | null): one is Pressed => one !== null && Date.now() - one.at < PRESS_LASTS_MS;
+const picturePressed = () => isFresh(pressed) && pressed.picture !== null;
+
+/** Where the picture lands: the page's big one. Back in a collection it's the poster of the title he came from, if that's in sight. */
+function landing(root: HTMLElement, from: string): HTMLElement | null {
+  const own = TITLE.test(from) ? [...root.querySelectorAll<HTMLElement>(`li a[href^="${from}"] [data-poster]`)].find((one) => new URL(one.closest("a")!.href).pathname === from) : undefined;
+  const place = own?.getBoundingClientRect();
+  return own && place && place.bottom > 0 && place.top < window.innerHeight ? own : root.querySelector<HTMLElement>(LANDS);
+}
+
+/** From where its picture stood to its page: this replaces Glide and Depth here. In Calm the page only fades in. */
+function openLook(root: HTMLElement, before: Set<Element>, copy: HTMLElement | null, cameFrom: string): void {
+  const from = isFresh(pressed) ? pressed.picture : null;
   pressed = null;
-  const scent = root.querySelector<HTMLElement>(".scent");
-  const bottle = root.querySelector<HTMLElement>(".scent-bottle");
+  const wash = root.querySelector<HTMLElement>(".page-wash");
+  const picture = landing(root, cameFrom);
   const fade = { duration: duration("fast"), easing: EASE.enter };
-  if (!copy || !from || !scent || !bottle) {
-    scent?.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  if (!copy || !from || !picture) {
+    wash?.animate([{ opacity: 0 }, { opacity: 1 }], fade);
     partsOf(root).filter((part) => !before.has(part)).forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], fade));
     return;
   }
@@ -171,11 +193,11 @@ function openScent(root: HTMLElement, before: Set<Element>, copy: HTMLElement | 
   setTimeout(() => copy.remove(), fade.duration);
   const [x, y] = [from.left + from.width / 2, from.top + from.height / 2];
   const at = `at ${x}px ${y}px`;
-  scent.animate([{ clipPath: `circle(0px ${at})` }, { clipPath: `circle(${Math.hypot(window.innerWidth, window.innerHeight)}px ${at})` }], { duration: SPREAD_MS, easing: EASE.calm });
-  const box = bottle.getBoundingClientRect();
-  bottle.style.transformOrigin = "0 0";
-  bottle.animate([{ transform: `translate(${from.left - box.left}px, ${from.top - box.top}px) scale(${from.width / box.width})` }, { transform: "none" }], { duration: BOTTLE_MS, easing: EASE.calm });
-  partsOf(root).filter((part) => !part.contains(bottle)).forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 120, easing: EASE.enter, fill: "backwards" }));
+  wash?.animate([{ clipPath: `circle(0px ${at})` }, { clipPath: `circle(${Math.hypot(window.innerWidth, window.innerHeight)}px ${at})` }], { duration: SPREAD_MS, easing: EASE.calm });
+  const box = picture.getBoundingClientRect();
+  picture.style.transformOrigin = "0 0";
+  picture.animate([{ transform: `translate(${from.left - box.left}px, ${from.top - box.top}px) scale(${from.width / box.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: EASE.calm });
+  partsOf(root).filter((part) => !part.contains(picture)).forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 120, easing: EASE.enter, fill: "backwards" }));
 }
 
 function leave(copy: HTMLElement, motion: PageMotion, way: 1 | -1): void {

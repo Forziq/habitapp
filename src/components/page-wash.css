@@ -1,0 +1,31 @@
+/* A page in the colours of what it's about: a perfume or a poster. They are the --p, --g and accent values PageWash writes (lib/page-colours.ts); quiet words are a little stronger, because the ground is. */
+@property --w1 { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+@property --w2 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
+@property --w3 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
+.lifeos:has([data-wash]) {
+  --ink: light-dark(#0b1222, #f3f6fb);
+  --ink-2: light-dark(#26314a, #d3dae6);
+  --ink-3: light-dark(#26314a, #d3dae6);
+  --glass-strong: light-dark(rgb(255 255 255 / 0.52), rgb(8 10 16 / 0.42));
+  --hairline: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.13));
+  --track: light-dark(rgb(20 32 70 / 0.14), rgb(255 255 255 / 0.18));
+  --line: light-dark(rgb(20 32 70 / 0.12), rgb(255 255 255 / 0.13));
+  --row: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
+}
+/* What floats stays on its own solid ground. */
+.lifeos:has([data-wash]) :is(dialog, .solid) { --row: var(--fill); --hairline: var(--line); --glass-strong: transparent; }
+.lifeos:has([data-wash]) .glass-bar { background: color-mix(in oklab, var(--g3) 78%, transparent); }
+.lifeos:has([data-wash]) > nav { --ground: var(--g3); }
+.lifeos:has([data-wash]) .page-spine { opacity: 0; }
+
+/* Between the field (-20) and the page. */
+.page-wash { position: fixed; inset: 0; z-index: -10; overflow: hidden; pointer-events: none; }
+.page-wash-fill {
+  position: absolute; inset: 0;
+  transition: --w1 400ms, --w2 400ms, --w3 400ms;
+  background:
+    radial-gradient(85% 75% at 8% 0, color-mix(in oklab, var(--g1) var(--w1), transparent), transparent),
+    radial-gradient(75% 85% at 100% 38%, color-mix(in oklab, var(--g2) var(--w2), transparent), transparent),
+    radial-gradient(110% 75% at 22% 108%, color-mix(in oklab, var(--g3) var(--w3), transparent), transparent),
+    linear-gradient(160deg, color-mix(in oklab, var(--g1) 72%, var(--ground)), color-mix(in oklab, var(--g2) 62%, var(--ground)) 55%, color-mix(in oklab, var(--g3) 72%, var(--ground)));
+}

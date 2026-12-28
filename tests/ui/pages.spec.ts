@@ -90,13 +90,13 @@ test.describe("from page to page", () => {
     const played = (name: string) => page.evaluate((wanted) => (window as unknown as { played: { on: string; properties: string[]; ms: number }[] }).played.filter(({ on }) => on.split(" ").includes(wanted)).map(({ properties, ms }) => [...properties, ms]), name);
     await page.getByRole("link", { name: /^Souk/ }).click();
     await page.waitForURL(/\/brain\/perfumes\/\d+$/);
-    await expect.poll(() => played("scent")).toEqual([["clipPath", 900]]);
+    await expect.poll(() => played("page-wash")).toEqual([["clipPath", 900]]);
     expect(await played("scent-bottle")).toEqual([["transform", 620]]);
     // Pressed while it may still be moving: a slow machine takes many seconds over it.
     await page.getByRole("link", { name: "Back to Perfumes" }).filter({ visible: true }).click();
     await page.waitForURL("**/brain/media?kind=perfume");
-    await expect.poll(() => played("scent")).toEqual([["clipPath", 900], ["opacity", 350]]);
-    await expect(page.locator(".scent")).toHaveCount(0, { timeout: 20_000 });
+    await expect.poll(() => played("page-wash")).toEqual([["clipPath", 900], ["opacity", 350]]);
+    await expect(page.locator(".page-wash")).toHaveCount(0, { timeout: 20_000 });
 
     // Calm: only a short fade.
     await page.evaluate(() => {
@@ -105,8 +105,34 @@ test.describe("from page to page", () => {
     });
     await page.getByRole("link", { name: /^Souk/ }).click();
     await page.waitForURL(/\/brain\/perfumes\/\d+$/);
-    await expect.poll(async () => (await played("scent")).map(([property]) => property)).toEqual(["opacity"]);
+    await expect.poll(async () => (await played("page-wash")).map(([property]) => property)).toEqual(["opacity"]);
     expect((await played("scent-bottle")).flat()).not.toContain("transform");
+  });
+
+  test("a film's poster glides out of its collection and back into it", async ({ page }) => {
+    await start(page, "/brain/media");
+    await page.getByRole("link", { name: /^Tidewatch \d of/ }).click();
+    await page.waitForURL(/\/brain\/collections\/\d+$/);
+    await settled(page);
+    await page.evaluate(() => {
+      const log: { on: string; to: string; ms: number }[] = [];
+      (window as unknown as { played: typeof log }).played = log;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        log.push({ on: this.getAttribute("data-poster") ?? this.className.toString().split(" ")[0], to: Object.keys((frames as Keyframe[])[0])[0], ms: Number((options as KeyframeAnimationOptions).duration) });
+        return animate.call(this, frames, options);
+      };
+    });
+    const played = (on: string) => page.evaluate((wanted) => (window as unknown as { played: { on: string; to: string; ms: number }[] }).played.filter((one) => one.on === wanted && one.to !== "opacity").map(({ to, ms }) => [to, ms]), on);
+    // The one that's next, from the poster in the grid.
+    await page.getByRole("list", { name: "The long night" }).getByRole("link", { name: /^Tidewatch: Undertow/ }).click();
+    await page.waitForURL(/\/brain\/media\/\d+\?in=\d+$/);
+    await expect.poll(() => played("page-wash")).toEqual([["clipPath", 900]]);
+    expect(await played("big")).toEqual([["transform", 620]]);
+    await page.getByRole("link", { name: "Back to Tidewatch" }).filter({ visible: true }).click();
+    await page.waitForURL(/\/brain\/collections\/\d+$/);
+    await expect.poll(async () => [...(await played("small")), ...(await played("big"))].length).toBe(2);
+    await expect(page.locator(".page-wash")).toHaveCount(0, { timeout: 20_000 });
   });
 
   test("going back, Calm and Reduce Motion keep it quiet", async ({ page }) => {
