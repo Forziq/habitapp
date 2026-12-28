@@ -125,7 +125,7 @@ export function NoteField({ habit, today }: { habit: HabitSummary; today: string
 
 const PAUSE_FORM = "pause-form";
 
-/** Pause until a day: the habit leaves Today and its streak is kept. */
+/** Pause until a day: the habit leaves Today and its streak is kept. It can still be ticked off. */
 export function PauseSheet({ habit, today, open, onClose }: { habit: HabitSummary; today: string; open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title={`Pause ${habit.name}`} heading="Pause until" intro={habit.currentStreak > 0 ? `The streak stays at ${habit.currentStreak} ${habit.streakUnit}${habit.currentStreak === 1 ? "" : "s"}` : "It leaves Today and reminders until then"} primaryAction={{ label: `Pause ${habit.name}`, form: PAUSE_FORM }}>

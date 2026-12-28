@@ -22,9 +22,9 @@ import { pressField } from "@/components/shell/press";
 import { StatTile } from "@/components/StatTile";
 import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
-import { fullDate, longDate, relativeDay, shortDate, weekdayName } from "@/lib/dates";
+import { dayMonth, fullDate, longDate, relativeDay, weekdayName } from "@/lib/dates";
 import { healthGoal } from "@/lib/health";
-import { countStep, dayState, isDone, notNeededToday, scheduleLabel, targetLabel, type DayState, type HabitDay, type LinkChoice } from "@/lib/habits";
+import { countStep, dayState, isDone, notNeededToday, scheduleLabel, targetLabel, tickAdds, type DayState, type HabitDay, type LinkChoice, weekText } from "@/lib/habits";
 import { MEDIA_WORDS, type ReadingPrompt } from "@/lib/media";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
@@ -52,9 +52,10 @@ function applyLog({ habit, days, weeks }: State, { date, value, today }: { date:
   const next = { habit, days: days.map(change), weeks: weeks.map((week) => week.map(change)) };
   if (date !== today) return next;
   const doneToday = isDone(habit, value);
+  const step = Number(doneToday) - Number(habit.doneToday);
   return {
     ...next,
-    habit: { ...habit, todayValue: value, doneToday, currentStreak: habit.currentStreak + (habit.linkedDoneToday ? 0 : Number(doneToday) - Number(habit.doneToday)) },
+    habit: { ...habit, todayValue: value, doneToday, currentStreak: habit.currentStreak + tickAdds(habit, step).streak, weekProgress: habit.weekProgress && { ...habit.weekProgress, done: habit.weekProgress.done + step } },
   };
 }
 
@@ -134,9 +135,7 @@ function TrackedHabitView({ today, waiting, linkable, since, last30, average, ti
     { label: "Delete", icon: Trash2, tone: "danger", onSelect: () => setDeleting(true) },
   ];
 
-  const hero = habit.pausedUntil ? (
-    <Resting icon={<Pause aria-hidden strokeWidth={1.8} className="size-6" />} title={`Paused until ${shortDate(habit.pausedUntil)}`} line="Not shown on Today, and the streak is kept" action={<Button variant="quiet" size="small" onClick={resume}>Resume</Button>} />
-  ) : habit.skippedToday ? (
+  const hero = habit.skippedToday ? (
     <Resting icon={<SkipForward aria-hidden strokeWidth={1.8} className="size-6" />} title="Skipped today" line={habit.currentStreak > 0 ? "The streak is safe" : "Neither done nor missed"} action={<Button variant="quiet" size="small" onClick={() => skipToday(false)}>Undo skip</Button>} />
   ) : habit.type === "duration" ? (
     <TimerCard habit={habit} onLog={(value) => log(today, value)} />
@@ -173,6 +172,16 @@ function TrackedHabitView({ today, waiting, linkable, since, last30, average, ti
       <div className="flex flex-col gap-6 desk:grid desk:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] desk:items-start">
         <div className="flex min-w-0 flex-col gap-6 max-desk:contents">
           {hero}
+          {habit.pausedUntil && (
+            <div className="row flex min-h-16 items-center gap-3 rounded-row px-4 py-2.5">
+              <Pause aria-hidden strokeWidth={1.8} className="size-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Paused until {dayMonth(habit.pausedUntil)}</p>
+                <p className="text-small text-ink-2">A tick still counts</p>
+              </div>
+              <Button variant="quiet" size="small" onClick={resume}>Resume</Button>
+            </div>
+          )}
           {habit.fromHealthToday && (
             <div className="row flex min-h-16 items-center gap-3 rounded-row px-4 py-2.5">
               <HeartPulse aria-hidden strokeWidth={1.8} className="size-5 shrink-0" />
@@ -204,7 +213,7 @@ function TrackedHabitView({ today, waiting, linkable, since, last30, average, ti
               <dl className="glass flex flex-col divide-y divide-line rounded-panel px-5 py-2">
                 {isCount && <Detail term="Target">{target}</Detail>}
                 <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
-                {habit.weekProgress && <Detail term="This week">{habit.weekProgress.done} of {habit.weekProgress.target}</Detail>}
+                {habit.weekProgress && <Detail term="This week">{habit.weekProgress.done}{habit.weekProgress.target > 0 && ` of ${habit.weekProgress.target}`}</Detail>}
                 {habit.sharesStreakWith.length > 0 && (
                   <Detail term="Streak shared with">
                     {habit.sharesStreakWith.map(({ id, name }) => <Link key={id} href={`/habits/${id}`} className="-my-2 flex min-h-11 items-center justify-end text-accent wrap-anywhere">{name}</Link>)}
@@ -289,7 +298,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-/** Today when there is nothing to tick: skipped or paused. */
+/** Today when there is nothing to tick. */
 function Resting({ icon, title, line, action }: { icon: ReactNode; title: string; line: string; action: ReactNode }) {
   return (
     <Card as="section" hero aria-label="Today" className="flex items-center gap-4 p-5">
@@ -306,7 +315,7 @@ function Resting({ icon, title, line, action }: { icon: ReactNode; title: string
 function TickCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
   const { doneToday, weekProgress, name } = habit;
   const notNeeded = notNeededToday(habit);
-  const line = notNeeded ? "The streak is kept. Tap if you did this too" : doneToday ? "Tap to undo" : weekProgress ? `${weekProgress.done} of ${weekProgress.target} this week` : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
+  const line = notNeeded ? "The streak is kept. Tap if you did this too" : doneToday ? "Tap to undo" : weekProgress ? weekText({ ...weekProgress, state: "open" }, false) : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
   const title = notNeeded ? "Not needed today" : doneToday ? "Done today" : "Tick today";
   return (
     <Card as="section" hero aria-label="Today">
@@ -370,10 +379,11 @@ function Key({ states }: { states: DayState[] }) {
 
 function CalendarCell({ habit, day, today, onOpen }: { habit: HabitSummary; day: HabitDay; today: string; onOpen: () => void }) {
   const number = Number(day.date.slice(8));
-  const inside = day.state === "skipped" ? "–" : day.state === "paused" ? "II" : number;
+  const pause = <Pause aria-hidden strokeWidth={1.8} className="size-3.5" />;
+  const inside = day.state === "skipped" ? "–" : day.state === "paused" ? pause : number;
   const disc = "mono grid size-[34px] place-items-center rounded-full text-xs";
   if (day.date > today) {
-    return <span aria-hidden className="grid h-11 place-items-center"><span className={`${disc} text-ink-3 ${day.state === "paused" ? "bg-track" : ""}`}>{day.state === "paused" ? "II" : number}</span></span>;
+    return <span aria-hidden className="grid h-11 place-items-center"><span className={`${disc} text-ink-3 ${day.state === "paused" ? "bg-track" : ""}`}>{day.state === "paused" ? pause : number}</span></span>;
   }
   const current = day.date === today ? "outline-2 outline-offset-2 outline-accent" : "";
   return (

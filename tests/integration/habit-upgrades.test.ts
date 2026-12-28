@@ -66,6 +66,19 @@ describe("pausing", () => {
     expect(days.map((d) => d.state)).toEqual(["done", "paused", "paused", "missed"]);
   });
 
+  it("can still be ticked off, and the streak goes up", () => {
+    const read = habits.createHabit({ name: "Read" });
+    habits.setHabitLog(read.id, "2026-12-14", 1);
+    habits.setHabitLog(read.id, "2026-12-15", 1);
+    habits.pauseHabit(read.id, "2026-12-20");
+    expect(habits.setHabitLog(read.id, TODAY, 1)).toMatchObject({ pausedUntil: "2026-12-20", doneToday: true, onToday: true, currentStreak: 3, bestStreak: 3 });
+    // A day of the pause that wasn't done breaks nothing.
+    at("2026-12-18T12:00:00Z");
+    expect(habits.getHabit(read.id)).toMatchObject({ doneToday: false, dueToday: false, onToday: false, currentStreak: 3 });
+    expect(habits.setHabitLog(read.id, "2026-12-18", 1).currentStreak).toBe(4);
+    expect(habitHistory(read.id, "2026-12-18", "monday").days.slice(-3).map((d) => d.state)).toEqual(["done", "paused", "done"]);
+  });
+
   it("refuses a day in the past or more than a year away", () => {
     const read = habits.createHabit({ name: "Read" });
     fails(() => habits.pauseHabit(read.id, "2026-12-15"), "Pick today or a later day.");

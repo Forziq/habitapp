@@ -1731,7 +1731,7 @@ export const operations: Operation[] = [
   operation({
     name: "pause_habit",
     title: "Pause habit",
-    description: "Pause a habit from today until a day (included): it leaves Today and reminders, and its streak is kept. Set until to null to end the pause now.",
+    description: "Pause a habit from today until a day (included): it leaves Today and reminders, and its streak is kept. It can still be logged on a paused day, which adds to the streak. Set until to null to end the pause now.",
     method: "POST",
     path: "/habits/{id}/pause",
     idempotent: true,

@@ -51,6 +51,10 @@ describe("the longest streak", () => {
     const run = longestRun(twice, logs, YEAR, TODAY)!;
     expect(run).toEqual({ length: 2, unit: "week", from: "2026-03-02", to: "2026-03-15" });
     expect(runDays(run)).toBe(14);
+    // A paused week adds to it only when the habit was kept up in full.
+    const off = { pauses: [{ from: "2026-03-16", to: "2026-03-22" }] };
+    expect(longestRun(twice, logs, YEAR, TODAY, off)).toMatchObject({ length: 3 });
+    expect(longestRun(twice, new Map([...logs, ["2026-03-17", 1]]), YEAR, TODAY, off)).toMatchObject({ length: 4 });
   });
 
   it("has nothing to say without a tick, or for a habit to quit", () => {

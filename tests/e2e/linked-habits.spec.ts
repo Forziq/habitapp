@@ -61,3 +61,29 @@ test("two habits share a streak: one tick is enough, and the other can still be 
   await remove(page, "E2E trading");
   await remove(page, "E2E side project");
 });
+
+test("a paused habit can still be ticked off, and its streak goes up", async ({ page }) => {
+  await page.goto("/habits");
+  await openNewHabit(page);
+  const form = page.getByRole("dialog", { name: "New habit" });
+  await form.getByLabel("Name").fill("E2E paused");
+  await form.getByRole("button", { name: "Add habit" }).click();
+  await expect(form).toBeHidden();
+
+  const row = page.getByRole("list", { name: "Habits" }).getByRole("listitem").filter({ hasText: "E2E paused" });
+  await row.getByRole("link").click();
+  await page.waitForURL(/\/habits\/\d+$/);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Pause until…" }).click();
+  await page.getByRole("dialog", { name: "Pause E2E paused" }).getByRole("button", { name: "Pause E2E paused" }).click();
+  await expect(page.getByText(/^Paused until /)).toBeVisible();
+  const today = page.getByRole("region", { name: "Today" });
+  await today.getByRole("button", { name: /^Mark E2E paused done/ }).click();
+  await expect(today).toContainText("Done today");
+
+  await page.goto("/habits");
+  await expect(row).toContainText(/Paused until .* · 1 day/);
+  await expect(row).toContainText("Done");
+
+  await remove(page, "E2E paused");
+});

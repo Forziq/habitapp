@@ -33,26 +33,29 @@ type Props = Pick<HabitOverview, "thisWeek" | "last30"> & { today: string; activ
 
 const plural = (n: number, thing: string) => `${n} ${n === 1 ? thing : `${thing}s`}`;
 
-/** "Every day · 8 glasses · 6 days": the schedule and the streak. */
+/** "Every day · 8 glasses · 6 days": the schedule and the streak. A paused habit has its pause for a schedule. */
 function summary(habit: HabitCard, streakBefore?: number): ReactNode {
-  if (habit.pausedUntil) return `Paused until ${shortDate(habit.pausedUntil)}`;
-  if (habit.type === "quit") return `Quit · ${plural(habit.slips, "slip")}`;
-  const rule = [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ");
-  if (notNeededToday(habit)) return `${rule} · Not needed today`;
+  if (habit.type === "quit") return habit.pausedUntil ? `Paused until ${shortDate(habit.pausedUntil)}` : `Quit · ${plural(habit.slips, "slip")}`;
+  const rule = habit.pausedUntil ? `Paused until ${shortDate(habit.pausedUntil)}` : [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ");
+  if (notNeededToday(habit) && !habit.pausedUntil) return `${rule} · Not needed today`;
   if (habit.currentStreak === 0) return rule;
   return <>{rule} · <StreakCount value={habit.currentStreak} from={streakBefore} /> {habit.currentStreak === 1 ? habit.streakUnit : `${habit.streakUnit}s`}{habit.streakGroup !== null && ", shared"}</>;
 }
 
-/** Today in words, or the tick while there is one to give. A new tick stays until its reward has played. */
+/** Today in words, or the tick while there is one to give, paused or not. A new tick stays until its reward has played. */
 function TodayState({ habit, rewarded, onTick }: { habit: HabitCard; rewarded: boolean; onTick: () => void }) {
-  if (habit.pausedUntil) return <Badge tone="dashed">Paused</Badge>;
+  const tick = <span className="-mr-2.5"><Tick done={habit.doneToday} pop={rewarded} label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`} onPress={onTick} /></span>;
+  if (habit.pausedUntil && !habit.doneToday && habit.todayValue === 0) {
+    const tickable = habit.type === "check" && (habit.scheduledToday || habit.weekProgress !== null);
+    return tickable ? tick : <Badge tone="dashed">Paused</Badge>;
+  }
   if (habit.type === "quit") return <Badge tone="good">{plural(habit.currentStreak, "day")}</Badge>;
   if (habit.skippedToday) return <Badge tone="dashed">Skipped today</Badge>;
   if (habit.doneToday && !rewarded) return <Badge tone="good">Done</Badge>;
   if (habit.type !== "check") return habit.dueToday || habit.todayValue > 0 ? <Badge>{habit.todayValue.toLocaleString("en-GB")} of {habit.target.toLocaleString("en-GB")}</Badge> : null;
   if (!habit.doneToday && habit.weekProgress && habit.weekProgress.done >= habit.weekProgress.target) return <Badge>{habit.weekProgress.done} of {habit.weekProgress.target} this week</Badge>;
   if (!habit.doneToday && !habit.dueToday && !notNeededToday(habit)) return <Badge>Not today</Badge>;
-  return <span className="-mr-2.5"><Tick done={habit.doneToday} pop={rewarded} label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`} onPress={onTick} /></span>;
+  return tick;
 }
 
 /** Habits: this week big, then each with its last 30 days and how today stands. */

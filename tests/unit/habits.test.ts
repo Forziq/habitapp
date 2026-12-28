@@ -18,6 +18,7 @@ import {
   tickAdds,
   weekProgress,
   weeklyCompletion,
+  type DaysOff,
   type HabitRule,
 } from "@/lib/habits";
 
@@ -249,7 +250,8 @@ describe("tickAdds", () => {
   // What is shown at once has to be what the server works out a moment later, or the figure would jump back.
   const SINCE = "2026-12-01";
   const threeAWeek: HabitRule = { type: "check", target: 1, schedule: "weekly", weekdays: 0b1111111, perWeek: 3 };
-  const cases: [string, HabitRule, string, string[]][] = [
+  const paused = (from: string, to: string): DaysOff => ({ pauses: [{ from, to }] });
+  const cases: [string, HabitRule, string, string[], DaysOff?][] = [
     ["a daily habit", daily, "2026-12-11", ["2026-12-09", "2026-12-10"]],
     ["the first tick ever", daily, "2026-12-11", []],
     ["a day it's due", monToFri, "2026-12-11", ["2026-12-10"]],
@@ -257,15 +259,22 @@ describe("tickAdds", () => {
     ["a week not met yet", threeAWeek, "2026-12-11", ["2026-12-08"]],
     ["the tick that meets the week", threeAWeek, "2026-12-11", ["2026-12-08", "2026-12-09"]],
     ["a bonus tick", threeAWeek, "2026-12-11", ["2026-12-07", "2026-12-08", "2026-12-09"]],
+    ["a paused day", daily, "2026-12-11", ["2026-12-08", "2026-12-09"], paused("2026-12-10", "2026-12-14")],
+    ["a paused day it isn't due", monToFri, "2026-12-12", ["2026-12-10"], paused("2026-12-11", "2026-12-14")],
+    ["the tick that meets a week paused halfway", threeAWeek, "2026-12-11", ["2026-12-07"], paused("2026-12-09", "2026-12-20")],
+    ["a paused week not kept up in full", threeAWeek, "2026-12-11", ["2026-12-08"], paused("2026-12-07", "2026-12-20")],
+    ["a paused week kept up in full", threeAWeek, "2026-12-11", ["2026-12-08", "2026-12-09"], paused("2026-12-07", "2026-12-20")],
   ];
 
-  it.each(cases)("matches the full sums: %s", (_, habit, today, dates) => {
+  it.each(cases)("matches the full sums: %s", (_, habit, today, dates, off = {}) => {
     const weekly = habit.schedule === "weekly";
     const figures = (logs: Map<string, number>) => ({
       scheduledToday: isScheduled(habit, today),
-      weekProgress: weekly ? weekProgress(habit, logs, "2026-12-07", today, {}, SINCE) : null,
-      streak: streaks(habit, logs, today, {}, SINCE).current,
-      month: weekly ? weeklyCompletion(habit, logs, SINCE, today, today, SINCE) : completion(habitDays(habit, logs, SINCE, today, today, SINCE), today),
+      weekProgress: weekly ? weekProgress(habit, logs, "2026-12-07", today, off, SINCE) : null,
+      perWeek: habit.perWeek,
+      pausedUntil: off.pauses?.[0].to,
+      streak: streaks(habit, logs, today, off, SINCE).current,
+      month: weekly ? weeklyCompletion(habit, logs, SINCE, today, today, SINCE, off) : completion(habitDays(habit, logs, SINCE, today, today, SINCE, off), today),
     });
     const open = figures(logsOf(dates));
     const ticked = figures(logsOf([...dates, today]));

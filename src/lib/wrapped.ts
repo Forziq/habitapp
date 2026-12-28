@@ -1,7 +1,7 @@
 // Wrapped (§12): a year, or a month in short, as a few cards with one figure each. Plain rules on what was logged, no AI.
 import { addDays, startOfWeek } from "./day";
 import { isMonthPeriod, isPeriod } from "./goals";
-import { isDone, isPaused, isScheduled, weekProgress, type Completion, type DaysOff, type HabitRule, type LogMap } from "./habits";
+import { isDone, isPaused, isScheduled, weekMet, weekProgress, type Completion, type DaysOff, type HabitRule, type LogMap } from "./habits";
 import type { StatGroup } from "./trading";
 
 const DECEMBER = "12";
@@ -38,10 +38,9 @@ export function longestRun(habit: HabitRule, logs: LogMap, range: { from: string
   if (habit.schedule === "weekly") {
     for (let week = startOfWeek(first, off.weekStart); week <= until; week = addDays(week, 7)) {
       const end = addDays(week, 6);
-      const { done, target } = weekProgress(habit, logs, week, until, off, since);
-      if (target === 0) continue;
-      if (done >= target) add("week", week, end < until ? end : until);
-      else run = null;
+      const progress = weekProgress(habit, logs, week, until, off, since);
+      if (weekMet(progress, habit.perWeek)) add("week", week, end < until ? end : until);
+      else if (progress.target > 0) run = null;
     }
     return best;
   }

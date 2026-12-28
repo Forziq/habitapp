@@ -499,7 +499,10 @@ export function setCheckinNote(habitId: number, date: string, note: string): Hab
   return getHabit(habitId, today);
 }
 
-/** Hides the habit and keeps its streak from today to `until` (included). null ends a pause now. */
+/**
+ * Hides the habit and keeps its streak from today to `until` (included). A paused day can still be
+ * logged, and adds to the streak. null ends a pause now.
+ */
 export function pauseHabit(habitId: number, until: string | null): HabitSummary {
   const today = currentDay();
   requireHabit(habitId);

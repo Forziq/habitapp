@@ -53,9 +53,9 @@ function dayOff(off: DaysOff, date: string): "skipped" | "paused" | null {
 export type Streaks = { current: number; best: number };
 
 /**
- * Streaks count scheduled days only (weeks for "times a week" habits). Unscheduled, skipped and
- * paused days neither add to nor break a streak. Today, if not done yet, doesn't break the current
- * streak, nor does the week of today.
+ * Streaks count scheduled days only (weeks for "times a week" habits). Unscheduled and skipped days
+ * neither add to nor break a streak. A paused day never breaks one, and adds to it if it was done
+ * anyway. Today, if not done yet, doesn't break the current streak, nor does the week of today.
  */
 export function streaks(habit: HabitRule, logs: LogMap, today: string, off: DaysOff = {}, since?: string): Streaks {
   const doneDates = [...logs.keys()]
@@ -84,12 +84,11 @@ function weeklyStreaks(habit: HabitRule, logs: LogMap, first: string, today: str
   let best = 0;
   let run = 0;
   for (let from = startOfWeek(first, off.weekStart); from <= today; from = addDays(from, 7)) {
-    const { done, target } = weekProgress(habit, logs, from, today, off, since);
-    if (target === 0) continue;
-    if (done >= target) {
+    const week = weekProgress(habit, logs, from, today, off, since);
+    if (weekMet(week, habit.perWeek)) {
       run += 1;
       best = Math.max(best, run);
-    } else if (addDays(from, 6) < today) {
+    } else if (week.target > 0 && addDays(from, 6) < today) {
       run = 0;
     }
   }
@@ -192,7 +191,7 @@ export type WeekProgress = { done: number; target: number };
 
 /**
  * Days done in the week starting `weekFrom` (up to today), and the week's target: perWeek, less
- * each skip, and never more than the days that weren't paused. A target of 0 leaves the week out.
+ * each skip, and never more than the days that weren't paused. A target of 0 asks for nothing.
  */
 export function weekProgress(habit: HabitRule, logs: LogMap, weekFrom: string, today: string, off: DaysOff = {}, since?: string): WeekProgress {
   let done = 0;
@@ -204,6 +203,11 @@ export function weekProgress(habit: HabitRule, logs: LogMap, weekFrom: string, t
   }
   const skips = off.skipped ? skipsInWeek(off.skipped, weekFrom) : 0;
   return { done, target: Math.max(0, Math.min((habit.perWeek ?? 1) - skips, open)) };
+}
+
+/** The week adds to the streak. One that asked for nothing, such as a paused one, does so when the habit was kept up in full. */
+export function weekMet({ done, target }: WeekProgress, perWeek = 1): boolean {
+  return done >= (target || perWeek);
 }
 
 /**
@@ -235,14 +239,17 @@ export function weekStanding(habit: HabitRule, logs: LogMap, today: string, off:
 
 /**
  * What ticking today (step 1) or unticking it (−1) adds to the streak, and to both the ticks made and
- * the ticks due. A day that isn't due adds nothing; a "times a week" habit only on the tick that meets its minimum.
+ * the ticks due. A day that isn't due adds nothing, and a paused one only to the streak; a "times a week" habit
+ * only on the tick that meets its minimum.
  */
-export function tickAdds({ scheduledToday, weekProgress: week, linkedDoneToday = false }: { scheduledToday: boolean; weekProgress: WeekProgress | null; linkedDoneToday?: boolean }, step: number): { streak: number; ticks: number } {
+export function tickAdds(
+  { scheduledToday, weekProgress: week, perWeek, linkedDoneToday = false, pausedUntil = null }: { scheduledToday: boolean; weekProgress: WeekProgress | null; perWeek?: number; linkedDoneToday?: boolean; pausedUntil?: string | null },
+  step: number,
+): { streak: number; ticks: number } {
   // A shared streak already has today once a linked habit is done.
-  if (!week) return scheduledToday ? { streak: linkedDoneToday ? 0 : step, ticks: step } : { streak: 0, ticks: 0 };
-  if (week.target === 0) return { streak: 0, ticks: 0 };
-  const met = Number(week.done + step >= week.target) - Number(week.done >= week.target);
-  return { streak: met, ticks: met * week.target };
+  if (!week) return scheduledToday ? { streak: linkedDoneToday ? 0 : step, ticks: pausedUntil ? 0 : step } : { streak: 0, ticks: 0 };
+  const met = Number(weekMet({ ...week, done: week.done + step }, perWeek)) - Number(weekMet(week, perWeek));
+  return { streak: met, ticks: week.target && met * week.target };
 }
 
 /**
@@ -405,8 +412,9 @@ export function changedDigits(from: number, to: number): { digit: string; before
   return [...digits].map((digit, place) => ({ digit, before: old[place] === digit ? null : old[place].trim() }));
 }
 
-/** "1 of 3 this week", "Must do today · 1 of 3 this week" or "3 of 3 this week · bonus". */
+/** "1 of 3 this week", "Must do today · 1 of 3 this week" or "3 of 3 this week · bonus". A paused week asks for nothing: "1 this week". */
 export function weekText({ done, target, state }: Pick<WeekStanding, "done" | "target" | "state">, doneToday: boolean): string {
+  if (target === 0) return `${done} this week`;
   const count = `${done} of ${target} this week`;
   if (state === "met") return `${count} · bonus`;
   return state === "must" && !doneToday ? `Must do today · ${count}` : count;
