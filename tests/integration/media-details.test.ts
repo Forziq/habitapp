@@ -85,7 +85,7 @@ describe("details from TMDB", () => {
     const film = addMedia({ kind: "film", title: "Arrival", creator: "D. Villeneuve", year: 2017, minutes: 100 });
     const plain = addMedia({ kind: "film", title: "Plain Paper" });
     await refreshDueDetails();
-    expect(row(film.id)).toMatchObject({ creator: "D. Villeneuve", year: 2017, minutes: 100, minutesFrom: "egor", tmdbFields: ["cover"] });
+    expect(row(film.id)).toMatchObject({ creator: "D. Villeneuve", year: 2017, minutes: 100, minutesFrom: "owner", tmdbFields: ["cover"] });
     expect(row(plain.id)).toMatchObject({ year: 2020, minutes: null, minutesFrom: null, coverKey: null, detailsState: "done" });
     // Typed over later, it's his from then on.
     updateMedia(plain.id, { year: 2021 });

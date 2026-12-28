@@ -24,7 +24,9 @@ const placePatch = placeFields.partial();
 const isLive = isNull(mediaCollections.deletedAt);
 const isIn = eq(mediaCollectionItems.takenOut, false);
 
-export type CollectionItem = MediaView & Pick<Entry, "section" | "tag" | "note"> & { /** By hand, or by the theme's genre. */ addedBy: "hand" | "genre" };
+/** A title and where it stands. */
+export type PlacedTitle = MediaView & Pick<Entry, "section" | "tag" | "note">;
+export type CollectionItem = PlacedTitle & { /** By hand, or by the theme's genre. */ addedBy: "hand" | "genre" };
 export type CollectionView = Pick<MediaCollection, "id" | "name" | "style" | "line" | "genre" | "route" | "pinned"> & { openedAt: number | null; items: CollectionItem[] };
 
 function requireCollection(collectionId: number): MediaCollection {

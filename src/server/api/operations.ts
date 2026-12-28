@@ -38,6 +38,7 @@ import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/s
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
 import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
+import * as collections from "@/server/services/collections";
 import * as media from "@/server/services/media-items";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
@@ -65,6 +66,7 @@ import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKin
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import { PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
+import { COLLECTION_STYLES, COLLECTION_TAGS } from "@/lib/collections";
 import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import * as lists from "@/server/services/lists";
@@ -262,6 +264,9 @@ const titleShape = {
   take: z.string().describe("Egor's one line about it."),
   startedOn: calendarDate.nullable(),
   finishedOn: calendarDate.nullable(),
+  minutes: z.number().int().nullable().describe("How long all of it takes, when Egor or Claude said so."),
+  hasPoster: z.boolean(),
+  collections: z.array(id).describe("The themes and collections it's in: see list_collections."),
 };
 /** A film, show or game. */
 const titleOutput = z.object({
@@ -277,18 +282,58 @@ const bookOutput = z.object({
   position: z.string().describe("The last place he noted, e.g. Chapter 7."),
 });
 
-const toBook = ({ creator, ...book }: books.BookItem) => ({ ...book, author: creator });
+/**
+ * What may leave the app about a title. TMDB keeps back the right to use what it says with AI, so its running times, genres,
+ * release dates and pictures stay here: every tool names the fields it answers with, and a test looks for the rest.
+ */
+const shared = ({ id: mediaId, title, year, status, rating, take, startedOn, finishedOn, minutes, minutesFrom, cover }: media.MediaView, inWhich: Map<number, number[]>) => ({
+  id: mediaId, title, year, status, rating, take, startedOn, finishedOn,
+  minutes: minutesFrom === "tmdb" ? null : minutes,
+  hasPoster: cover !== null,
+  collections: inWhich.get(mediaId) ?? [],
+});
+const inWhichFor = () => collections.membership({ byHandOnly: true });
+const toBook = (book: books.BookItem, inWhich = inWhichFor()) => ({ ...shared(book, inWhich), author: book.creator, daysRead: book.daysRead, lastRead: book.lastRead, position: book.position });
+const toItem = (view: media.MediaView, inWhich = inWhichFor()) => ({ ...shared(view, inWhich), kind: view.kind, creator: view.creator });
+
 /** One title the way the media tools answer: a book under `book`, anything else under `item`. */
 const oneTitle = z.object({
   book: bookOutput.nullable().describe("Set when it's a book."),
   item: titleOutput.nullable().describe("Set when it's a film, show or game."),
 });
 const toTitle = (view: media.MediaView): z.input<typeof oneTitle> =>
-  view.kind === "book" ? { book: toBook(books.bookItem(view.id)), item: null } : { book: null, item: view };
+  view.kind === "book" ? { book: toBook(books.bookItem(view.id)), item: null } : { book: null, item: toItem(view) };
 const titleLog = ({ book, item }: z.output<typeof oneTitle>) => ({ entity: "media" as const, entityId: (book ?? item)!.id, name: media.named(item ?? { kind: "book", title: book!.title }) });
 /** Books had their author before the other kinds came, so both names are taken. */
 const titleInput = media.mediaFields.partial().extend({ author: media.mediaFields.shape.creator.optional().describe("A book's author, the same as creator.") });
 const withCreator = <T extends { author?: string; creator?: string }>({ author, ...input }: T) => ({ ...input, creator: input.creator ?? author });
+
+const collectionOutput = z.object({
+  id,
+  name: z.string(),
+  style: z.enum(COLLECTION_STYLES),
+  line: z.string(),
+  pinned: z.boolean().describe("At the top of Media."),
+  fillsItself: z.boolean().describe("A theme that also gets titles by itself. Those aren't listed or counted here."),
+  titles: z.number().int(),
+  seen: z.number().int(),
+});
+const titlesNamed = z.array(z.object({ id, title: z.string() }));
+const oneCollection = z.object({
+  collection: collectionOutput,
+  items: z.array(z.object({ id, kind: media.mediaKind, title: z.string(), year: z.number().int().nullable(), status: z.enum(MEDIA_STATUSES), minutes: titleShape.minutes, section: z.string(), tag: z.enum(COLLECTION_TAGS), note: z.string() })),
+});
+/** The ones a genre put in a theme stay out of it: that genre is TMDB's. */
+const byHand = ({ items }: collections.CollectionView) => items.filter(({ addedBy }) => addedBy === "hand");
+function toCollection(view: collections.CollectionView): z.input<typeof collectionOutput> {
+  const { id: collectionId, name, style, line, pinned, genre } = view;
+  const items = byHand(view);
+  return { id: collectionId, name, style, line, pinned, fillsItself: genre !== null, titles: items.length, seen: items.filter(({ status }) => status === "done").length };
+}
+const toOneCollection = (view: collections.CollectionView): z.input<typeof oneCollection> => ({
+  collection: toCollection(view),
+  items: byHand(view).map(({ id: mediaId, kind, title, year, status, minutes, minutesFrom, section, tag, note }) => ({ id: mediaId, kind, title, year, status, minutes: minutesFrom === "tmdb" ? null : minutes, section, tag, note })),
+});
 
 const personOutput = z.object({
   id,
@@ -2582,14 +2627,15 @@ export const operations: Operation[] = [
   operation({
     name: "list_media",
     title: "List films, shows, books and games",
-    description: "What Egor watches, reads and plays: under way, in the backlog and done, with his rating and one line. Books also say how many days he wrote about each and where he got to; his summaries are in get_media and get_reading_log.",
+    description: "What Egor watches, reads and plays: under way, in the backlog and done, with his rating and one line. Books also say how many days he wrote about each and where he got to; his summaries are in get_media and get_reading_log. Each says which themes and collections it is in, by id.",
     method: "GET",
     path: "/media",
     input: z.strictObject({ kind: media.mediaKind.optional().describe("Only these. All four if left out."), status: z.enum(MEDIA_STATUSES).optional() }),
     output: z.object({ books: z.array(bookOutput), films: z.array(titleOutput), shows: z.array(titleOutput), games: z.array(titleOutput) }),
     run: ({ kind, status }) => {
-      const of = (one: MediaKind) => (kind === undefined || kind === one ? media.listMedia({ kind: one, status }) : []);
-      return { books: kind === undefined || kind === "book" ? books.listBooks(status).map(toBook) : [], films: of("film"), shows: of("show"), games: of("game") };
+      const inWhich = inWhichFor();
+      const of = (one: MediaKind) => (kind === undefined || kind === one ? media.listMedia({ kind: one, status }).map((item) => toItem(item, inWhich)) : []);
+      return { books: kind === undefined || kind === "book" ? books.listBooks(status).map((book) => toBook(book, inWhich)) : [], films: of("film"), shows: of("show"), games: of("game") };
     },
     module: "brain",
   }),
@@ -2628,12 +2674,12 @@ export const operations: Operation[] = [
   operation({
     name: "add_media",
     title: "Add a film, show, book or game",
-    description: "Add a title to the backlog, one that is under way or one he has finished. Say its kind; without one it's a book. To have a habit or task ask about a book, give its id to update_habit or update_task as bookId.",
+    description: "Add a title to the backlog, one that is under way or one he has finished. Say its kind; without one it's a book. Its poster and details come by themselves; for many at once use save_collection. To have a habit or task ask about a book, give its id to update_habit or update_task as bookId.",
     method: "POST",
     path: "/media",
     input: z.strictObject({ ...titleInput.shape, title: media.mediaFields.shape.title, kind: media.mediaKind.default("book") }),
     output: oneTitle,
-    run: (input) => toTitle(media.addMedia(withCreator(input))),
+    run: (input) => toTitle(media.addMedia(withCreator(input), "claude")),
     log: (output) => {
       const { name, ...at } = titleLog(output);
       return { action: "create", ...at, summary: `Added ${name}` };
@@ -2649,11 +2695,77 @@ export const operations: Operation[] = [
     idempotent: true,
     input: z.strictObject({ id, ...titleInput.shape }),
     output: oneTitle,
-    run: ({ id: mediaId, ...patch }) => toTitle(media.updateMedia(mediaId, withCreator(patch))),
+    run: ({ id: mediaId, ...patch }) => toTitle(media.updateMedia(mediaId, withCreator(patch), "claude")),
     log: (output) => {
       const { name, ...at } = titleLog(output);
       return { action: "update", ...at, summary: `Changed ${name}` };
     },
+    module: "brain",
+  }),
+  operation({
+    name: "delete_media",
+    title: "Delete films, shows, books or games",
+    description: "Take one title or up to a hundred out of Media. Only when Egor asks. They're hidden, not erased: the same call with undo brings them back.",
+    method: "POST",
+    path: "/media/delete",
+    destructive: true,
+    input: z.strictObject({ ids: media.deleteInput, undo: z.boolean().default(false) }),
+    output: z.object({ titles: z.array(z.object({ id, kind: media.mediaKind, title: z.string() })) }),
+    run: ({ ids, undo }) => ({ titles: media.deleteMany(ids, undo) }),
+    log: ({ titles }, { undo }) => ({ action: undo ? "update" : "delete", entity: "media", entityId: titles.length === 1 ? titles[0].id : null, summary: `${undo ? "Brought back" : "Deleted"} ${titles.length === 1 ? media.named(titles[0]) : `${titles.length} titles from Media`}` }),
+    module: "brain",
+  }),
+  operation({
+    name: "list_collections",
+    title: "List themes and collections",
+    description: "Egor's themes (filters like Horror or Comfort) and collections (an order to watch in, like Marvel), with how many titles each has and how many he has seen.",
+    method: "GET",
+    path: "/collections",
+    input: z.strictObject({}),
+    output: z.object({ collections: z.array(collectionOutput) }),
+    run: () => ({ collections: collections.listCollections().map(toCollection) }),
+    module: "brain",
+  }),
+  operation({
+    name: "get_collection",
+    title: "Get a theme or collection",
+    description: "One in full: its titles in order, with their section, tag, note and status.",
+    method: "GET",
+    path: "/collections/{id}",
+    input: byId,
+    output: oneCollection,
+    run: ({ id: collectionId }) => toOneCollection(collections.getCollection(collectionId)),
+    module: "brain",
+  }),
+  operation({
+    name: "save_collection",
+    title: "Save a theme or collection",
+    description: "Make a theme or collection, or change one, in a single call. `items`, when given, is the whole list in order, up to 150. Titles he has are found by kind, title and year, and the rest are added to his backlog. One that isn't in the list leaves the collection, never his library. All or nothing.",
+    method: "POST",
+    path: "/collections",
+    input: collections.saveInput,
+    output: oneCollection.extend({ added: titlesNamed, matched: titlesNamed.describe("Titles he had already."), leftOut: titlesNamed.describe("Were in it and aren't any more.") }),
+    run: (input) => {
+      const { collection, added, matched, leftOut } = collections.saveCollection(input);
+      return { ...toOneCollection(collection), added, matched, leftOut };
+    },
+    log: ({ collection: { name, style }, added }, { id: existing }) => ({ action: existing === undefined ? "create" : "update", entity: "media", entityId: null, summary: `${existing === undefined ? "Added" : "Changed"} the ${style} “${name}”${added.length > 0 ? `, with ${added.length} new ${added.length === 1 ? "title" : "titles"}` : ""}` }),
+    module: "brain",
+  }),
+  operation({
+    name: "delete_collection",
+    title: "Delete a theme or collection",
+    description: "Take a theme or collection away. Only when Egor asks. Its titles stay in Media, and the same call with undo brings it back as it was.",
+    method: "DELETE",
+    path: "/collections/{id}",
+    destructive: true,
+    input: z.strictObject({ id, undo: z.boolean().default(false) }),
+    output: z.object({ id, name: z.string(), style: z.enum(COLLECTION_STYLES) }),
+    run: ({ id: collectionId, undo }) => {
+      const { name, style } = undo ? collections.restoreCollection(collectionId) : collections.deleteCollection(collectionId);
+      return { id: collectionId, name, style };
+    },
+    log: ({ name, style }, { undo }) => ({ action: undo ? "update" : "delete", entity: "media", entityId: null, summary: `${undo ? "Brought back" : "Deleted"} the ${style} “${name}”` }),
     module: "brain",
   }),
   operation({

@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog } from "@/db/schema";
+import { activityLog, mediaItems } from "@/db/schema";
 import { mediaSource } from "@/lib/media";
 import { fetchCover, findMedia } from "@/server/media-lookup";
 import { mediaShelf } from "@/server/services/books";
+import { createCollection, fillThemes, getCollection } from "@/server/services/collections";
 import { createHabit } from "@/server/services/habits";
 import { addMedia, deleteMedia, listMedia, mediaItem, mediaStats, restoreMedia, updateMedia } from "@/server/services/media-items";
 import { getBook, logReading } from "@/server/services/reading";
@@ -15,6 +17,7 @@ const TODAY = "2026-12-16";
 
 beforeEach(() => {
   freshDb();
+  vi.stubEnv("SESSION_SECRET", "test-secret-test-secret-test-secret-test");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-16T20:00:00Z"));
 });
@@ -211,5 +214,79 @@ describe("finding a title", () => {
     expect(mediaSource("wikipedia:43991244")?.href).toBe("https://en.wikipedia.org/?curid=43991244");
     expect(mediaSource("/works/OL2W")?.name).toBe("Open Library");
     expect(mediaSource(null)).toBeNull();
+  });
+});
+
+describe("themes and collections for Claude", () => {
+  const call = async (client: Awaited<ReturnType<typeof mcpClient>>, name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    const text = (result.content as { text: string }[])[0].text;
+    return result.isError ? text : JSON.parse(text);
+  };
+
+  it("makes a collection in one call, reads it, changes it and brings it back", async () => {
+    const client = await mcpClient(newToken("write"));
+    await call(client, "add_media", { kind: "film", title: "Iron Man", year: 2008 });
+    const items = [{ title: "Iron Man", kind: "film", year: 2008, section: "Phase One", note: "Where it starts" }, { title: "The Incredible Hulk", kind: "film", year: 2008, section: "Phase One", tag: "optional", minutes: 112 }, { title: "Loki, season 1", kind: "show", year: 2021, tag: "extra" }];
+    const saved = await call(client, "save_collection", { name: "Marvel", style: "collection", items });
+    expect(saved).toMatchObject({ collection: { name: "Marvel", titles: 3, seen: 0, pinned: false, fillsItself: false }, matched: [{ title: "Iron Man" }], leftOut: [] });
+    expect(saved.added.map(({ title }: { title: string }) => title)).toEqual(["The Incredible Hulk", "Loki, season 1"]);
+    const { id } = saved.collection;
+    expect(await call(client, "list_collections")).toMatchObject({ collections: [{ id, name: "Marvel", titles: 3 }] });
+    expect(await call(client, "get_collection", { id })).toMatchObject({ items: [{ title: "Iron Man", note: "Where it starts" }, { tag: "optional", minutes: 112 }, { tag: "extra", section: "" }] });
+    expect((await call(client, "list_media", { kind: "film" })).films[0].collections).toEqual([id]);
+    await call(client, "delete_collection", { id });
+    expect(await call(client, "list_collections")).toEqual({ collections: [] });
+    await call(client, "delete_collection", { id, undo: true });
+    expect((await call(client, "get_collection", { id })).items).toHaveLength(3);
+    const ids = saved.added.map(({ id: one }: { id: number }) => one);
+    expect((await call(client, "delete_media", { ids })).titles).toHaveLength(2);
+    expect((await call(client, "get_collection", { id })).items).toHaveLength(1);
+    await call(client, "delete_media", { ids, undo: true });
+    expect((await call(client, "get_collection", { id })).items).toHaveLength(3);
+    expect(await call(client, "save_collection", { name: "Marvel", style: "collection" })).toContain("here already");
+    expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toEqual(expect.arrayContaining(["Added the collection “Marvel”, with 2 new titles", "Deleted the collection “Marvel”", "Deleted 2 titles from Media", "Brought back 2 titles from Media"]));
+  });
+
+  it("answers over REST, and a read token can't change anything", async () => {
+    const token = newToken("write");
+    const { body } = await rest("POST", "/collections", { token, body: { name: "Comfort", style: "theme", items: [{ kind: "film", title: "Paddington 2", year: 2017 }] } });
+    expect(body.collection).toMatchObject({ style: "theme", titles: 1 });
+    expect((await rest("GET", "/collections", { token })).body.collections).toHaveLength(1);
+    expect((await rest("GET", `/collections/${body.collection.id}`, { token })).body.items[0].title).toBe("Paddington 2");
+    expect((await rest("POST", "/collections", { token: newToken("read"), body: { name: "No", style: "theme" } })).status).toBe(403);
+    expect((await rest("POST", "/media/delete", { token, body: { ids: [] } })).status).toBe(400);
+    expect((await rest("DELETE", `/collections/${body.collection.id}`, { token })).status).toBe(200);
+  });
+
+  it("never says anything that came from TMDB", async () => {
+    const film = addMedia({ kind: "film", title: "Arrival" });
+    const book = addMedia({ kind: "book", title: "Dune", minutes: 900 });
+    const theme = createCollection({ name: "Scary", style: "theme", genre: "Horror" }).id;
+    getDb().update(mediaItems).set({ minutes: 11_600, minutesFrom: "tmdb", seasons: 7001, episodes: 7002, releasedOn: "1999-09-09", genres: ["Horror"], language: "xx", coverKey: "cover/00000000-0000-0000-0000-000000000000", backdropKey: "cover/11111111-1111-1111-1111-111111111111", colours: ["#abcdef", "#abcdef", "#abcdef"], externalId: "tmdb:movie:329865", detailsState: "done", tmdbFields: ["minutes", "cover"] }).where(eq(mediaItems.id, film.id)).run();
+    fillThemes();
+    const collection = createCollection({ name: "Space", style: "collection", mediaIds: [film.id] }).id;
+    expect(getCollection(theme).items).toHaveLength(1);
+
+    const client = await mcpClient(newToken("write"));
+    const answers = [
+      await call(client, "list_media"),
+      await call(client, "get_media", { id: film.id }),
+      await call(client, "update_media", { id: film.id, take: "Time" }),
+      await call(client, "list_collections"),
+      await call(client, "get_collection", { id: theme }),
+      await call(client, "get_collection", { id: collection }),
+      await call(client, "save_collection", { id: collection, line: "Far away", items: [{ id: film.id }] }),
+      await call(client, "search", { query: "arrival" }),
+      await call(client, "get_weekly_review"),
+      await call(client, "get_wrapped"),
+    ];
+    const said = JSON.stringify(answers);
+    for (const secret of ["11600", "7001", "7002", "1999-09-09", "Horror", "\"xx\"", "/api/media/", "00000000-0000", "11111111-1111", "abcdef", "329865", "tmdb"]) expect(said, secret).not.toContain(secret);
+    expect(answers[1].item).toMatchObject({ title: "Arrival", minutes: null, hasPoster: true, collections: [collection] });
+    // What he or Claude said may go out.
+    expect((await call(client, "get_media", { id: book.id })).book.minutes).toBe(900);
+    // A genre is what put it in the theme, so the theme says nothing about it.
+    expect(answers[4]).toMatchObject({ collection: { titles: 0, fillsItself: true }, items: [] });
   });
 });

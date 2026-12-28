@@ -35,7 +35,7 @@ export type MediaInput = z.input<typeof mediaCreate>;
 export type MediaPatch = z.input<typeof mediaUpdate>;
 
 /** Who fills something in: what TMDB says may not go to Claude, what these two say may. */
-export type Teller = "egor" | "claude";
+export type Teller = "owner" | "claude";
 
 const SHOWN = ["id", "kind", "title", "creator", "year", "status", "rating", "take", "startedOn", "finishedOn", "externalId", "minutes", "minutesFrom", "pages", "seasons", "episodes", "releasedOn", "genres", "language", "colours", "detailsState"] as const;
 export type MediaView = Pick<MediaItem, (typeof SHOWN)[number]> & { cover: ImageLinks | null };
@@ -105,7 +105,7 @@ export function withoutTmdb(row: MediaItem): Partial<MediaItem> {
 }
 
 /** Its details and cover are looked up later (media-details.ts), so adding never waits for them. */
-export function addMedia(input: MediaInput, by: Teller = "egor"): MediaView {
+export function addMedia(input: MediaInput, by: Teller = "owner"): MediaView {
   const { kind, title, creator = "", year = null, status = "backlog", rating = null, take = "", minutes = null, pages = null, externalId = null, fromTmdb = [] } = parseInput(mediaCreate, input);
   requireNew({ kind, title, creator, year });
   const row = getDb()
@@ -124,7 +124,7 @@ export function addMedia(input: MediaInput, by: Teller = "egor"): MediaView {
 }
 
 /** Changes the given fields and leaves the others as they are. */
-export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "egor"): MediaView {
+export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "owner"): MediaView {
   const { fromTmdb = [], ...changes } = defined(parseInput(mediaUpdate, patch));
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   const before = requireMedia(mediaId);
