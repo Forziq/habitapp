@@ -19,7 +19,7 @@ import { Sheet } from "@/components/Sheet";
 import { StatTile } from "@/components/StatTile";
 import { useToast } from "@/components/Toast";
 import { dayMonth, instantParts, shortDate } from "@/lib/dates";
-import { NOTE_MAX_LENGTH } from "@/lib/habits";
+import { NOTE_MAX_LENGTH, type LinkChoice } from "@/lib/habits";
 import { deleteSlip, logSlip, setHabitArchived } from "@/server/actions/habits";
 import type { HabitHistory } from "@/server/services/habit-stats";
 import type { SlipItem } from "@/server/services/habits";
@@ -27,7 +27,7 @@ import type { SlipItem } from "@/server/services/habits";
 const SLIP_FORM = "slip-form";
 
 /** A quit habit: days since the last slip, the best run, slips by week, and the latest slips. */
-export function QuitDetailView({ today, since, habit, slips, slipWeeks }: { today: string } & HabitHistory) {
+export function QuitDetailView({ today, linkable, since, habit, slips, slipWeeks }: { today: string; linkable: LinkChoice[] } & HabitHistory) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -122,7 +122,7 @@ export function QuitDetailView({ today, since, habit, slips, slipWeeks }: { toda
       </div>
 
       <SlipSheet open={slipping} habitId={habit.id} name={habit.name} onClose={() => setSlipping(false)} />
-      <EditHabitSheet open={editing} habit={habit} onClose={() => setEditing(false)} />
+      <EditHabitSheet open={editing} habit={habit} linkable={linkable} onClose={() => setEditing(false)} />
       <ConfirmSheet
         open={removing !== null}
         title={removing ? `Remove the slip of ${dayMonth(removing.date)}?` : ""}

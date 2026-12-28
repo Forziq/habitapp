@@ -383,6 +383,8 @@ export const habits = sqliteTable("habits", {
   // The book it's about: ticking it asks what was read. Asked from the day they were linked.
   mediaId: integer("media_id").references(() => mediaItems.id, { onDelete: "set null" }),
   mediaSince: text("media_since"),
+  // Habits with the same number share one streak. null: not linked. An archived one keeps its number, so restoring it links it again.
+  streakGroup: integer("streak_group"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),

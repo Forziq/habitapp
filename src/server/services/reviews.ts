@@ -306,7 +306,7 @@ export function monthReview(asked?: string): MonthReview {
     saved: saved("month", month),
     aim: changeFor(month),
     highlights: {
-      streak: longest && longest.streak > 0 ? { habitId: longest.id, name: longest.name, length: longest.streak, unit: longest.streakUnit } : null,
+      streak: longest && longest.streak > 0 ? { habitId: longest.id, name: [longest.name, ...longest.streakSharedWith].join(" or "), length: longest.streak, unit: longest.streakUnit } : null,
       tasksDone: finishedTasks(start, end).length,
       workouts: workoutDays(from, to).length,
       goalsDone: goals.filter((goal) => goal.period === month && goal.progress.state === "done").length,

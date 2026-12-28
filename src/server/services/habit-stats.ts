@@ -16,7 +16,7 @@ import {
   type HabitDay,
 } from "@/lib/habits";
 import type { HabitFigure, PatternHabit } from "@/lib/reviews";
-import { daysOff, habitsWithLogs, sinceOf, slipItem, summarise, type HabitData, type HabitSummary, type SlipItem } from "./habits";
+import { countedOnce, daysOff, groupOf, habitsWithLogs, joined, sinceOf, slipItem, summarise, type HabitData, type HabitSummary, type SlipItem } from "./habits";
 
 const HISTORY_WEEKS = 12;
 const RECENT_DAYS = 14;
@@ -36,7 +36,7 @@ export type Rate = Completion & { percent: number | null };
 export type HabitOverview = {
   /** Every habit, archived ones included. */
   habits: HabitCard[];
-  /** Active habits only, from here down. */
+  /** Active habits only, from here down. Those that share a streak count as one. */
   thisWeek: Rate & {
     /** Points up or down on the whole of last week. */
     change: number | null;
@@ -49,10 +49,15 @@ export type HabitOverview = {
 
 const rate = (value: Completion): Rate => ({ ...value, percent: percent(value) });
 
+/** The note on a day, and whether a linked habit was done instead. */
+function finish({ notes, linked }: HabitData, day: HabitDay): HabitDay {
+  const covered = day.state === "missed" && linked.some(({ row, logs }) => isDone(row, logs.get(day.date)));
+  return { ...day, ...(covered && { state: "covered" }), ...(notes.has(day.date) && { note: notes.get(day.date) }) };
+}
+
 /** Days from `from` to `to` with the notes on them. */
 function daysOf(entry: HabitData, from: string, to: string, today: string, weekStart: WeekStart): HabitDay[] {
-  const days = habitDays(entry.row, entry.logs, from, to, today, sinceOf(entry), daysOff(entry, weekStart));
-  return days.map((day) => (entry.notes.has(day.date) ? { ...day, note: entry.notes.get(day.date) } : day));
+  return habitDays(entry.row, entry.logs, from, to, today, sinceOf(entry), daysOff(entry, weekStart)).map((day) => finish(entry, day));
 }
 
 /** Ticks made out of ticks due between two days: by week for "times a week" habits, nothing for quit habits. */
@@ -64,37 +69,37 @@ function completionOf(entry: HabitData, days: HabitDay[], today: string, weekSta
 
 export function habitOverview(today: string, weekStart: WeekStart): HabitOverview {
   const weekFrom = startOfWeek(today, weekStart);
-  const all = habitsWithLogs().map((entry) => {
+  const figures = (entry: HabitData) => {
     const between = (from: string, to: string) => daysOf(entry, from, to, today, weekStart);
     const month = between(addDays(today, -29), today);
     const week = between(weekFrom, addDays(weekFrom, 6));
     const lastWeek = between(addDays(weekFrom, -7), addDays(weekFrom, -1));
     return {
-      active: entry.row.archivedAt === null,
-      loggedDays: entry.logs.size,
       week,
       done: {
         week: completionOf(entry, week, today, weekStart),
         lastWeek: completionOf(entry, lastWeek, today, weekStart),
         month: completionOf(entry, month, today, weekStart),
       },
-      summary: summarise(entry, today, weekStart),
       recent: month.slice(-RECENT_DAYS),
     };
-  });
-
-  const active = all.filter((h) => h.active);
-  const total = (pick: (habit: (typeof all)[number]) => Completion) => rate(sumCompletion(active.map(pick)));
+  };
+  const entries = habitsWithLogs();
+  const counted = countedOnce(entries.filter(({ row }) => row.archivedAt === null)).map(figures);
+  const total = (pick: (habit: (typeof counted)[number]) => Completion) => rate(sumCompletion(counted.map(pick)));
   const thisWeek = total((h) => h.done.week);
   const lastWeek = total((h) => h.done.lastWeek);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekFrom, i);
-    const due = active.map((h) => h.week[i]).filter((d) => d.scheduled);
+    const due = counted.map((h) => h.week[i]).filter((d) => d.scheduled);
     return { date, done: due.filter((d) => d.state === "done").length, due: due.length };
   });
 
   return {
-    habits: all.map(({ summary, week, recent, done, loggedDays }) => ({ ...summary, week, recent, loggedDays, last30: rate(done.month) })),
+    habits: entries.map((entry) => {
+      const { week, recent, done } = figures(entry);
+      return { ...summarise(entry, today, weekStart), week, recent, loggedDays: entry.logs.size, last30: rate(done.month) };
+    }),
     thisWeek: {
       ...thisWeek,
       change: thisWeek.percent === null || lastWeek.percent === null ? null : thisWeek.percent - lastWeek.percent,
@@ -106,12 +111,12 @@ export function habitOverview(today: string, weekStart: WeekStart): HabitOvervie
 }
 
 export type HabitPeriod = {
-  /** What was due and done, over the habits that were still there at its end. */
+  /** What was due and done, over the habits that were still there at its end. Those that share a streak count as one. */
   total: Rate;
   /** The same habits the time before, in percent. */
   before: number | null;
   days: (Completion & { date: string })[];
-  habits: (HabitFigure & { type: HabitData["row"]["type"]; schedule: HabitData["row"]["schedule"]; /** At the end of the period. */ streak: number; streakUnit: "day" | "week" })[];
+  habits: (HabitFigure & { type: HabitData["row"]["type"]; schedule: HabitData["row"]["schedule"]; /** At the end of the period. */ streak: number; streakUnit: "day" | "week"; /** Names of the habits the streak is shared with. */ streakSharedWith: string[] })[];
   quit: { id: number; name: string; /** Days since the last slip, at the end of the period. */ current: number; best: number; slips: number }[];
 };
 
@@ -126,23 +131,24 @@ export function habitPeriod(entries: HabitData[], range: { from: string; to: str
   const over = range.to < today;
   const until = over ? range.to : today;
   /** The streak at the end: what came later doesn't count, and a last day that was missed does. */
-  const streakThen = (entry: HabitData) => {
+  const streakThen = (own: HabitData) => {
+    const entry = joined(groupOf(own, counted));
     const logs = over ? new Map([...entry.logs].filter(([date]) => date <= range.to)) : entry.logs;
     return streaks(entry.row, logs, over ? addDays(range.to, 1) : today, daysOff(entry, weekStart), sinceOf(entry)).current;
   };
   const counted = countedBy(entries, range.to, now.dayEndHour);
-  const ticked = counted.filter(({ row }) => row.type !== "quit").map((entry) => {
+  const kept = (entry: HabitData) => {
     const days = daysOf(entry, range.from, range.to, today, weekStart);
-    const own = completionOf(entry, days, today, weekStart);
+    return { days, own: completionOf(entry, days, today, weekStart), last: completionOf(entry, daysOf(entry, before.from, before.to, today, weekStart), today, weekStart) };
+  };
+  const tracked = counted.filter(({ row }) => row.type !== "quit");
+  const habits = tracked.map((entry) => {
+    const { own, last } = kept(entry);
     const { id, name, type, schedule } = entry.row;
-    const last = completionOf(entry, daysOf(entry, before.from, before.to, today, weekStart), today, weekStart);
-    return {
-      days,
-      own,
-      last,
-      figure: { id, name, type, schedule, ...own, percent: percent(own), before: percent(last), streak: streakThen(entry), streakUnit: schedule === "weekly" ? ("week" as const) : ("day" as const) },
-    };
+    const streakSharedWith = groupOf(entry, counted).filter((one) => one !== entry).map(({ row }) => row.name);
+    return { id, name, type, schedule, ...own, percent: percent(own), before: percent(last), streak: streakThen(entry), streakUnit: schedule === "weekly" ? ("week" as const) : ("day" as const), streakSharedWith };
   });
+  const ticked = countedOnce(tracked).map(kept);
   const days: HabitPeriod["days"] = [];
   for (let date = range.from, i = 0; date <= range.to; date = addDays(date, 1), i++) {
     const due = ticked.map((habit) => habit.days[i]).filter((day) => day.scheduled && (date < today || day.state === "done"));
@@ -152,7 +158,7 @@ export function habitPeriod(entries: HabitData[], range: { from: string; to: str
     total: rate(sumCompletion(ticked.map(({ own }) => own))),
     before: percent(sumCompletion(ticked.map(({ last }) => last))),
     days,
-    habits: ticked.map(({ figure }) => figure),
+    habits,
     quit: counted.filter(({ row }) => row.type === "quit").map((entry) => {
       const slips = entry.slips.map((slip) => slip.date);
       return { id: entry.row.id, name: entry.row.name, ...quitRuns(slips, sinceOf(entry), until), slips: slips.filter((date) => range.from <= date && date <= range.to).length };
@@ -160,10 +166,9 @@ export function habitPeriod(entries: HabitData[], range: { from: string; to: str
   };
 }
 
-/** Every day of the habits with set days, from the first one to `to`, for spotting patterns. */
+/** Every day of the habits with set days, linked ones as one, from the first day to `to`, for spotting patterns. */
 export function habitPatternDays(entries: HabitData[], to: string, { today, weekStart, dayEndHour }: { today: string; weekStart: WeekStart; dayEndHour: number }): PatternHabit[] {
-  return countedBy(entries, to, dayEndHour)
-    .filter(({ row }) => row.type !== "quit" && row.schedule !== "weekly" && row.archivedAt === null)
+  return countedOnce(countedBy(entries, to, dayEndHour).filter(({ row }) => row.type !== "quit" && row.schedule !== "weekly" && row.archivedAt === null))
     .map((entry) => ({ id: entry.row.id, name: entry.row.name, days: daysOf(entry, sinceOf(entry), to, today, weekStart) }));
 }
 
@@ -189,7 +194,7 @@ const RECENT_SLIPS = 20;
 
 export function habitHistory(habitId: number, today: string, weekStart: WeekStart): HabitHistory {
   const [entry] = habitsWithLogs(habitId);
-  const { row, logs, notes } = entry;
+  const { row, logs } = entry;
   const since = sinceOf(entry);
   const days = daysOf(entry, addDays(today, -29), today, today, weekStart);
   const weeks = historyWeeks(row, logs, today, since, weekStart, HISTORY_WEEKS, daysOff(entry, weekStart));
@@ -201,7 +206,7 @@ export function habitHistory(habitId: number, today: string, weekStart: WeekStar
     timesDone: [...logs.entries()].filter(([date, value]) => date <= today && isDone(row, value)).length,
     loggedDays: logs.size,
     days,
-    weeks: weeks.map((week) => week.map((day) => (notes.has(day.date) ? { ...day, note: notes.get(day.date) } : day))),
+    weeks: weeks.map((week) => week.map((day) => finish(entry, day))),
     slips: entry.slips.slice(0, RECENT_SLIPS).map(slipItem),
     slipWeeks: row.type === "quit" ? slipsPerWeek(entry.slips.map((slip) => slip.date), today, weekStart, HISTORY_WEEKS) : [],
   };

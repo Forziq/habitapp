@@ -1,0 +1,1 @@
+ALTER TABLE `habits` ADD `streak_group` integer;

@@ -23,7 +23,7 @@ import { StreakCount } from "@/components/StreakCount";
 import { useToast } from "@/components/Toast";
 import { useHabitActions } from "@/components/useHabitActions";
 import { shortDate, weekdayName } from "@/lib/dates";
-import { scheduleLabel, targetLabel } from "@/lib/habits";
+import { linkChoices, notNeededToday, scheduleLabel, targetLabel } from "@/lib/habits";
 import { reorderHabits, setHabitArchived } from "@/server/actions/habits";
 import type { HabitCard, HabitOverview } from "@/server/services/habit-stats";
 import { Tick } from "../cockpit/parts";
@@ -38,8 +38,9 @@ function summary(habit: HabitCard, streakBefore?: number): ReactNode {
   if (habit.pausedUntil) return `Paused until ${shortDate(habit.pausedUntil)}`;
   if (habit.type === "quit") return `Quit · ${plural(habit.slips, "slip")}`;
   const rule = [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ");
+  if (notNeededToday(habit)) return `${rule} · Not needed today`;
   if (habit.currentStreak === 0) return rule;
-  return <>{rule} · <StreakCount value={habit.currentStreak} from={streakBefore} /> {habit.currentStreak === 1 ? habit.streakUnit : `${habit.streakUnit}s`}</>;
+  return <>{rule} · <StreakCount value={habit.currentStreak} from={streakBefore} /> {habit.currentStreak === 1 ? habit.streakUnit : `${habit.streakUnit}s`}{habit.streakGroup !== null && ", shared"}</>;
 }
 
 /** Today in words, or the tick while there is one to give. A new tick stays until its reward has played. */
@@ -50,7 +51,7 @@ function TodayState({ habit, rewarded, onTick }: { habit: HabitCard; rewarded: b
   if (habit.doneToday && !rewarded) return <Badge tone="good">Done</Badge>;
   if (habit.type !== "check") return habit.dueToday || habit.todayValue > 0 ? <Badge>{habit.todayValue.toLocaleString("en-GB")} of {habit.target.toLocaleString("en-GB")}</Badge> : null;
   if (!habit.doneToday && habit.weekProgress && habit.weekProgress.done >= habit.weekProgress.target) return <Badge>{habit.weekProgress.done} of {habit.weekProgress.target} this week</Badge>;
-  if (!habit.doneToday && !habit.dueToday) return <Badge>Not today</Badge>;
+  if (!habit.doneToday && !habit.dueToday && !notNeededToday(habit)) return <Badge>Not today</Badge>;
   return <span className="-mr-2.5"><Tick done={habit.doneToday} pop={rewarded} label={`Mark ${habit.name} ${habit.doneToday ? "not done" : "done"}`} onPress={onTick} /></span>;
 }
 
@@ -173,7 +174,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
                   tall
                   href={`/habits/${habit.id}`}
                   chevron={false}
-                  className={habit.pausedUntil ? "[&_a]:text-ink-2" : ""}
+                  className={habit.pausedUntil || notNeededToday(habit) ? "[&_a]:text-ink-2" : ""}
                   leading={
                     <Ring
                       part={habit.type === "quit" ? 1 : (habit.last30.percent ?? 0) / 100}
@@ -205,7 +206,7 @@ export function HabitsView({ today, active, archived, thisWeek, last30 }: Props)
         </>
       )}
 
-      <NewHabitSheet open={creating} onClose={() => setCreating(false)} />
+      <NewHabitSheet open={creating} linkable={linkChoices(active)} onClose={() => setCreating(false)} />
       <DeleteHabitSheet habit={deleting} onClose={() => setDeleting(null)} />
     </div>
   );

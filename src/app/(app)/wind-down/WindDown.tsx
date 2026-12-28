@@ -14,7 +14,7 @@ import { useToast } from "@/components/Toast";
 import { useHabitActions } from "@/components/useHabitActions";
 import type { InboxDestination } from "@/lib/capture";
 import { relativeDay, timeAgo } from "@/lib/dates";
-import { countStep, weekText } from "@/lib/habits";
+import { countStep, notNeededToday, weekText } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
 import { CYCLE_MINUTES, formatSleep, GOOD_NIGHT_CYCLES } from "@/lib/sleep";
 import { TOP_MAX } from "@/lib/top-three";
@@ -171,9 +171,9 @@ function SortOne({ item, now, onSort }: { item: InboxItemView; now: number; onSo
 /** Today's habits that are still open; the ones already done fold into a line. */
 function HabitStep({ list, log, toggle }: ReturnType<typeof useHabitActions>) {
   // What was open on opening the step stays in the list, so a row never moves under a finger and a tick can be taken back.
-  const [open] = useState(() => new Set(list.filter((habit) => !habit.doneToday).map((habit) => habit.id)));
+  const [open] = useState(() => new Set(list.filter((habit) => !habit.doneToday && !notNeededToday(habit)).map((habit) => habit.id)));
   const rows = list.filter((habit) => open.has(habit.id));
-  const done = list.filter((habit) => !open.has(habit.id));
+  const done = list.filter((habit) => !open.has(habit.id) && !notNeededToday(habit));
   const atRisk = new Set(streaksAtRisk(list).map((habit) => habit.id));
   return (
     <>
@@ -185,7 +185,7 @@ function HabitStep({ list, log, toggle }: ReturnType<typeof useHabitActions>) {
             const running = habit.timerStartedAt !== null;
             const unit = timed ? "min" : habit.unit;
             const amount = counts && `${habit.todayValue.toLocaleString("en-GB")} of ${habit.target.toLocaleString("en-GB")}${unit ? ` ${unit}` : ""}`;
-            const detail = [running && "Timer running", amount, habit.weekProgress && weekText(habit.weekProgress, habit.doneToday), !counts && habit.currentStreak > 0 && `${habit.currentStreak}-${habit.streakUnit} streak`].filter(Boolean).join(" · ");
+            const detail = [running && "Timer running", amount, habit.weekProgress && weekText(habit.weekProgress, habit.doneToday), !counts && habit.currentStreak > 0 && (notNeededToday(habit) ? "Not needed today" : `${habit.currentStreak}-${habit.streakUnit} streak`)].filter(Boolean).join(" · ");
             return (
               <ListRow
                 key={habit.id}

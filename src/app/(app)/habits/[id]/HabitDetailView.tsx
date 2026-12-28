@@ -1,6 +1,7 @@
 "use client";
 
 import { Archive, ArchiveRestore, BookOpen, CalendarDays, HeartPulse, Minus, Pause, Pencil, Play, Plus, SkipForward, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
@@ -23,7 +24,7 @@ import { TickMark } from "@/components/Tick";
 import { useToast } from "@/components/Toast";
 import { fullDate, longDate, relativeDay, shortDate, weekdayName } from "@/lib/dates";
 import { healthGoal } from "@/lib/health";
-import { countStep, dayState, isDone, scheduleLabel, targetLabel, type DayState, type HabitDay } from "@/lib/habits";
+import { countStep, dayState, isDone, notNeededToday, scheduleLabel, targetLabel, type DayState, type HabitDay, type LinkChoice } from "@/lib/habits";
 import { MEDIA_WORDS, type ReadingPrompt } from "@/lib/media";
 import { pauseHabit, setCheckinNote, setHabitArchived, setHabitLog, skipDay } from "@/server/actions/habits";
 import type { ActionResult } from "@/server/actions/result";
@@ -41,6 +42,7 @@ type Props = {
   today: string;
   /** Days ticked without a summary of its book. */
   waiting: ReadingPrompt[];
+  linkable: LinkChoice[];
 } & HabitHistory;
 
 type State = Pick<HabitHistory, "habit" | "days" | "weeks">;
@@ -52,7 +54,7 @@ function applyLog({ habit, days, weeks }: State, { date, value, today }: { date:
   const doneToday = isDone(habit, value);
   return {
     ...next,
-    habit: { ...habit, todayValue: value, doneToday, currentStreak: habit.currentStreak + Number(doneToday) - Number(habit.doneToday) },
+    habit: { ...habit, todayValue: value, doneToday, currentStreak: habit.currentStreak + (habit.linkedDoneToday ? 0 : Number(doneToday) - Number(habit.doneToday)) },
   };
 }
 
@@ -63,7 +65,7 @@ export function HabitDetailView(props: Props) {
 const plural = (n: number, thing: string) => (n === 1 ? thing : `${thing}s`);
 
 /** Today's tick, count or timer is the one big thing; the numbers and the history stand under it, or beside it on desktop. */
-function TrackedHabitView({ today, waiting, since, last30, average, timesDone, loggedDays, ...server }: Props) {
+function TrackedHabitView({ today, waiting, linkable, since, last30, average, timesDone, loggedDays, ...server }: Props) {
   const router = useRouter();
   const toast = useToast();
   const { ask } = useReading();
@@ -77,6 +79,7 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
   const averages = isCount && habit.schedule !== "weekly";
   const target = targetLabel(habit);
   const all = weeks.flat();
+  const shared = habit.streakGroup === null ? "" : ", shared";
 
   function log(date: string, value: number) {
     if (date === today && value > habit.todayValue) pressField();
@@ -122,7 +125,7 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
     });
   }
 
-  const canSkip = !habit.archived && !habit.pausedUntil && !habit.doneToday && !habit.skippedToday && habit.skipsLeft > 0;
+  const canSkip = !habit.archived && !habit.pausedUntil && !habit.doneToday && !habit.skippedToday && !notNeededToday(habit) && habit.skipsLeft > 0;
   const skip: MenuItem[] = canSkip ? [{ label: "Skip today", icon: SkipForward, onSelect: () => skipToday(true) }] : [];
   const rest: MenuItem[] = [
     ...(habit.archived ? [] : [habit.pausedUntil ? { label: "Resume", icon: Play, onSelect: resume } : { label: "Pause until…", icon: Pause, onSelect: () => setPausing(true) }]),
@@ -178,8 +181,8 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
             </div>
           )}
           <div className="grid grid-cols-3 gap-3">
-            <StatTile label="Streak" note={plural(habit.currentStreak, habit.streakUnit)}>{habit.currentStreak}</StatTile>
-            <StatTile label="Best" note={plural(habit.bestStreak, habit.streakUnit)}>{habit.bestStreak}</StatTile>
+            <StatTile label="Streak" note={`${plural(habit.currentStreak, habit.streakUnit)}${shared}`}>{habit.currentStreak}</StatTile>
+            <StatTile label="Best" note={`${plural(habit.bestStreak, habit.streakUnit)}${shared}`}>{habit.bestStreak}</StatTile>
             {averages ? (
               <StatTile label="Average" note={habit.type === "duration" ? "min a day" : "a day"}>{average === null ? "–" : average.toLocaleString("en-GB", { maximumFractionDigits: average < 100 ? 1 : 0 })}</StatTile>
             ) : (
@@ -202,6 +205,11 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
                 {isCount && <Detail term="Target">{target}</Detail>}
                 <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
                 {habit.weekProgress && <Detail term="This week">{habit.weekProgress.done} of {habit.weekProgress.target}</Detail>}
+                {habit.sharesStreakWith.length > 0 && (
+                  <Detail term="Shares its streak with">
+                    {habit.sharesStreakWith.map(({ id, name }) => <Link key={id} href={`/habits/${id}`} className="-my-2 flex min-h-11 items-center justify-end text-accent wrap-anywhere">{name}</Link>)}
+                  </Detail>
+                )}
                 <Detail term="Reminder">{habit.reminderTime ? <span className="mono">{habit.reminderTime}</span> : "None"}</Detail>
                 {habit.healthMetric && habit.healthThreshold && <Detail term="Apple Health">{healthGoal(habit.healthMetric, habit.healthThreshold)}</Detail>}
                 <Detail term="Skips left this week">{habit.skipsLeft}</Detail>
@@ -244,12 +252,12 @@ function TrackedHabitView({ today, waiting, since, last30, average, timesDone, l
                 ),
               )}
             </div>
-            <p className="text-small mt-4 text-ink-2">Full: done{isCount && " · half: part"} · dashed: skipped or paused · faint: missed</p>
+            <p className="text-small mt-4 text-ink-2">Full: done{isCount && " · half: part"} · dashed: skipped or paused · faint: missed{all.some((day) => day.state === "covered") && " · outlined: not needed"}</p>
           </Card>
         </div>
       </div>
 
-      <EditHabitSheet open={editing} habit={habit} onClose={() => setEditing(false)} />
+      <EditHabitSheet open={editing} habit={habit} linkable={linkable} onClose={() => setEditing(false)} />
       <PastDaySheet
         habit={habit}
         date={fixing}
@@ -297,13 +305,14 @@ function Resting({ icon, title, line, action }: { icon: ReactNode; title: string
 
 function TickCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number) => void }) {
   const { doneToday, weekProgress, name } = habit;
-  const line = doneToday ? "Tap to undo" : weekProgress ? `${weekProgress.done} of ${weekProgress.target} this week` : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
+  const notNeeded = notNeededToday(habit);
+  const line = notNeeded ? "The streak is kept. Tap if you did this too" : doneToday ? "Tap to undo" : weekProgress ? `${weekProgress.done} of ${weekProgress.target} this week` : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
   return (
     <Card as="section" hero aria-label="Today">
       <button type="button" aria-pressed={doneToday} aria-label={`Mark ${name} ${doneToday ? "not done" : "done"}`} onClick={() => onLog(doneToday ? 0 : 1)} className="flex w-full items-center gap-5 rounded-hero p-5 text-left transition-[scale] duration-fast active:scale-[0.98] desk:p-7">
         <TickMark done={doneToday} className="size-17 shrink-0 [&_svg]:size-9" />
         <span>
-          <span className="text-title block">{doneToday ? "Done today" : "Tick today"}</span>
+          <span className="text-title block">{notNeeded ? "Not needed today" : doneToday ? "Done today" : "Tick today"}</span>
           <span className="text-small mt-0.5 block text-ink-2">{line}</span>
         </span>
       </button>
@@ -338,9 +347,10 @@ const CELLS: Record<DayState, string> = {
   skipped: "border border-dashed border-ink-3 text-ink-2",
   paused: "bg-track text-ink-2",
   missed: "text-ink-2 inset-ring inset-ring-ink-3",
+  covered: "bg-row text-ink-2",
   off: "text-ink-2",
 };
-const KEY: [state: DayState, name: string][] = [["done", "Done"], ["part", "Part"], ["skipped", "Skipped"], ["paused", "Paused"], ["missed", "Missed"]];
+const KEY: [state: DayState, name: string][] = [["done", "Done"], ["part", "Part"], ["skipped", "Skipped"], ["paused", "Paused"], ["missed", "Missed"], ["covered", "Not needed"]];
 
 /** What the discs mean, for the ones that are on the page. */
 function Key({ states }: { states: DayState[] }) {

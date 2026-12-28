@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { DEFAULT_POSITION_SIZING } from "../src/lib/position-size";
 import { DEFAULT_ACCENT } from "../src/lib/accent";
 import { WEEKDAYS } from "../src/lib/classes";
@@ -87,10 +87,11 @@ async function main() {
     { name: "Run", emoji: "🏃", schedule: "weekly" as const, perWeek: 3 },
     { name: "Practise guitar", emoji: "🎸", type: "duration" as const, target: 20, reminderTime: "18:30" },
     { name: "No phone in bed", emoji: "📵", type: "quit" as const },
+    { name: "Yoga", emoji: "" },
   ].map((h, sortOrder) =>
     db.insert(habits).values({ ...h, sortOrder, createdAt: new Date(Date.now() - HISTORY_DAYS * 86_400_000) }).returning().get(),
   );
-  const [water, read, meditate, stretch, walk, spanish, run, guitar, phone] = habitRows;
+  const [water, read, meditate, stretch, walk, spanish, run, guitar, phone, yoga] = habitRows;
 
   // 13-day streak up to yesterday (today partly done), then patchy history.
   logsFor(water.id, (d) => (d === 0 ? 5 : d < 14 ? (gap(d, 3) ? 9 : 8) : gap(d, 7) ? null : gap(d, 5) ? 5 : 8));
@@ -99,6 +100,9 @@ async function main() {
   // Streak broken at the weekend.
   logsFor(meditate.id, (d) => (d < 2 || d === 6 || gap(d, 4) ? null : 1));
   logsFor(stretch.id, (d) => (d < 2 || d === 3 || gap(d, 6) || (d > 9 && d % 5 < 3) ? 1 : null));
+  // Shares its streak with stretching, which is done today, so this one isn't needed.
+  logsFor(yoga.id, (d) => (d === 2 || d === 4 || d === 5 || (d < 30 && d % 6 === 0 && d > 0) ? 1 : null));
+  db.update(habits).set({ streakGroup: 1 }).where(inArray(habits.id, [stretch.id, yoga.id])).run();
   // Mon to Sat.
   logsFor(walk.id, (d) => (weekdayBit(ago(d)) & MON_TO_SAT ? (gap(d, 11) ? 4210 : 8000 + ((d * 97) % 900)) : null));
   logsFor(spanish.id, (d) => (d > 20 && gap(d, 2) ? 1 : null));

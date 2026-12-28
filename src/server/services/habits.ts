@@ -1,9 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, lte, max } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { habitLogs, habitPauses, habitSlips, habits, settings, type Habit, type HabitSlip } from "@/db/schema";
 import { addDays, dayFor, dublinParts, startOfWeek, type WeekStart } from "@/lib/day";
 import {
+  canShareStreak,
+  eitherOf,
   firstDay,
   HABIT_TYPES,
   isDone,
@@ -12,6 +14,7 @@ import {
   NOTE_MAX_LENGTH,
   quitRuns,
   SCHEDULES,
+  shareDays,
   skipsInWeek,
   streaks,
   weekStanding,
@@ -49,9 +52,9 @@ export type HabitSummary = {
   todayValue: number;
   doneToday: boolean;
   scheduledToday: boolean;
-  /** Due today and reminded: active, not paused or skipped, and scheduled (a weekly habit only when it's a must). */
+  /** Due today and reminded: active, not paused or skipped, scheduled (a weekly habit only when it's a must), and no linked habit done instead. */
   dueToday: boolean;
-  /** On Today's list: due, done today, or an active weekly habit (which can be ticked any day). */
+  /** On Today's list: due, done today, not needed because a linked habit is done, or an active weekly habit (which can be ticked any day). */
   onToday: boolean;
   skippedToday: boolean;
   skipsLeft: number;
@@ -61,8 +64,15 @@ export type HabitSummary = {
   weekProgress: WeekStanding | null;
   /** Weeks for "times a week" habits; for quit habits, days since the last slip. */
   streakUnit: "day" | "week";
+  /** Shared with the habits in sharesStreakWith, if there are any. */
   currentStreak: number;
   bestStreak: number;
+  /** The other active habits it shares its streak with: any of them done keeps it. */
+  sharesStreakWith: { id: number; name: string }[];
+  /** The same number for habits that share a streak. null: it shares with none. */
+  streakGroup: number | null;
+  /** One of sharesStreakWith is done today. */
+  linkedDoneToday: boolean;
   noteToday: string;
   /** Today's value came from Apple Health. */
   fromHealthToday: boolean;
@@ -103,13 +113,16 @@ export const habitFields = z.object({
     .nullable()
     .describe("The habit is done for the day once healthMetric reaches this: steps, minutes asleep, workouts or mindful minutes."),
   bookId: id.nullable().describe("The book it's about (from list_media), or null for none. Doing the habit then asks what he read, and the answer is kept with the book. Not for quit habits."),
+  sharesStreakWith: id
+    .nullable()
+    .describe("The id of a habit to share one streak with, or null to unlink it. A day counts for the streak when any of the linked habits was done; each still counts its own days. Only for daily habits that are ticked once, on both sides."),
 });
 export const habitCreateInput = habitFields.partial().required({ name: true });
 export const habitUpdateInput = habitFields.partial();
 
 export type HabitInput = z.input<typeof habitCreateInput>;
 export type HabitPatch = z.input<typeof habitUpdateInput>;
-type HabitValues = z.output<typeof habitFields>;
+type HabitValues = Omit<z.output<typeof habitFields>, "sharesStreakWith">;
 
 const HABIT_DEFAULTS = {
   emoji: "",
@@ -163,6 +176,8 @@ export type HabitData = {
   /** Newest first. */
   slips: HabitSlip[];
   book: BookRef | null;
+  /** The other active habits it shares its streak with. */
+  linked: HabitData[];
 };
 
 /** One habit, or every habit (archived ones included) in the user's order, with everything logged for them. */
@@ -171,11 +186,11 @@ export function habitsWithLogs(habitId?: number): HabitData[] {
   const rows =
     habitId === undefined
       ? db.select().from(habits).orderBy(asc(habits.sortOrder), asc(habits.id)).all()
-      : [requireHabit(habitId)];
+      : withLinked(requireHabit(habitId));
   if (rows.length === 0) return [];
   const books = bookRefs(rows.map((row) => row.mediaId));
   const data = new Map<number, HabitData>(
-    rows.map((row) => [row.id, { row, logs: new Map(), fromHealth: new Set(), skipped: new Set(), notes: new Map(), pauses: [], slips: [], book: (row.mediaId !== null && books.get(row.mediaId)) || null }]),
+    rows.map((row) => [row.id, { row, logs: new Map(), fromHealth: new Set(), skipped: new Set(), notes: new Map(), pauses: [], slips: [], linked: [], book: (row.mediaId !== null && books.get(row.mediaId)) || null }]),
   );
   const ids = [...data.keys()];
   for (const log of db.select().from(habitLogs).where(inArray(habitLogs.habitId, ids)).all()) {
@@ -193,8 +208,44 @@ export function habitsWithLogs(habitId?: number): HabitData[] {
   for (const slip of db.select().from(habitSlips).where(inArray(habitSlips.habitId, ids)).orderBy(desc(habitSlips.at)).all()) {
     data.get(slip.habitId)!.slips.push(slip);
   }
-  return [...data.values()];
+  const all = [...data.values()];
+  const active = all.filter(({ row }) => row.archivedAt === null);
+  for (const entry of active) entry.linked = groupOf(entry, active).filter((one) => one !== entry);
+  return habitId === undefined ? all : [data.get(habitId)!];
 }
+
+/** The habit, then those with its streak group. */
+function withLinked(habit: Habit): Habit[] {
+  if (habit.streakGroup === null) return [habit];
+  const others = getDb().select().from(habits).where(eq(habits.streakGroup, habit.streakGroup)).orderBy(asc(habits.sortOrder), asc(habits.id)).all();
+  return [habit, ...others.filter((row) => row.id !== habit.id)];
+}
+
+/** The habits among `entries` that share a streak with this one, itself included. */
+export function groupOf(entry: HabitData, entries: HabitData[]): HabitData[] {
+  const { streakGroup } = entry.row;
+  return streakGroup === null ? [entry] : entries.filter(({ row }) => row.streakGroup === streakGroup);
+}
+
+/** Linked habits as one habit: what counts is that any of them was done. */
+export function joined(entries: HabitData[]): HabitData {
+  if (entries.length === 1) return entries[0];
+  const [first] = entries;
+  const began = Math.min(...entries.map(({ row }) => row.createdAt.getTime()));
+  const { logs, skipped, pauses } = shareDays(entries.map((entry) => ({ ...entry, since: sinceOf(entry) })));
+  return { ...first, row: { ...first.row, name: eitherOf(entries.map(({ row }) => row)), createdAt: new Date(began) }, logs, skipped, pauses, notes: new Map(), linked: [] };
+}
+
+/** Every habit once, with linked ones joined where the first of them stands. */
+export function countedOnce(entries: HabitData[]): HabitData[] {
+  return entries.flatMap((entry) => {
+    const group = groupOf(entry, entries);
+    return group[0] === entry ? [joined(group)] : [];
+  });
+}
+
+/** The habit with everything that counts for its streak. */
+export const forStreak = (entry: HabitData): HabitData => joined([entry, ...entry.linked]);
 
 export function daysOff({ skipped, pauses }: HabitData, weekStart: WeekStart): DaysOff {
   return { skipped, pauses, weekStart };
@@ -212,13 +263,16 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
   const weekFrom = startOfWeek(today, weekStart);
   const quit = h.type === "quit";
   const since = sinceOf(entry);
-  const s = quit ? quitRuns(slips.map((slip) => slip.date), since, today) : streaks(h, logs, today, off, since);
+  const shared = forStreak(entry);
+  const s = quit ? quitRuns(slips.map((slip) => slip.date), since, today) : streaks(h, shared.logs, today, daysOff(shared, weekStart), sinceOf(shared));
   const pause = pauses.find((p) => p.from <= today && today <= p.to);
   const week = h.schedule === "weekly" && !quit ? weekStanding(h, logs, today, off, since) : null;
   const doneToday = isDone(h, logs.get(today));
   const skippedToday = skipped.has(today);
   const active = h.archivedAt === null && !quit && !pause && !skippedToday;
-  const dueToday = active && (week ? week.state === "must" : isScheduled(h, today));
+  const linkedDoneToday = entry.linked.some((one) => isDone(one.row, one.logs.get(today)));
+  const notNeeded = linkedDoneToday && !doneToday;
+  const dueToday = active && !notNeeded && (week ? week.state === "must" : isScheduled(h, today));
   return {
     id: h.id,
     name: h.name,
@@ -237,7 +291,7 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     doneToday,
     scheduledToday: isScheduled(h, today),
     dueToday,
-    onToday: dueToday || (active && week !== null) || (doneToday && h.archivedAt === null),
+    onToday: dueToday || (active && (week !== null || notNeeded)) || (doneToday && h.archivedAt === null),
     skippedToday,
     skipsLeft: quit ? 0 : Math.max(0, SKIPS_PER_WEEK - skipsInWeek(skipped, weekFrom)),
     pausedUntil: pause?.to ?? null,
@@ -245,6 +299,9 @@ export function summarise(entry: HabitData, today: string, weekStart: WeekStart 
     streakUnit: week ? "week" : "day",
     currentStreak: s.current,
     bestStreak: s.best,
+    sharesStreakWith: entry.linked.map(({ row }) => ({ id: row.id, name: row.name })),
+    streakGroup: entry.linked.length > 0 ? h.streakGroup : null,
+    linkedDoneToday,
     noteToday: notes.get(today) ?? "",
     fromHealthToday: fromHealth.has(today),
     timerStartedAt: h.timerStartedAt?.toISOString() ?? null,
@@ -271,29 +328,67 @@ export function getHabit(habitId: number, today = currentDay()): HabitSummary {
   return summarise(habitsWithLogs(habitId)[0], today, currentWeekStart());
 }
 
+/**
+ * The streak group of a habit linked to `otherId`: the other's own, or a new one for the two. null
+ * unlinks it. Throws unless both can share a streak.
+ */
+function streakGroupWith(habitId: number | null, rule: Pick<Habit, "type" | "schedule">, otherId: number | null): number | null {
+  if (otherId === null) return null;
+  if (otherId === habitId) throw invalid("A habit can't share a streak with itself.");
+  const other = requireHabit(otherId);
+  if (!canShareStreak(rule) || !canShareStreak(other)) throw invalid("Only daily habits that are ticked once can share a streak.");
+  if (other.archivedAt !== null) throw invalid(`“${other.name}” is archived. Restore it first.`);
+  if (other.streakGroup !== null) return other.streakGroup;
+  const db = getDb();
+  const group = (db.select({ value: max(habits.streakGroup) }).from(habits).get()?.value ?? 0) + 1;
+  db.update(habits).set({ streakGroup: group }).where(eq(habits.id, otherId)).run();
+  return group;
+}
+
+/** A habit left alone in its group isn't linked any more. */
+function clearLoneGroups(): void {
+  const db = getDb();
+  const grouped = db.select({ habitId: habits.id, group: habits.streakGroup }).from(habits).where(isNotNull(habits.streakGroup)).all();
+  const alone = grouped.filter(({ group }) => grouped.filter((one) => one.group === group).length === 1).map(({ habitId }) => habitId);
+  if (alone.length > 0) db.update(habits).set({ streakGroup: null }).where(inArray(habits.id, alone)).run();
+}
+
 export function createHabit(input: HabitInput): HabitSummary {
-  const { bookId, ...values } = normalise({ ...HABIT_DEFAULTS, ...defined(parseInput(habitCreateInput, input)) });
+  const { sharesStreakWith = null, ...given } = defined(parseInput(habitCreateInput, input));
+  const { bookId, ...values } = normalise({ ...HABIT_DEFAULTS, ...given });
   const db = getDb();
   const last = db.select({ value: max(habits.sortOrder) }).from(habits).get()?.value ?? -1;
-  const row = db
-    .insert(habits)
-    .values({ ...values, ...bookColumns(bookId, null), sortOrder: last + 1, createdAt: new Date() })
-    .returning({ id: habits.id })
-    .get();
+  const row = db.transaction(() =>
+    db
+      .insert(habits)
+      .values({ ...values, ...bookColumns(bookId, null), streakGroup: streakGroupWith(null, values, sharesStreakWith), sortOrder: last + 1, createdAt: new Date() })
+      .returning({ id: habits.id })
+      .get(),
+  );
   return getHabit(row.id);
 }
 
 /** Changes the given fields and leaves the others as they are. */
 export function updateHabit(habitId: number, patch: HabitPatch): HabitSummary {
-  const changes = defined(parseInput(habitUpdateInput, patch));
-  if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
-  const { name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, timerStartedAt, mediaId, mediaSince } = requireHabit(habitId);
+  const { sharesStreakWith, ...changes } = defined(parseInput(habitUpdateInput, patch));
+  if (Object.keys(changes).length === 0 && sharesStreakWith === undefined) throw invalid("Nothing to change.");
+  const { streakGroup, name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, timerStartedAt, mediaId, mediaSince } = requireHabit(habitId);
   const { bookId, ...values } = normalise({ name, emoji, type, target, unit, schedule, weekdays, perWeek, reminderTime, healthMetric, healthThreshold, bookId: mediaId, ...changes });
-  getDb()
-    .update(habits)
-    .set({ ...values, ...bookColumns(bookId, { mediaId, mediaSince }), timerStartedAt: values.type === "duration" ? timerStartedAt : null })
-    .where(eq(habits.id, habitId))
-    .run();
+  const db = getDb();
+  db.transaction(() => {
+    // One that stops being a daily tick can't stay linked.
+    const kept = canShareStreak(values) ? streakGroup : null;
+    db.update(habits)
+      .set({
+        ...values,
+        ...bookColumns(bookId, { mediaId, mediaSince }),
+        streakGroup: sharesStreakWith === undefined ? kept : streakGroupWith(habitId, values, sharesStreakWith),
+        timerStartedAt: values.type === "duration" ? timerStartedAt : null,
+      })
+      .where(eq(habits.id, habitId))
+      .run();
+    clearLoneGroups();
+  });
   return getHabit(habitId);
 }
 
@@ -310,6 +405,7 @@ export function setHabitArchived(habitId: number, archived: boolean): HabitSumma
 /** Permanent, with all its history. Only the app itself offers this, never the API or MCP. */
 export function deleteHabit(habitId: number): void {
   getDb().delete(habits).where(eq(habits.id, habitId)).run();
+  clearLoneGroups();
 }
 
 export function reorderHabits(ids: number[]): void {

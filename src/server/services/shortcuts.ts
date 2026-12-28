@@ -1,5 +1,6 @@
 // What iPhone Shortcuts and Siri need: habits found by the name you say, and short sentences back.
 import { relativeDay, shortDate } from "@/lib/dates";
+import { countedToday, eitherOf } from "@/lib/habits";
 import { momentOf } from "@/lib/schedule";
 import { invalid, notFound, parseInput } from "./errors";
 import { classesBetween } from "./classes";
@@ -49,12 +50,14 @@ export function whatsLeft(now = new Date()): WhatsLeft {
   const today = clock.day;
   const { habits, overdue, dueToday } = getToday(today);
   // Weekly habits short of their minimum count as left, though they're only due on a must day.
-  const left = habits.filter((h) => !h.doneToday && (h.dueToday || h.weekProgress?.state === "open"));
+  const open = habits.filter((h) => !h.doneToday && (h.dueToday || h.weekProgress?.state === "open"));
+  // Of the habits that share a streak, one is enough.
+  const left = countedToday(open.map((h) => ({ ...h, dueToday: true })));
   const tasks = [...overdue, ...dueToday];
   const next = classesBetween(today, today).find((c) => c.status !== "cancelled" && momentOf({ date: c.date, start: c.start, end: c.end }, today, clock) !== "past");
 
   const lines = [];
-  if (left.length) lines.push(`${plural(left.length, "habit")} left: ${listFormat.format(left.map(habitProgress))}.`);
+  if (left.length) lines.push(`${plural(left.length, "habit")} left: ${listFormat.format(left.map((group) => group.map(habitProgress).join(" or ")))}.`);
   else if (habits.length) lines.push("All habits done.");
   lines.push(tasks.length ? `${plural(tasks.length, "task")}: ${listFormat.format(tasks.map((t) => taskPhrase(t, today)))}.` : "No tasks left.");
   if (next) {
@@ -62,7 +65,7 @@ export function whatsLeft(now = new Date()): WhatsLeft {
     const room = next.room ? ` in ${next.room}` : "";
     lines.push(next.start <= clock.time ? `Now: ${name} until ${next.end}${room}.` : `Next class: ${name} at ${next.start}${room}.`);
   }
-  return { today, text: lines.join(" "), habits: left.map((h) => h.name), tasks: tasks.map((t) => t.title) };
+  return { today, text: lines.join(" "), habits: left.map(eitherOf), tasks: tasks.map((t) => t.title) };
 }
 
 /** The active habit a spoken name means: the same name, else the only one that starts with it, contains it, or is in it. */

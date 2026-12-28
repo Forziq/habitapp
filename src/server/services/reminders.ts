@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { davItems, settings, subtasks, tasks, type Activity, type Task } from "@/db/schema";
 import { shortDate } from "@/lib/dates";
 import { addDays, dublinInstant, isValidDate } from "@/lib/day";
+import { notNeededToday } from "@/lib/habits";
 import { buildTodo, readTodo, withChecklist, withoutChecklist, type ReadTodo } from "@/lib/vtodo";
 import { calendarHost, taskUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -84,7 +85,7 @@ function habitReminders(): Reminder[] {
   // The same on every request, so the document only changes when the habit or its tick does.
   const at = dublinInstant(today, "12:00");
   return listHabits(today)
-    .filter((habit) => habit.type === "check" && habit.onToday)
+    .filter((habit) => habit.type === "check" && habit.onToday && !notNeededToday(habit))
     .map((habit) => {
       const name = `habit-${habit.id}-${today}`;
       const todo = {

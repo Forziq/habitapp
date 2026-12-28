@@ -9,7 +9,7 @@ import { TickMark } from "@/components/Tick";
 import { Toggle } from "@/components/Toggle";
 import { useToast } from "@/components/Toast";
 import { WeekdayPicker } from "@/components/WeekdayPicker";
-import { ALL_WEEKDAYS, scheduleLabel, type HabitRule } from "@/lib/habits";
+import { ALL_WEEKDAYS, canShareStreak, scheduleLabel, type HabitRule, type LinkChoice } from "@/lib/habits";
 import { HEALTH_INFO, HEALTH_METRICS, healthGoal, type HealthMetric } from "@/lib/health";
 import { createHabit, deleteHabit, updateHabit } from "@/server/actions/habits";
 import type { HabitInput, HabitSummary } from "@/server/services/habits";
@@ -18,16 +18,18 @@ import type { HabitInput, HabitSummary } from "@/server/services/habits";
 const HABIT_FORM_ID = "habit-form";
 const DEFAULT_REMINDER = "09:00";
 
-export type HabitDraft = Partial<HabitInput> & { book?: HabitSummary["book"] };
+export type HabitDraft = Omit<Partial<HabitInput>, "sharesStreakWith"> & { book?: HabitSummary["book"]; sharesStreakWith?: HabitSummary["sharesStreakWith"] };
 
 type Props = {
   initial?: HabitDraft;
+  /** Habits it could share its streak with. */
+  linkable: LinkChoice[];
   /** Puts the cursor in the name. */
   autoFocus?: boolean;
   onSubmit: (input: HabitInput) => Promise<{ ok: boolean; error?: string }>;
 };
 
-function HabitForm({ initial, autoFocus, onSubmit }: Props) {
+function HabitForm({ initial, linkable, autoFocus, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [emoji, setEmoji] = useState(initial?.emoji ?? "");
   const [type, setType] = useState<HabitRule["type"]>(initial?.type ?? "check");
@@ -37,6 +39,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const [weekdays, setWeekdays] = useState(initial?.schedule === "weekdays" ? (initial.weekdays ?? ALL_WEEKDAYS) : ALL_WEEKDAYS);
   const [perWeek, setPerWeek] = useState(String(initial?.perWeek ?? 3));
   const [bookId, setBookId] = useState(initial?.book?.id ?? null);
+  const [linkedTo, setLinkedTo] = useState(initial?.sharesStreakWith?.[0]?.id ?? null);
   const [reminderOn, setReminderOn] = useState(Boolean(initial?.reminderTime));
   const [reminder, setReminder] = useState(initial?.reminderTime ?? DEFAULT_REMINDER);
   const [healthOn, setHealthOn] = useState(Boolean(initial?.healthMetric));
@@ -50,6 +53,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
   const isQuit = type === "quit";
   const someDays = schedule === "weekdays";
   const weekly = schedule === "weekly";
+  const canLink = canShareStreak({ type, schedule });
 
   /** A new timed habit starts at 30 minutes rather than 1. */
   function pickType(next: HabitRule["type"]) {
@@ -81,6 +85,7 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
       healthMetric: !isQuit && healthOn ? metric : null,
       healthThreshold: !isQuit && healthOn ? Number(threshold) : null,
       bookId: isQuit ? null : bookId,
+      sharesStreakWith: canLink ? linkedTo : null,
     });
     setSaving(false);
     if (!result.ok) setError(result.error);
@@ -141,6 +146,16 @@ function HabitForm({ initial, autoFocus, onSubmit }: Props) {
             {weekly && <Field id="habit-per-week" label="Days a week" type="number" inputMode="numeric" figure min={1} max={6} required value={perWeek} onChange={(e) => setPerWeek(e.target.value)} />}
           </div>
 
+          {canLink && linkable.length > 0 && (
+            <div>
+              <Field as="select" id="habit-linked" label="Shares its streak with" value={linkedTo ?? ""} onChange={(e) => setLinkedTo(e.target.value === "" ? null : Number(e.target.value))}>
+                <option value="">No other habit</option>
+                {linkable.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+              </Field>
+              {linkedTo !== null && <p className="text-small mt-1.5 text-ink-2">Doing either keeps the streak. Each counts its own days.</p>}
+            </div>
+          )}
+
           <div className="flex flex-col gap-3">
             <SwitchRow title="Tick from Apple Health" note={healthOn ? "Your own ticks always win" : "Ticks itself at a goal"}>
               <Toggle id="habit-health-on" label="Tick from Apple Health" checked={healthOn} onChange={setHealthOn} />
@@ -188,12 +203,13 @@ function SwitchRow({ title, note, children }: { title: string; note?: string; ch
   );
 }
 
-export function NewHabitSheet({ open, initial, onClose }: { open: boolean; initial?: HabitDraft; onClose: () => void }) {
+export function NewHabitSheet({ open, initial, linkable, onClose }: { open: boolean; initial?: HabitDraft; linkable: LinkChoice[]; onClose: () => void }) {
   const toast = useToast();
   return (
     <Sheet open={open} onClose={onClose} title="New habit" detent="large" primaryAction={{ label: "Add habit", form: HABIT_FORM_ID }}>
       <HabitForm
         initial={initial}
+        linkable={linkable}
         autoFocus={!initial}
         onSubmit={async (input) => {
           const result = await createHabit(input);
@@ -216,11 +232,12 @@ export function NewHabitSheet({ open, initial, onClose }: { open: boolean; initi
   );
 }
 
-export function EditHabitSheet({ open, habit, onClose }: { open: boolean; habit: HabitSummary; onClose: () => void }) {
+export function EditHabitSheet({ open, habit, linkable, onClose }: { open: boolean; habit: HabitSummary; linkable: LinkChoice[]; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Edit habit" detent="large" primaryAction={{ label: "Save", form: HABIT_FORM_ID }}>
       <HabitForm
         initial={habit}
+        linkable={linkable}
         onSubmit={async (input) => {
           const result = await updateHabit(habit.id, input);
           if (result.ok) onClose();

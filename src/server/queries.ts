@@ -10,6 +10,7 @@ import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from
 import { nextMarketDay } from "@/lib/market-days";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
+import { linkChoices, todayCount, type LinkChoice } from "@/lib/habits";
 import { DRAFT_SOURCES, type BrainKind, type IdeaSort, type RecordRef } from "@/lib/brain";
 import { COMING_UP_DAYS } from "@/lib/people";
 import { momentOf } from "@/lib/schedule";
@@ -107,14 +108,14 @@ export async function getShell() {
   const { today, settings: s } = await getAppContext();
   const day = getToday(today);
   const lists = listLists();
-  const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
+  const habits = todayCount(listHabits(today).filter((h) => !h.archived));
   return {
     today,
     counts: {
       today: day.overdue.length + day.dueToday.length,
       tasks: lists.reduce((sum, list) => sum + list.openCount, 0),
-      habitsDue: counted.length,
-      habitsDone: counted.filter((h) => h.doneToday).length,
+      habitsDue: habits.due,
+      habitsDone: habits.done,
       upcoming: countUpcoming(today),
       toSort: inboxCount(),
     },
@@ -140,10 +141,10 @@ export async function getHabitsView() {
   return { ...stats, today, active: habits.filter((h) => !h.archived), archived: habits.filter((h) => h.archived) };
 }
 
-export async function getHabitDetail(id: number): Promise<({ today: string; waiting: ReadingPrompt[] } & HabitHistory) | null> {
+export async function getHabitDetail(id: number): Promise<({ today: string; waiting: ReadingPrompt[]; linkable: LinkChoice[] } & HabitHistory) | null> {
   const { settings: s, today } = await getAppContext();
   try {
-    return { today, waiting: waitingReading(today).filter((prompt) => prompt.habitId === id), ...habitHistory(id, today, s.weekStart) };
+    return { today, waiting: waitingReading(today).filter((prompt) => prompt.habitId === id), linkable: linkChoices(listHabits(today), id), ...habitHistory(id, today, s.weekStart) };
   } catch (error) {
     if (error instanceof ServiceError) return null;
     throw error;
@@ -161,6 +162,7 @@ export async function getTodayView() {
     now: Date.now(),
     dayEndHour: s.dayEndHour,
     anyHabits: all.some((h) => !h.archived),
+    linkable: linkChoices(all),
     habits,
     streakAlert: s.streakAlertOn ? s.streakAlertTime : null,
     lists: listLists(),
@@ -620,7 +622,7 @@ export async function getTrackView() {
   const now = Date.now();
   const clock = dayClock(new Date(now), s.dayEndHour);
   const { overdue, dueToday } = getToday(today);
-  const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
+  const habits = todayCount(listHabits(today).filter((h) => !h.archived));
   const classes = classesBetween(today, today).filter((one) => one.status !== "cancelled");
   const oldest = oldestInboxItem();
   const { coming } = listParcels();
@@ -630,7 +632,7 @@ export async function getTrackView() {
     dayEnd: `${String(s.dayEndHour).padStart(2, "0")}:00`,
     toSort: inboxCount(),
     oldestNote: oldest && timeAgo(oldest, now),
-    habits: { done: counted.filter((h) => h.doneToday).length, due: counted.length },
+    habits,
     tasks: { due: dueToday.length, overdue: overdue.length },
     classNow: classes.find((one) => momentOf(one, today, clock) === "now") ?? null,
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),

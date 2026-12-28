@@ -20,7 +20,7 @@ const COMPARE: Record<SortKey, (a: HabitCard, b: HabitCard) => number> = {
   bestStreak: (a, b) => b.bestStreak - a.bestStreak,
 };
 
-const STATE_WORDS: Record<HabitDay["state"], string> = { done: "done", part: "part done", skipped: "skipped", paused: "paused", missed: "not done", off: "not due" };
+const STATE_WORDS: Record<HabitDay["state"], string> = { done: "done", part: "part done", skipped: "skipped", paused: "paused", missed: "not done", covered: "not needed", off: "not due" };
 
 /** "Thu 10 Dec · 6 of 8 glasses · big gym day" */
 export function dayTooltip(habit: Pick<HabitCard, "type" | "target" | "unit">, day: HabitDay): string {
@@ -87,6 +87,7 @@ export function HabitsTable({ habits }: { habits: HabitCard[] }) {
                     <span className="flex flex-wrap items-center gap-2">
                       {habit.pausedUntil ? <Badge tone="dashed">Paused until {dayMonth(habit.pausedUntil)}</Badge> : habit.type === "quit" ? "Quit" : [scheduleLabel(habit), targetLabel(habit)].filter(Boolean).join(" · ")}
                       {habit.healthMetric && <Badge tone="good">Auto</Badge>}
+                      {habit.streakGroup !== null && <Badge>Shared streak</Badge>}
                     </span>
                   </td>
                   <td className={`${cell} max-[1399px]:hidden ${habit.reminderTime ? "mono" : "text-ink-2"}`}>{habit.reminderTime ?? "None"}</td>
@@ -107,7 +108,7 @@ export function HabitsTable({ habits }: { habits: HabitCard[] }) {
           </tbody>
         </table>
       </Card>
-      <p className="text-small px-1 text-ink-2">Full: done · half: part · dashed: skipped or paused · faint: missed</p>
+      <p className="text-small px-1 text-ink-2">Full: done · half: part · dashed: skipped or paused · faint: missed{habits.some((habit) => habit.streakGroup !== null) && " · outlined: not needed"}</p>
     </div>
   );
 }

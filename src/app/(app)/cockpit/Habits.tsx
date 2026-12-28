@@ -7,7 +7,7 @@ import { Button } from "@/components/Button";
 import type { HabitDraft } from "@/components/HabitForm";
 import { StreakCount } from "@/components/StreakCount";
 import { elapsed, useElapsed } from "@/components/useElapsed";
-import { countStep, weekText } from "@/lib/habits";
+import { countStep, notNeededToday, weekText } from "@/lib/habits";
 import { HEALTH_INFO, type HealthMetric } from "@/lib/health";
 import { streakRiskSentence } from "@/lib/notifications";
 import type { HabitCard } from "@/server/services/habit-stats";
@@ -55,7 +55,8 @@ function detailOf(habit: HabitCard, health: HealthFigures, timer: string | null,
         ? `${figure(habit.todayValue)} / ${figure(habit.target)}${unit ? ` ${unit}` : ""}`
         : null;
   const week = habit.weekProgress && weekText(habit.weekProgress, habit.doneToday);
-  const streak = habit.currentStreak > 0 && <><StreakCount value={habit.currentStreak} from={streakBefore} />-{habit.streakUnit} streak</>;
+  const streak = habit.currentStreak > 0 && <><StreakCount value={habit.currentStreak} from={streakBefore} />-{habit.streakUnit} {habit.streakGroup !== null && "shared "}streak</>;
+  if (notNeededToday(habit)) return ["Not needed today"];
   const parts = [amount, week, streak].filter(Boolean);
   return parts.length > 0 ? parts : [habit.schedule === "daily" ? "Daily" : "Due today"];
 }
@@ -78,7 +79,7 @@ function HabitRow({ habit, streakBefore, health, onToggle, onLog }: { habit: Hab
         icon={timed && (running || !habit.doneToday) ? <Icon aria-hidden fill="currentColor" strokeWidth={0} className="size-3.5" /> : undefined}
       />
       <Link href={`/habits/${habit.id}`} className={PANEL_OPEN}>
-        <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null, streakBefore)} />
+        <PanelText title={habit.name} detail={detailOf(habit, health, running ? elapsed(time) : null, streakBefore)} quiet={notNeededToday(habit)} />
       </Link>
       {habit.fromHealthToday && habit.doneToday && <Badge tone="good">Auto</Badge>}
       {week && week.target > 0 && (

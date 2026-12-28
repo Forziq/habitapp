@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useOptimistic, useRef, useState } from "react";
-import { dayState, isDone, percent, tickAdds } from "@/lib/habits";
+import { dayState, isDone, percent, relinkToday, tickAdds } from "@/lib/habits";
 import { setHabitLog, startTimer, stopTimer } from "@/server/actions/habits";
 import type { HabitCard } from "@/server/services/habit-stats";
 import { useReading } from "./Reading";
@@ -35,9 +35,12 @@ function withValue(habit: HabitCard, today: string, value: number): HabitCard {
 export function useHabitActions(habits: HabitCard[], today: string) {
   const toast = useToast();
   const { ask } = useReading();
-  const [list, setValue] = useOptimistic(habits, (state, change: { id: number; value: number }) =>
-    state.map((h) => (h.id === change.id ? withValue(h, today, change.value) : h)),
-  );
+  const [list, setValue] = useOptimistic(habits, (state, change: { id: number; value: number }) => {
+    const ticked = state.find((h) => h.id === change.id);
+    if (!ticked) return state;
+    const next = withValue(ticked, today, change.value);
+    return relinkToday(state.map((h) => (h === ticked ? next : h)), next);
+  });
   const [rewards, setRewards] = useState<ReadonlyMap<number, number>>(new Map());
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 

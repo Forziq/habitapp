@@ -52,6 +52,16 @@ async function getJson(path, token) {
   return body;
 }
 
+/** Linked habits (the same streakGroup) count once: any of them done is enough. */
+function countHabits(habits) {
+  const groups = new Map();
+  for (const habit of habits) {
+    const key = habit.streakGroup == null ? habit : habit.streakGroup;
+    groups.set(key, groups.get(key) || habit.doneToday);
+  }
+  return { done: [...groups.values()].filter(Boolean).length, total: groups.size };
+}
+
 /** How far along a habit is today, 0 to 1. */
 function progressOf(habit) {
   if (habit.doneToday) return 1;
@@ -277,12 +287,12 @@ async function buildWidget(family, token, now) {
   if (!token) return messageWidget("Habit", "Open this script in Scriptable to add your token.");
   try {
     const today = await getJson("/today", token);
-    const habits = today.habits.filter((h) => h.type !== "quit");
+    // One that isn't needed, because a linked habit is done, has no ring.
+    const habits = today.habits.filter((h) => h.type !== "quit" && (h.doneToday || !h.linkedDoneToday));
     const view = {
       now,
       habits,
-      done: habits.filter((h) => h.doneToday).length,
-      total: habits.length,
+      ...countHabits(habits),
       tasks: nextTasks(today),
       nextClass: await nextClass(today, token, now),
       wake: await wakeLine(token),

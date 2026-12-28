@@ -73,10 +73,10 @@ export function RowText({ title, detail }: { title: ReactNode; detail?: ReactNod
 }
 
 /** A panel row's name and figures, large and wrapped so nothing is cut off. `detail` breaks between its " · " parts, or between those given. */
-export function PanelText({ title, detail, done }: { title: string; detail: string | ReactNode[]; done?: boolean }) {
+export function PanelText({ title, detail, done, quiet }: { title: string; detail: string | ReactNode[]; done?: boolean; /** Nothing to do about it today. */ quiet?: boolean }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className={`break-words text-[1.0625rem] font-medium leading-6 desk:text-[1.1875rem] desk:leading-7 ${done ? "text-ink-3 line-through" : ""}`}>{title}</span>
+      <span className={`break-words text-[1.0625rem] font-medium leading-6 desk:text-[1.1875rem] desk:leading-7 ${done ? "text-ink-3 line-through" : quiet ? "text-ink-2" : ""}`}>{title}</span>
       <span className="small-mono text-[0.8125rem]! leading-4.5! text-ink-3 desk:text-sm! desk:leading-5!">
         {(typeof detail === "string" ? detail.split(" · ") : detail).map((part, index, all) => (
           <Fragment key={index}>

@@ -106,6 +106,88 @@ export function skipsInWeek(skipped: ReadonlySet<string>, weekFrom: string): num
   return [...skipped].filter((d) => weekFrom <= d && d <= to).length;
 }
 
+/** Only habits ticked once, every day, can share a streak. */
+export function canShareStreak({ type, schedule }: Pick<HabitRule, "type" | "schedule">): boolean {
+  return type === "check" && schedule === "daily";
+}
+
+export type LinkedHabit = { logs: LogMap; skipped: ReadonlySet<string>; pauses: readonly Pause[]; /** Its first day. */ since: string };
+
+/**
+ * Linked habits as one: done on a day when any of them was, and let off on a day when every one that
+ * had begun by then was skipped or paused.
+ */
+export function shareDays(linked: readonly LinkedHabit[]): { logs: Map<string, number>; skipped: Set<string>; pauses: Pause[] } {
+  const logs = new Map<string, number>();
+  const maybeOff = new Set<string>();
+  for (const { logs: own, skipped, pauses } of linked) {
+    for (const [date, value] of own) logs.set(date, Math.max(value, logs.get(date) ?? 0));
+    for (const date of skipped) maybeOff.add(date);
+    for (const { from, to } of pauses) for (let date = from; date <= to; date = addDays(date, 1)) maybeOff.add(date);
+  }
+  const skippedDays = new Set<string>();
+  const pausedDays: Pause[] = [];
+  for (const date of [...maybeOff].sort()) {
+    const begun = linked.filter(({ since }) => since <= date).map((one) => dayOff(one, date));
+    if (begun.length === 0 || begun.includes(null)) continue;
+    if (begun.includes("skipped")) skippedDays.add(date);
+    else pausedDays.push({ from: date, to: date });
+  }
+  return { logs, skipped: skippedDays, pauses: pausedDays };
+}
+
+type TodayHabit = { id: number; streakGroup: number | null; dueToday: boolean; doneToday: boolean };
+
+/** The habits that count today, linked ones together: any of them does for all. */
+export function countedToday<H extends TodayHabit>(habits: readonly H[]): H[][] {
+  const groups = new Map<string, H[]>();
+  for (const habit of habits) {
+    if (!habit.dueToday && !habit.doneToday) continue;
+    const key = habit.streakGroup === null ? `habit-${habit.id}` : `group-${habit.streakGroup}`;
+    groups.set(key, [...(groups.get(key) ?? []), habit]);
+  }
+  return [...groups.values()];
+}
+
+/** Today's habits done and due, linked ones counted once. */
+export function todayCount(habits: readonly TodayHabit[]): Completion {
+  const counted = countedToday(habits);
+  return { done: counted.filter((group) => group.some((habit) => habit.doneToday)).length, due: counted.length };
+}
+
+/** A habit it shares its streak with is done today, so this one can wait. */
+export function notNeededToday({ linkedDoneToday, doneToday }: { linkedDoneToday: boolean; doneToday: boolean }): boolean {
+  return linkedDoneToday && !doneToday;
+}
+
+type LinkedToday = TodayHabit & { linkedDoneToday: boolean; skippedToday: boolean; pausedUntil: string | null; currentStreak: number };
+
+/** After a tick on one habit: the others that share its streak have the same streak, and none of them is due once one is done. */
+export function relinkToday<H extends LinkedToday>(habits: H[], ticked: H): H[] {
+  if (ticked.streakGroup === null) return habits;
+  const group = habits.filter((habit) => habit.streakGroup === ticked.streakGroup);
+  return habits.map((habit) => {
+    if (!group.includes(habit)) return habit;
+    const linkedDoneToday = group.some((one) => one.id !== habit.id && one.doneToday);
+    const open = !habit.skippedToday && habit.pausedUntil === null;
+    return { ...habit, linkedDoneToday, dueToday: open && !notNeededToday({ linkedDoneToday, doneToday: habit.doneToday }), currentStreak: ticked.currentStreak };
+  });
+}
+
+/** What "Shares its streak with" offers: a habit on its own, or a group to join, by the id of its first habit. */
+export type LinkChoice = { id: number; label: string };
+
+export function linkChoices(habits: readonly (Pick<HabitRule, "type" | "schedule"> & { id: number; name: string; archived: boolean; streakGroup: number | null })[], exceptId?: number): LinkChoice[] {
+  const open = habits.filter((habit) => habit.id !== exceptId && !habit.archived && canShareStreak(habit));
+  return open.flatMap((habit, index) => {
+    const group = habit.streakGroup === null ? [habit] : open.filter((one) => one.streakGroup === habit.streakGroup);
+    return open.indexOf(group[0]) === index ? [{ id: habit.id, label: group.map(({ name }) => name).join(" and ") }] : [];
+  });
+}
+
+/** "Work on trading or Work on QuotePaid": linked habits, where doing one is enough. */
+export const eitherOf = (habits: readonly { name: string }[]): string => habits.map(({ name }) => name).join(" or ");
+
 export type WeekProgress = { done: number; target: number };
 
 /**
@@ -155,15 +237,19 @@ export function weekStanding(habit: HabitRule, logs: LogMap, today: string, off:
  * What ticking today (step 1) or unticking it (−1) adds to the streak, and to both the ticks made and
  * the ticks due. A day that isn't due adds nothing; a "times a week" habit only on the tick that meets its minimum.
  */
-export function tickAdds({ scheduledToday, weekProgress: week }: { scheduledToday: boolean; weekProgress: WeekProgress | null }, step: number): { streak: number; ticks: number } {
-  if (!week) return scheduledToday ? { streak: step, ticks: step } : { streak: 0, ticks: 0 };
+export function tickAdds({ scheduledToday, weekProgress: week, linkedDoneToday = false }: { scheduledToday: boolean; weekProgress: WeekProgress | null; linkedDoneToday?: boolean }, step: number): { streak: number; ticks: number } {
+  // A shared streak already has today once a linked habit is done.
+  if (!week) return scheduledToday ? { streak: linkedDoneToday ? 0 : step, ticks: step } : { streak: 0, ticks: 0 };
   if (week.target === 0) return { streak: 0, ticks: 0 };
   const met = Number(week.done + step >= week.target) - Number(week.done >= week.target);
   return { streak: met, ticks: met * week.target };
 }
 
-/** off: not due that day, still to come, or before the habit existed. */
-export type DayState = "done" | "part" | "skipped" | "paused" | "missed" | "off";
+/**
+ * off: not due that day, still to come, or before the habit existed. covered: not done, but a habit
+ * it shares its streak with was.
+ */
+export type DayState = "done" | "part" | "skipped" | "paused" | "missed" | "covered" | "off";
 
 export type HabitDay = { date: string; value: number; scheduled: boolean; state: DayState; note?: string };
 

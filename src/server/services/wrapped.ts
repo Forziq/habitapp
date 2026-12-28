@@ -13,7 +13,7 @@ import { lessonsWritten, type LessonsWritten } from "./brain";
 import { invalid } from "./errors";
 import { listGoals, type GoalView } from "./goals";
 import { habitPeriod, type HabitPeriod } from "./habit-stats";
-import { daysOff, habitsWithLogs, sinceOf, type HabitData } from "./habits";
+import { countedOnce, daysOff, habitsWithLogs, sinceOf, type HabitData } from "./habits";
 import { mediaStats, type MediaStats } from "./media-items";
 import { firstEntryDate, moneyByList, type ListSum, type Sum } from "./money";
 import { sleepPart, tradingParts, type TradingPart } from "./reviews";
@@ -69,7 +69,7 @@ function habitsOf(entries: HabitData[], range: Range, today: string, weekStart: 
 }
 
 function streakOf(entries: HabitData[], range: Range, today: string, weekStart: WeekStart): Wrapped["streak"] {
-  const runs = entries.flatMap((entry) => {
+  const runs = countedOnce(entries).flatMap((entry) => {
     const run = longestRun(entry.row, entry.logs, range, today, daysOff(entry, weekStart), sinceOf(entry));
     // One day isn't a streak.
     return run && run.length > 1 ? [{ ...run, habitId: entry.row.id, name: entry.row.name }] : [];

@@ -1,5 +1,6 @@
 import { shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
+import { countedToday, eitherOf } from "./habits";
 import { formatMoney } from "./money";
 import { parcelNews, type NewsParcel } from "./parcels";
 import { reviewHref, WEEKDAY_NAMES } from "./reviews";
@@ -49,9 +50,11 @@ export type ReminderHabit = {
   reminderTime: string | null;
   /** Value logged for the app day that contains `now` (0 if none). */
   todayValue: number;
-  /** On today's list: active, not paused or skipped, and due. */
+  /** On today's list: active, not paused or skipped, due, and no linked habit done instead. */
   dueToday: boolean;
   doneToday: boolean;
+  /** The same for habits that share a streak: doing any of them is enough. */
+  streakGroup: number | null;
   streakUnit: "day" | "week";
   currentStreak: number;
   /** For weekly habits: this week so far. */
@@ -101,6 +104,9 @@ function habitLabel(h: ReminderHabit): string {
   return h.emoji ? `${h.emoji} ${h.name}` : h.name;
 }
 
+/** "Work on trading or Work on QuotePaid" for habits that share a streak. */
+const groupLabel = (group: ReminderHabit[]) => eitherOf(group.map((h) => ({ name: habitLabel(h) })));
+
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -119,15 +125,18 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
+  // Habits that share a streak are one thing to do.
+  const planned = countedToday(scheduled);
   const undone = scheduled.filter((h) => !h.doneToday);
+  const open = countedToday(undone);
   const out: DueNotification[] = [];
 
   if (settings.morningOn && isDueNow(at(settings.morningTime), now)) {
     const dueTasks = tasks.filter((t) => t.dueDate !== null && t.dueDate <= today);
     const overdue = dueTasks.filter((t) => t.dueDate! < today).length;
-    const parts = [plural(scheduled.length, "habit"), `${plural(dueTasks.length, "task")} due`];
+    const parts = [plural(planned.length, "habit"), `${plural(dueTasks.length, "task")} due`];
     if (overdue > 0) parts[1] += ` (${overdue} overdue)`;
-    const names = [...scheduled.map(habitLabel), ...dueTasks.map((t) => t.title)];
+    const names = [...planned.map(groupLabel), ...dueTasks.map((t) => t.title)];
     const reason = `Your ${settings.morningTime} summary.`;
     out.push({
       key: `morning:${today}`,
@@ -144,8 +153,8 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   if (settings.eveningOn && undone.length > 0 && isDueNow(at(settings.eveningTime), now)) {
     out.push({
       key: `evening:${today}`,
-      title: `${plural(undone.length, "habit")} still to do`,
-      body: `Your ${settings.eveningTime} check: ${listNames(undone.map(habitLabel))}`,
+      title: `${plural(open.length, "habit")} still to do`,
+      body: `Your ${settings.eveningTime} check: ${listNames(open.map(groupLabel))}`,
       url: "/",
       essential: false,
     });
@@ -176,11 +185,11 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   }
 
   if (settings.windDownOn && settings.windDownDoneOn !== today && isDueNow(at(settings.windDownTime), now)) {
-    const open = undone.length > 0 ? `${plural(undone.length, "habit")} still open, then three lines and tomorrow's Top 3.` : "Three lines, then tomorrow's Top 3.";
+    const left = open.length > 0 ? `${plural(open.length, "habit")} still open, then three lines and tomorrow's Top 3.` : "Three lines, then tomorrow's Top 3.";
     out.push({
       key: `winddown:${today}`,
       title: "Time to wind down",
-      body: `Your ${settings.windDownTime} reminder. ${open}`,
+      body: `Your ${settings.windDownTime} reminder. ${left}`,
       url: "/wind-down",
       // Egor asked for this one at this time.
       essential: true,
@@ -272,15 +281,19 @@ export function streaksAtRisk<H extends ReminderHabit>(habits: H[]): H[] {
   return habits.filter((h) => h.dueToday && !h.doneToday && h.streakUnit === "day" && h.currentStreak > 0);
 }
 
-/** "Meditate" + " is still open. Tick it before 04:00 to keep your 4-day streak." The names go first, so they can be bold. */
-export function streakRiskSentence(atRisk: Pick<ReminderHabit, "name" | "type" | "currentStreak">[], dayEndHour: number): { lead: string; rest: string } {
-  const names = atRisk.map((h) => h.name);
+/**
+ * "Meditate" + " is still open. Tick it before 04:00 to keep your 4-day streak." The names go first, so they can be
+ * bold. Habits that share a streak are named once: "Work on trading or Work on QuotePaid is still open. Tick one …".
+ */
+export function streakRiskSentence(atRisk: Pick<ReminderHabit, "id" | "name" | "type" | "currentStreak" | "streakGroup" | "dueToday" | "doneToday">[], dayEndHour: number): { lead: string; rest: string } {
+  const groups = countedToday(atRisk);
+  const names = groups.map(eitherOf);
   const lead = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const verb = atRisk.every((h) => h.type === "check") ? "Tick" : "Finish";
   const end = `${String(dayEndHour).padStart(2, "0")}:00`;
   const rest =
-    atRisk.length === 1
-      ? ` is still open. ${verb} it before ${end} to keep your ${atRisk[0].currentStreak}-day streak.`
+    groups.length === 1
+      ? ` is still open. ${verb} ${groups[0].length > 1 ? "one" : "it"} before ${end} to keep your ${atRisk[0].currentStreak}-day streak.`
       : ` are still open. ${verb} them before ${end} to keep their streaks.`;
   return { lead, rest };
 }

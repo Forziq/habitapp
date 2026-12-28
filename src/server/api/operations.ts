@@ -210,8 +210,8 @@ const habitOutput = z.object({
   todayValue: z.number().int().describe("Today's tick (1), count or minutes."),
   doneToday: z.boolean(),
   scheduledToday: z.boolean(),
-  dueToday: z.boolean().describe("Due today: active, not paused or skipped, and scheduled. A weekly habit is due only on a must day (weekProgress.state must)."),
-  onToday: z.boolean().describe("On Today's list: due, done today, or an active weekly habit, which can be ticked on any day."),
+  dueToday: z.boolean().describe("Due today: active, not paused or skipped, scheduled, and no habit it shares its streak with done instead. A weekly habit is due only on a must day (weekProgress.state must)."),
+  onToday: z.boolean().describe("On Today's list: due, done today, not needed because a linked habit is done, or an active weekly habit, which can be ticked on any day."),
   skippedToday: z.boolean(),
   skipsLeft: z.number().int().describe("Days that can still be skipped this week."),
   pausedUntil: calendarDate.nullable().describe("Last day of the pause today is in, or null."),
@@ -226,8 +226,11 @@ const habitOutput = z.object({
     .nullable()
     .describe("This week, for weekly habits."),
   streakUnit: z.enum(["day", "week"]),
-  currentStreak: z.number().int().describe("For quit habits: days since the last slip."),
+  currentStreak: z.number().int().describe("For quit habits: days since the last slip. Shared with the habits in sharesStreakWith."),
   bestStreak: z.number().int().describe("For quit habits: the longest run between slips."),
+  sharesStreakWith: z.array(z.object({ id, name: z.string() })).describe("Linked habits: any of them done keeps the one streak they share. Each counts its own days."),
+  streakGroup: z.number().int().nullable().describe("The same number for habits that share a streak, or null."),
+  linkedDoneToday: z.boolean().describe("A habit in sharesStreakWith is done today, so this one isn't needed. It can still be done."),
   noteToday: z.string(),
   fromHealthToday: z.boolean().describe("Today's value came from Apple Health."),
   timerStartedAt: z.string().nullable().describe("When the running timer started (ISO 8601), or null."),
@@ -1429,7 +1432,7 @@ const bodySummaryOutput = z.object({
 const toBodySummary = ({ sleep, steps, workouts }: ReturnType<typeof bodyWeek>["summary"]) => ({ sleepMinutes: sleep, steps, workoutDays: workouts });
 
 // Reviews: a part is null when there is nothing in it, or when Egor switched its module off for Claude.
-const reviewHabit = z.object({ id, name: z.string(), percent: z.number().int().nullable(), before: z.number().int().nullable().describe("The week or month before."), done: z.number().int(), due: z.number().int(), streak: z.number().int(), streakUnit: z.enum(["day", "week"]) });
+const reviewHabit = z.object({ id, name: z.string(), percent: z.number().int().nullable(), before: z.number().int().nullable().describe("The week or month before."), done: z.number().int(), due: z.number().int(), streak: z.number().int(), streakUnit: z.enum(["day", "week"]), streakSharedWith: z.array(z.string()).describe("Names of the habits that streak is shared with. The other figures are its own.") });
 const reviewHabits = z
   .object({
     percent: z.number().int().nullable(),
@@ -1469,7 +1472,7 @@ function toReview({ habits: own, trading: sides, patterns }: Pick<reviews.WeekRe
       : own && {
           percent: own.percent,
           change: own.change,
-          habits: own.habits.map(({ id: habitId, name, percent, before, done, due, streak, streakUnit }) => ({ id: habitId, name, percent, before, done, due, streak, streakUnit })),
+          habits: own.habits.map(({ id: habitId, name, percent, before, done, due, streak, streakUnit, streakSharedWith }) => ({ id: habitId, name, percent, before, done, due, streak, streakUnit, streakSharedWith })),
           best: own.best.map(({ name }) => name),
           slipping: own.slipping.map(({ name }) => name),
           quit: own.quit.map(({ name, current, best, slips }) => ({ name, daysSinceSlip: current, longest: best, slips })),
@@ -1555,7 +1558,7 @@ export const operations: Operation[] = [
     name: "get_habit_stats",
     title: "Get habit stats",
     description:
-      "One habit's figures and its last 30 days: completion over 30 days, average value a day, times done, and each day's value and note. A day is done, part (a count under its target), skipped, paused, missed, or off (not due). Weekly habits count by week. Quit habits list their latest slips instead.",
+      "One habit's figures and its last 30 days: completion over 30 days, average value a day, times done, and each day's value and note. A day is done, part (a count under its target), skipped, paused, missed, covered (a habit it shares its streak with was done instead) or off (not due). The figures are its own days; the streak is shared with the habits in sharesStreakWith. Weekly habits count by week. Quit habits list their latest slips instead.",
     method: "GET",
     path: "/habits/{id}/stats",
     input: byId,
@@ -1570,7 +1573,7 @@ export const operations: Operation[] = [
           date: z.string(),
           value: z.number().int(),
           scheduled: z.boolean(),
-          state: z.enum(["done", "part", "skipped", "paused", "missed", "off"]),
+          state: z.enum(["done", "part", "skipped", "paused", "missed", "covered", "off"]),
           note: z.string().optional(),
         }),
       ),

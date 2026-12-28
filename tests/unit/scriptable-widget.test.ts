@@ -251,6 +251,15 @@ describe("Scriptable widget", () => {
     expect(run3.strokes[1].points).toBe(41);
   });
 
+  it("counts linked habits once, and gives one that isn't needed no ring", async () => {
+    const linked = (fields: Record<string, unknown>) => habit({ streakGroup: 1, linkedDoneToday: false, ...fields });
+    const open = await run({ responses: { "/today": today({ habits: [linked({ name: "Trading" }), linked({ name: "QuotePaid" })] }) } });
+    expect(texts(open.widget!)).toEqual(expect.arrayContaining(["0 of 1 habits", "T", "Q"]));
+    const done = await run({ responses: { "/today": today({ habits: [linked({ name: "Trading", doneToday: true }), linked({ name: "QuotePaid", linkedDoneToday: true })] }) } });
+    expect(texts(done.widget!)).toContain("1 of 1 habits");
+    expect(texts(done.widget!)).not.toContain("Q");
+  });
+
   it("looks in the coming week for a class when none is left today", async () => {
     const { widget, requests } = await run({
       responses: {

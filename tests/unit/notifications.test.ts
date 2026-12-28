@@ -38,6 +38,7 @@ const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({
   todayValue: 0,
   dueToday: true,
   doneToday: false,
+  streakGroup: null,
   streakUnit: "day",
   currentStreak: 0,
   ...over,
@@ -178,11 +179,22 @@ describe("streak at risk", () => {
   });
 
   it("names several habits", () => {
-    const water = habit({ name: "Drink water", type: "count", currentStreak: 2 });
-    expect(streakRiskSentence([meditate, water, { ...meditate, name: "Read" }], 4)).toEqual({
+    const water = habit({ id: 3, name: "Drink water", type: "count", currentStreak: 2 });
+    expect(streakRiskSentence([meditate, water, { ...meditate, id: 2, name: "Read" }], 4)).toEqual({
       lead: "Meditate, Drink water and Read",
       rest: " are still open. Finish them before 04:00 to keep their streaks.",
     });
+  });
+});
+
+describe("habits that share a streak", () => {
+  const linked = [habit({ id: 1, name: "Work on trading", currentStreak: 14, streakGroup: 1 }), habit({ id: 2, name: "Work on QuotePaid", currentStreak: 14, streakGroup: 1 })];
+
+  it("are one habit in the summary and named once in the alert", () => {
+    const [morning] = run("2026-12-11T08:00:00Z", { settings: { morningOn: true }, habits: linked });
+    expect(morning.body).toBe("Your 08:00 summary. 1 habit · 0 tasks due\nWork on trading or Work on QuotePaid");
+    const [alert] = run("2026-12-11T22:30:00Z", { settings: { streakAlertOn: true }, habits: linked });
+    expect(alert.body).toBe("Work on trading or Work on QuotePaid is still open. Tick one before 04:00 to keep your 14-day streak.");
   });
 });
 

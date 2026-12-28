@@ -14,6 +14,7 @@ import { useHabitActions } from "@/components/useHabitActions";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { longDate, shortDate, weekdayName } from "@/lib/dates";
 import type { Energy } from "@/lib/energy";
+import { todayCount } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
 import { TOP_MAX, orderTop } from "@/lib/top-three";
 import { axisMinutes, yourDay } from "@/lib/your-day";
@@ -47,7 +48,7 @@ const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -118,8 +119,7 @@ export function Cockpit(props: TodayViewData) {
     playPress(habitsHalo.current);
   }
 
-  const counted = habits.list.filter((h) => h.dueToday || h.doneToday);
-  const done = counted.filter((h) => h.doneToday).length;
+  const counted = todayCount(habits.list);
 
   const isLater = (time: string) => axisMinutes(clock.time, dayEndHour) >= axisMinutes(time, dayEndHour);
   const morning = !clock.pastMidnight && clock.time < NOON;
@@ -159,8 +159,8 @@ export function Cockpit(props: TodayViewData) {
         habits={habits.list}
         rewards={habits.rewards}
         anyHabits={anyHabits}
-        done={done}
-        due={counted.length}
+        done={counted.done}
+        due={counted.due}
         health={health}
         atRisk={streakAlert && isLater(streakAlert) ? streaksAtRisk(habits.list) : []}
         dayEndHour={dayEndHour}
@@ -284,7 +284,7 @@ export function Cockpit(props: TodayViewData) {
         }
       />
       {tradingSheets.sheets}
-      <NewHabitSheet open={newHabit !== null} initial={newHabit?.initial} onClose={() => setNewHabit(null)} />
+      <NewHabitSheet open={newHabit !== null} initial={newHabit?.initial} linkable={linkable} onClose={() => setNewHabit(null)} />
     </div>
   );
 
