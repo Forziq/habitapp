@@ -55,6 +55,20 @@ export type TagPolarity = (typeof TAG_POLARITIES)[number];
 export const RULE_RESULTS = ["followed", "broken"] as const;
 export type RuleResult = (typeof RULE_RESULTS)[number];
 
+/** What marks a rule by itself. conditions: followed when everything the trade's setup asks for was there. */
+export const RULE_AUTOS = ["conditions"] as const;
+
+/** Why a rule that marks itself has the result it has on a trade, or what it's waiting for. */
+export function autoRuleWhy({ setup, conditions }: { setup: { name: string } | null; conditions: { met: boolean | null }[] }, result: RuleResult | null): string {
+  const missing = conditions.filter((one) => one.met === false).length;
+  // The setup's conditions can have changed since the trade was marked, which leaves its result alone.
+  const marked = conditions.length > 0 && conditions.every((one) => one.met !== null);
+  if (result === "followed") return marked && missing === 0 ? "Every condition was there" : "Every condition it had then was there";
+  if (result === "broken") return marked && missing > 0 ? `${missing} ${missing === 1 ? "condition was" : "conditions were"} missing` : "A condition it had then was missing";
+  if (!setup) return "Waits for a setup";
+  return conditions.length === 0 ? `“${setup.name}” has no conditions yet` : "Waits for the conditions";
+}
+
 /** The pre-session mood tap: the only mood the app asks for (§6). */
 export const MOODS = [1, 2, 3, 4, 5] as const;
 export const MOOD_LABELS: Record<number, string> = { 1: "Awful", 2: "Low", 3: "Okay", 4: "Good", 5: "Great" };

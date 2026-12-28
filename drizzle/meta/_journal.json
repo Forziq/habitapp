@@ -393,6 +393,13 @@
       "when": 1798467849245,
       "tag": "0055_linked_habits",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1798468191338,
+      "tag": "0056_trading_rules",
+      "breakpoints": true
     }
   ]
 }

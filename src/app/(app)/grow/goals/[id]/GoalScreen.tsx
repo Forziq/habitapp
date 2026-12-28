@@ -30,7 +30,7 @@ import { deleteGoal, putGoalFirst, restoreGoal, updateGoal, updateMilestone } fr
 import { completeTask, reopenTask } from "@/server/actions/tasks";
 import type { GoalChoices, GoalDetail, MilestoneView } from "@/server/services/goals";
 import { GoalSheet, type GoalDraft } from "../../GoalSheet";
-import { GoalRow, stepMonth, useGoalLocked } from "../../parts";
+import { GoalRow, stepMonth, toCheckText, useGoalLocked } from "../../parts";
 import { GoalSteps, StepTick } from "./GoalSteps";
 
 type Props = { today: string; goal: GoalDetail; canGoFirst: boolean; yearGoals: { id: number; name: string; period: string }[]; choices: GoalChoices };
@@ -135,6 +135,7 @@ export function GoalScreen({ today, goal, canGoFirst, yearGoals, choices }: Prop
               <div className="flex min-w-0 flex-col items-start gap-1.5">
                 <p className="text-title">{goalStanding(progress, source)}</p>
                 {!short.includes("/") && !ownSteps && progress.state !== "missed" && <p className="text-sm text-ink-2"><span className="mono">{goalFigure(progress.value, source)}</span> of <span className="mono">{goalAmount(progress.target, source)}</span></p>}
+                {goal.toCheck > 0 && progress.state !== "done" && <p className="text-sm text-ink-2">{toCheckText(goal.toCheck)}</p>}
                 {time && <p className="text-sm text-ink-2">{time}</p>}
               </div>
             </div>}

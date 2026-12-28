@@ -72,6 +72,9 @@ describe("the playlist", () => {
   });
 });
 
+/** His rules, without the three every journal starts with. */
+const ownRules = () => tradingLists(false, "futures_forex").rules.slice(3);
+
 describe("watching", () => {
   it("keeps the note in Brain and the rule on the list, and goes to the next", () => {
     const [first] = set().videos;
@@ -79,11 +82,11 @@ describe("watching", () => {
     expect(added).toEqual({ note: true, rule: true });
     expect(after).toMatchObject({ watched: 1, next: { position: 2 }, notes: [{ position: 1, text: "Sweeps need a close back inside" }], rules: [{ name: "Wait for the 5m close" }] });
     expect(listBrain("lesson")).toMatchObject([{ text: "Sweeps need a close back inside", note: "From video 1, “Lesson 1”" }]);
-    expect(tradingLists(false, "futures_forex").rules).toMatchObject([{ name: "Wait for the 5m close", side: "futures_forex" }]);
+    expect(ownRules()).toMatchObject([{ name: "Wait for the 5m close", side: "futures_forex" }]);
     learning.undoFinish(first.id, added);
     expect(learning.getLearning()).toMatchObject({ watched: 0, next: { position: 1 }, notes: [], rules: [] });
     expect(listBrain("lesson")).toEqual([]);
-    expect(tradingLists().rules).toEqual([]);
+    expect(ownRules()).toEqual([]);
   });
 
   it("keeps notes at their moments, and takes one off and puts it back", () => {
@@ -107,10 +110,10 @@ describe("watching", () => {
     const { added } = learning.finishVideo({ id: first.id, rule: "one trade" });
     expect(added.rule).toBe(false);
     learning.undoFinish(first.id, added);
-    expect(tradingLists().rules).toHaveLength(1);
+    expect(ownRules()).toHaveLength(1);
     archiveListItem("rule", id, true);
     expect(learning.finishVideo({ id: second.id, rule: "One trade" }).added.rule).toBe(true);
-    expect(tradingLists().rules).toHaveLength(1);
+    expect(ownRules()).toHaveLength(1);
   });
 
   it("can start in the middle, and a new order keeps what was watched", () => {

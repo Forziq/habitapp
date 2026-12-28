@@ -817,3 +817,19 @@ describe("0054_parcels", () => {
     expect(db.prepare("SELECT count(*) FROM parcels").pluck().get()).toBe(0);
   });
 });
+
+describe("0055_linked_habits and 0056_trading_rules", () => {
+  it("leave habits, rules and their marks as they were, and add only the rules he hasn't got", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0055").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO habits (id, name) VALUES (4, 'Work on trading')");
+    db.exec("INSERT INTO trading_rules (id, name, side, archived) VALUES (1, 'Try out BPR', 'futures_forex', 0), (2, 'didn''t MOVE the target', NULL, 1)");
+    const before = { habit: db.prepare("SELECT * FROM habits").get() as object, rules: db.prepare("SELECT * FROM trading_rules ORDER BY id").all() as object[] };
+    files.filter((file) => file >= "0055" && file < "0057").forEach((file) => apply(db, file));
+    expect(db.prepare("SELECT * FROM habits").get()).toEqual({ ...before.habit, streak_group: null });
+    const rules = db.prepare("SELECT * FROM trading_rules ORDER BY id").all() as { name: string; side: string; auto: string | null }[];
+    expect(rules.slice(0, 2)).toEqual(before.rules.map((rule) => ({ ...rule, auto: null, archived_at: null })));
+    expect(rules.slice(2).map(({ name, side, auto }) => [name, side, auto])).toEqual([["Didn't chase the entry", "futures_forex", null], ["Followed my strategy", "futures_forex", "conditions"]]);
+  });
+});

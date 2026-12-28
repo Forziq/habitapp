@@ -13,6 +13,8 @@ export type GoalSource =
   | { type: "list"; listId: number }
   /** side null: futures, forex and Solana together. */
   | { type: "trades"; side: TradingSide | null; kind: TradingMode }
+  /** Futures and forex trades with every rule kept that he had on their day. */
+  | { type: "rules_kept"; kind: TradingMode }
   | { type: "pnl"; currency: string; kind: TradingMode }
   /** What came into a money list less what was spent from it. */
   | { type: "saved"; listId: number; currency: Currency }
@@ -22,13 +24,14 @@ export type GoalSource =
   /** Milestones Egor ticks and the smaller goals that are part of it. Only for a long goal. */
   | { type: "steps" };
 export type GoalSourceType = GoalSource["type"];
-export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "pnl", "profit", "saved", "workout_weeks", "steps"] as const satisfies readonly GoalSourceType[];
+export const GOAL_SOURCES = ["habits", "tasks", "list", "trades", "rules_kept", "pnl", "profit", "saved", "workout_weeks", "steps"] as const satisfies readonly GoalSourceType[];
 
 export const SOURCE_NAMES: Record<GoalSourceType, string> = {
   habits: "Habits",
   tasks: "Tasks",
   list: "A task list",
   trades: "Trades logged",
+  rules_kept: "Trades by the rules",
   pnl: "Trading result",
   profit: "Profit",
   saved: "Money saved",

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, goals as goalTable, healthDays, settings, users } from "@/db/schema";
+import { activityLog, goals as goalTable, healthDays, settings, tradingRules, users } from "@/db/schema";
 import * as body from "@/server/services/body";
 import * as goals from "@/server/services/goals";
 import * as habits from "@/server/services/habits";
@@ -92,6 +92,45 @@ describe("what fills a goal", () => {
     expect(progress(monthly({ type: "trades", side: "solana" }, 10).id).value).toBe(0);
     expect(progress(monthly({ type: "pnl", currency: "usd", kind: "live" }, "500").id)).toMatchObject({ value: 60_00, target: 500_00, behind: 0, pace: null });
     expect(goals.createGoal({ name: "SOL", period: "2026", source: { type: "pnl", currency: "SOL" }, target: "1.5" })).toMatchObject({ source: { kind: "live" }, progress: { target: 1_500_000_000 } });
+  });
+
+  it("counts trades with every rule kept that he had on their day, and says how many aren't checked", () => {
+    const rulesFrom = (iso: string) => getDb().update(tradingRules).set({ createdAt: new Date(iso) }).run();
+    getDb().delete(tradingRules).run();
+    trading.addListItem({ kind: "rule", name: "No chasing", side: "futures_forex" });
+    trading.addListItem({ kind: "rule", name: "Target stays" });
+    trading.addListItem({ kind: "rule", name: "Solana only", side: "solana" });
+    rulesFrom("2026-12-02T12:00:00Z");
+    const mark = (...results: ("followed" | "broken")[]) => ({ rules: results.map((result, i) => ({ rule: ["No chasing", "Target stays"][i], result })) });
+    trade("2026-12-01", "10", mark("followed", "followed"));
+    const kept = trade("2026-12-02", "-10", mark("followed", "followed"));
+    trade("2026-12-03", "10", mark("followed", "broken"));
+    const half = trade("2026-12-04", "10", mark("followed"));
+    trade("2026-12-05", "10");
+    trade("2026-12-05", null, mark("followed", "followed"));
+    trade("2026-12-05", "10", { ...mark("followed", "followed"), kind: "paper" });
+    const { id } = monthly({ type: "rules_kept", kind: "live" }, 20);
+    expect(goals.getGoal(id)).toMatchObject({ filledBy: "live trades with every rule kept", toCheck: 2, withResults: false, progress: { value: 1, target: 20 }, steps: [{ href: `/track/trading/${kept.id}` }] });
+    expect(goals.getGoal(id).feeds[1]).toMatchObject({ label: "Not checked yet", figure: "2 trades" });
+    trading.updateTrade({ id: half.id, ...mark("followed", "followed") });
+    expect(goals.getGoal(id)).toMatchObject({ toCheck: 1, progress: { value: 2 } });
+
+    // A rule added today isn't asked of trades before it, and one archived now still was then.
+    trading.addListItem({ kind: "rule", name: "Added later" });
+    trading.archiveListItem("rule", trading.tradingLists().rules.find((rule) => rule.name === "Target stays")!.id, true);
+    expect(goals.getGoal(id)).toMatchObject({ toCheck: 1, progress: { value: 2 } });
+    const today = trade("2026-12-23", "10", { rules: [{ rule: "No chasing", result: "followed" }] });
+    expect(goals.getGoal(id)).toMatchObject({ toCheck: 2, progress: { value: 2 } });
+    trading.updateTrade({ id: today.id, rules: [{ rule: "No chasing", result: "followed" }, { rule: "Added later", result: "followed" }] });
+    expect(goals.getGoal(id)).toMatchObject({ toCheck: 1, progress: { value: 3 } });
+  });
+
+  it("takes a goal for rules kept from Claude", async () => {
+    const client = await mcpClient(newToken("write"));
+    const added = await client.callTool({ name: "add_goal", arguments: { name: "20 trades with every rule kept", period: "2027-01", source: { type: "rules_kept", kind: "paper" }, target: 20 } });
+    expect(added.isError).toBeFalsy();
+    const { body: listed } = await rest("GET", "/goals?year=2027", { token: newToken("read") });
+    expect(listed.goals).toMatchObject([{ source: "rules_kept", target: "20", toCheck: 0, state: "ahead", filledBy: "paper trades with every rule kept" }]);
   });
 
   it("takes what was spent from a money list off what came in", () => {

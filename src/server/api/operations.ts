@@ -616,7 +616,7 @@ const tradeOutput = z.object({
   setup: named.nullable(),
   tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES) })),
   emotions: z.array(named),
-  rules: z.array(named.extend({ result: z.enum(RULE_RESULTS) })).describe("Rules Egor marked. A rule that isn't here wasn't checked."),
+  rules: z.array(named.extend({ result: z.enum(RULE_RESULTS), auto: z.boolean() })).describe("Rules Egor marked, and those that mark themselves from conditions (auto). A rule that isn't here wasn't checked."),
   conditions: z.array(z.object({ id, text: z.string(), met: z.boolean().nullable() })).describe("What its setup asks for before it's taken, and whether it was there. null: the trade wasn't checked."),
   lesson: z.string().nullable(),
   takeAgain: z.enum(["yes", "no"]).nullable().describe("Looking back later, without seeing the result, whether he'd take it again. null: not asked yet."),
@@ -1346,9 +1346,10 @@ const goalOutput = z.object({
   nextStep: z.object({ id, name: z.string(), byMonth: z.string().nullable(), late: z.boolean() }).nullable().describe("Only for a goal made of its own steps: the first one still open."),
   standing: z.string().describe("In words: \"2 behind\", \"On pace\", \"Done\". A trading result never has a pace."),
   time: z.string().nullable().describe("\"10 days left\", \"Finished 12 days early\"."),
+  toCheck: z.number().int().describe("Only for rules_kept: closed trades with a rule not marked yet and none broken. They count once every rule is marked as followed."),
 });
 
-function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledBy, progress, nextStep }: goals.GoalView): z.output<typeof goalOutput> {
+function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledBy, progress, nextStep, toCheck }: goals.GoalView): z.output<typeof goalOutput> {
   return {
     id: goalId,
     name,
@@ -1366,6 +1367,7 @@ function toGoal({ id: goalId, name, period, yearGoalId, repeats, source, filledB
     nextStep: nextStep && { id: nextStep.id, name: nextStep.name, byMonth: nextStep.byMonth, late: nextStep.late },
     standing: goalStanding(progress, source),
     time: goalTime(progress, period, currentDay()),
+    toCheck,
   };
 }
 
@@ -1373,7 +1375,7 @@ const oneGoal = z.object({ goal: goalOutput });
 const milestoneOutput = z.object({ id, name: z.string(), byMonth: z.string().nullable(), doneOn: calendarDate.nullable(), late: z.boolean().describe("Its month has gone by.") });
 const oneMilestone = z.object({ step: milestoneOutput });
 /** A goal shows figures of what fills it, so that module's switch counts too. */
-const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", pnl: "trading", saved: "money", profit: "money", workout_weeks: "habits", steps: "goals" };
+const GOAL_MODULES: Record<GoalSourceType, ClaudeModule> = { habits: "habits", tasks: "tasks", list: "tasks", trades: "trading", rules_kept: "trading", pnl: "trading", saved: "money", profit: "money", workout_weeks: "habits", steps: "goals" };
 const requireGoalAccess = (goalId: number, next?: GoalSourceType) => {
   requireClaudeAccess(GOAL_MODULES[goals.sourceTypeOf(goalId)]);
   if (next) requireClaudeAccess(GOAL_MODULES[next]);
@@ -3925,7 +3927,7 @@ export const operations: Operation[] = [
       setups: z.array(named.extend({ side: listSide, conditions: z.number().int().describe("How many conditions it has: get_setup lists them.") })),
       tags: z.array(named.extend({ polarity: z.enum(TAG_POLARITIES), side: listSide })),
       emotions: z.array(named),
-      rules: z.array(named.extend({ description: z.string().nullable(), side: listSide })),
+      rules: z.array(named.extend({ description: z.string().nullable(), side: listSide, auto: z.boolean().describe("It marks itself from the conditions of a trade's setup, so it can't be sent in rules.") })),
       templates: z.array(named),
     }),
     run: () => {
@@ -3936,7 +3938,7 @@ export const operations: Operation[] = [
         setups: setups.map(({ id: setupId, name, side, conditions }) => ({ id: setupId, name, side, conditions })),
         tags: tags.map(({ id: tagId, name, polarity, side }) => ({ id: tagId, name, polarity, side })),
         emotions: emotions.map(({ id: emotionId, name }) => ({ id: emotionId, name })),
-        rules: rules.map(({ id: ruleId, name, description, side }) => ({ id: ruleId, name, description, side })),
+        rules: rules.map(({ id: ruleId, name, description, side, auto }) => ({ id: ruleId, name, description, side, auto })),
         templates: tradeImport.listTemplates().map(({ id: templateId, name }) => ({ id: templateId, name })),
       };
     },

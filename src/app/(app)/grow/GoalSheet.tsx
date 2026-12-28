@@ -55,6 +55,7 @@ const TARGET_LABELS: Record<Exclude<GoalSourceType, "tasks" | "steps">, string> 
   habits: "Days done",
   list: "Tasks to finish",
   trades: "Trades",
+  rules_kept: "Trades with every rule kept",
   pnl: "Result after fees",
   profit: "To make",
   saved: "To save",
@@ -74,7 +75,7 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
   const [taskIds, setTaskIds] = useState(source?.type === "tasks" ? still(source.taskIds, choices.linkedTasks) : []);
   const [listId, setListId] = useState((source?.type === "list" ? still([source.listId], choices.lists)[0] : undefined) ?? choices.lists[0].id);
   const [side, setSide] = useState<TradingSide | null>(source?.type === "trades" ? source.side : null);
-  const [kind, setKind] = useState<TradingMode>(source?.type === "trades" || source?.type === "pnl" ? source.kind : choices.tradingMode);
+  const [kind, setKind] = useState<TradingMode>(source?.type === "trades" || source?.type === "rules_kept" || source?.type === "pnl" ? source.kind : choices.tradingMode);
   const [pnlCurrency, setPnlCurrency] = useState(source?.type === "pnl" ? source.currency : (choices.currencies[0] ?? "USD"));
   const [moneyListId, setMoneyListId] = useState<number>(source?.type === "saved" || (source?.type === "profit" && source.listId !== null) ? source.listId! : (choices.moneyLists[0]?.id ?? 0));
   const [moneyCurrency, setMoneyCurrency] = useState<Currency>(source?.type === "saved" || source?.type === "profit" ? source.currency : HOME_CURRENCY);
@@ -115,6 +116,8 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
         return { type, listId };
       case "trades":
         return { type, side, kind };
+      case "rules_kept":
+        return { type, kind };
       case "pnl":
         return { type, currency: pnlCurrency, kind };
       case "saved":
@@ -210,6 +213,12 @@ export function GoalSheet({ open, onClose, today, choices, yearGoals, draft, onA
               onChange={(value) => setSide(value === "all" ? null : (value as TradingSide))}
             />
             {side !== "solana" && kindPicker}
+          </>
+        )}
+        {type === "rules_kept" && (
+          <>
+            {kindPicker}
+            <p className="text-small text-ink-2">Futures and forex. A trade counts once every rule you had that day is marked followed.</p>
           </>
         )}
         {type === "pnl" && (

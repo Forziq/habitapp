@@ -22,6 +22,7 @@ import type { PlanView } from "@/server/services/trade-plans";
 import type { TradeRow, TradingLists } from "@/server/services/trading";
 import { CoachSection } from "../../Coach";
 import { CommentsCard } from "../../Comments";
+import { PickSetup } from "../../PickSetup";
 import { PlanFacts, PlanWords } from "../../PlanFacts";
 import { PlanSheet } from "../../PlanForm";
 import { PlanStatusButtons } from "../../PlanStatus";
@@ -111,6 +112,7 @@ export function PlanDetail({ today, plan, lists, linkable, linked }: Props) {
               )}
             </Card>
           </Section>
+          {!plan.setup && <PickSetup setups={lists.setups} onPick={(setup) => updatePlan({ id: plan.id, setup })} className="max-desk:order-1" />}
           <Section label="Numbers" className="max-desk:order-2"><Card className="p-5"><PlanFacts plan={plan} /></Card></Section>
         </div>
       </div>

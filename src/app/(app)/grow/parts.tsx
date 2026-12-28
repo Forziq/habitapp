@@ -21,12 +21,15 @@ export function GoalMeter({ goal: { source, progress }, className }: { goal: Goa
 /** "September 2027", or "Late, by March". */
 export const stepMonth = ({ byMonth, late }: Pick<MilestoneView, "byMonth" | "late">, today: string): string | undefined => (byMonth ? `${late ? "Late, by " : ""}${monthName(byMonth, today)}` : undefined);
 
+/** Trades that may count once their rules are marked. */
+export const toCheckText = (count: number): string => `${count} ${count === 1 ? "trade" : "trades"} not checked yet`;
+
 /** "2 behind · 10 days left" */
-export function goalLine({ source, period, progress, nextStep }: GoalView, today: string): string {
+export function goalLine({ source, period, progress, nextStep, toCheck }: GoalView, today: string): string {
   if (source.type === "steps") return [...(nextStep && progress.state !== "done" && progress.state !== "missed" ? [`Next: ${nextStep.name}`, stepMonth(nextStep, today)] : [goalStanding(progress, source), goalTime(progress, period, today)])].filter(Boolean).join(" · ");
   // An ended goal's standing has the figures in it already.
   const money = goalCurrency(source) !== null && progress.state !== "missed" && `${goalFigure(progress.value, source)} of ${goalAmount(progress.target, source)}`;
-  return [money, progress.state !== "ahead" && goalStanding(progress, source), goalTime(progress, period, today)].filter(Boolean).join(" · ");
+  return [money, progress.state !== "ahead" && goalStanding(progress, source), progress.state !== "done" && toCheck > 0 && toCheckText(toCheck), goalTime(progress, period, today)].filter(Boolean).join(" · ");
 }
 
 export function GoalRow({ goal, today, named }: { goal: GoalView; today: string; /** Says which month or year it's for. */ named?: boolean }) {

@@ -16,7 +16,7 @@ import { listLists, requireList } from "./lists";
 import { entriesBetween, moneyListItems, moneyListNamed, profitBetween, requireMoneyList } from "./money";
 import { currentDay, currentDayEndHour, currentTradingMode, currentWeekStart } from "./settings";
 import { completionTimes, finishedTasks, listTasks, tasksByIds, type TaskItem } from "./tasks";
-import { closedTrades, tradingCurrencies } from "./trading";
+import { closedTrades, rulesStanding, tradingCurrencies, type RulesStanding } from "./trading";
 import { defined, id, idList } from "./validation";
 
 // Input --------------------------------------------------------------------------------------
@@ -31,6 +31,7 @@ const sourceInput = z
     z.strictObject({ type: z.literal("tasks"), taskIds: linked }).describe("Done when all of these tasks are. It has no target of its own."),
     z.strictObject({ type: z.literal("list"), listId: id }).describe("Counts the tasks ticked off in one task list, see list_lists."),
     z.strictObject({ type: z.literal("trades"), side: z.enum(TRADING_SIDES).nullable().default(null).describe("futures_forex, solana, or null for both."), kind: tradesKind }).describe("Counts closed trades."),
+    z.strictObject({ type: z.literal("rules_kept"), kind: tradesKind }).describe("Counts closed futures and forex trades with every rule kept that was on his list on their day (list_trading_lists). One with a rule not marked yet doesn't count until it is."),
     z.strictObject({ type: z.literal("pnl"), currency: z.string().trim().toUpperCase().regex(CURRENCY_RE, "Use a currency such as USD."), kind: tradesKind }).describe("The trading result after fees in one currency. SOL is the Solana side."),
     z.strictObject({ type: z.literal("saved"), list: z.union([id, z.string().trim().min(1).max(60)]).describe("A money list's name, see money_summary."), currency: z.enum(CURRENCIES).default(HOME_CURRENCY) }).describe("What came into a money list less what was spent from it."),
     z.strictObject({ type: z.literal("profit"), list: z.union([id, z.string().trim().min(1).max(60)]).nullable().default(null).describe("Only this money list, by name. null: everything that counts as profit."), currency: z.enum(CURRENCIES).default(HOME_CURRENCY) }).describe("Profit from reselling and trading with real money: the money entries that count, see money_summary. Everyday spending and pocket money aren't in it."),
@@ -73,6 +74,8 @@ function checkedSource(source: z.output<typeof sourceInput>): GoalSource {
       return source;
     case "trades":
       return { ...source, kind: source.side === "solana" ? "live" : (source.kind ?? currentTradingMode()) };
+    case "rules_kept":
+      return { ...source, kind: source.kind ?? currentTradingMode() };
     case "pnl":
       return { ...source, kind: source.currency === SOL_CURRENCY ? "live" : (source.kind ?? currentTradingMode()) };
     case "saved": {
@@ -327,9 +330,11 @@ export type GoalView = {
   nextStep: MilestoneView | null;
   /** "Reading", "4 tasks", "College list". null: everything that filled it has been deleted. */
   filledBy: string | null;
+  /** Trades that could still count, once their rules are marked. */
+  toCheck: number;
 };
 
-type Facts = { filledBy: string | null; steps: GoalStep[]; feeds: GoalFeed[]; /** For a goal without its own target. */ all?: number; nextTask?: TaskItem | null; milestones?: MilestoneView[]; withResults?: boolean };
+type Facts = { filledBy: string | null; steps: GoalStep[]; feeds: GoalFeed[]; /** For a goal without its own target. */ all?: number; nextTask?: TaskItem | null; milestones?: MilestoneView[]; withResults?: boolean; toCheck?: number };
 
 /** Reads the habits once, however many goals look at them. */
 function reader() {
@@ -337,6 +342,7 @@ function reader() {
   return { habits: () => (habits ??= habitsWithLogs()) };
 }
 
+const tradeHref = (tradeId: number) => `/track/trading/${tradeId}`;
 const times = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const named = (names: string[]) => (names.length === 0 ? null : names.length <= 2 ? names.join(" and ") : `${names[0]} and ${names.length - 1} more`);
 
@@ -402,12 +408,28 @@ function factsOf({ id: goalId, source, period }: Pick<Goal, "id" | "source" | "p
         nextTask: listTasks({ listId: list.id, limit: 1 })[0] ?? null,
       };
     }
+    case "rules_kept": {
+      const rows = closedTrades({ from, to, kind: source.kind, side: "futures_forex" });
+      const standing = rulesStanding(rows);
+      const are = (wanted: RulesStanding) => rows.filter((trade) => standing.get(trade.id) === wanted);
+      const [kept, open] = [are("kept"), are("unchecked")];
+      return {
+        filledBy: `${KIND_LABELS[source.kind].toLowerCase()} trades with every rule kept`,
+        steps: kept.map((trade) => ({ date: trade.day, amount: 1, label: trade.name, href: tradeHref(trade.id) })),
+        feeds: [
+          { label: `${KIND_LABELS[source.kind]} trades, ${SIDE_LABELS.futures_forex.toLowerCase()}`, href: journalPath("futures_forex"), figure: times(rows.length, "trade") },
+          // Opens the latest one.
+          ...(open.length > 0 ? [{ label: "Not checked yet", href: tradeHref(open[open.length - 1].id), figure: times(open.length, "trade") }] : []),
+        ],
+        toCheck: open.length,
+      };
+    }
     case "trades":
     case "pnl": {
       const pnl = source.type === "pnl";
       const side = source.type === "trades" ? source.side : source.currency === SOL_CURRENCY ? "solana" : "futures_forex";
       const rows = closedTrades({ from, to, kind: source.kind, side: side ?? undefined, currency: source.type === "pnl" ? source.currency : undefined });
-      const steps = rows.map((trade) => ({ date: trade.day, amount: pnl ? trade.netMinor : 1, label: trade.name, href: `/track/trading/${trade.id}` }));
+      const steps = rows.map((trade) => ({ date: trade.day, amount: pnl ? trade.netMinor : 1, label: trade.name, href: tradeHref(trade.id) }));
       const what = `${side === "solana" ? "" : `${KIND_LABELS[source.kind]} `}${pnl ? `results in ${source.currency}` : "trades"}`;
       const label = side === null ? what : side === "solana" ? `${SIDE_LABELS.solana} ${what}` : `${what}, ${SIDE_LABELS.futures_forex.toLowerCase()}`;
       return { filledBy: `${label.charAt(0).toLowerCase()}${label.slice(1)}`.replace(/^solana/, "Solana"), steps, feeds: [{ label, href: journalPath(side ?? "futures_forex"), figure: times(rows.length, "trade") }] };
@@ -447,7 +469,7 @@ function factsOf({ id: goalId, source, period }: Pick<Goal, "id" | "source" | "p
 function viewOf(row: Goal, facts: Facts): GoalView {
   const { id: goalId, name, period, source, yearGoalId, repeats, reachedOn } = row;
   const progress = goalProgress({ reached: reachedOn, source, period, target: row.target ?? facts.all ?? 0, steps: facts.steps, today: currentDay(), added: dayFor(row.createdAt, currentDayEndHour()), weekStart: currentWeekStart() });
-  return { id: goalId, name, period, source, yearGoalId, repeats, progress, filledBy: facts.filledBy, withResults: followsLock(source) || (facts.withResults ?? false), nextStep: facts.milestones?.find((one) => one.doneOn === null) ?? null };
+  return { id: goalId, name, period, source, yearGoalId, repeats, progress, filledBy: facts.filledBy, toCheck: facts.toCheck ?? 0, withResults: followsLock(source) || (facts.withResults ?? false), nextStep: facts.milestones?.find((one) => one.doneOn === null) ?? null };
 }
 
 const goalView = (row: Goal, read = reader()): GoalView => viewOf(row, factsOf(row, read));

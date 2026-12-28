@@ -1,7 +1,7 @@
 // The trading journal (§6): trades for every source, their tags, emotions, rules, comments and
 // screenshots, the day's session (plan and mood tap), and the lists they pick from.
 // Planned trades are in trade-plans.ts, days and their wrap-ups in trading-days.ts.
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import {
@@ -87,6 +87,7 @@ import {
   daySide,
   FACTS,
   idByName,
+  markAutoRules,
   markConditions,
   money,
   name,
@@ -152,7 +153,7 @@ const tradeShape = {
   setup: FACTS.trade.setup.nullable().describe("The setup's name; a new name adds it."),
   tags: z.array(name).max(20).describe("Mistake or positive tag names, from list_trading_lists."),
   emotions: z.array(name).max(10).describe("Emotion names, from list_trading_lists."),
-  rules: z.array(ruleMark).max(30).describe("Rules marked followed or broken. Replaces the marks."),
+  rules: z.array(ruleMark).max(30).describe("Rules marked followed or broken. Replaces the marks. A rule with auto in list_trading_lists marks itself from the setup's conditions: leave it out and send conditions instead."),
   conditions: z.array(z.string().trim().min(1).max(CONDITION_MAX)).max(CONDITIONS_MAX).nullable().describe("Which of its setup's conditions were there, by their text (get_setup). The setup's others are then marked missing. [] when none was; null takes the marks back. Only what Egor said or a chart shows plainly."),
   lesson: z.string().trim().max(500).nullable(),
 };
@@ -247,7 +248,8 @@ export type TradeView = {
   setup: Named | null;
   tags: TagView[];
   emotions: Named[];
-  rules: (Named & { result: RuleResult })[];
+  /** auto: it marked itself. */
+  rules: (Named & { result: RuleResult; auto: boolean })[];
   /** What its setup asks for, and which of it was there. */
   conditions: ConditionMark[];
   lesson: string | null;
@@ -366,7 +368,7 @@ export function getTrade(tradeId: number): TradeView {
     .orderBy(asc(emotions.name))
     .all();
   const rules = db
-    .select({ id: tradingRules.id, name: tradingRules.name, result: ruleResults.result })
+    .select({ id: tradingRules.id, name: tradingRules.name, result: ruleResults.result, auto: tradingRules.auto })
     .from(ruleResults)
     .innerJoin(tradingRules, eq(tradingRules.id, ruleResults.ruleId))
     .where(eq(ruleResults.tradeId, tradeId))
@@ -398,7 +400,7 @@ export function getTrade(tradeId: number): TradeView {
     setup: setupById(row.setupId),
     tags,
     emotions: feelings,
-    rules,
+    rules: rules.map(({ auto, ...rule }) => ({ ...rule, auto: auto !== null })),
     conditions: conditionMarks(tradeId, row.setupId),
     lesson: row.lesson,
     takeAgain: row.takeAgain,
@@ -455,6 +457,37 @@ export function closedTrades({ from, to, kind, side, currency }: { from: string;
     .orderBy(asc(trades.entryAt), asc(trades.id))
     .all()
     .map((row) => ({ id: row.id, day: tradingDay(row.entryAt), name: tradeName(row, "Trade"), currency: row.currency, netMinor: netMinor(row.pnlMinor, row.feesMinor)! }));
+}
+
+/** How a trade stands against the rules there were on its day. unchecked: none is broken, and at least one isn't marked. */
+export type RulesStanding = "kept" | "broken" | "unchecked";
+
+/**
+ * Futures and forex trades against every rule that was on the list on their day: a rule added later,
+ * or archived by then, isn't asked of them. A trade from before there were any isn't in it.
+ */
+export function rulesStanding(given: Pick<ClosedTrade, "id" | "day">[]): Map<number, RulesStanding> {
+  if (given.length === 0) return new Map();
+  const db = getDb();
+  const rules = db
+    .select()
+    .from(tradingRules)
+    .all()
+    .filter((rule) => rule.side !== "solana" && (!rule.archived || rule.archivedAt !== null))
+    .map((rule) => ({ id: rule.id, from: tradingDay(rule.createdAt), until: rule.archivedAt && tradingDay(rule.archivedAt) }));
+  const marks = new Map<number, Map<number, RuleResult>>();
+  for (const { tradeId, ruleId, result } of db.select().from(ruleResults).where(inArray(ruleResults.tradeId, given.map((trade) => trade.id))).all()) {
+    marks.set(tradeId, (marks.get(tradeId) ?? new Map()).set(ruleId, result));
+  }
+  return new Map(
+    given.flatMap(({ id: tradeId, day }) => {
+      const asked = rules.filter((rule) => rule.from <= day && (rule.until === null || day < rule.until));
+      if (asked.length === 0) return [];
+      const own = marks.get(tradeId) ?? new Map<number, RuleResult>();
+      const standing = [...own.values()].includes("broken") ? "broken" : asked.every((rule) => own.has(rule.id)) ? "kept" : "unchecked";
+      return [[tradeId, standing] as const];
+    }),
+  );
 }
 
 /** Every currency there is a trade or an account in, the most used first. */
@@ -632,10 +665,13 @@ function writeLinks(tradeId: number, side: TradingSide, links: Links): void {
   }
   if (links.rules) {
     const ids = requireNamed(tradingRules, links.rules.map((r) => r.rule), "rule");
+    const auto = db.select({ id: tradingRules.id, name: tradingRules.name }).from(tradingRules).where(isNotNull(tradingRules.auto)).all();
+    const marksItself = auto.find((rule) => ids.includes(rule.id));
+    if (marksItself) throw invalid(`“${marksItself.name}” marks itself from the setup's conditions, so it can't be marked by hand. Send conditions instead, and leave it out of rules.`);
     const results = new Map(links.rules.map((r) => [r.rule.toLowerCase(), r.result]));
     const had = db.select({ id: ruleResults.ruleId }).from(ruleResults).where(eq(ruleResults.tradeId, tradeId)).all();
     shareWith(tradingRules, side, added(ids, had.map((row) => row.id)));
-    db.delete(ruleResults).where(eq(ruleResults.tradeId, tradeId)).run();
+    db.delete(ruleResults).where(and(eq(ruleResults.tradeId, tradeId), notInArray(ruleResults.ruleId, auto.map((rule) => rule.id)))).run();
     const values = ids.map((ruleId, i) => ({ tradeId, ruleId, result: results.get(links.rules![i].rule.toLowerCase()) ?? "followed" }));
     if (values.length) db.insert(ruleResults).values(values).run();
   }
@@ -744,7 +780,11 @@ export function createParsedTrade(data: z.output<typeof tradeInput>, images: New
     // A field sent as empty was emptied on purpose; one left out comes from the plan.
     if (planId) linkNewTrade(planId, tradeId, HANDED_OVER.filter((field) => data[field] === null));
     // After the plan, which may bring the setup.
-    if (data.conditions) markConditions(tradeId, requireTradeRow(tradeId).setupId, data.conditions);
+    if (data.conditions) {
+      const saved = requireTradeRow(tradeId);
+      markConditions(tradeId, saved.setupId, data.conditions);
+      markAutoRules(tradeId, saved);
+    }
     return getTrade(tradeId);
   });
 }
@@ -795,6 +835,7 @@ function applyUpdate({ id: tradeId, setup, tags, emotions: feelings, rules, cond
     getDb().update(trades).set({ marks }).where(eq(trades.id, tradeId)).run();
     writeLinks(tradeId, sideOf(row.source), { tags, emotions: feelings, rules });
     if (conditions !== undefined) markConditions(tradeId, saved.setupId, conditions);
+    if (conditions !== undefined || saved.setupId !== row.setupId) markAutoRules(tradeId, saved);
     if (comment) getDb().insert(tradeComments).values({ tradeId, body: comment }).run();
     const completed = missingDetails(row).length > 0 && missingDetails(saved).length === 0;
     if (completed || (isOpenTrade(row) && !isOpenTrade(saved))) requestReview(tradeId);
@@ -1149,7 +1190,7 @@ export type TradingLists = {
   setups: (Named & Sided & { /** How many conditions it has. */ conditions: number; archived: boolean })[];
   tags: (TagView & Sided & { archived: boolean })[];
   emotions: (Named & { archived: boolean })[];
-  rules: (Named & Sided & { description: string | null; archived: boolean })[];
+  rules: (Named & Sided & { description: string | null; /** It marks itself. */ auto: boolean; archived: boolean })[];
 };
 
 /** What trades pick from. side: only what that half of the journal picks from. */
@@ -1165,7 +1206,7 @@ export function tradingLists(includeArchived = false, side?: TradingSide): Tradi
     setups: sided(db.select({ id: setups.id, name: setups.name, side: setups.side, archived: setups.archived }).from(setups).orderBy(asc(setups.name)).all()).map((setup) => ({ ...setup, conditions: conditions.get(setup.id) ?? 0 })),
     tags: sided(db.select({ id: tradeTags.id, name: tradeTags.name, side: tradeTags.side, polarity: tradeTags.polarity, archived: tradeTags.archived }).from(tradeTags).orderBy(asc(tradeTags.id)).all()),
     emotions: live(db.select({ id: emotions.id, name: emotions.name, archived: emotions.archived }).from(emotions).orderBy(asc(emotions.id)).all()),
-    rules: sided(db.select({ id: tradingRules.id, name: tradingRules.name, side: tradingRules.side, description: tradingRules.description, archived: tradingRules.archived }).from(tradingRules).orderBy(asc(tradingRules.id)).all()),
+    rules: sided(db.select({ id: tradingRules.id, name: tradingRules.name, side: tradingRules.side, description: tradingRules.description, auto: tradingRules.auto, archived: tradingRules.archived }).from(tradingRules).orderBy(asc(tradingRules.id)).all()).map((rule) => ({ ...rule, auto: rule.auto !== null })),
   };
 }
 
@@ -1216,7 +1257,7 @@ export function addListItem(input: z.input<typeof listItemInput>): { kind: ListK
       row = db.insert(tradeTags).values({ name: value, polarity, side }).returning({ id: tradeTags.id }).get();
       break;
     case "rule":
-      row = db.insert(tradingRules).values({ name: value, description: description || null, side }).returning({ id: tradingRules.id }).get();
+      row = db.insert(tradingRules).values({ name: value, description: description || null, side, createdAt: new Date() }).returning({ id: tradingRules.id }).get();
       break;
     case "setup":
       row = db.insert(setups).values({ name: value, side }).returning({ id: setups.id }).get();
@@ -1231,7 +1272,8 @@ export function addListItem(input: z.input<typeof listItemInput>): { kind: ListK
 /** Archive hides an item from pickers and keeps its history; unarchive brings it back. */
 export function archiveListItem(kind: ListKind, itemId: number, archived: boolean): void {
   const table = TABLES[kind];
-  const result = getDb().update(table).set({ archived }).where(eq(table.id, itemId)).run();
+  const values = kind === "rule" ? { archived, archivedAt: archived ? new Date() : null } : { archived };
+  const result = getDb().update(table).set(values).where(eq(table.id, itemId)).run();
   if (result.changes === 0) throw notFound("Unknown item.");
 }
 

@@ -3,14 +3,14 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { emotions, settings, setupConditions, setups, tradeComments, tradeConditions, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
+import { emotions, ruleResults, settings, setupConditions, setups, tradeComments, tradeConditions, tradeScreenshots, tradeTags, trades, tradingDays, tradingRules, type Trade } from "@/db/schema";
 import { TARGET_OF } from "@/lib/ai-queue";
 import { dayFor, dublinInstant, TIME_ZONE } from "@/lib/day";
 import { drawingSvg, type Drawing } from "@/lib/drawing";
 import { forexPnl } from "@/lib/forex";
 import { marketClosed, type MarketClosed } from "@/lib/market-days";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
-import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide } from "@/lib/trading";
+import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide, sideOf } from "@/lib/trading";
 import { env } from "@/server/env";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
@@ -180,6 +180,23 @@ export function markConditions(tradeId: number, setupId: number | null, there: s
   const db = getDb();
   db.delete(tradeConditions).where(and(eq(tradeConditions.tradeId, tradeId), inArray(tradeConditions.conditionId, conditions.map((one) => one.id)))).run();
   if (there) db.insert(tradeConditions).values(conditions.map(({ id }) => ({ tradeId, conditionId: id, met: wanted.includes(id) }))).run();
+}
+
+/**
+ * Marks the rules that follow the setup's conditions: kept when all were there, broken when one was
+ * missing, and no result while there's nothing to go by. Only for a trade whose own setup or
+ * conditions changed: a change to the setup itself leaves the trades before it alone.
+ */
+export function markAutoRules(tradeId: number, { source, setupId }: Pick<Trade, "source" | "setupId">): void {
+  const db = getDb();
+  const side = sideOf(source);
+  const rules = db.select({ id: tradingRules.id, side: tradingRules.side }).from(tradingRules).where(and(eq(tradingRules.auto, "conditions"), eq(tradingRules.archived, false))).all().filter((rule) => rule.side === null || rule.side === side);
+  if (rules.length === 0) return;
+  const marks = conditionMarks(tradeId, setupId);
+  db.delete(ruleResults).where(and(eq(ruleResults.tradeId, tradeId), inArray(ruleResults.ruleId, rules.map((rule) => rule.id)))).run();
+  if (marks.length === 0 || marks.some((one) => one.met === null)) return;
+  const result = marks.every((one) => one.met) ? "followed" : "broken";
+  db.insert(ruleResults).values(rules.map((rule) => ({ tradeId, ruleId: rule.id, result }) as const)).run();
 }
 
 /** Whether each trade had everything its setup asks for. One that wasn't checked isn't in it. */

@@ -112,3 +112,65 @@ describe("the playbook over MCP and REST", () => {
     expect(getDb().select().from(activityLog).all().map((row) => row.summary)).toContain("Changed the setup “Liquidity sweep”");
   });
 });
+
+describe("the rule that marks itself", () => {
+  const RULE = "Followed my strategy";
+  const TEXTS = ["Previous low swept", "Gap inverted", "Confirmed on 5 minutes"];
+  const resultOf = (id: number) => getTrade(id).rules.find((rule) => rule.name === RULE)?.result ?? null;
+
+  it("is there from the start with the two marked by hand, for futures and forex", () => {
+    expect(tradingLists().rules).toMatchObject([
+      { name: "Didn't chase the entry", side: "futures_forex", auto: false },
+      { name: "Didn't move the target", side: "futures_forex", auto: false },
+      { name: RULE, side: "futures_forex", auto: true },
+    ]);
+  });
+
+  it("is kept with every condition there, broken with one missing, and unmarked with nothing to go by", () => {
+    sweep();
+    addListItem({ kind: "setup", name: "Breakout" });
+    const { id } = trade(9);
+    expect(resultOf(id)).toBeNull();
+    updateTrade({ id, setup: "Liquidity sweep" });
+    expect(resultOf(id)).toBeNull();
+    updateTrade({ id, conditions: TEXTS });
+    expect(getTrade(id).rules).toMatchObject([{ name: RULE, result: "followed", auto: true }]);
+    updateTrade({ id, conditions: TEXTS.slice(1) });
+    expect(resultOf(id)).toBe("broken");
+    updateTrade({ id, conditions: null });
+    expect(resultOf(id)).toBeNull();
+    updateTrade({ id, conditions: TEXTS });
+    updateTrade({ id, setup: "Breakout" });
+    expect(resultOf(id)).toBeNull();
+    expect(resultOf(trade(10, { setup: "Liquidity sweep", conditions: TEXTS }).id)).toBe("followed");
+  });
+
+  it("stays as it was when the setup's conditions change later, until the trade's own do", () => {
+    const setup = sweep();
+    const { id } = trade(9, { setup: "Liquidity sweep", conditions: TEXTS });
+    updateSetup({ id: setup.id, conditions: [...setup.conditions.map(({ id: conditionId, text }) => ({ id: conditionId, text })), { text: "Above the open" }] });
+    // The form sends the same setup again.
+    updateTrade({ id, setup: "Liquidity sweep", lesson: "Waited for it" });
+    expect(resultOf(id)).toBe("followed");
+    updateTrade({ id, conditions: TEXTS });
+    expect(resultOf(id)).toBe("broken");
+  });
+
+  it("can't be marked by hand, and keeps its result when the others are", () => {
+    sweep();
+    const { id } = trade(9, { setup: "Liquidity sweep", conditions: TEXTS });
+    expect(() => updateTrade({ id, rules: [{ rule: RULE, result: "broken" }] })).toThrow("marks itself from the setup's conditions");
+    updateTrade({ id, rules: [{ rule: "Didn't move the target", result: "followed" }] });
+    expect(getTrade(id).rules.map(({ name, result }) => [name, result])).toEqual([["Didn't move the target", "followed"], [RULE, "followed"]]);
+    updateTrade({ id, rules: [] });
+    expect(getTrade(id).rules.map(({ name }) => name)).toEqual([RULE]);
+  });
+
+  it("tells Claude why it can't be sent", async () => {
+    const { id } = trade(9);
+    const client = await mcpClient(newToken("write"));
+    const refused = await client.callTool({ name: "update_trade", arguments: { id, rules: [{ rule: RULE, result: "followed" }] } });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain("Send conditions instead");
+  });
+});

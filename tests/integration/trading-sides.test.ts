@@ -98,7 +98,7 @@ describe("tags, setups and rules", () => {
 
     addListItem({ kind: "rule", name: "No averaging down", side: "solana" });
     forexTrade({ setup: "Sweep", rules: [{ rule: "No averaging down", result: "followed" }] });
-    expect(tradingLists().rules).toMatchObject([{ side: null }]);
+    expect(tradingLists().rules.find((rule) => rule.name === "No averaging down")).toMatchObject({ side: null });
     expect(tradingLists().setups).toMatchObject([{ name: "Sweep", side: "futures_forex" }]);
     updateTrade({ id: solanaTrade().id, setup: "Sweep" });
     expect(tradingLists().setups).toMatchObject([{ side: null }]);

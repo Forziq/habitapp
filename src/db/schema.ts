@@ -33,6 +33,7 @@ import {
   PLAN_KINDS,
   PLAN_STATUSES,
   PRICE_AFTER,
+  RULE_AUTOS,
   RULE_RESULTS,
   TAG_POLARITIES,
   TRADE_KINDS,
@@ -1113,7 +1114,11 @@ export const tradingRules = sqliteTable("trading_rules", {
   name: text("name").notNull().unique(),
   description: text("description"),
   side: listSide(),
+  /** It marks itself and can't be marked by hand. null: Egor marks it. */
+  auto: text("auto", { enum: RULE_AUTOS }),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  /** Trades before it still needed it. null while archived: that was before this was kept. */
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
 

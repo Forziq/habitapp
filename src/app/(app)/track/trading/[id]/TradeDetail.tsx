@@ -21,7 +21,7 @@ import { useToast } from "@/components/Toast";
 import { capitalise, fullDate, longDate } from "@/lib/dates";
 import { sizeWords } from "@/lib/candles";
 import { formatPips } from "@/lib/forex";
-import { DETAIL_LABELS, formatR, journalPath, KIND_LABELS, SIDE_LABELS, sideOf, tradeName, type RuleResult } from "@/lib/trading";
+import { autoRuleWhy, DETAIL_LABELS, formatR, journalPath, KIND_LABELS, SIDE_LABELS, sideOf, tradeName, type RuleResult } from "@/lib/trading";
 import { isPlannedLoss, rulesKept, type SizeNote } from "@/lib/trading-calm";
 import { addComment, deleteTrade, screenshotUploadUrl, updateTrade } from "@/server/actions/trading";
 import type { TradeCandles } from "@/server/services/candles";
@@ -33,6 +33,7 @@ import { FillsChart, PriceLevels } from "../charts/OneTrade";
 import { CoachSection } from "../Coach";
 import { MakeLesson } from "../../../brain/NoteSheet";
 import { CommentsCard } from "../Comments";
+import { PickSetup } from "../PickSetup";
 import { PlanFacts, PlanWords } from "../PlanFacts";
 import { HeldThrough, PlanBadge, NOT_COUNTED } from "../rows";
 import { ScreenshotsCard } from "../Screenshots";
@@ -298,7 +299,7 @@ type RuleChoice = RuleResult | "none";
 function Marks({ trade, lists, onSetup }: { trade: TradeView; lists: TradingLists; onSetup: () => void }) {
   const toast = useToast();
   const [marks, setMarks] = useOptimistic(
-    { tags: trade.tags.map((t) => t.name), emotions: trade.emotions.map((e) => e.name), rules: trade.rules.map(({ name, result }) => ({ rule: name, result })) },
+    { tags: trade.tags.map((t) => t.name), emotions: trade.emotions.map((e) => e.name), rules: trade.rules.filter((rule) => !rule.auto).map(({ name, result }) => ({ rule: name, result })) },
     (state, patch: Partial<{ tags: string[]; emotions: string[]; rules: { rule: string; result: RuleResult }[] }>) => ({ ...state, ...patch }),
   );
   const withUsed = (options: string[], used: string[]) => [...options, ...used.filter((name) => !options.includes(name))];
@@ -319,14 +320,26 @@ function Marks({ trade, lists, onSetup }: { trade: TradeView; lists: TradingList
 
   const tagNames = (polarity: "mistake" | "positive") => lists.tags.filter((tag) => tag.polarity === polarity).map((tag) => tag.name);
   const usedTags = (polarity: "mistake" | "positive") => trade.tags.filter((tag) => tag.polarity === polarity).map((tag) => tag.name);
-  const ruleNames = withUsed(lists.rules.map((rule) => rule.name), trade.rules.map((rule) => rule.name));
-  const broken = marks.rules.filter((mark) => mark.result === "broken").length;
+  const byHand = <T extends { auto: boolean }>(rules: T[]) => rules.filter((rule) => !rule.auto);
+  const ruleNames = withUsed(byHand(lists.rules).map((rule) => rule.name), byHand(trade.rules).map((rule) => rule.name));
+  const marked = trade.rules.filter((rule) => rule.auto);
+  const autoRules = withUsed(lists.rules.filter((rule) => rule.auto).map((rule) => rule.name), marked.map((rule) => rule.name)).map((name) => ({ name, result: marked.find((rule) => rule.name === name)?.result ?? null }));
+  const broken = [...marks.rules, ...marked].filter((mark) => mark.result === "broken").length;
   return (
     <>
-      {trade.setup && <Conditions trade={trade} setup={trade.setup} />}
+      {trade.setup ? <Conditions trade={trade} setup={trade.setup} /> : !trade.solana && <PickSetup setups={lists.setups} onPick={(setup) => updateTrade({ id: trade.id, setup })} className="max-desk:order-5" />}
       <Section label="Rules" aside={broken > 0 && <Badge tone="danger">{broken} broken</Badge>} className="max-desk:order-5">
         <Card className="flex flex-col divide-y divide-line px-5 py-1">
-          {ruleNames.length === 0 ? (
+          {autoRules.map(({ name, result }) => (
+            <div key={name} className="flex min-h-14 items-center gap-3 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium wrap-anywhere">{name}</span>
+                <span className="text-small block text-ink-2">{autoRuleWhy(trade, result)}</span>
+              </span>
+              {result === null ? <Badge tone="dashed">Not checked</Badge> : <Badge tone={result === "followed" ? "good" : "danger"}>{result === "followed" ? "Followed" : "Broken"}</Badge>}
+            </div>
+          ))}
+          {ruleNames.length + autoRules.length === 0 ? (
             <p className="py-4 text-sm text-ink-2">Add your rules under {trade.solana ? "Tags and rules" : "Accounts, instruments and rules"} to mark them here.</p>
           ) : (
             ruleNames.map((rule) => (
