@@ -75,6 +75,8 @@ export default defineConfig({
       YOUTUBE_API_KEY: "fake-key",
       MASSIVE_URL: "http://localhost:3203",
       MASSIVE_API_KEY: "fake-key",
+      TRACK17_URL: "http://localhost:3203",
+      TRACK17_API_KEY: "fake-key",
     },
   }],
 });

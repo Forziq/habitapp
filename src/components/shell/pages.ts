@@ -25,6 +25,7 @@ const ALSO: Record<string, string> = {
   "/track/body": "health steps workouts weight",
   "/track/trading": "futures forex journal trades",
   "/track/money": "spending income budget expenses profit",
+  "/track/parcels": "orders deliveries packages shipments shipping tracking post",
   "/brain/people": "friends birthdays contacts",
   "/brain/media": "backlog",
   "/brain/media?kind=film": "movies",

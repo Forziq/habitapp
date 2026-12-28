@@ -13,6 +13,7 @@ import { comingBirthdays } from "./people";
 import { spentToday } from "./money";
 import { practiceToday } from "./practice";
 import { cockpitCountdowns } from "./countdowns";
+import { cockpitParcels } from "./parcels";
 import { propToday } from "./prop-firms";
 import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
@@ -72,6 +73,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     nextClass: nextClass(today),
     birthdays: comingBirthdays(today),
     countdowns: cockpitCountdowns(today),
+    parcels: cockpitParcels(today),
     lesson: lessonOfTheDay(today),
     allDay: events.filter((event) => !isTimed(event)),
     toSort: inboxCount(),

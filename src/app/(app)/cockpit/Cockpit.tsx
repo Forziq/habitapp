@@ -30,6 +30,7 @@ import { EnergyPicker } from "./EnergyPicker";
 import { GoalLine } from "./GoalLine";
 import { Habits } from "./Habits";
 import { Morning } from "./Morning";
+import { ParcelsToday } from "./ParcelsToday";
 import { NextUp, Quiet } from "./NextUp";
 import { SpentToday } from "./SpentToday";
 import { Spine, useSpine } from "./Spine";
@@ -46,7 +47,7 @@ const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -138,6 +139,7 @@ export function Cockpit(props: TodayViewData) {
   const { near, others } = countdowns;
   const parts = {
     near: near.length > 0 && <Countdowns countdowns={near} today={today} now={minute} />,
+    parcels: parcels.length > 0 && <ParcelsToday parcels={parcels} today={today} />,
     count: others.length > 0 && <Countdowns countdowns={others} today={today} now={minute} />,
     morning: hasMorning && <Morning alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
     day: <DayStrip day={plan} clock={clock} dayEndHour={dayEndHour} />,
@@ -232,6 +234,7 @@ export function Cockpit(props: TodayViewData) {
       <div className="relative flex flex-col gap-5 desk:gap-6">
         <Spine ref={spine} />
         {parts.near}
+        {parts.parcels}
         {weekPrompt && <WeekPromptCard prompt={weekPrompt} today={today} />}
         {hasMorning ? (
           <>

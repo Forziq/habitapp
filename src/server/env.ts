@@ -103,6 +103,14 @@ export const env = {
   get massiveUrl(): string {
     return process.env.MASSIVE_URL || "https://api.massive.com";
   },
+  /** 17TRACK, which follows parcels. Null without a key: they're kept by hand. */
+  get track17Key(): string | null {
+    return process.env.TRACK17_API_KEY?.trim() || null;
+  },
+  /** Only the tests point this somewhere else. */
+  get track17Url(): string {
+    return process.env.TRACK17_URL || "https://api.17track.net";
+  },
   /** Only the tests set it: a weekend or a holiday is then a day like any other, so they pass on every day. */
   get tradesEveryDay(): boolean {
     return process.env.TRADES_EVERY_DAY === "1";

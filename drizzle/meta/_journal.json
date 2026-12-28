@@ -379,6 +379,13 @@
       "when": 1798409354752,
       "tag": "0053_metatrader",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1798455343521,
+      "tag": "0054_parcels",
+      "breakpoints": true
     }
   ]
 }

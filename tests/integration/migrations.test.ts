@@ -804,3 +804,16 @@ describe("0048_perfumes", () => {
     expect(db.prepare("SELECT count(*) FROM perfumes").pluck().get()).toBe(0);
   });
 });
+
+describe("0054_parcels", () => {
+  it("leaves the settings as they were, with news about parcels on", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0054").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x'); INSERT INTO settings (user_id, evening_on, accent) VALUES (1, 0, '#a8219a')");
+    const before = db.prepare("SELECT * FROM settings").get() as object;
+    apply(db, files.find((file) => file.startsWith("0054"))!);
+    expect(db.prepare("SELECT * FROM settings").get()).toEqual({ ...before, parcels_on: 1, parcels_left: null });
+    expect(db.prepare("SELECT count(*) FROM parcels").pluck().get()).toBe(0);
+  });
+});

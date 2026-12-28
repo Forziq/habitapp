@@ -1,6 +1,7 @@
 import { shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
 import { formatMoney } from "./money";
+import { parcelNews, type NewsParcel } from "./parcels";
 import { reviewHref, WEEKDAY_NAMES } from "./reviews";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
@@ -35,6 +36,7 @@ export type NotificationSettings = {
   /** 0 = Monday … 6 = Sunday. */
   reviewDay: number;
   reviewTime: string;
+  parcelsOn: boolean;
 };
 
 export type ReminderHabit = {
@@ -87,6 +89,7 @@ type Input = {
   renewals?: ReminderRenewal[];
   /** The first day of the week whose review is due. null: it has been done. */
   weekToReview?: string | null;
+  parcels?: NewsParcel[];
 };
 
 function isDueNow(at: Date, now: Date): boolean {
@@ -112,7 +115,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, parcels = [] }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -224,6 +227,8 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
       essential: false,
     });
   }
+
+  if (settings.parcelsOn) out.push(...parcels.map((parcel) => parcelNews(parcel, now)).filter((news) => news !== null));
 
   return out;
 }

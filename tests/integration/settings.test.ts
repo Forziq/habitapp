@@ -43,6 +43,7 @@ describe("settings through the API", () => {
       reviewOn: true,
       reviewDay: 6,
       reviewTime: "19:00",
+      parcelsOn: true,
       tradingOpenTime: "14:30",
       tradingMode: "paper",
       tradingSide: "futures_forex",

@@ -62,6 +62,7 @@ import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
 import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
+import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, type ParcelEvent } from "@/lib/parcels";
 import { MEDIA_KINDS, MEDIA_STATUSES } from "@/lib/media";
 import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
@@ -184,6 +185,10 @@ export const settings = sqliteTable("settings", {
   aiOn: integer("ai_on", { mode: "boolean" }).notNull().default(false),
   /** The most OpenRouter may cost in a calendar month, in US cents. */
   aiCapCents: integer("ai_cap_cents").notNull().default(500),
+  /** A push when a parcel is out for delivery or needs him. */
+  parcelsOn: integer("parcels_on", { mode: "boolean" }).notNull().default(true),
+  /** How many more parcels 17TRACK will follow. null: it hasn't been asked yet. */
+  parcelsLeft: integer("parcels_left"),
 });
 
 /** Films, shows, books and games. Books also have a reading log. */
@@ -1927,6 +1932,39 @@ export const countdowns = sqliteTable("countdowns", {
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
+/** What's on its way to Egor. 17TRACK follows those with a number, and the rest are by hand. */
+export const parcels = sqliteTable("parcels", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  /** Never in a log or an error report: whoever has it can follow the parcel. */
+  number: text("number"),
+  /** 17TRACK's key for the courier. null: not known yet. */
+  courier: integer("courier"),
+  courierName: text("courier_name").notNull().default(""),
+  courierUrl: text("courier_url"),
+  tracking: text("tracking", { enum: PARCEL_TRACKING }).notNull(),
+  issue: text("issue", { enum: PARCEL_ISSUES }),
+  /** What the courier says. arrivedAt goes before it. */
+  status: text("status", { enum: PARCEL_STATUSES }).notNull().default("waiting"),
+  subStatus: text("sub_status"),
+  /** When the app learnt of the status. */
+  statusAt: integer("status_at", { mode: "timestamp_ms" }).notNull(),
+  /** The courier's estimate, as its own calendar has it. */
+  expectedFrom: text("expected_from"),
+  expectedTo: text("expected_to"),
+  /** The day Egor typed in. A new estimate from the courier clears it. */
+  ownDate: text("own_date"),
+  /** The newest first. */
+  events: text("events", { mode: "json" }).$type<ParcelEvent[]>().notNull().default([]),
+  registeredAt: integer("registered_at", { mode: "timestamp_ms" }),
+  checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
+  /** When Egor said it's here, whatever the courier says. */
+  arrivedAt: integer("arrived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
 /** A weekly or monthly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
 export const reviews = sqliteTable(
   "reviews",
@@ -2111,7 +2149,7 @@ export const activityLog = sqliteTable("activity_log", {
     .notNull()
     .references(() => apiTokens.id),
   action: text("action").notNull(),
-  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning", "countdown", "perfume"] }).notNull(),
+  entity: text("entity", { enum: ["habit", "task", "settings", "class", "calendar", "mood", "inbox", "ai_job", "energy", "focus", "sleep", "trade", "trading_session", "trading_list", "trade_plan", "trading_day", "top3", "journal", "money", "solana", "grade", "goal", "media", "reading", "practice", "review", "person", "brain", "link", "learning", "countdown", "perfume", "parcel"] }).notNull(),
   // null when one action covers several rows, e.g. a bulk import.
   entityId: integer("entity_id"),
   summary: text("summary").notNull(),
@@ -2164,5 +2202,6 @@ export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
+export type Parcel = typeof parcels.$inferSelect;
 export type BrainItem = typeof brainItems.$inferSelect;
 export type RecordLink = typeof recordLinks.$inferSelect;

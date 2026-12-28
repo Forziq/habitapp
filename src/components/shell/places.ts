@@ -1,9 +1,9 @@
-import { Activity, Award, Bell, Bookmark, Calendar, CalendarCheck, ChartCandlestick, Database, GraduationCap, HeartPulse, Hourglass, Inbox, KeyRound, Layers, Lightbulb, ListChecks, Moon, Orbit, Palette, Plug, Repeat, SlidersHorizontal, Sparkle, Sparkles, SprayCan, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Award, Bell, Bookmark, Calendar, CalendarCheck, ChartCandlestick, Database, GraduationCap, HeartPulse, Hourglass, Inbox, KeyRound, Layers, Lightbulb, ListChecks, Moon, Orbit, Package, Palette, Plug, Repeat, SlidersHorizontal, Sparkle, Sparkles, SprayCan, Target, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { MEDIA_ICONS } from "@/components/media-icons";
 import { MEDIA_KINDS, MEDIA_WORDS, type MediaKind } from "@/lib/media";
 import { journalPath, type TradingSide } from "@/lib/trading";
 
-export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money";
+export type PlaceName = "sort" | "habits" | "tasks" | "classes" | "grades" | "sleep" | "body" | "trading" | "money" | "parcels";
 
 /** The places inside Track, in the order the sidebar and the Track page list them. */
 export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root: string; Icon: LucideIcon }[] = [
@@ -16,6 +16,7 @@ export const TRACK_PLACES: { name: PlaceName; href: string; label: string; root:
   { name: "body", href: "/track/body", label: "Body", root: "/track/body", Icon: HeartPulse },
   { name: "trading", href: "/track/trading", label: "Trading", root: "/track/trading", Icon: ChartCandlestick },
   { name: "money", href: "/track/money", label: "Money", root: "/track/money", Icon: Wallet },
+  { name: "parcels", href: "/track/parcels", label: "Parcels", root: "/track/parcels", Icon: Package },
 ];
 
 /** The places inside Brain. A book has an address of its own. */

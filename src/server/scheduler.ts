@@ -16,6 +16,8 @@ import { refreshDueNews } from "@/server/services/news";
 import { dueWeek } from "@/server/services/reviews";
 import { tidyConnections } from "@/server/services/oauth";
 import { startDailySync } from "@/server/services/solana-sync";
+import { refreshDueParcels } from "@/server/services/parcel-tracking";
+import { newsParcels } from "@/server/services/parcels";
 import { listSubscriptions, recordRenewals } from "@/server/services/subscriptions";
 import { reportError } from "@/server/report-error";
 
@@ -36,6 +38,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   reviewOn: true,
   reviewDay: 6,
   reviewTime: "19:00",
+  parcelsOn: true,
 };
 
 /** One pass: work out what is due, record it in notification_log, send what is new. */
@@ -68,6 +71,7 @@ export async function runTick(now = new Date()): Promise<void> {
     tasks: openTasks,
     renewals: listSubscriptions().filter((one) => one.remind),
     weekToReview: dueWeek(now),
+    parcels: newsParcels(),
   });
 
   // New ones only, then the daily soft cap over what's left.
@@ -116,6 +120,7 @@ export function startScheduler(): void {
       void refreshDueRates();
       void refreshDuePlaylist();
       void refreshDueCandles();
+      void refreshDueParcels();
       await runTick();
     } catch (error) {
       reportError("[scheduler] tick failed", error);

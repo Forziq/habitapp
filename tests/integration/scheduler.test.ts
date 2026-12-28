@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { settings, users } from "@/db/schema";
+import { parcels, settings, users } from "@/db/schema";
 import * as habits from "@/server/services/habits";
+import { createParcel, markArrived } from "@/server/services/parcels";
 import { saveReview } from "@/server/services/reviews";
 import { createTask } from "@/server/services/tasks";
 import { freshDb } from "./helpers";
@@ -107,5 +109,34 @@ describe("scheduler", () => {
     at("2026-12-19T18:00:00Z"); // Sat: 2 needed, 2 days left
     await runTick();
     expect(sent.map((m) => [m.tag, m.body])).toEqual([[`habit:${run.id}:2026-12-19`, "Your 18:00 reminder. It's a must today: 0 of 2 this week."]]);
+  });
+
+  it("tells him once about a parcel that's out or needs him, and not at night or when it's off", async () => {
+    const news = (name: string, status: "out" | "collect") => {
+      const { id } = createParcel({ name, number: `${name}12345`.toUpperCase() });
+      getDb().update(parcels).set({ status, statusAt: new Date(), events: [{ at: new Date().toISOString(), text: "x", place: null }] }).where(eq(parcels.id, id)).run();
+      return id;
+    };
+    for (const name of ["A", "B", "C"]) habits.createHabit({ name, reminderTime: "18:00" });
+    at("2026-12-16T18:00:00Z");
+    news("Shoes", "out");
+    const lamp = news("Lamp", "collect");
+    await runTick();
+    await runTick();
+    // Three a day are taken by the habits. The one that waits for him comes all the same.
+    expect(sent.map((m) => m.tag)).toEqual(["habit:1:2026-12-16", "habit:2:2026-12-16", "habit:3:2026-12-16", `parcel:${lamp}:collect`]);
+    at("2026-12-16T22:30:00Z");
+    const kettle = news("Kettle", "collect");
+    await runTick();
+    expect(sent).toHaveLength(4);
+    at("2026-12-17T08:00:00Z");
+    markArrived(kettle);
+    news("Books", "out");
+    getDb().update(settings).set({ parcelsOn: false }).run();
+    await runTick();
+    expect(sent).toHaveLength(4);
+    getDb().update(settings).set({ parcelsOn: true }).run();
+    await runTick();
+    expect(sent.slice(4).map((m) => [m.tag, "body" in m && m.body])).toEqual([["parcel:4:out", "The courier said so today at 08:00."]]);
   });
 });

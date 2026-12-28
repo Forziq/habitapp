@@ -207,6 +207,10 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
             </select>
           </Row>
         )}
+        <Row>
+          <RowLabel title="Parcels" note="Out for delivery, or one that needs you" />
+          <Toggle id="parcels-toggle" label="Parcels" checked={summaries.parcelsOn} onChange={(parcelsOn) => save({ parcelsOn })} />
+        </Row>
       </Section>
 
       {others.length > 0 && (

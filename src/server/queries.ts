@@ -29,6 +29,9 @@ import { listIdeaCategories } from "@/server/services/idea-categories";
 import { marksBetween } from "@/server/services/day-marks";
 import { getCockpit } from "@/server/services/cockpit";
 import { listCountdowns } from "@/server/services/countdowns";
+import { trackingState } from "@/server/services/parcel-tracking";
+import { getParcel, listParcels } from "@/server/services/parcels";
+import { whenText } from "@/lib/parcels";
 import { isMonthPeriod } from "@/lib/goals";
 import { getGoal, goalChoices, listGoals, profitCard } from "@/server/services/goals";
 import { getGrades, listGrades } from "@/server/services/grades";
@@ -620,8 +623,10 @@ export async function getTrackView() {
   const counted = listHabits(today).filter((h) => !h.archived && (h.dueToday || h.doneToday));
   const classes = classesBetween(today, today).filter((one) => one.status !== "cancelled");
   const oldest = oldestInboxItem();
+  const { coming } = listParcels();
   return {
     today,
+    parcels: { count: coming.length, next: coming.map((one) => whenText(one, today)).find((when) => when !== null && !when.startsWith("Was"))?.replace(/^(Today|Tomorrow|By)/, (word) => word.toLowerCase()) ?? null },
     dayEnd: `${String(s.dayEndHour).padStart(2, "0")}:00`,
     toSort: inboxCount(),
     oldestNote: oldest && timeAgo(oldest, now),
@@ -750,6 +755,18 @@ export async function getIntegrationsView() {
 export async function getCountdownsView() {
   const { today } = await getAppContext();
   return { today, now: Date.now(), countdowns: listCountdowns() };
+}
+
+export async function getParcelsView() {
+  const { today } = await getAppContext();
+  return { today, ...listParcels(), service: trackingState() };
+}
+
+/** null: there's no such parcel, or not any more. */
+export async function getParcelView(parcelId: number) {
+  const { today } = await getAppContext();
+  const parcel = orNull(() => getParcel(parcelId));
+  return parcel && { today, now: Date.now(), parcel, service: trackingState() };
 }
 
 export async function getActivityView() {

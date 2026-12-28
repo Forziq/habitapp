@@ -238,6 +238,7 @@ async function main() {
   await seedReviews(taskIds.get("Reply to Sam")!);
   await seedBrain();
   await seedCountdowns();
+  await seedParcels();
 
   db.insert(templates)
     .values([
@@ -605,6 +606,36 @@ async function seedCountdowns() {
   createCountdown({ name: "New Year’s Day", date: `${today.slice(0, 4)}-01-01`, yearly: true });
   const { id } = createCountdown({ name: "Climbing competition", date: today });
   getDb().update(table).set({ date: ahead(-6) }).where(eq(table.id, id)).run();
+}
+
+/** One that needs him, one on its way today, one with a span of days, one by hand, one nobody can place, and some that have come. */
+async function seedParcels() {
+  const { getDb } = await import("../src/db/client");
+  const { parcels, settings } = await import("../src/db/schema");
+  const { createParcel, markArrived } = await import("../src/server/services/parcels");
+  const db = getDb();
+  const now = Date.now();
+  const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000);
+  const event = (hours: number, text: string, place: string) => ({ at: hoursAgo(hours).toISOString(), text, place });
+  type Values = Partial<typeof parcels.$inferInsert>;
+  const add = (input: Parameters<typeof createParcel>[0], values: Values = {}) => {
+    const { id } = createParcel(input);
+    if (Object.keys(values).length > 0) db.update(parcels).set(values).where(eq(parcels.id, id)).run();
+    return id;
+  };
+  const followed = (hours: number): Values => ({ tracking: "on", registeredAt: hoursAgo(90), checkedAt: hoursAgo(0.1), statusAt: hoursAgo(hours) });
+  const way = [event(26, "Arrived at the Athlone hub", "Athlone, IE"), event(49, "Left the depot", "Rotterdam, NL"), event(70, "Collected from the sender", "Rotterdam, NL"), event(88, "Label made", "Eindhoven, NL")];
+  add({ name: "Running shoes", number: "DEMO15505123456" }, { ...followed(3), courier: 100142, courierName: "DPD (IE)", courierUrl: "https://dpd.example.com/", status: "out", subStatus: "OutForDelivery_Other", events: [event(3, "Out for delivery with the driver", "Dublin, IE"), event(9, "Arrived at the local depot", "Dublin, IE"), ...way, event(110, "The courier knows about the parcel", "Eindhoven, NL")] });
+  add({ name: fits("A climbing guide to the whole west coast, found for Aoife after a long search", "Climbing guide for Aoife"), number: "DEMOCE100200300IE" }, { ...followed(20), courier: 9051, courierName: "An Post", courierUrl: "https://anpost.example.com/", status: "collect", subStatus: "AvailableForPickup_Other", events: [event(20, "Ready to collect at the post office", "Rathmines, IE"), ...way] });
+  add({ name: "Desk lamp", number: "DEMOLX123456789CN" }, { ...followed(26), courier: 190012, courierName: "YANWEN", status: "customs", subStatus: "InTransit_CustomsProcessing", expectedFrom: ahead(3), expectedTo: ahead(6), events: way });
+  add({ name: "Phone case", number: "DEMO998877665" }, { tracking: "stopped", issue: "courier" });
+  add({ name: "Coffee beans", date: ahead(1) });
+  for (const [name, days] of [["Kettle", 2], ["Headphones", 6], ["Winter tyres", 15], ["Notebook", 21], ["Chalk bag", 40]] as const) {
+    const id = add({ name });
+    markArrived(id);
+    db.update(parcels).set({ arrivedAt: hoursAgo(days * 24) }).where(eq(parcels.id, id)).run();
+  }
+  db.update(settings).set({ parcelsLeft: 194 }).run();
 }
 
 /** Every shelf of Brain: a lesson for today, one from a trade, a draft, an idea Claude expanded, links kept and suggested, a long memory. */

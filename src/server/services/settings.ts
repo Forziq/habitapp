@@ -47,6 +47,7 @@ export const settingsFields = z.object({
   reviewOn: z.boolean().describe("Send one notification a week that opens the weekly review. Not sent once that week's review is saved."),
   reviewDay: z.number().int().min(0).max(6).describe("The day the weekly review's notification is sent: 0 Monday to 6 Sunday. From Friday on in the week it looks back on that week, before that on the week before."),
   reviewTime: timeOfDay.describe("When it is sent, HH:MM in Dublin time."),
+  parcelsOn: z.boolean().describe("Send a notification when a parcel is out for delivery, ready to collect or has a problem."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
   tradingSide: z.enum(TRADING_SIDES).describe("Which half of the trading journal the app opens on: futures_forex or solana. It follows the switch on the Trading page."),

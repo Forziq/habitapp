@@ -37,6 +37,7 @@ import * as classes from "@/server/services/classes";
 import { invalid, ServiceError } from "@/server/services/errors";
 import { bodyWeek } from "@/server/services/body";
 import * as countdowns from "@/server/services/countdowns";
+import * as parcels from "@/server/services/parcels";
 import { ideaCategoryNamed, listIdeaCategories } from "@/server/services/idea-categories";
 import * as goals from "@/server/services/goals";
 import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
@@ -66,6 +67,7 @@ import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent } from "@/lib/grades";
 import { COUNTDOWN_FORMATS } from "@/lib/countdowns";
+import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, statusWords } from "@/lib/parcels";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKind, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
@@ -1393,6 +1395,29 @@ const countdownOutput = z.object({
 });
 const oneCountdown = z.object({ countdown: countdownOutput });
 const countdownLog = (action: string, verb: string) => ({ countdown }: z.output<typeof oneCountdown>): LogEntry => ({ action, entity: "countdown", entityId: countdown.id, summary: `${verb} the countdown “${countdown.name}” (${countdown.date})` });
+const parcelOutput = z.object({
+  id,
+  name: z.string(),
+  number: z.string().nullable().describe("The tracking number. null: it's kept by hand."),
+  courier: z.string().nullable().describe("null: not known, or not yet."),
+  status: z.enum(PARCEL_STATUSES).describe("customs_info: customs wants something from Egor. silent: no news for a long time."),
+  statusText: z.string(),
+  reason: z.string().nullable().describe("What went wrong, when the courier said."),
+  tracking: z.enum(PARCEL_TRACKING).describe("on: 17TRACK follows it. queued: about to be. none: by hand. stopped: it isn't followed, or not any more."),
+  issue: z.enum(PARCEL_ISSUES).nullable().describe("Why it can't be followed. courier: say whose it is with update_parcel. quota: 17TRACK's free parcels are used up. number: it's not a number it knows."),
+  expectedFrom: calendarDate.nullable().describe("The courier's estimate."),
+  expectedTo: calendarDate.nullable(),
+  ownDate: calendarDate.nullable().describe("The day Egor gave. It goes before the estimate."),
+  latest: z.object({ at: z.string().nullable(), text: z.string(), place: z.string().nullable() }).nullable().describe("The courier's latest news, in its own words."),
+  checkedAt: z.string().nullable(),
+  deliveredAt: z.string().nullable(),
+});
+const toParcel = (one: parcels.ParcelView): z.output<typeof parcelOutput> => {
+  const { id: parcelId, name, number, status, reason, tracking, issue, expectedFrom, expectedTo, ownDate, events, checkedAt, deliveredAt } = one;
+  return { id: parcelId, name, number, courier: one.courierName || null, status, statusText: statusWords(one), reason, tracking, issue, expectedFrom, expectedTo, ownDate, latest: events[0] ?? null, checkedAt, deliveredAt };
+};
+const oneParcel = z.object({ parcel: parcelOutput });
+const parcelLog = (action: string, verb: string) => ({ parcel }: z.output<typeof oneParcel>): LogEntry => ({ action, entity: "parcel", entityId: parcel.id, summary: `${verb} the parcel “${parcel.name}”` });
 /** Enough of the log to answer "what counted". */
 const GOAL_STEPS = 30;
 
@@ -2335,6 +2360,64 @@ export const operations: Operation[] = [
     },
     log: (_, { id: countdownId }) => ({ action: "delete", entity: "countdown", entityId: countdownId, summary: "Deleted a countdown" }),
     module: "goals",
+  }),
+  operation({
+    name: "list_parcels",
+    title: "List parcels",
+    description: "What's on its way to Egor, the most urgent first, and what has come lately. Statuses come from the couriers every few hours, so they can be behind.",
+    method: "GET",
+    path: "/parcels",
+    input: z.strictObject({}),
+    output: z.object({ coming: z.array(parcelOutput), delivered: z.array(parcelOutput).describe("The latest 20.") }),
+    run: () => {
+      const { coming, delivered } = parcels.listParcels();
+      return { coming: coming.map(toParcel), delivered: delivered.slice(0, 20).map(toParcel) };
+    },
+    module: "parcels",
+  }),
+  operation({
+    name: "add_parcel",
+    title: "Add a parcel",
+    description: "Add something Egor is waiting for. With a tracking number it's followed by itself, which uses one of a limited number of free parcels, so only add what he's still waiting for. Look in list_parcels first. A number that's there already is refused.",
+    method: "POST",
+    path: "/parcels",
+    input: parcels.parcelInput,
+    output: oneParcel,
+    run: (input) => ({ parcel: toParcel(parcels.createParcel(input)) }),
+    log: parcelLog("create", "Added"),
+    module: "parcels",
+  }),
+  operation({
+    name: "update_parcel",
+    title: "Update a parcel",
+    description: "Change a parcel, or say it's here. Fields that are left out stay as they are. Another number or courier starts it over and uses one more of the free parcels.",
+    method: "PATCH",
+    path: "/parcels/{id}",
+    idempotent: true,
+    input: parcels.parcelPatch.extend({ id, arrived: z.boolean().optional().describe("true: Egor has it. false: he said so by mistake.") }),
+    output: oneParcel,
+    run: ({ id: parcelId, arrived, ...patch }) => {
+      const changed = parcels.updateParcel(parcelId, patch);
+      return { parcel: toParcel(arrived === undefined ? changed : arrived ? parcels.markArrived(parcelId) : parcels.markNotArrived(parcelId)) };
+    },
+    log: parcelLog("update", "Changed"),
+    module: "parcels",
+  }),
+  operation({
+    name: "delete_parcel",
+    title: "Delete a parcel",
+    description: "Take a parcel away. Only when Egor asks: one that has come is marked as here instead. It's kept in the database.",
+    method: "DELETE",
+    path: "/parcels/{id}",
+    destructive: true,
+    input: z.strictObject({ id }),
+    output: z.object({ deleted: z.literal(true) }),
+    run: ({ id: parcelId }) => {
+      parcels.deleteParcel(parcelId);
+      return { deleted: true as const };
+    },
+    log: (_, { id: parcelId }) => ({ action: "delete", entity: "parcel", entityId: parcelId, summary: "Deleted a parcel" }),
+    module: "parcels",
   }),
   operation({
     name: "get_weekly_review",

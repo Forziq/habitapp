@@ -12,6 +12,7 @@ import { servePerfumes } from "./fake-perfumes";
 import { fakeFx, FX_PATH } from "./fake-fx";
 import { fakeMassive } from "./fake-massive";
 import { fakeNews, NEWS_PATH } from "./fake-news";
+import { fakeTrack17 } from "./fake-track17";
 
 export const FIXTURE_NAMES = ["deposit", "buy_pumpswap", "sell_pumpswap", "rent_reclaim", "buy_curve", "failed_swap", "sell_curve"] as const;
 export const loadFixture = (name: (typeof FIXTURE_NAMES)[number]) => JSON.parse(readFileSync(`tests/fixtures/solana/${name}.json`, "utf8")) as TrimmedTx;
@@ -108,7 +109,7 @@ async function bodyOf(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString()) as { method: string; params: never };
 }
 
-/** POST answers as Helius does, GET as Coinbase's candles. The week's news, the exchange rates and the media and perfume databases are here too, to save a server. */
+/** POST answers as Helius does, GET as Coinbase's candles. The week's news, the exchange rates, parcels and the media and perfume databases are here too, to save a server. */
 function serve(port: number) {
   const provider = new FakeProvider(fixtureTxs(), 100);
   const rates = new FakeRates();
@@ -124,7 +125,10 @@ function serve(port: number) {
       const [from, to] = ["start", "end"].map((name) => new Date(searchParams.get(name) ?? NOW));
       return send((await rates.candles(from, to)).map(({ at, close }) => [at.getTime() / 1000, 149, 151, 150, Number(close), 1]));
     }
-    const { method, params } = await bodyOf(request);
+    const body = await bodyOf(request);
+    const parcels = fakeTrack17(new URL(request.url!, "http://localhost"), body);
+    if (parcels) return send(parcels);
+    const { method, params } = body;
     if (method === "getAssetBatch") {
       const tokens = await provider.getTokenMetadata((params as { ids: string[] }).ids);
       return send({ result: tokens.map(({ mint, symbol, name, decimals, supply }) => ({ id: mint, content: { metadata: { name, symbol } }, token_info: { decimals, supply } })) });

@@ -22,7 +22,7 @@ type Fact = {
 
 /** Track: everything that isn't Today, one row per place on the phone and a card each on desktop. */
 export default async function TrackPage() {
-  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, body, trading, tradingSide, grades, money, dayEnd } = await getTrackView();
+  const { today, toSort, oldestNote, habits, tasks, classNow, nextClass, wake, body, trading, tradingSide, grades, money, parcels, dayEnd } = await getTrackView();
   const time = (value: string) => <span className="mono">{value}</span>;
   const wakeDay = relativeDay(wake.date, today).toLowerCase();
   const overdue = tasks.overdue > 0 ? `, ${tasks.overdue} overdue` : "";
@@ -44,6 +44,7 @@ export default async function TrackPage() {
     body: body.sleep !== null ? { line: <>{time(formatSleep(body.sleep))} of sleep a night this week</>, figure: formatSleep(body.sleep), words: "of sleep a night" } : { line: "Sleep, steps and workouts", figure: "–", words: "sleep, steps, workouts" },
     trading: trading.closed && trading.active && logged === 0 ? { line: trading.closed.why === "holiday" ? `Market closed, ${trading.closed.name}` : "Market closed today", figure: "–", words: "market closed" } : journal ? { line: `${logged} ${logged === 1 ? "trade" : "trades"} today`, figure: String(logged), words: `${logged === 1 ? "trade" : "trades"} today` } : { line: "Futures, forex and Solana", figure: "–", words: "futures, forex and Solana" },
     money: money.active ? { line: <>{time(spent)} spent this month</>, figure: splitCents(spent)[0], words: "spent this month" } : { line: "Spending, income and subscriptions", figure: "–", words: "spending and income" },
+    parcels: parcels.count === 0 ? { line: "Nothing on its way", figure: "–", words: "nothing on its way" } : { line: `${parcels.count} on the way${parcels.next ? `, next ${parcels.next}` : ""}`, figure: String(parcels.count), words: `on the way${parcels.next ? `, next ${parcels.next}` : ""}` },
     settings: { line: <>Day ends at {time(dayEnd)}</>, figure: dayEnd, words: "day ends" },
   };
   const places: { name: PlaceName | "settings"; href: string; label: string; Icon: LucideIcon }[] = [...TRACK_PLACES.map((place) => ({ ...place, href: placeHref(place, tradingSide) })), { name: "settings", href: "/settings", label: "Settings", Icon: Settings }];

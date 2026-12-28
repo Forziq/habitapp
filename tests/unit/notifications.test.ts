@@ -24,6 +24,7 @@ const settings: NotificationSettings = {
   reviewOn: false,
   reviewDay: 6,
   reviewTime: "19:00",
+  parcelsOn: true,
 };
 
 const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({
