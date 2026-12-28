@@ -833,3 +833,19 @@ describe("0055_linked_habits and 0056_trading_rules", () => {
     expect(rules.slice(2).map(({ name, side, auto }) => [name, side, auto])).toEqual([["Didn't chase the entry", "futures_forex", null], ["Followed my strategy", "futures_forex", "conditions"]]);
   });
 });
+
+describe("0059_media_collections", () => {
+  it("leaves the titles as they were, and queues each one without a cover", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0059").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO media_items (kind, title, rating, cover_key, deleted_at) VALUES ('film', 'Iron Man', 4.5, NULL, NULL), ('film', 'Arrival', 5, 'cover/x', NULL), ('book', 'Gone', NULL, NULL, 1)");
+    const before = db.prepare("SELECT * FROM media_items").all() as object[];
+    apply(db, files.find((file) => file.startsWith("0059"))!);
+    const after = db.prepare("SELECT * FROM media_items").all() as { details_state: string }[];
+    expect(after).toMatchObject(before);
+    expect(after.map((row) => row.details_state)).toEqual(["waiting", "done", "done"]);
+    expect(after[0]).toMatchObject({ genres: "[]", tmdb_fields: "[]", minutes: null, colours: null });
+    expect(db.prepare("SELECT count(*) FROM media_collections").pluck().get()).toBe(0);
+  });
+});

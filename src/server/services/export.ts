@@ -39,6 +39,8 @@ export const EXPORTED = {
   gradeTargets: schema.gradeTargets,
 
   mediaItems: schema.mediaItems,
+  mediaCollections: schema.mediaCollections,
+  mediaCollectionItems: schema.mediaCollectionItems,
   readingLogs: schema.readingLogs,
   perfumes: schema.perfumes,
   perfumeNotes: schema.perfumeNotes,

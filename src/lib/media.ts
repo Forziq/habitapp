@@ -3,6 +3,17 @@
 export const MEDIA_KINDS = ["film", "show", "book", "game"] as const;
 export const MEDIA_STATUSES = ["backlog", "in_progress", "done"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
+/** Who said how long a title takes. */
+export const MINUTES_FROM = ["tmdb", "claude", "egor"] as const;
+/**
+ * How far looking a title up has come. waiting: in the queue. unsure: several could be it, or none quite is, so he's asked.
+ * missing: nobody knows it. done: looked up, or he said not to.
+ */
+export const DETAIL_STATES = ["waiting", "done", "unsure", "missing"] as const;
+export type DetailState = (typeof DETAIL_STATES)[number];
+/** What was filled in from TMDB, so it can be asked for again in time and never passes for something typed. */
+export const TMDB_FIELDS = ["creator", "year", "minutes", "cover"] as const;
+export type TmdbField = (typeof TMDB_FIELDS)[number];
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 
 type Words = {
@@ -31,10 +42,37 @@ export const mediaHref = ({ id, kind }: { id: number; kind: MediaKind }) => (kin
 
 /** The public page a title's details came from. */
 export function mediaSource(externalId: string | null): { name: string; href: string } | null {
+  const [, type, tmdb] = externalId?.match(/^tmdb:(movie|tv):(\d+)$/) ?? [];
+  if (tmdb) return { name: "TMDB", href: `https://www.themoviedb.org/${type}/${tmdb}` };
   const [, source, key] = externalId?.match(/^(tvmaze|wikipedia):(\d+)$/) ?? [];
   if (source === "tvmaze") return { name: "TVmaze", href: `https://www.tvmaze.com/shows/${key}` };
   if (source === "wikipedia") return { name: "Wikipedia", href: `https://en.wikipedia.org/?curid=${key}` };
   return externalId ? { name: "Open Library", href: `https://openlibrary.org${externalId}` } : null;
+}
+
+/** "2 h 6 min", "45 min". */
+export function timeText(minutes: number): string {
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return hours === 0 ? `${rest} min` : rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** A title without its accents, punctuation, "the" in front and "&", so two ways to write it are the same. */
+export function plainTitle(title: string): string {
+  const words = title
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  return (words.length > 1 && words[0] === "the" ? words.slice(1) : words).join(" ");
+}
+
+/** "Loki, season 1" is the first season of Loki. */
+export function seasonOf(title: string): { show: string; season: number } | null {
+  const [, show, season] = title.match(/^(.+?)[\s,:(–-]+(?:season|series|s)\s?(\d{1,2})\)?$/i) ?? [];
+  return show ? { show, season: Number(season) } : null;
 }
 
 export const RATINGS = [1, 2, 3, 4, 5] as const;

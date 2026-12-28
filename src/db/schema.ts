@@ -11,6 +11,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { COLLECTION_STYLES, COLLECTION_TAGS, GENRES, ROUTES } from "@/lib/collections";
 import { COUNTDOWN_FORMATS, DEFAULT_NEAR } from "@/lib/countdowns";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
@@ -59,7 +60,7 @@ import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, type ParcelEvent } from "@/lib/parcels";
-import { MEDIA_KINDS, MEDIA_STATUSES } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, DETAIL_STATES, MINUTES_FROM, type TmdbField } from "@/lib/media";
 import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
 
@@ -195,10 +196,70 @@ export const mediaItems = sqliteTable(
     coverKey: text("cover_key"),
     /** Its key in the public database the details came from. */
     externalId: text("external_id"),
+    /** All of it: a show's every episode. */
+    minutes: integer("minutes"),
+    minutesFrom: text("minutes_from", { enum: MINUTES_FROM }),
+    /** A book's. */
+    pages: integer("pages"),
+    /** A show's. */
+    seasons: integer("seasons"),
+    episodes: integer("episodes"),
+    releasedOn: text("released_on"),
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** The one it was made in, as two letters: "ja". */
+    language: text("language"),
+    /** One wide picture, in image storage. */
+    backdropKey: text("backdrop_key"),
+    /** Its cover's three main colours. Empty: it has none to speak of. Null: not looked at yet. */
+    colours: text("colours", { mode: "json" }).$type<string[]>(),
+    detailsState: text("details_state", { enum: DETAIL_STATES }).notNull().default("done"),
+    detailsCheckedAt: integer("details_checked_at", { mode: "timestamp_ms" }),
+    /** Which of its fields TMDB filled in. Seasons, episodes, release date, genres, language and backdrop only come from there. */
+    tmdbFields: text("tmdb_fields", { mode: "json" }).$type<TmdbField[]>().notNull().default([]),
     createdAt: createdAt(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
   },
-  (t) => [index("media_items_kind_idx").on(t.kind, t.status)],
+  (t) => [index("media_items_kind_idx").on(t.kind, t.status), index("media_items_details_idx").on(t.detailsState)],
+);
+
+/** Films, shows, books and games that belong together. A collection has an order and one card, a theme is a filter. */
+export const mediaCollections = sqliteTable("media_collections", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  style: text("style", { enum: COLLECTION_STYLES }).notNull(),
+  /** A line about it. */
+  line: text("line").notNull().default(""),
+  /** A theme with one fills itself. */
+  genre: text("genre", { enum: GENRES }),
+  /** How much of a collection he's watching. */
+  route: text("route", { enum: ROUTES }).notNull().default("full"),
+  pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+  openedAt: integer("opened_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
+
+export const mediaCollectionItems = sqliteTable(
+  "media_collection_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    collectionId: integer("collection_id")
+      .notNull()
+      .references(() => mediaCollections.id, { onDelete: "cascade" }),
+    mediaId: integer("media_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    /** The heading it stands under: "Phase One". */
+    section: text("section").notNull().default(""),
+    tag: text("tag", { enum: COLLECTION_TAGS }).notNull().default("essential"),
+    /** Why watch this. */
+    note: text("note").notNull().default(""),
+    addedBy: text("added_by", { enum: ["hand", "genre"] }).notNull().default("hand"),
+    /** He took it out of a theme that fills itself, so it never comes back by itself. */
+    takenOut: integer("taken_out", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [uniqueIndex("media_collection_items_once").on(t.collectionId, t.mediaId), index("media_collection_items_media_idx").on(t.mediaId)],
 );
 
 /** Egor's perfumes. Each strength is one of its own, and so is each of Essence Vault's versions. */
@@ -2085,6 +2146,7 @@ export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;
 export type MediaItem = typeof mediaItems.$inferSelect;
+export type MediaCollection = typeof mediaCollections.$inferSelect;
 export type Perfume = typeof perfumes.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type ReadingLog = typeof readingLogs.$inferSelect;
