@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   at("2026-12-16T12:00:00Z");
   const user = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get();
-  getDb().insert(settings).values({ userId: user.id, morningOn: false, eveningOn: false }).run();
+  getDb().insert(settings).values({ userId: user.id, morningOn: false }).run();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -39,6 +39,20 @@ describe("scheduler", () => {
     await runTick();
     await runTick();
     expect(sent.map((m) => [m.tag, m.body])).toEqual([["streak:2026-12-16", "Read is still open. Tick it before 04:00 to keep your 1-day streak."]]);
+  });
+
+  it("sends the streak push after a full day, and nothing at 21:00", async () => {
+    // His settings: the summary and two reminders are the three a day the cap lets through.
+    getDb().update(settings).set({ morningOn: true, morningTime: "10:00", streakAlertTime: "22:30" }).run();
+    const trading = habits.createHabit({ name: "Work on trading", reminderTime: "15:00" });
+    const quotePaid = habits.createHabit({ name: "Work on QuotePaid", reminderTime: "19:00", sharesStreakWith: trading.id });
+    habits.setHabitLog(trading.id, "2026-12-15", 1);
+    for (let minute = 4 * 60; minute < 28 * 60; minute += 10) {
+      at(new Date(Date.UTC(2026, 11, 16, 0, minute)).toISOString());
+      await runTick();
+    }
+    expect(sent.map((m) => m.tag)).toEqual(["morning:2026-12-16", `habit:${trading.id}:2026-12-16`, `habit:${quotePaid.id}:2026-12-16`, "streak:2026-12-16"]);
+    expect(sent[3].body).toBe("Work on trading or Work on QuotePaid is still open. Tick one before 04:00 to keep your 1-day streak.");
   });
 
   it("doesn't remind skipped or paused habits", async () => {

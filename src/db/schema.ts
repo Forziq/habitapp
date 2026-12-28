@@ -109,6 +109,7 @@ export const settings = sqliteTable("settings", {
   dayEndHour: integer("day_end_hour").notNull().default(4),
   morningTime: text("morning_time").notNull().default("08:00"),
   morningOn: integer("morning_on", { mode: "boolean" }).notNull().default(true),
+  // Unused: the evening summary is gone.
   eveningTime: text("evening_time").notNull().default("21:00"),
   eveningOn: integer("evening_on", { mode: "boolean" }).notNull().default(true),
   /** New rows are given DEFAULT_ACCENT: SQLite can only change the column's own default by rebuilding the table. */

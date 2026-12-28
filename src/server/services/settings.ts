@@ -24,8 +24,6 @@ export const settingsFields = z.object({
   dayEndHour: z.number().int().min(0).max(6).describe("Hour the day ends at, 0 to 6. Ticks before it count for the day before."),
   morningTime: timeOfDay,
   morningOn: z.boolean(),
-  eveningTime: timeOfDay,
-  eveningOn: z.boolean(),
   accent: colour.describe("Accent colour as #rrggbb. The app works out a shade of it for light and for dark mode that always reads."),
   accentSlots: z
     .array(z.object({ colour, name: z.string().trim().min(1, "Give the colour a name.").max(20) }))

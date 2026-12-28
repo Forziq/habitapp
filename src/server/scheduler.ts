@@ -28,8 +28,6 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   dayEndHour: 4,
   morningTime: "08:00",
   morningOn: true,
-  eveningTime: "21:00",
-  eveningOn: true,
   streakAlertOn: true,
   streakAlertTime: "22:30",
   windDownOn: false,

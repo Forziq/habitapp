@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   at("2026-12-16T12:00:00Z");
   ownerId = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get().id;
-  getDb().insert(settings).values({ userId: ownerId, morningOn: false, eveningOn: false }).run();
+  getDb().insert(settings).values({ userId: ownerId, morningOn: false }).run();
 });
 afterEach(() => vi.useRealTimers());
 

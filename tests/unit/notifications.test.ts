@@ -14,8 +14,6 @@ const settings: NotificationSettings = {
   dayEndHour: 4,
   morningTime: "08:00",
   morningOn: true,
-  eveningTime: "21:00",
-  eveningOn: true,
   streakAlertOn: false,
   streakAlertTime: "22:30",
   windDownOn: false,
@@ -59,7 +57,7 @@ const run = (
 ) =>
   dueNotifications({
     now: new Date(iso),
-    settings: { ...settings, morningOn: false, eveningOn: false, ...over.settings },
+    settings: { ...settings, morningOn: false, ...over.settings },
     habits: over.habits ?? [],
     tasks: over.tasks ?? [],
   });
@@ -150,12 +148,6 @@ describe("summaries", () => {
   it("respects morningOn false", () => {
     expect(run("2026-12-11T08:00:00Z", { habits: [habit()] })).toHaveLength(0);
   });
-
-  it("sends the evening summary only while a habit is undone", () => {
-    const on = { settings: { eveningOn: true } };
-    expect(run("2026-12-11T21:00:00Z", { ...on, habits: [habit()] }).map((n) => n.key)).toEqual(["evening:2026-12-11"]);
-    expect(run("2026-12-11T21:00:00Z", { ...on, habits: [habit({ todayValue: 1, doneToday: true })] })).toHaveLength(0);
-  });
 });
 
 describe("streak at risk", () => {
@@ -212,7 +204,7 @@ describe("the daily soft cap", () => {
   it("gives every notification a reason", () => {
     const all = dueNotifications({
       now: new Date("2026-12-11T18:00:00Z"),
-      settings: { ...settings, morningTime: "18:00", eveningTime: "18:00", streakAlertOn: true, streakAlertTime: "18:00" },
+      settings: { ...settings, morningTime: "18:00", streakAlertOn: true, streakAlertTime: "18:00" },
       habits: [
         habit({ reminderTime: "18:00", currentStreak: 3 }),
         habit({ id: 2, name: "Run", reminderTime: "18:00", streakUnit: "week", weekProgress: { done: 1, target: 3 } }),
@@ -221,7 +213,6 @@ describe("the daily soft cap", () => {
     });
     expect(all.map((n) => n.body)).toEqual([
       "Your 18:00 summary. 2 habits · 1 task due\nRead, Run, Call bank",
-      "Your 18:00 check: Read, Run",
       "Your 18:00 reminder. Not done yet today.",
       "Your 18:00 reminder. It's a must today: 1 of 3 this week.",
       "Read is still open. Tick it before 04:00 to keep your 3-day streak.",

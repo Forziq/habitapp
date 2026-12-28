@@ -23,8 +23,6 @@ describe("settings through the API", () => {
       dayEndHour: 4,
       morningTime: "08:00",
       morningOn: true,
-      eveningTime: "21:00",
-      eveningOn: true,
       accent: "#0369a1",
       accentSlots: [],
       theme: "system",
@@ -54,6 +52,11 @@ describe("settings through the API", () => {
       sleepFallAsleepMin: 15,
       sleepAllowanceMin: 10,
     });
+  });
+
+  it("no longer takes the evening summary", async () => {
+    const { status } = await rest("PATCH", "/settings", { token: newToken("write"), body: { eveningOn: true } });
+    expect(status).toBe(400);
   });
 
   it("changes only the given fields and logs the change", async () => {

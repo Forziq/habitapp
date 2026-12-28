@@ -41,7 +41,7 @@ describe("renewals", () => {
 });
 
 describe("the renewal reminder", () => {
-  const settings = { dayEndHour: 4, morningOn: false, eveningOn: false, streakAlertOn: false, windDownOn: false } as NotificationSettings;
+  const settings = { dayEndHour: 4, morningOn: false, streakAlertOn: false, windDownOn: false } as NotificationSettings;
   const netflix = { name: "Netflix", amountMinor: 1299, currency: "EUR", nextRenewal: "2026-12-24" };
   const due = (now: string, renewals = [netflix]) => dueNotifications({ now: new Date(now), settings, habits: [], tasks: [], renewals });
 

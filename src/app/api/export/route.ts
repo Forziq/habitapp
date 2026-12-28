@@ -15,8 +15,6 @@ export async function GET() {
       dayEndHour: s.dayEndHour,
       morningTime: s.morningTime,
       morningOn: s.morningOn,
-      eveningTime: s.eveningTime,
-      eveningOn: s.eveningOn,
       accent: s.accent,
     },
     habits: db.select().from(habits).all(),

@@ -14,7 +14,7 @@ const THEMES = { system: "Device", light: "Light", dark: "Dark" };
 
 /** One page of groups, each row saying its current value. On desktop it is the General pane and the nav beside it opens the rest. */
 export function SettingsView({ now, demo, settings, passkeys, notifications, calendars, ai, solana, tokenNames, lastChangeAt }: SettingsData) {
-  const kinds = [settings.morningOn, settings.eveningOn, settings.streakAlertOn, settings.windDownOn].filter(Boolean).length;
+  const kinds = [settings.morningOn, settings.streakAlertOn, settings.windDownOn].filter(Boolean).length;
   const row = (href: string, Icon: LucideIcon, title: string, value: string | number) => (
     <ListRow prefetch href={href} leading={<RowIcon Icon={Icon} />} title={title} after={<span className="shrink-0 text-sm text-ink-2">{value}</span>} />
   );

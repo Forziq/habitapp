@@ -15,7 +15,7 @@ export const ALL_DAY_REMINDER_TIME = "09:00";
 export const RENEWAL_REMINDER_DAYS = 2;
 
 /**
- * About this many a day (§1.5). Essential ones (a class soon, a deadline today, the bedtime
+ * About this many a day (§1.5). Essential ones (a deadline today, the streak alert, the bedtime
  * reminder Egor set) may go over it and don't count towards it. There are no break or
  * hyperfocus nudges.
  */
@@ -25,8 +25,6 @@ export type NotificationSettings = {
   dayEndHour: number;
   morningTime: string;
   morningOn: boolean;
-  eveningTime: string;
-  eveningOn: boolean;
   streakAlertOn: boolean;
   streakAlertTime: string;
   windDownOn: boolean;
@@ -150,16 +148,6 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
     });
   }
 
-  if (settings.eveningOn && undone.length > 0 && isDueNow(at(settings.eveningTime), now)) {
-    out.push({
-      key: `evening:${today}`,
-      title: `${plural(open.length, "habit")} still to do`,
-      body: `Your ${settings.eveningTime} check: ${listNames(open.map(groupLabel))}`,
-      url: "/",
-      essential: false,
-    });
-  }
-
   for (const h of undone) {
     if (!h.reminderTime || !isDueNow(at(h.reminderTime), now)) continue;
     const progress = h.weekProgress
@@ -181,7 +169,7 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   const atRisk = streaksAtRisk(habits);
   if (settings.streakAlertOn && atRisk.length > 0 && isDueNow(at(settings.streakAlertTime), now)) {
     const { lead, rest } = streakRiskSentence(atRisk, settings.dayEndHour);
-    out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/", essential: false });
+    out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/", essential: true });
   }
 
   if (settings.windDownOn && settings.windDownDoneOn !== today && isDueNow(at(settings.windDownTime), now)) {
