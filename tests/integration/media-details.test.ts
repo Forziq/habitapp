@@ -66,7 +66,8 @@ describe("details from TMDB", () => {
     expect(detailsState).toBe("waiting");
     await refreshDueDetails();
     expect(row(id)).toMatchObject({ title: "arrival", creator: "Denis Villeneuve", year: 2016, minutes: 116, minutesFrom: "tmdb", releasedOn: "2016-11-10", genres: ["Drama", "Science Fiction", "Mystery"], language: "en", externalId: "tmdb:movie:329865", detailsState: "done", tmdbFields: ["creator", "minutes", "cover"] });
-    expect(row(id).colours).toHaveLength(3);
+    expect(row(id).colours!.length).toBeGreaterThan(0);
+    expect(row(id).ground).toMatchObject({ side: expect.any(String), colours: expect.any(Array) });
     expect(mediaItem(id).cover?.full).toContain("/api/media/cover/");
     expect(files()).toBe(2);
     expect(mediaSource("tmdb:movie:329865")).toEqual({ name: "TMDB", href: "https://www.themoviedb.org/movie/329865" });

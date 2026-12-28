@@ -1,9 +1,16 @@
+import type { Viewport } from "next";
 import { notFound } from "next/navigation";
-import { getBookView } from "@/server/queries";
+import { getBookView, getTitleLook } from "@/server/queries";
 import { RecordLinks } from "../../RecordLinks";
 import { BookScreen } from "./BookScreen";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ in?: string }> };
+
+/** The status bar carries on the top of the page. */
+export async function generateViewport({ params }: Props): Promise<Viewport> {
+  const look = await getTitleLook(Number((await params).id));
+  return look ? { themeColor: look.top } : {};
+}
 
 export default async function BookPage({ params, searchParams }: Props) {
   const bookId = Number((await params).id);

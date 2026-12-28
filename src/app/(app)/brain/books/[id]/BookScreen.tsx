@@ -18,6 +18,7 @@ import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
 import { MEDIA_STATUSES, MEDIA_WORDS } from "@/lib/media";
 import { deleteReading, restoreReading } from "@/server/actions/books";
+import type { PosterPage } from "@/lib/poster-colours";
 import type { StandsIn } from "@/server/queries";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
 import { MediaSheet } from "../../MediaSheet";
@@ -34,10 +35,10 @@ const LONG_ENTRY = 420;
 const WORDS = MEDIA_WORDS.book.status;
 const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
-type Props = { today: string; book: BookDetail; possible: ReturnType<typeof possibleSources> } & StandsIn;
+type Props = { today: string; book: BookDetail; look: PosterPage | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
-export function BookScreen({ today, book, possible, collections, from }: Props) {
+export function BookScreen({ today, book, look, possible, collections, from }: Props) {
   const toast = useToast();
   const { ask } = useReading();
   const back = wayBack({ from }, "/brain/media?kind=book");
@@ -63,7 +64,7 @@ export function BookScreen({ today, book, possible, collections, from }: Props) 
 
   return (
     <div className="flex flex-col gap-6">
-      <PosterLook colours={book.colours} />
+      <PosterLook look={look} />
       <PageHeader
         title={book.title}
         back={back}

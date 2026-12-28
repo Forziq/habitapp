@@ -1,4 +1,4 @@
-/* A page in the colours of what it's about: a perfume or a poster. They are the --p, --g and accent values PageWash writes (lib/page-colours.ts); quiet words are a little stronger, because the ground is. */
+/* A page in the colours of what it's about: a perfume or a poster. They are the values PageWash (lib/page-colours.ts) and PosterLook (lib/poster-colours.ts) write; quiet words are a little stronger, because the ground is. */
 @property --w1 { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
 @property --w2 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
 @property --w3 { syntax: "<percentage>"; inherits: true; initial-value: 60%; }
@@ -29,3 +29,36 @@
     radial-gradient(110% 75% at 22% 108%, color-mix(in oklab, var(--g3) var(--w3), transparent), transparent),
     linear-gradient(160deg, color-mix(in oklab, var(--g1) 72%, var(--ground)), color-mix(in oklab, var(--g2) 62%, var(--ground)) 55%, color-mix(in oklab, var(--g3) 72%, var(--ground)));
 }
+
+/*
+ * A title's page: its poster's background from top to bottom, scrolling with it. The whole page is light or dark as the
+ * poster is, bars and sidebar too. What floats (sheets, menus, toasts) stays in the app's own appearance.
+ */
+.lifeos:has([data-ground]) { color: var(--ink); --ground: var(--page-foot); }
+.lifeos:has([data-ground="light"]) { color-scheme: light; }
+.lifeos:has([data-ground="dark"]) {
+  color-scheme: dark;
+  --glass: rgb(8 10 16 / 0.24);
+  --glass-strong: rgb(8 10 16 / 0.3);
+  --row: rgb(255 255 255 / 0.09);
+  --track: rgb(255 255 255 / 0.15);
+}
+.lifeos:has([data-ground]) :is(dialog, .solid) { color: var(--ink); color-scheme: light dark; }
+[data-theme="light"] .lifeos:has([data-ground]) :is(dialog, .solid) { color-scheme: light; }
+[data-theme="dark"] .lifeos:has([data-ground]) :is(dialog, .solid) { color-scheme: dark; }
+/* A row is a little lighter than the ground it lies on, so its quiet words are too. */
+.lifeos:has([data-ground="dark"]) :is(.row, .bg-track):not(:is(dialog, .solid) *) { --ink-2: #eceff6; --ink-3: #eceff6; }
+/* Words in the accent need more than a button does. */
+.lifeos:has([data-ground]) .text-accent:not(:is(dialog, .solid) *) { color: var(--accent-words); }
+.lifeos:has([data-ground]) .glass-bar { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.lifeos:has([data-ground]) .spine-node { display: none; }
+.lifeos:has([data-ground]) header .glass-bar { background: color-mix(in oklab, var(--page-top) 82%, transparent); }
+.lifeos:has([data-ground]) > nav { --ground: var(--page-foot); }
+.lifeos:has([data-ground]) :is(.field-blob, .field-net, .field-glow) { animation-play-state: paused; }
+
+/* As wide as the window, and as long as the page. On a long one the colours lie over the first screen and a half, and the last one goes on. */
+.page-sky {
+  position: absolute; inset: 0; min-height: 100dvh;
+  background: var(--page-sky) 0 0 / 100% min(100%, 150lvh) no-repeat, var(--page-foot);
+}
+@media (min-width: 1024px) { .page-sky { left: calc(-1 * var(--sidebar)); } }

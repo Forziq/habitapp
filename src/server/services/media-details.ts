@@ -5,7 +5,7 @@ import { and, asc, eq, isNotNull, isNull, lt, ne, or, like } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { mediaItems, type MediaItem } from "@/db/schema";
 import { env } from "@/server/env";
-import { dropPicture, previewPicture, savePicture, storedColours } from "@/server/media-covers";
+import { dropPicture, previewPicture, savePicture, storedLook } from "@/server/media-covers";
 import { findMedia, identify, LookupError, smallCover, titleDetails, type FoundMedia, type TitleDetails } from "@/server/media-lookup";
 import { reportError } from "@/server/report-error";
 import { fillThemes } from "./collections";
@@ -21,8 +21,9 @@ const RETRY_MS = 60 * 60_000;
 const PAUSE_MS = 10 * 60_000;
 
 // On globalThis: the scheduler and the pages are separate bundles in one process.
-const shared = globalThis as unknown as { detailsFetching?: Promise<void>; detailsPausedUntil?: number; detailsRetryAt?: Map<number, number> };
+const shared = globalThis as unknown as { detailsFetching?: Promise<void>; detailsPausedUntil?: number; detailsRetryAt?: Map<number, number>; lookRetryAt?: Map<number, number> };
 const retryAt = () => (shared.detailsRetryAt ??= new Map());
+const lookRetryAt = () => (shared.lookRetryAt ??= new Map());
 
 const fromTmdb = (externalId: string | null): externalId is string => externalId?.startsWith("tmdb:") ?? false;
 const isTmdbs = or(like(mediaItems.externalId, "tmdb:%"), ne(mediaItems.tmdbFields, []));
@@ -61,7 +62,7 @@ async function fill(row: MediaItem, externalId: string, found: Found): Promise<v
     ...(taken.creator && { creator: found.creator }),
     ...(taken.year && { year: found.year }),
     ...(taken.minutes && { minutes: found.minutes, minutesFrom: "tmdb" as const }),
-    ...(cover && { coverKey: cover.key, colours: cover.colours }),
+    ...(cover && { coverKey: cover.key, colours: cover.colours, ground: cover.ground }),
     ...(now.pages === null && found.pages && { pages: found.pages }),
     tmdbFields: isTmdb ? (["creator", "year", "minutes", "cover"] as const).filter((field) => taken[field] || now.tmdbFields.includes(field)) : now.tmdbFields.filter((field) => !taken[field]),
     ...(isTmdb && {
@@ -99,23 +100,23 @@ async function removeExpired(now: number): Promise<void> {
 
 async function forget(row: MediaItem): Promise<void> {
   const cover = row.tmdbFields.includes("cover");
-  getDb().update(mediaItems).set({ ...withoutTmdb(row), tmdbFields: [], backdropKey: null, ...(cover && { coverKey: null, colours: null }), detailsState: "waiting" }).where(eq(mediaItems.id, row.id)).run();
+  getDb().update(mediaItems).set({ ...withoutTmdb(row), tmdbFields: [], backdropKey: null, ...(cover && { coverKey: null, colours: null, ground: null }), detailsState: "waiting" }).where(eq(mediaItems.id, row.id)).run();
   if (cover) await dropPicture(row.coverKey);
   await dropPicture(row.backdropKey);
 }
 
-/** Covers that came before their colours were kept. */
-async function fillColours(): Promise<void> {
-  const rows = getDb().select({ id: mediaItems.id, coverKey: mediaItems.coverKey }).from(mediaItems).where(and(isLiveMedia, isNotNull(mediaItems.coverKey), isNull(mediaItems.colours))).limit(EACH_TIME).all();
-  for (const { id, coverKey } of rows) {
-    // One that can't be read has none, or it would be tried every minute.
-    const colours = (await storedColours(coverKey!).catch(() => null)) ?? [];
-    getDb().update(mediaItems).set({ colours }).where(and(eq(mediaItems.id, id), eq(mediaItems.coverKey, coverKey!))).run();
+/** Covers that came before their ground was kept, or whose picture couldn't be read then. */
+async function fillLooks(now: number): Promise<void> {
+  const rows = getDb().select({ id: mediaItems.id, coverKey: mediaItems.coverKey }).from(mediaItems).where(and(isLiveMedia, isNotNull(mediaItems.coverKey), isNull(mediaItems.ground))).orderBy(asc(mediaItems.id)).all();
+  for (const { id, coverKey } of rows.filter((row) => (lookRetryAt().get(row.id) ?? 0) <= now).slice(0, EACH_TIME)) {
+    const look = await storedLook(coverKey!).catch(() => null);
+    if (look) getDb().update(mediaItems).set(look).where(and(eq(mediaItems.id, id), eq(mediaItems.coverKey, coverKey!))).run();
+    else lookRetryAt().set(id, now + RETRY_MS);
   }
 }
 
 async function run(now: number): Promise<void> {
-  await fillColours();
+  await fillLooks(now);
   await removeExpired(now);
   if ((shared.detailsPausedUntil ?? 0) > now) return;
   for (const row of dueTitles(now)) {

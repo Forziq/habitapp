@@ -691,9 +691,9 @@ async function seedPeople() {
 }
 
 async function seedMedia(readHabit: number, ahead: (days: number) => string) {
-  const { addMedia, setCover: saveCover, updateMedia } = await import("../src/server/services/media-items");
+  const { addMedia, setCover, updateMedia } = await import("../src/server/services/media-items");
   const { createCollection, updatePlace, updateCollection } = await import("../src/server/services/collections");
-  const { coverColours } = await import("../src/server/media-covers");
+  const { coverLook } = await import("../src/server/media-covers");
   const { logReading } = await import("../src/server/services/reading");
   const { getDb } = await import("../src/db/client");
   const { habits, mediaItems } = await import("../src/db/schema");
@@ -701,9 +701,8 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   const { default: sharp } = await import("sharp");
   const cover = async (ground: string, band: string) => {
     const picture = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer();
-    return { key: (await storeImage("cover", picture)).key, colours: await coverColours(picture) };
+    return { key: (await storeImage("cover", picture)).key, ...(await coverLook(picture)) };
   };
-  const setCover = (mediaId: number, { key, colours }: Awaited<ReturnType<typeof cover>>) => saveCover(mediaId, key, colours);
 
   const habitsBook = addMedia({ kind: "book", title: "Atomic Habits", creator: "James Clear", year: 2018, status: "in_progress" }).id;
   setCover(habitsBook, await cover("#f4ecd8", "#b45309"));

@@ -21,7 +21,7 @@ export async function findMedia(kind: MediaKind, query: string): Promise<ActionR
 /** The picture of the one he picked. A title does without. */
 async function saveCover(mediaId: number, address: string | null | undefined, isTmdb: boolean): Promise<void> {
   const cover = await savePicture(address);
-  if (cover) await dropPicture(media.setCover(mediaId, cover.key, cover.colours, isTmdb));
+  if (cover) await dropPicture(media.setCover(mediaId, cover, isTmdb));
 }
 
 const isTmdb = ({ externalId }: Pick<media.MediaPatch, "externalId">) => externalId?.startsWith("tmdb:") ?? false;

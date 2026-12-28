@@ -12,9 +12,9 @@
   --on-accent-dark: #04111c;
 }
 
-:root {
-  color-scheme: light dark;
-
+:root { color-scheme: light dark; }
+/* A title's page is light or dark as its poster is (PosterLook), so it works these out again, and what floats over it once more in the app's own. */
+:root, :where(.lifeos:has([data-ground]), .lifeos:has([data-ground]) :is(dialog, .solid)) {
   --accent: light-dark(var(--accent-light), var(--accent-dark));
   --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
   --accent-soft: light-dark(color-mix(in srgb, var(--accent-light) 11%, transparent), color-mix(in srgb, var(--accent-dark) 14%, transparent));
@@ -51,14 +51,6 @@
   --danger: light-dark(#b42318, #ff8a7a);
   --danger-soft: light-dark(rgb(180 35 24 / 0.1), rgb(255 138 122 / 0.14));
 
-  /* What a trade came to. Settings → Trading takes the green and red out of it: won stays solid, lost stays outlined. */
-  --up: var(--ok);
-  --up-text: var(--ok-text);
-  --up-soft: var(--ok-soft);
-  --down: var(--danger);
-  --down-soft: var(--danger-soft);
-  --down-edge: transparent;
-
   /* The field. At rest navy in light and the accent in dark; a press warms it to the accent. */
   --node: light-dark(rgb(50 70 160 / 0.45), color-mix(in srgb, color-mix(in srgb, var(--accent-dark) 75%, white) 60%, transparent));
   --edge: light-dark(rgb(70 90 190 / 0.16), color-mix(in srgb, var(--accent-dark) 13%, transparent));
@@ -73,6 +65,16 @@
   --shadow-menu: 0 0 0 1px var(--outline), 0 20px 48px -16px rgb(10 15 40 / 0.4);
   --shadow-sheet: 0 -12px 40px rgb(10 15 40 / 0.25);
   --shadow-dialog: 0 32px 72px -24px rgb(10 15 40 / 0.4);
+
+}
+:root {
+  /* What a trade came to. Settings → Trading takes the green and red out of it: won stays solid, lost stays outlined. */
+  --up: var(--ok);
+  --up-text: var(--ok-text);
+  --up-soft: var(--ok-soft);
+  --down: var(--danger);
+  --down-soft: var(--danger-soft);
+  --down-edge: transparent;
 
   --r-panel: 20px;
   --r-hero: 20px;
@@ -102,7 +104,7 @@
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
-:root[data-dark="black"] {
+:root[data-dark="black"], [data-dark="black"] :where(.lifeos:has([data-ground]) :is(dialog, .solid)) {
   --ground: light-dark(#edf0f6, #000000);
   --surface: light-dark(#ffffff, #0d121d);
 }

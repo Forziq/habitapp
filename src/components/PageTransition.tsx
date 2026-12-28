@@ -71,17 +71,15 @@ export function PageTransition({ children }: { children: ReactNode }) {
   }, [page]);
 
   return (
-    <div className="overflow-x-clip">
-      <div
-        data-first={page.first ? "" : undefined}
-        className={`relative pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8 ${
-          fullScreen ? "pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))]"
-        }`}
-      >
-        {/* The spine: Today draws its own, which its ticks travel along. */}
-        {!isToday(pathname) && !fullScreen && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
-        <Mover pathname={pathname} className={`desk:max-w-280 ${isAlone(pathname) ? "mx-auto" : ""}`}>{children}</Mover>
-      </div>
+    <div
+      data-first={page.first ? "" : undefined}
+      className={`relative pl-6 pr-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:px-10 desk:pb-14 desk:pt-8 ${
+        fullScreen ? "pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : "pb-[calc(6.5rem+var(--dock,0px)+env(safe-area-inset-bottom))]"
+      }`}
+    >
+      {/* The spine: Today draws its own, which its ticks travel along. */}
+      {!isToday(pathname) && !fullScreen && <span aria-hidden className="page-spine absolute bottom-25 left-2 top-[calc(9.5rem+env(safe-area-inset-top))] w-px bg-edge desk:hidden" />}
+      <Mover pathname={pathname} className={`desk:max-w-280 ${isAlone(pathname) ? "mx-auto" : ""}`}>{children}</Mover>
     </div>
   );
 }

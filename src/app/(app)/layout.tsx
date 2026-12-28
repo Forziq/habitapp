@@ -22,7 +22,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <CaptureProvider>
               <ReadingProvider today={today} books={books}>
                 <Sidebar {...sidebar} />
-                <main className="relative desk:pl-(--sidebar)">
+                {/* Clipped here and not further in, because a title's colours reach under the sidebar. */}
+                <main className="relative overflow-x-clip desk:pl-(--sidebar)">
                   <CalmProvider calm={calm} lock={lock}><PageTransition>{children}</PageTransition></CalmProvider>
                 </main>
                 <TabBar tradingSide={sidebar.tradingSide} />

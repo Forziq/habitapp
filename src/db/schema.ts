@@ -61,6 +61,7 @@ import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, type ParcelEvent } from "@/lib/parcels";
 import { MEDIA_KINDS, MEDIA_STATUSES, DETAIL_STATES, MINUTES_FROM, type TmdbField } from "@/lib/media";
+import type { Ground } from "@/lib/poster-ground";
 import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
 
@@ -210,8 +211,10 @@ export const mediaItems = sqliteTable(
     language: text("language"),
     /** One wide picture, in image storage. */
     backdropKey: text("backdrop_key"),
-    /** Its cover's three main colours. Empty: it has none to speak of. Null: not looked at yet. */
+    /** Its cover's strongest colours, up to three. Empty: it's grey. */
     colours: text("colours", { mode: "json" }).$type<string[]>(),
+    /** What its page stands on: its cover's background from top to bottom. Null: not looked at yet. */
+    ground: text("ground", { mode: "json" }).$type<Ground>(),
     detailsState: text("details_state", { enum: DETAIL_STATES }).notNull().default("done"),
     detailsCheckedAt: integer("details_checked_at", { mode: "timestamp_ms" }),
     /** Which of its fields TMDB filled in. Seasons, episodes, release date, genres, language and backdrop only come from there. */

@@ -32,7 +32,7 @@ function lengthOf({ seasons, episodes, minutes }: MediaView): string {
 }
 
 /** One film, show or game in its poster's colours: what it is, where he is with it and, once it's done, what he made of it. */
-export function TitleScreen({ today, item, collections, from }: NonNullable<Awaited<ReturnType<typeof getMediaItem>>>) {
+export function TitleScreen({ today, item, look, collections, from }: NonNullable<Awaited<ReturnType<typeof getMediaItem>>>) {
   const back = wayBack({ from }, `/brain/media?kind=${item.kind}`);
   const { status, move, remove, finishing, setFinishing } = useTitle(item, back.href);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -53,7 +53,7 @@ export function TitleScreen({ today, item, collections, from }: NonNullable<Awai
 
   return (
     <div className="flex flex-col gap-6">
-      <PosterLook colours={item.colours} />
+      <PosterLook look={look} />
       <header>
         <PhoneBar title={item.title} back={back} actions={actions} heading={heading} />
         <div className="flex min-h-11 items-center justify-between"><span className="max-desk:hidden"><BackLink {...back} /></span><span className="flex gap-3 max-desk:hidden">{actions}</span></div>

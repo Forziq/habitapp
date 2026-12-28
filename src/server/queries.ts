@@ -44,10 +44,11 @@ import { listLists } from "@/server/services/lists";
 import { tabOf, type ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { getCollection, listCollections } from "@/server/services/collections";
-import { listMedia } from "@/server/services/media-items";
+import { listMedia, requireMedia } from "@/server/services/media-items";
 import { listPerfumes } from "@/server/services/perfumes";
 import { larp } from "@/lib/perfume-larp";
 import { LARP_COOKIE } from "@/lib/perfumes";
+import { posterPage } from "@/lib/poster-colours";
 import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
 import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
@@ -489,16 +490,23 @@ function standsIn(mediaId: number, from: number | null) {
 }
 export type StandsIn = ReturnType<typeof standsIn>;
 
+/** What a title's page looks like: its poster's colours. Null: it has no poster, so it keeps the app's look. */
+export const getTitleLook = cache(async (mediaId: number) => {
+  const { accent } = await getAppearance();
+  const row = orNull(() => requireMedia(mediaId));
+  return row && posterPage(row.colours, row.ground, accent);
+});
+
 export async function getMediaItem(mediaId: number, from: number | null) {
   const { today } = await getAppContext();
   const item = listMedia().find(({ id }) => id === mediaId);
-  return item ? { today, item, ...standsIn(mediaId, from) } : null;
+  return item ? { today, item, look: await getTitleLook(mediaId), ...standsIn(mediaId, from) } : null;
 }
 
 export async function getBookView(bookId: number, from: number | null) {
   const { today } = await getAppContext();
   const book = orNull(() => getBook(bookId));
-  return book && { today, book, possible: possibleSources(), ...standsIn(bookId, from) };
+  return book && { today, book, look: await getTitleLook(bookId), possible: possibleSources(), ...standsIn(bookId, from) };
 }
 
 export async function getGradesView() {

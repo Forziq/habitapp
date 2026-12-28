@@ -37,7 +37,7 @@ export type MediaPatch = z.input<typeof mediaUpdate>;
 /** Who fills something in: what TMDB says may not go to Claude, what these two say may. */
 export type Teller = "owner" | "claude";
 
-const SHOWN = ["id", "kind", "title", "creator", "year", "status", "rating", "take", "startedOn", "finishedOn", "externalId", "minutes", "minutesFrom", "pages", "seasons", "episodes", "releasedOn", "genres", "language", "colours", "detailsState"] as const;
+const SHOWN = ["id", "kind", "title", "creator", "year", "status", "rating", "take", "startedOn", "finishedOn", "externalId", "minutes", "minutesFrom", "pages", "seasons", "episodes", "releasedOn", "genres", "language", "detailsState"] as const;
 export type MediaView = Pick<MediaItem, (typeof SHOWN)[number]> & { cover: ImageLinks | null };
 
 export const isLiveMedia = isNull(mediaItems.deletedAt);
@@ -153,10 +153,10 @@ export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "ow
 }
 
 /** Returns the key of the one it had. */
-export function setCover(mediaId: number, coverKey: string, colours: string[] | null = null, fromTmdb = false): string | null {
+export function setCover(mediaId: number, { key: coverKey, colours, ground }: { key: string } & Pick<MediaItem, "colours" | "ground">, fromTmdb = false): string | null {
   const { coverKey: before, tmdbFields } = requireMedia(mediaId);
   const others = tmdbFields.filter((field) => field !== "cover");
-  getDb().update(mediaItems).set({ coverKey, colours, tmdbFields: fromTmdb ? [...others, "cover"] : others }).where(eq(mediaItems.id, mediaId)).run();
+  getDb().update(mediaItems).set({ coverKey, colours, ground, tmdbFields: fromTmdb ? [...others, "cover"] : others }).where(eq(mediaItems.id, mediaId)).run();
   return before;
 }
 

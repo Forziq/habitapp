@@ -78,15 +78,21 @@ export function beforeLeaving(root: HTMLElement, to: string): Leaving | null {
 }
 
 /** A page's own colours, held on to while they fade: it has taken their values with it by then. */
-const WASH_VALUES = ["--g1", "--g2", "--g3"];
+const WASH_VALUES = ["--g1", "--g2", "--g3", "--page-sky", "--page-foot"];
 function copyWash(root: HTMLElement): HTMLElement | null {
   const wash = root.querySelector<HTMLElement>(".page-wash");
   if (!wash) return null;
   const copy = wash.cloneNode(true) as HTMLElement;
   copy.removeAttribute("data-wash");
+  copy.removeAttribute("data-ground");
   copy.dataset.leaving = "";
   const now = getComputedStyle(wash);
   for (const name of WASH_VALUES) copy.style.setProperty(name, now.getPropertyValue(name));
+  // One that scrolls with its page stays where it was on the screen.
+  if (now.position === "absolute") {
+    const { left, top, width, height } = wash.getBoundingClientRect();
+    Object.assign(copy.style, { position: "fixed", inset: "auto", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+  }
   return copy;
 }
 
