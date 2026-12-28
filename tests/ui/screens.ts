@@ -295,24 +295,6 @@ const openLists = (page: Page) =>
     await click(page, "menuitem", "Edit lists")();
   });
 
-const openPaste = (page: Page) =>
-  openDialog(page, "Paste text", async () => {
-    await click(page, "button", "Lists and templates")();
-    await click(page, "menuitem", "Paste text")();
-  });
-
-/** What was found in a pasted text, the first one open to change. */
-async function pasteText(page: Page) {
-  await openPaste(page);
-  await page.getByRole("textbox", { name: "Text to read" }).fill("Essay due 15 January, 17:00.");
-  await click(page, "button", "Find tasks")();
-  await page.getByRole("heading", { name: "3 tasks found" }).waitFor();
-  await click(page, "button", /^Hand in the marketing essay/)();
-}
-
-/** A split from OpenRouter, before it's saved. */
-const suggestSteps = (page: Page) => openDialog(page, "Suggested steps", click(page, "button", "Run now with OpenRouter: Update the CV"));
-
 const QUICK_ADD = "Hand in the report fri 3pm #work !high remind 1h every 2 weeks";
 
 async function typeQuickAdd(page: Page) {
@@ -343,15 +325,10 @@ async function jumpTo(page: Page, at: Date) {
   });
 }
 
-/** The cockpit at a time of day, on the browser's clock: before noon and in the evening it has more to show. */
+/** The cockpit at a time of day, on the browser's clock: before noon it has more to show. */
 const atTime = (time: string) => async (page: Page) => {
   await jumpTo(page, dublinInstant(dayFor(new Date(), 4), time));
   await page.getByRole("region", { name: `Your day, now ${time}` }).waitFor();
-};
-
-/** Walks the wind-down to one of its steps without saving anything. */
-const windDownStep = (heading: string) => async (page: Page) => {
-  while (!(await page.getByRole("heading", { level: 1, name: heading }).isVisible())) await click(page, "button", "Skip")();
 };
 
 /** The past-midnight screen: 01:30 on the browser's clock, while the server is still on the same app day. */
@@ -416,18 +393,12 @@ export const screens: ScreenEntry[] = [
   { id: "connect-app-refused", path: "/oauth/authorize?client_id=unknown", signedIn: true },
   { id: "today", path: "/", signedIn: true, open: atTime("13:20") },
   { id: "today-morning", path: "/", signedIn: true, open: atTime("09:20") },
-  { id: "today-evening", path: "/", signedIn: true, open: atTime("21:30") },
   { id: "today-past-midnight", path: "/", signedIn: true, open: afterMidnight },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
   { id: "habit-linked", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Yoga/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
-  { id: "wind-down-habits", path: "/wind-down", signedIn: true },
-  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines about today") },
-  { id: "wind-down-inbox", path: "/wind-down", signedIn: true, open: windDownStep("Where does this go?") },
-  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("What matters tomorrow?") },
-  { id: "wind-down-bedtime", path: "/wind-down", signedIn: true, open: windDownStep("Up at") },
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
   { id: "sleep", path: "/track/sleep", signedIn: true },
@@ -533,7 +504,6 @@ export const screens: ScreenEntry[] = [
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
   { id: "settings-trading", path: "/settings/trading", signedIn: true },
   { id: "settings-solana", path: "/settings/solana", signedIn: true },
-  { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "money", path: "/track/money", signedIn: true },
@@ -838,16 +808,6 @@ export const openStates: ScreenEntry[] = [
     },
   },
   {
-    id: "tasks-stuck",
-    path: "/tasks/inbox",
-    signedIn: true,
-    open: async (page) => {
-      // A sheet on phones, the side panel on desktop.
-      await click(page, "button", /^Book dentist/)();
-      await openDialog(page, "What’s in the way?", () => page.getByRole("button", { name: "I’m stuck" }).filter({ visible: true }).click());
-    },
-  },
-  {
     id: "tasks-new-assignment",
     path: "/tasks/inbox",
     signedIn: true,
@@ -858,9 +818,6 @@ export const openStates: ScreenEntry[] = [
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
-  { id: "tasks-paste", path: "/tasks/inbox", signedIn: true, open: openPaste },
-  { id: "tasks-paste-found", path: "/tasks/inbox", signedIn: true, open: pasteText },
-  { id: "ai-steps", path: "/settings/ai/queue", signedIn: true, open: suggestSteps },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   { id: "tasks-new-repeating", path: "/tasks/inbox", signedIn: true, open: fillNewTask },
   {
@@ -1028,9 +985,6 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "connect-app", path: CONSENT, signedIn: true },
   { id: "today", path: "/", signedIn: true, open: atTime("13:20") },
   { id: "today-morning", path: "/", signedIn: true, open: atTime("09:20") },
-  { id: "today-evening", path: "/", signedIn: true, open: atTime("21:30") },
-  { id: "wind-down-habits", path: "/wind-down", signedIn: true },
-  { id: "wind-down-top-3", path: "/wind-down", signedIn: true, open: windDownStep("What matters tomorrow?") },
   { id: "sleep", path: "/track/sleep", signedIn: true },
   { id: "trading", path: "/track/trading", signedIn: true },
   { id: "trading-money", path: "/track/trading", signedIn: true, open: showMoney },
@@ -1190,16 +1144,6 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "classes-import-preview", path: "/classes/import", signedIn: true, open: previewImport },
   { id: "tasks-inbox", path: "/tasks/inbox", signedIn: true },
   {
-    id: "tasks-stuck",
-    path: "/tasks/inbox",
-    signedIn: true,
-    open: async (page) => {
-      // A sheet on phones, the side panel on desktop.
-      await click(page, "button", /^Book dentist/)();
-      await openDialog(page, "What’s in the way?", () => page.getByRole("button", { name: "I’m stuck" }).filter({ visible: true }).click());
-    },
-  },
-  {
     id: "tasks-new-assignment",
     path: "/tasks/inbox",
     signedIn: true,
@@ -1210,8 +1154,6 @@ export const desktopInventory: ScreenEntry[] = [
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
-  { id: "tasks-paste-found", path: "/tasks/inbox", signedIn: true, open: pasteText },
-  { id: "ai-steps", path: "/settings/ai/queue", signedIn: true, open: suggestSteps },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   {
     id: "tasks-repeat-question",
@@ -1225,7 +1167,6 @@ export const desktopInventory: ScreenEntry[] = [
   },
   { id: "track", path: "/track", signedIn: true },
   { id: "to-sort", path: "/inbox", signedIn: true },
-  { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines about today") },
   { id: "tasks-use-template", path: "/tasks/templates", signedIn: true, open: (page) => openDialog(page, "Weekend away", click(page, "button", "Use Weekend away")) },
   { id: "settings", path: "/settings", signedIn: true },
   { id: "settings-appearance", path: "/settings/appearance", signedIn: true },
@@ -1235,7 +1176,6 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-ai", path: "/settings/ai", signedIn: true },
   { id: "settings-trading", path: "/settings/trading", signedIn: true },
   { id: "settings-solana", path: "/settings/solana", signedIn: true },
-  { id: "settings-ai-queue", path: "/settings/ai/queue", signedIn: true },
   { id: "settings-integrations", path: "/settings/integrations", signedIn: true },
   {
     id: "integrations-app-password",

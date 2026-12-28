@@ -10,7 +10,7 @@ import { drawingSvg, type Drawing } from "@/lib/drawing";
 import { forexPnl } from "@/lib/forex";
 import { marketClosed, type MarketClosed } from "@/lib/market-days";
 import { dedupeKey, parseDateTime } from "@/lib/trade-csv";
-import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type ReviewOrigin, type TradingSide, sideOf } from "@/lib/trading";
+import { DIRECTIONS, parseDecimal, PRICE_AFTER, toMinor, TRADING_SIDES, type CoachReview, type TradingSide, sideOf } from "@/lib/trading";
 import { env } from "@/server/env";
 import { imageLinks, isMediaKey, type ImageLinks } from "@/server/media-links";
 import { queuedJobs, requeueJobRow, stoppedJobs, type StoppedReview } from "./ai-queue-rows";
@@ -319,8 +319,8 @@ export const coachInput = z.object({
 });
 export type CoachInput = z.output<typeof coachInput>;
 
-export function coachReview({ couldntRead, headline, ...parts }: CoachInput, origin?: ReviewOrigin): CoachReview {
-  return { ...parts, ...(headline && { headline }), couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString(), ...origin };
+export function coachReview({ couldntRead, headline, ...parts }: CoachInput): CoachReview {
+  return { ...parts, ...(headline && { headline }), couldntRead: couldntRead ?? null, reviewedAt: new Date().toISOString() };
 }
 
 /** Where a review stands in Claude's queue: waiting, or how it was stopped. Both empty: neither. */

@@ -112,11 +112,11 @@ export function waitingShots(): WaitingShot[] {
   });
 }
 
-/** Writes down what a screenshot shows and lets go of the image. model: OpenRouter read it in place of Claude. */
-export function readMoneyShot(shotId: number, entries: z.output<typeof shotEntry>[], model: string | null): void {
+/** Writes down what a screenshot shows and lets go of the image. */
+export function readMoneyShot(shotId: number, entries: z.output<typeof shotEntry>[]): void {
   if (!isWaitingShot(shotId)) throw new ServiceError("conflict", "That screenshot is gone.");
   for (const entry of entries) createNamedEntry(entry, shotId);
-  close(shotId, model);
+  close(shotId);
 }
 
 /** Egor doesn't want it read after all. */
@@ -124,12 +124,12 @@ export function deleteMoneyShot(shotId: number): void {
   if (!isWaitingShot(shotId)) return;
   getDb().transaction(() => {
     dismissOpenJobs("money_shots", shotId, "Deleted in the app.");
-    close(shotId, null);
+    close(shotId);
   });
 }
 
-function close(shotId: number, model: string | null): void {
-  getDb().update(moneyShots).set({ closedAt: new Date(), model }).where(eq(moneyShots.id, shotId)).run();
+function close(shotId: number): void {
+  getDb().update(moneyShots).set({ closedAt: new Date() }).where(eq(moneyShots.id, shotId)).run();
   // After the transaction around this: if that fails, the image is still needed.
   setImmediate(() => void removeClosedShots());
 }

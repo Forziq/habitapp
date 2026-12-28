@@ -29,7 +29,7 @@ export function Details({ perfume }: { perfume: PerfumeView }) {
         </div>
       )}
       <div className="mt-auto">
-        <AskClaude label={total === 0 ? "Ask Claude to fill it in" : blank ? "Ask Claude to colour its bottle" : "Not right? Ask Claude to redo it"} queued={queued} closed={closed} job={null} onAsk={() => askClaude(id)} onCancel={() => cancelClaude(id)} />
+        <AskClaude label={total === 0 ? "Ask Claude to fill it in" : blank ? "Ask Claude to colour its bottle" : "Not right? Ask Claude to redo it"} queued={queued} closed={closed} onAsk={() => askClaude(id)} onCancel={() => cancelClaude(id)} />
       </div>
     </ScentCard>
   );

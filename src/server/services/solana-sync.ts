@@ -16,7 +16,6 @@ import { env } from "@/server/env";
 import { reportError } from "@/server/report-error";
 import { CoinbaseRates, MAX_CANDLES, type RateProvider } from "@/server/sol-rates";
 import { invalid, parseInput, ServiceError } from "./errors";
-import { attachBackup } from "./solana-attach";
 import { rebuildPositions, restoreVoided, tokenText, walletMints, withoutPosition } from "./solana-positions";
 import { requirePastDay } from "./trading-shared";
 import { calendarDate } from "./validation";
@@ -55,7 +54,7 @@ function requireWallet(): SolanaWallet {
   return wallet;
 }
 
-export function requireIdle(): void {
+function requireIdle(): void {
   if (shared.solanaSync) throw new ServiceError("conflict", "A sync is running. Try again when it's done.");
 }
 
@@ -276,7 +275,6 @@ async function run(deps: SyncDeps, wallet: SolanaWallet, running: Running): Prom
       cursor = page.next;
     } while (cursor !== null);
     await completeTokens(deps, wallet);
-    attachBackup();
     await fillRates(deps);
     db.update(solanaSyncRuns).set({ status: "ok", finishedAt: deps.now() }).where(eq(solanaSyncRuns.id, runId)).run();
     db.update(solanaWallets).set({ lastSuccessAt: deps.now(), lastError: null }).where(eq(solanaWallets.id, wallet.id)).run();

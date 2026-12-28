@@ -1,7 +1,10 @@
 // Work queued for Claude. Claude picks it up through MCP; nothing runs by itself.
 
-export const AI_JOB_TYPES = ["split_task", "tag_energy", "sort_inbox", "review_trade", "review_plan", "review_day", "read_money", "draft_lesson", "expand_idea", "find_connections", "describe_perfume"] as const;
+export const AI_JOB_TYPES = ["split_task", "sort_inbox", "review_trade", "review_plan", "review_day", "read_money", "draft_lesson", "expand_idea", "find_connections", "describe_perfume"] as const;
 export type AiJobType = (typeof AI_JOB_TYPES)[number];
+
+/** A queued job, by what it works on. */
+export type JobRef = { type: AiJobType; targetId: number };
 
 /** queued and claimed are open: only one open job per type and target. dismissed: Claude closed it, with a reason. cancelled: Egor took it back. */
 export const AI_JOB_STATUSES = ["queued", "claimed", "done", "dismissed", "cancelled"] as const;
@@ -14,7 +17,6 @@ export type AiJobTarget = (typeof AI_JOB_TARGETS)[number];
 /** The table each type works on. */
 export const TARGET_OF: Record<AiJobType, AiJobTarget> = {
   split_task: "tasks",
-  tag_energy: "tasks",
   sort_inbox: "inbox_items",
   review_trade: "trades",
   review_plan: "trade_plans",
@@ -39,7 +41,6 @@ const READING =
 export const INSTRUCTIONS: Record<AiJobType, string> = {
   split_task:
     "Split the task into 3 to 7 small, concrete steps, each one a few minutes of work and starting with a verb. Then call complete_ai_job with subtasks. The steps are added after any the task already has.",
-  tag_energy: "Say how much energy the task takes: low (easy, fine when tired), okay or high (needs a fresh head). Then call complete_ai_job with energy.",
   sort_inbox:
     "Decide where the captured note belongs: a task (give a short title and, if it says when, dueDate/dueTime), a trade note, brain (with brainKind: idea, lesson, something he learned, or memory, something to remember), person (something about someone he knows: find them with search_people and give personId) or deleted (nothing worth keeping). Then call complete_ai_job with destination.",
   review_trade: `${COACH} Look at the numbers, the screenshots, his comments and the rules he marked. trade.kind says if it was live, paper (a demo account) or a backtest (practice on past charts): for practice, judge the setup, the entry, the stop and the plan, not the money. If trade.plan is there, he planned this trade first: review the plan and the trade together, including whether he did what he planned. The images are trade.screenshots in order, then trade.plan.screenshots, eight at most: get_trade_plan shows the plan's own if they're cut off. A screenshot's note is what he says about that one. trade.missing lists details the trade still needs. trade.heldNews lists the news that came out while it was open: say so if he held through something he could have known about. practice is there when it was a paper trade in a practice account with a firm's rules: where the account stood before and after, in its currency's minor units, and the rules it broke. Use it when it matters, e.g. that this took half of what he could still lose that day. ${READING} Put the trade's in tradeFields and its plan's in planFields. Then call complete_ai_job with wentWrong, didWell and nextTime.`,
@@ -59,7 +60,6 @@ export const INSTRUCTIONS: Record<AiJobType, string> = {
 
 export const TYPE_LABELS: Record<AiJobType, string> = {
   split_task: "Split a task",
-  tag_energy: "Tag energy",
   sort_inbox: "Sort the inbox",
   review_trade: "Review a trade",
   review_plan: "Review a planned trade",

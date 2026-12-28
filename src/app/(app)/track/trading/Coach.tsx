@@ -2,14 +2,13 @@
 
 import { CircleArrowRight, CircleCheck, CircleX, ImageOff, Sparkles } from "lucide-react";
 import { useTransition, type ReactNode } from "react";
-import { RunButton } from "@/components/Ai";
 import { AfterWrapUp, useCalm } from "@/components/Calm";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { useToast } from "@/components/Toast";
 import { instantParts, shortDate } from "@/lib/dates";
-import type { JobRef } from "@/lib/ai";
+import type { JobRef } from "@/lib/ai-queue";
 import type { CoachReview } from "@/lib/trading";
 import { saysResult } from "@/lib/trading-calm";
 import { cancelReview, queueReview } from "@/server/actions/trading";
@@ -68,12 +67,6 @@ export function CoachParts({ coach, across }: { coach: CoachReview; across?: boo
           <span className="wrap-anywhere">Couldn’t read from the screenshots: {coach.couldntRead}</span>
         </p>
       )}
-      {coach.textOnly && (
-        <p className="flex gap-3 text-sm text-ink-2">
-          <ImageOff aria-hidden strokeWidth={1.8} className="size-5 shrink-0" />
-          From the text only: this model can’t see screenshots.
-        </p>
-      )}
     </div>
   );
 }
@@ -123,7 +116,6 @@ export function ReviewBody({ job, review, waiting, ask, today, across }: {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <p className="min-w-0 flex-1 basis-56 text-sm text-ink-2 wrap-anywhere">{line}</p>
           <div className="flex flex-wrap gap-2">
-            {reviewQueued && job && <RunButton job={job} />}
             {reviewQueued && job && <Button variant="quiet" size="small" disabled={pending} onClick={() => run(() => cancelReview(job), "Review cancelled")}>Cancel</Button>}
             {again && <Button variant="quiet" size="small" disabled={pending} onClick={() => run(ask?.run ?? (() => queueReview(job)), "Queued for Claude")}>Queue it again</Button>}
             {!again && !reviewQueued && ask && !coach && (

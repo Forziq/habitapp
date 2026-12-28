@@ -1,7 +1,7 @@
 // Links between any two records (§12). Egor makes them himself; Claude only suggests them, unless he asks it to link two.
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { brainItems, recordLinks, stuckLogs, type RecordLink } from "@/db/schema";
+import { brainItems, recordLinks, type RecordLink } from "@/db/schema";
 import { recordKey, RECORD_TYPES, type BrainSource, type RecordRef, type RecordType, type Writer } from "@/lib/brain";
 import { findItems } from "./brain-index";
 import { invalid, notFound } from "./errors";
@@ -37,24 +37,19 @@ function rowsOf({ type, id }: RecordRef): (RecordLink & { other: RecordRef })[] 
     .map((row) => ({ ...row, other: row.aType === type && row.aId === id ? { type: row.bType, id: row.bId } : { type: row.aType, id: row.aId } }));
 }
 
-/** The record a source is on: a stall is on its task, and a captured note has no page. */
+/** The record a source is on: a captured note has no page. */
 export function sourceRecord(source: BrainSource | null): RecordRef | null {
   if (!source || source.type === "capture") return null;
-  if (source.type !== "stall") return { type: source.type, id: source.id };
-  const taskId = getDb().select({ taskId: stuckLogs.taskId }).from(stuckLogs).where(eq(stuckLogs.id, source.id)).get()?.taskId;
-  return taskId ? { type: "task", id: taskId } : null;
+  return { type: source.type, id: source.id };
 }
 
 /** What Brain has that came from this record. */
 function takenFrom({ type, id }: RecordRef): RecordRef[] {
   if (type !== "trade" && type !== "plan" && type !== "review" && type !== "task") return [];
-  const db = getDb();
-  const own = and(eq(brainItems.sourceType, type), eq(brainItems.sourceId, id));
-  const stalls = type === "task" ? db.select({ id: stuckLogs.id }).from(stuckLogs).where(eq(stuckLogs.taskId, id)).all().map((row) => row.id) : [];
-  return db
+  return getDb()
     .select({ id: brainItems.id })
     .from(brainItems)
-    .where(and(or(own, and(eq(brainItems.sourceType, "stall"), inArray(brainItems.sourceId, stalls))), eq(brainItems.draft, false), isNull(brainItems.deletedAt)))
+    .where(and(eq(brainItems.sourceType, type), eq(brainItems.sourceId, id), eq(brainItems.draft, false), isNull(brainItems.deletedAt)))
     .orderBy(asc(brainItems.id))
     .all()
     .map((row) => ({ type: "brain" as const, id: row.id }));

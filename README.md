@@ -21,9 +21,8 @@ The screenshots come from the demo.
 Something is logged once and shows up wherever it matters: a workout ticked as a habit also counts in Body, in a goal and in the week's review.
 
 ### Today
-- A cockpit: your day on a timeline, a Top 3 that follows your energy, your habits and what's next. Before noon it leads with the night and the day's classes. The day ends at an hour you choose (default 04:00)
+- A cockpit: your day on a timeline, your Top 3, your habits and what's next. Before noon it leads with the night and the day's classes. The day ends at an hour you choose (default 04:00)
 - Capture from any screen, and an inbox to sort later
-- A wind-down in five skippable steps: habits, a three-line journal, the inbox, tomorrow's Top 3 and bedtime
 
 ### Track
 - **Habits:** tick, count, timed and quit habits, daily, on chosen days or a number of times a week. Streaks, a 12-week history you can correct, skips and pauses that don't break a streak. Two habits can share one streak, where doing either is enough
@@ -197,7 +196,6 @@ Edit `.env.local`:
 
 - `SESSION_SECRET`: `openssl rand -base64 48`
 - VAPID keys (optional, for push): `npx web-push generate-vapid-keys`
-- `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (optional): then switch it on in Settings → AI. What a job needs is sent to OpenRouter when you press its button, never by itself. The tests use a fake server and need no key
 - `HELIUS_API_KEY` (optional): reads your Solana wallet every morning at 07:00 and on "Sync now". Only the public address is used. SOL prices in euro come from Coinbase's public market data. The test wallet is made up
 
 Then run:

@@ -3,8 +3,6 @@ import { addDays, weekdayIndex } from "@/lib/day";
 import type { DayState, HabitDay } from "@/lib/habits";
 import {
   brokenAfterSkip,
-  dayPart,
-  energyByPart,
   habitPatterns,
   missedWeekdays,
   moneyWeeks,
@@ -14,9 +12,6 @@ import {
   sleepPattern,
   spendingPattern,
   standouts,
-  stuckByType,
-  stuckPattern,
-  topReason,
   weekToReview,
 } from "@/lib/reviews";
 
@@ -125,26 +120,6 @@ describe("patterns in words", () => {
     const money = (minor: number) => `€${minor / 100}`;
     expect(spendingPattern([{ name: "Eating out", minor: 9000, before: 4000 }, { name: "Travel", minor: 30000, before: 10000 }, { name: "New", minor: 90000, before: 0 }], money, "2026-12")).toEqual({ kind: "spending", title: "More on travel", detail: "€300, €100 the month before", href: "/track/money?month=2026-12" });
     expect(spendingPattern([{ name: "Coffee", minor: 1500, before: 500 }, { name: "Rent", minor: 62000, before: 60000 }, { name: "X", minor: 9000, before: null }], money, "2026-12")).toBeNull();
-  });
-});
-
-describe("energy and I'm stuck", () => {
-  it("puts the hours after midnight with the evening", () => {
-    expect([4, 11, 12, 17, 18, 23, 0, 3].map((hour) => dayPart(hour, 4))).toEqual(["morning", "morning", "afternoon", "afternoon", "evening", "evening", "evening", "evening"]);
-    expect(energyByPart([{ hour: 9, level: "high" }, { hour: 10, level: "okay" }, { hour: 1, level: "low" }], 4)).toEqual([
-      { part: "morning", level: 2.5, times: 2 },
-      { part: "afternoon", level: null, times: 0 },
-      { part: "evening", level: 1, times: 1 },
-    ]);
-  });
-
-  it("counts reasons by kind of task and finds the usual one", () => {
-    const rows = stuckByType([{ type: "Inbox", reason: "tired" }, { type: "Assignments", reason: "unclear" }, { type: "Assignments", reason: "unclear" }, { type: "Inbox", reason: "unclear" }, { type: "Assignments", reason: "bored" }]);
-    expect(rows.map(({ type, total }) => [type, total])).toEqual([["Assignments", 3], ["Inbox", 2]]);
-    expect(topReason(rows)).toEqual({ reason: "unclear", times: 3, total: 5 });
-    expect(stuckPattern(rows)).toMatchObject({ title: "Stuck mostly when the task is unclear", detail: "3 of 5 times" });
-    expect(stuckPattern(rows.slice(1))).toBeNull();
-    expect(topReason([])).toBeNull();
   });
 });
 

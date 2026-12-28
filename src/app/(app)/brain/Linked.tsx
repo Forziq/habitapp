@@ -97,7 +97,7 @@ export function LinkedPanel({ of, links, draft, add }: { of: RecordRef; links: L
         </ListGroup>
       )}
       {source && !drafted && (
-        <AskClaude label="Draft a lesson" queued={draft?.queued ?? false} closed={draft?.stopped?.by === "claude" ? draft.stopped.reason : null} job={draft ? { type: "draft_lesson", targetId: draft.id } : null} onAsk={() => queueLesson(source)} onCancel={() => cancelLesson(source)} />
+        <AskClaude label="Draft a lesson" queued={draft?.queued ?? false} closed={draft?.stopped?.by === "claude" ? draft.stopped.reason : null} onAsk={() => queueLesson(source)} onCancel={() => cancelLesson(source)} />
       )}
       {add && <LinkSheet key={key} of={of} links={links} open={linking} onClose={() => setLinking(false)} />}
     </Section>

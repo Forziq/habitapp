@@ -2,7 +2,6 @@
 
 import { ChartCandlestick, Inbox, ListChecks, Sparkles, SquareCheck, Trash2, UserRound, Waypoints, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { RunButton } from "@/components/Ai";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { CaptureButton } from "@/components/Capture";
@@ -20,7 +19,7 @@ import type { InboxItemView } from "@/server/services/inbox";
 import { useSorting } from "./useSorting";
 
 /** Where a note can go, in the order of the keys 1 to 5. */
-export const PLACES: { to: InboxDestination; short: string; label: string; Icon: LucideIcon }[] = [
+const PLACES: { to: InboxDestination; short: string; label: string; Icon: LucideIcon }[] = [
   { to: "task", short: "Task", label: "To task", Icon: ListChecks },
   { to: "trade_note", short: "Trade", label: "Trade note", Icon: ChartCandlestick },
   { to: "brain", short: "Brain", label: "Brain", Icon: Waypoints },
@@ -31,7 +30,7 @@ export const PLACES: { to: InboxDestination; short: string; label: string; Icon:
 const NONE: ReadonlySet<number> = new Set();
 
 /** The photo of a note, small, opening in full. */
-export function NotePhoto({ item, className = "h-13.5 w-18" }: { item: InboxItemView; className?: string }) {
+function NotePhoto({ item, className = "h-13.5 w-18" }: { item: InboxItemView; className?: string }) {
   if (!item.photo) return null;
   return (
     <a href={item.photo.full} target="_blank" rel="noreferrer" className="block shrink-0">
@@ -180,7 +179,7 @@ export function InboxView({ now, items, kept }: { now: number; items: InboxItemV
                       key={item.id}
                       leading={<IconTile Icon={Sparkles} accent />}
                       title={<span className="line-clamp-3 whitespace-pre-line">{item.text || "Photo"}</span>}
-                      subtitle={<span className="mt-1 block"><Badge tone="queued">Queued for Claude</Badge><RunButton job={{ type: "sort_inbox", targetId: item.id }} className="mt-2 flex!" /></span>}
+                      subtitle={<span className="mt-1 block"><Badge tone="queued">Queued for Claude</Badge></span>}
                       trailing={<Button variant="ghost" size="small" onClick={() => cancel(item)}>Cancel</Button>}
                     />
                   ))}

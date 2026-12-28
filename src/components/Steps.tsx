@@ -17,13 +17,11 @@ export type Step = {
   body: ReactNode;
 };
 
-/** One thing at a time over the whole screen: the wind-down and the reviews. */
-export function Steps({ label, closeHref, steps, canSkip = false, finish, save, onFinished }: {
+/** One thing at a time over the whole screen, as in the reviews. */
+export function Steps({ label, closeHref, steps, finish, save, onFinished }: {
   label: string;
   closeHref: string;
   steps: Step[];
-  /** Next saves something on some steps, so there is a way past without it. */
-  canSkip?: boolean;
   /** The last step's button. */
   finish: string;
   /** What Next saves on a step, if anything. */
@@ -87,7 +85,6 @@ export function Steps({ label, closeHref, steps, canSkip = false, finish, save, 
           </section>
           <div className="mt-auto flex items-center gap-2.5 pt-3 desk:mt-0 desk:justify-end">
             <Button variant="quiet" disabled={step === 0} onClick={() => go(step - 1)}>Back</Button>
-            {canSkip && !last && <Button variant="ghost" onClick={() => go(step + 1)}>Skip</Button>}
             <Button onClick={next} disabled={saving} className="flex-1 desk:max-w-44">{last ? finish : "Next"}</Button>
           </div>
         </div>

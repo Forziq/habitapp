@@ -130,7 +130,7 @@ test("a screenshot of the banking app is queued as it arrives, picked or pasted,
   await pressPaste(page);
   await expect(waiting).toHaveCount(3);
 
-  await page.goto("/settings/ai/queue");
+  await page.goto("/settings/ai");
   await expect(page.getByRole("list", { name: "Read a money screenshot" }).getByRole("listitem")).toHaveCount(3);
 
   await page.goto("/track/money");

@@ -16,8 +16,8 @@ export const ALL_DAY_REMINDER_TIME = "09:00";
 export const RENEWAL_REMINDER_DAYS = 2;
 
 /**
- * About this many a day (§1.5). Essential ones (a deadline today, the streak alert, the bedtime
- * reminder Egor set) may go over it and don't count towards it. There are no break or
+ * About this many a day (§1.5). Essential ones (a deadline today, the streak alert,
+ * the weekly review) may go over it and don't count towards it. There are no break or
  * hyperfocus nudges.
  */
 export const DAILY_SOFT_CAP = 3;
@@ -28,10 +28,6 @@ export type NotificationSettings = {
   morningOn: boolean;
   streakAlertOn: boolean;
   streakAlertTime: string;
-  windDownOn: boolean;
-  windDownTime: string;
-  /** The last app day whose wind-down was finished. */
-  windDownDoneOn: string | null;
   reviewOn: boolean;
   /** 0 = Monday … 6 = Sunday. */
   reviewDay: number;
@@ -128,7 +124,6 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   // Habits that share a streak are one thing to do.
   const planned = countedToday(scheduled);
   const undone = scheduled.filter((h) => !h.doneToday);
-  const open = countedToday(undone);
   const out: DueNotification[] = [];
 
   if (settings.morningOn && isDueNow(at(settings.morningTime), now)) {
@@ -172,18 +167,6 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
   if (settings.streakAlertOn && atRisk.length > 0 && isDueNow(at(settings.streakAlertTime), now)) {
     const { lead, rest } = streakRiskSentence(atRisk, settings.dayEndHour);
     out.push({ key: `streak:${today}`, title: "Keep your streak", body: lead + rest, url: "/", essential: true });
-  }
-
-  if (settings.windDownOn && settings.windDownDoneOn !== today && isDueNow(at(settings.windDownTime), now)) {
-    const left = open.length > 0 ? `${plural(open.length, "habit")} still open, then three lines and tomorrow's Top 3.` : "Three lines, then tomorrow's Top 3.";
-    out.push({
-      key: `winddown:${today}`,
-      title: "Time to wind down",
-      body: `Your ${settings.windDownTime} reminder. ${left}`,
-      url: "/wind-down",
-      // Egor asked for this one at this time.
-      essential: true,
-    });
   }
 
   if (settings.reviewOn && weekToReview !== null && weekdayIndex(today) === settings.reviewDay && isDueNow(at(settings.reviewTime), now)) {

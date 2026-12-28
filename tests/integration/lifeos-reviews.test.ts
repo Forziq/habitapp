@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, energyLog, reviews as reviewTable, settings, taskMoves, tasks as taskTable, users } from "@/db/schema";
+import { activityLog, reviews as reviewTable, settings, taskMoves, tasks as taskTable, users } from "@/db/schema";
 import { createClass } from "@/server/services/classes";
 import * as goals from "@/server/services/goals";
 import * as habits from "@/server/services/habits";
 import { syncHealth } from "@/server/services/health";
-import { createList } from "@/server/services/lists";
 import { addMedia } from "@/server/services/media-items";
 import * as money from "@/server/services/money";
 import * as reviews from "@/server/services/reviews";
 import { setClaudeAccess, updateSettings } from "@/server/services/settings";
-import { logStuck } from "@/server/services/stuck";
 import * as tasks from "@/server/services/tasks";
 import * as trading from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
@@ -203,7 +201,7 @@ describe("saving a week", () => {
 
 describe("the month's review", () => {
   it("is empty without anything logged", () => {
-    expect(reviews.monthReview("2026-12")).toMatchObject({ habits: null, money: null, trading: [], goals: [], sleep: null, energy: null, stuck: [], patterns: [], aim: "", saved: null, highlights: { streak: null, tasksDone: 0 } });
+    expect(reviews.monthReview("2026-12")).toMatchObject({ habits: null, money: null, trading: [], goals: [], sleep: null, patterns: [], aim: "", saved: null, highlights: { streak: null, tasksDone: 0 } });
     expect(reviews.monthReview().month).toBe("2026-11");
     expect(() => reviews.monthReview("2027-01")).toThrow("hasn't come yet");
     expect(() => reviews.monthReview("2026-13")).toThrow("Use a month");
@@ -236,26 +234,15 @@ describe("the month's review", () => {
     expect(parts[0]).toMatchObject({ side: "futures_forex", kind: "paper", currency: "USD", stats: { overall: { trades: 2, net: 3000 }, moodRules: [{ mood: 2, marked: 1, broken: 1 }, { mood: 4, marked: 1, broken: 0 }] } });
   });
 
-  it("reads sleep, energy, stuck, goals and what was finished", () => {
+  it("reads sleep, goals and what was finished", () => {
     const read = on("2026-12-01", () => habits.createHabit({ name: "Read" }).id);
     tick(read, ...december(24, 25, 26, 27));
     goals.createGoal({ name: "Read", period: "2026-12", source: { type: "habits", habitIds: [read] }, target: 4 });
     syncHealth({ date: "2026-12-26", sleepMinutes: 460 });
     syncHealth({ date: "2026-12-27", sleepMinutes: 380 });
-    const energy = (time: string, level: "low" | "high") => getDb().insert(energyLog).values({ at: new Date(time), level }).run();
-    energy("2026-12-20T09:00:00Z", "high");
-    // One in the morning is still the evening before, and so is the first of December's.
-    energy("2026-12-21T01:00:00Z", "low");
-    energy("2026-12-01T01:00:00Z", "high");
-    const { id: listId } = createList("College");
-    const [essay, other] = tasks.createTasks([{ title: "Essay", listId, isAssignment: true }, { title: "Print it", listId }]);
-    logStuck({ taskId: essay.id, reason: "unclear" });
-    logStuck({ taskId: other.id, reason: "tired" });
     addMedia({ kind: "film", title: "Heat", status: "done", rating: 5 });
     const review = reviews.monthReview("2026-12");
     expect(review.sleep).toMatchObject({ average: 420, target: 450, good: 1 });
-    expect(review.energy).toEqual([{ part: "morning", level: 3, times: 1 }, { part: "afternoon", level: null, times: 0 }, { part: "evening", level: 1, times: 1 }]);
-    expect(review.stuck.map(({ type, total }) => [type, total])).toEqual([["Assignments", 1], ["College", 1]]);
     expect(review.highlights).toMatchObject({ streak: { name: "Read", length: 4, unit: "day" }, goalsDone: 1, media: { finished: { film: 1 } } });
   });
 
@@ -294,7 +281,7 @@ describe("over REST and MCP", () => {
     const saved = await rest("POST", "/reviews/plan", { token, body: { week: WEEK, tasks: [{ id, date: "2026-12-29" }] } });
     expect(saved.body.review).toMatchObject({ kind: "week", period: WEEK, plan: [{ taskId: id, date: "2026-12-29" }] });
     expect(getDb().select().from(activityLog).all()).toMatchObject([{ entity: "review", summary: `Saved the review of the week of ${WEEK}, 1 task planned` }]);
-    expect((await rest("GET", "/reviews/month?month=2026-12", { token })).body).toMatchObject({ month: "2026-12", aim: "", money: null, stuck: null });
+    expect((await rest("GET", "/reviews/month?month=2026-12", { token })).body).toMatchObject({ month: "2026-12", aim: "", money: null });
     expect((await rest("GET", "/reviews/month?month=2027-01", { token })).status).toBe(400);
     expect((await rest("POST", "/reviews/plan", { token: newToken("read"), body: { month: "2026-11" } })).status).toBe(403);
   });

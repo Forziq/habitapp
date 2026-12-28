@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, aiJobs, solanaEvents, solanaPositionEvents, solanaPositions, solanaRates, solanaSyncRuns, solanaTokens, solanaTransactions, solanaWallets, trades } from "@/db/schema";
+import { activityLog, aiJobs, solanaEvents, solanaPositionEvents, solanaPositions, solanaRates, solanaReflections, solanaSyncRuns, solanaTokens, solanaTransactions, solanaWallets, trades } from "@/db/schema";
 import { SolanaProviderError } from "@/lib/solana/types";
 import { activeWallet, rebuildAll, restoreRemoved, saveWallet, solanaStatus, startDailySync, startSync } from "@/server/services/solana-sync";
 import { createTrade, deleteTrade, fillTrade, getTrade, getTradingStats, listTrades, tradingToday, updateTrade } from "@/server/services/trading";
@@ -212,7 +212,11 @@ describe("a position as a trade", () => {
     expect(() => updateTrade({ id, exitPrice: "5" })).toThrow("come from the chain");
     expect(() => updateTrade({ id, kind: "paper" })).toThrow("come from the chain");
     expect(fillTrade(id, { entryPrice: "3", targetPrice: "0.0000005" })).toEqual(["entryPrice"]);
+    // What only the old journal asked hangs on the position's key.
+    const { positionKey } = getDb().select().from(solanaPositions).where(eq(solanaPositions.tradeId, id)).get()!;
+    getDb().insert(solanaReflections).values({ positionKey, grade: "B", entryReason: "Volume before the crowd", updatedAt: NOW }).run();
     const before = getTrade(id);
+    expect(before.solana!.reflection).toEqual([{ label: "Grade", text: "B" }, { label: "Why I got in", text: "Volume before the crowd" }]);
     expect(rebuildAll()).toBe(2);
     expect(getTrade(id)).toEqual(before);
     expect(before).toMatchObject({ setup: { name: "Migration" }, lesson: "Sold too early", targetPrice: "0.0000005" });

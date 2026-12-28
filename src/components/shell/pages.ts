@@ -1,4 +1,4 @@
-import { BookMarked, CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Moon, Settings, type LucideIcon } from "lucide-react";
+import { BookMarked, CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Settings, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 import { BrainIcon, TodayIcon, TrackIcon } from "./icons";
 import { BRAIN_PLACES, GROW_PLACES, MEDIA_PLACES, placeHref, SETTINGS_PLACES, TRACK_PLACES } from "./places";
@@ -46,7 +46,6 @@ const inside = (within: string, places: { href: string; label: string; Icon: Luc
 /** Every page that can be opened by its name. Records (one habit, one trade) are found by what they're called. */
 export const PAGES: AppPage[] = [
   { href: "/", label: "Today", Icon: TodayIcon, also: "home cockpit" },
-  { href: "/wind-down", label: "Wind-down", within: "Today", Icon: Moon, also: "bedtime evening" },
   { href: "/track", label: "Track", Icon: TrackIcon },
   ...inside("Track", TRACK_PLACES),
   { href: journalPath("solana"), label: "Solana", within: "Trading", Icon: Link2, also: "crypto wallet trades" },

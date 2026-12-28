@@ -6,16 +6,14 @@ import { weekdayName } from "@/lib/dates";
 import { streakText } from "@/lib/habits";
 import { MEDIA_KINDS, MEDIA_WORDS, mediaHref } from "@/lib/media";
 import { formatMoney } from "@/lib/money";
-import { DAY_PARTS, topReason } from "@/lib/reviews";
 import { formatSleep } from "@/lib/sleep";
-import { STUCK_LABELS } from "@/lib/stuck";
 import type { HabitsPart, MonthReview, TradingPart, Viewed, WeekReview } from "@/server/services/reviews";
 import Link from "next/link";
 import { Cover, Rating } from "../../brain/parts";
 import { InOutBars, InOutKey, whole } from "../../track/money/MonthCharts";
 import { AFTER_WRAP_UP } from "@/lib/trading-calm";
 import { GoalRow } from "../parts";
-import { EnergyBars, HabitLists, MonthHeat, isWithheld, netOf, PartName, PatternRows, SleepChart, StuckBars, TaskRows, TradingCharts, WeekBars, Why } from "./charts";
+import { HabitLists, MonthHeat, isWithheld, netOf, PartName, PatternRows, SleepChart, TaskRows, TradingCharts, WeekBars, Why } from "./charts";
 
 /** One part of a review: what it found in a sentence, and the chart that shows it. */
 export type ReviewSection = {
@@ -181,29 +179,9 @@ function moneySection({ money }: Viewed<MonthReview>): ReviewSection | null {
   };
 }
 
-function restSection({ sleep, energy, stuck, to }: Viewed<MonthReview>): ReviewSection | null {
-  const top = topReason(stuck);
-  if (!sleep && !energy && !top) return null;
-  // One time of day has nothing to be better than.
-  const compared = (energy ?? []).filter(({ level }) => level !== null);
-  const best = compared.length > 1 && compared.reduce((a, b) => ((b.level ?? 0) > (a.level ?? 0) ? b : a));
-  return {
-    name: "Sleep and energy",
-    finding: sleep
-      ? `${formatSleep(sleep.average)} of sleep a night`
-      : best
-        ? `Most energy in the ${DAY_PARTS.find(({ key }) => key === best.part)!.label.toLowerCase()}`
-        : top
-          ? `Stuck ${counted(top.total, "time")}, mostly “${STUCK_LABELS[top.reason].toLowerCase()}”`
-          : "Too little to compare yet",
-    body: (
-      <div className="flex flex-col gap-6">
-        {sleep && <SleepChart sleep={sleep} days={Number(to.slice(8))} />}
-        {energy && <EnergyBars energy={energy} />}
-        {stuck.length > 0 && <StuckBars rows={stuck} />}
-      </div>
-    ),
-  };
+function sleepSection({ sleep, to }: Viewed<MonthReview>): ReviewSection | null {
+  if (!sleep) return null;
+  return { name: "Sleep", finding: `${formatSleep(sleep.average)} of sleep a night`, body: <SleepChart sleep={sleep} days={Number(to.slice(8))} /> };
 }
 
 function goalsSection(review: Viewed<MonthReview>): ReviewSection | null {
@@ -226,7 +204,7 @@ export function monthSections(review: Viewed<MonthReview>): ReviewSection[] {
     habits && { name: "Habits", finding: habitsFinding(habits), note: changeInWords(habits.change, "the month before"), chart: <MonthHeat days={habits.days} today={today} weekStart={weekStart} />, body: <HabitLists habits={habits} /> },
     moneySection(review),
     trading.length > 0 ? tradingSection(trading, tradingLocked) : null,
-    restSection(review),
+    sleepSection(review),
     goalsSection(review),
   ].filter((section) => section !== null);
 }

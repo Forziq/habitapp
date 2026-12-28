@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { AiProvider } from "@/components/Ai";
 import { CalmProvider } from "@/components/Calm";
 import { CaptureProvider } from "@/components/Capture";
 import { ClassChangesProvider } from "@/components/ClassChanges";
@@ -14,24 +13,22 @@ import { ToastProvider } from "@/components/Toast";
 import { getShell } from "@/server/queries";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { today, classChanges, aiReady, books, calm, lock, ...sidebar } = await getShell();
+  const { today, classChanges, books, calm, lock, ...sidebar } = await getShell();
   return (
     <AppShell>
       <ToastProvider>
         <SearchProvider today={today} lists={sidebar.lists}>
           <ClassChangesProvider changes={classChanges}>
-            <AiProvider ready={aiReady}>
-              <CaptureProvider>
-                <ReadingProvider today={today} books={books}>
-                  <Sidebar {...sidebar} />
-                  <main className="relative desk:pl-(--sidebar)">
-                    <CalmProvider calm={calm} lock={lock}><PageTransition>{children}</PageTransition></CalmProvider>
-                  </main>
-                  <TabBar tradingSide={sidebar.tradingSide} />
-                  <CountVisits />
-                </ReadingProvider>
-              </CaptureProvider>
-            </AiProvider>
+            <CaptureProvider>
+              <ReadingProvider today={today} books={books}>
+                <Sidebar {...sidebar} />
+                <main className="relative desk:pl-(--sidebar)">
+                  <CalmProvider calm={calm} lock={lock}><PageTransition>{children}</PageTransition></CalmProvider>
+                </main>
+                <TabBar tradingSide={sidebar.tradingSide} />
+                <CountVisits />
+              </ReadingProvider>
+            </CaptureProvider>
           </ClassChangesProvider>
         </SearchProvider>
       </ToastProvider>

@@ -10,11 +10,9 @@ import { ListGroup, ListRow } from "@/components/ListGroup";
 import { Meter } from "@/components/Meter";
 import { dayMonth, shortDate, weekdayName } from "@/lib/dates";
 import { addDays, startOfWeek, type WeekStart } from "@/lib/day";
-import { ENERGY_LABELS, type Energy } from "@/lib/energy";
 import { streakText } from "@/lib/habits";
-import { DAY_PARTS, type EnergyPart, type Pattern, type StuckRow } from "@/lib/reviews";
+import type { Pattern } from "@/lib/reviews";
 import { formatSleep } from "@/lib/sleep";
-import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { formatPnl, KIND_LABELS, MIN_GROUP, MOOD_LABELS, SOL_CURRENCY, solFigure } from "@/lib/trading";
 import type { HabitsPart, MonthReview, TradingPart } from "@/server/services/reviews";
 import type { TaskRef } from "@/server/services/task-moves";
@@ -226,7 +224,7 @@ export function TradingCharts({ parts, locked }: { parts: TradingPart[]; locked:
   );
 }
 
-// Sleep, energy and I'm stuck ----------------------------------------------------------------------
+// Sleep ---------------------------------------------------------------------------------------------
 
 export function SleepChart({ sleep, days }: { sleep: NonNullable<MonthReview["sleep"]>; days: number }) {
   const day = (date: string) => Number(date.slice(8));
@@ -245,36 +243,6 @@ export function SleepChart({ sleep, days }: { sleep: NonNullable<MonthReview["sl
       <LineChart {...chart} width={330} height={170} className="desk:hidden" />
       <LineChart {...chart} width={520} height={210} className="max-desk:hidden" />
       <p className="text-small mt-1.5 text-ink-2"><span className="mono">{sleep.good}</span> of <span className="mono">{sleep.nights.length}</span> nights reached {formatSleep(sleep.target)}, the dashed line</p>
-    </div>
-  );
-}
-
-const levelName = (level: number) => ENERGY_LABELS[(["low", "okay", "high"] as Energy[])[Math.min(2, Math.max(0, Math.round(level) - 1))]];
-
-export function EnergyBars({ energy }: { energy: EnergyPart[] }) {
-  const said = energy.map((one, index) => `${DAY_PARTS[index].label} ${one.level === null ? "not set" : `${levelName(one.level)}, set ${counted(one.times, "time")}`}`);
-  return (
-    <div>
-      <PartName>Energy by time of day</PartName>
-      <Bars height={84} most={3} label={`Energy: ${said.join("; ")}`} bars={energy.map((one, index) => ({ key: one.part, value: one.level ?? 0, figure: one.level === null ? "" : levelName(one.level), labelled: true, tick: DAY_PARTS[index].label, title: said[index] }))} />
-    </div>
-  );
-}
-
-export function StuckBars({ rows }: { rows: StuckRow[] }) {
-  const most = Math.max(...rows.map((row) => row.total));
-  return (
-    <div>
-      <PartName>I’m stuck, by kind of task</PartName>
-      <ul className="divide-y divide-line">
-        {rows.map((row) => (
-          <li key={row.type} className="py-2.5">
-            <span className="flex items-baseline justify-between gap-3 text-sm font-medium"><span className="min-w-0 wrap-anywhere">{row.type}</span><span className="mono">{row.total}</span></span>
-            <Meter part={row.total / most} label={counted(row.total, "time")} className="my-2" />
-            <span className="text-small text-ink-2">{STUCK_REASONS.filter((reason) => row.reasons[reason] > 0).sort((a, b) => row.reasons[b] - row.reasons[a]).map((reason) => `${STUCK_LABELS[reason]} ${row.reasons[reason]}`).join(" · ")}</span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

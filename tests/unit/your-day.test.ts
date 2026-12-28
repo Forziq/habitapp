@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBestNow, orderTop, pickTop } from "@/lib/top-three";
+import { orderTop, pickTop } from "@/lib/top-three";
 import { axisMinutes, newYorkOpen, sleepBy, yourDay, type DayInput } from "@/lib/your-day";
 
 const input = (over: Partial<DayInput> = {}): DayInput => ({
@@ -73,28 +73,15 @@ describe("Your day", () => {
 });
 
 describe("Top 3 rules", () => {
-  const task = (name: string, energy: "low" | "okay" | "high" | null = null, completed = false) => ({ name, energy, completed });
-  const names = (list: { name: string }[]) => list.map((t) => t.name);
-
   it("uses the choice, and what's due only without one", () => {
     expect(pickTop([], [1, 2, 3, 4])).toEqual({ tasks: [1, 2, 3], chosen: false });
     expect(pickTop([9], [1, 2, 3, 4])).toEqual({ tasks: [9], chosen: true });
     expect(pickTop([], [])).toEqual({ tasks: [], chosen: false });
   });
 
-  it("puts tasks that match the energy first and done ones last", () => {
-    const list = [task("done", "low", true), task("hard", "high"), task("plain"), task("easy", "low")];
-    expect(names(orderTop(list, null))).toEqual(["hard", "plain", "easy", "done"]);
-    expect(names(orderTop(list, "low"))).toEqual(["easy", "hard", "plain", "done"]);
-    expect(names(orderTop(list, "okay"))).toEqual(["plain", "hard", "easy", "done"]);
-  });
-
-  it("marks the first as best now only when it matches", () => {
-    expect(isBestNow(task("easy", "low"), 0, "low")).toBe(true);
-    expect(isBestNow(task("plain"), 0, "okay")).toBe(true);
-    expect(isBestNow(task("hard", "high"), 0, "low")).toBe(false);
-    expect(isBestNow(task("easy", "low"), 1, "low")).toBe(false);
-    expect(isBestNow(task("easy", "low"), 0, null)).toBe(false);
+  it("puts done ones last", () => {
+    const task = (name: string, completed = false) => ({ name, completed });
+    expect(orderTop([task("done", true), task("first"), task("second")]).map(({ name }) => name)).toEqual(["first", "second", "done"]);
   });
 });
 

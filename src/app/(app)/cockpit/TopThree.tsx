@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useRef, type RefObject } from "react";
 import { relativeDay, shortDate } from "@/lib/dates";
-import { ENERGY_LABELS, type Energy } from "@/lib/energy";
-import { TOP_MAX, isBestNow } from "@/lib/top-three";
+import { TOP_MAX } from "@/lib/top-three";
 import type { TopTask } from "@/server/services/top-tasks";
 import { Badge } from "@/components/Badge";
 import { HEADING_ACTION, PANEL_NOTE, PANEL_OPEN, PANEL_ROW, PANEL_ROWS, Panel, PanelText, Tick } from "./parts";
@@ -15,7 +14,6 @@ type Props = {
   /** In the order to show: open ones first, done ones last. */
   tasks: TopTask[];
   chosen: boolean;
-  level: Energy | null;
   today: string;
   moreDue: number;
   halo: RefObject<HTMLSpanElement | null>;
@@ -24,15 +22,15 @@ type Props = {
   onEdit: () => void;
 };
 
-/** "High energy · due 14:30" */
+/** "Due 14:30 · 1/3 steps" */
 function detailOf(task: TopTask, today: string): string {
   if (task.completed) return task.doneAt ? `Done ${task.doneAt}` : "Done just now";
   const steps = task.subtasks.length > 0 && `${task.subtasks.filter((s) => s.done).length}/${task.subtasks.length} steps`;
   const due = task.dueDate && (task.dueDate < today ? `overdue, ${shortDate(task.dueDate)}` : task.dueDate === today ? task.dueTime && `due ${task.dueTime}` : `due ${relativeDay(task.dueDate, today)}`);
-  return [task.energy ? `${ENERGY_LABELS[task.energy]} energy` : null, due, steps].filter(Boolean).join(" · ") || task.listName;
+  return [due, steps].filter(Boolean).join(" · ") || task.listName;
 }
 
-export function TopThree({ tasks, chosen, level, today, moreDue, halo, onToggle, onOpen, onEdit }: Props) {
+export function TopThree({ tasks, chosen, today, moreDue, halo, onToggle, onOpen, onEdit }: Props) {
   const list = useRef<HTMLUListElement>(null);
   useGlide(list);
   const done = tasks.filter((task) => task.completed).length;
@@ -48,13 +46,13 @@ export function TopThree({ tasks, chosen, level, today, moreDue, halo, onToggle,
         <p className={`${PANEL_NOTE} rounded-[14px] border border-dashed border-ink-3 p-4 text-ink-2`}>Nothing due today. Choose up to {TOP_MAX} things worth doing.</p>
       ) : (
         <ul ref={list} className={`relative ${PANEL_ROWS}`}>
-          {tasks.map((task, index) => (
+          {tasks.map((task) => (
             <li key={task.id} data-glide={task.id} className={PANEL_ROW}>
               <Tick done={task.completed} label={`${task.completed ? "Reopen" : "Complete"} ${task.title}`} onPress={(event) => onToggle(task, event.currentTarget)} />
               <button type="button" onClick={() => onOpen(task)} className={PANEL_OPEN}>
                 <PanelText title={task.title} detail={detailOf(task, today)} done={task.completed} />
               </button>
-              {task.completed ? <Badge tone="good">Done</Badge> : isBestNow(task, index, level) && <Badge tone="accent">Best now</Badge>}
+              {task.completed && <Badge tone="good">Done</Badge>}
             </li>
           ))}
         </ul>

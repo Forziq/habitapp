@@ -40,8 +40,6 @@ export const settingsFields = z.object({
   habitsInReminders: z.boolean().describe("Show today's check habits as a list called Habits today in Apple Reminders."),
   streakAlertOn: z.boolean().describe("Send one notification late in the day when a habit with a streak is still open."),
   streakAlertTime: timeOfDay.describe("When the streak notification is sent, HH:MM in Dublin time."),
-  windDownOn: z.boolean().describe("Send one notification to start the wind-down. Always sent, unless the day's wind-down is finished already."),
-  windDownTime: timeOfDay.describe("When the wind-down notification is sent, HH:MM in Dublin time."),
   reviewOn: z.boolean().describe("Send one notification a week that opens the weekly review. Not sent once that week's review is saved."),
   reviewDay: z.number().int().min(0).max(6).describe("The day the weekly review's notification is sent: 0 Monday to 6 Sunday. From Friday on in the week it looks back on that week, before that on the week before."),
   reviewTime: timeOfDay.describe("When it is sent, HH:MM in Dublin time."),

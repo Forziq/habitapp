@@ -137,7 +137,7 @@ test("a trade's comment becomes a lesson, and Claude drafts another", async ({ p
   await expect(page.getByRole("region", { name: "Lesson", exact: true })).toContainText("Added by Claude");
 });
 
-test("a captured note goes to the shelf that's picked, and a stuck task to a lesson", async ({ page }) => {
+test("a captured note goes to the shelf that's picked", async ({ page }) => {
   await button(page, "Capture").click();
   const capture = page.getByRole("dialog", { name: "Capture" });
   await capture.getByRole("textbox").fill("The heron at the canal");
@@ -150,19 +150,6 @@ test("a captured note goes to the shelf that's picked, and a stuck task to a les
   await page.goto("/brain/memories");
   await page.getByRole("link", { name: /The heron at the canal/ }).click();
   await expect(page.getByRole("region", { name: "Memory", exact: true })).toContainText("Captured");
-
-  await add(page, "ideas", "Sort the attic");
-  await button(page, "Make it a task").click();
-  await linked(page).getByRole("link", { name: /Sort the attic/ }).click();
-  await page.waitForURL(/\/tasks\//);
-  await button(page, "I’m stuck").first().click();
-  await page.getByRole("dialog", { name: "What’s in the way?" }).getByRole("button", { name: "Tired" }).click();
-  await button(page, "Make it a lesson").click();
-  const sheet = page.getByRole("dialog", { name: "Add a lesson" });
-  await expect(sheet).toContainText("Stuck on Sort the attic: tired");
-  await sheet.getByLabel("What did you learn?").fill("Attics are a morning job");
-  await sheet.getByRole("button", { name: "Keep it" }).click();
-  await expect(page.getByText("Lesson kept")).toBeVisible();
 });
 
 test("ideas are put in categories of his own, narrowed and sorted", async ({ page }) => {

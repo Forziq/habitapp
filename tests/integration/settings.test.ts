@@ -36,8 +36,6 @@ describe("settings through the API", () => {
       habitsInReminders: false,
       streakAlertOn: true,
       streakAlertTime: "22:30",
-      windDownOn: false,
-      windDownTime: "22:00",
       reviewOn: true,
       reviewDay: 6,
       reviewTime: "19:00",

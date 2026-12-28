@@ -1,6 +1,5 @@
 "use server";
 
-import * as old from "@/server/services/solana-import";
 import * as solana from "@/server/services/solana-sync";
 import { createExtensionToken } from "@/server/services/tokens";
 import { runService, runServiceFor, type ActionResult } from "./result";
@@ -22,14 +21,6 @@ export async function rebuildTrades(): Promise<ActionResult<{ positions: number 
 
 export async function restoreTrades(): Promise<ActionResult<{ restored: number }>> {
   return runServiceFor(() => ({ restored: solana.restoreRemoved() }));
-}
-
-export async function importOldJournal(file: string): Promise<ActionResult> {
-  return runService(() => old.importBackup(file));
-}
-
-export async function compareWithOldJournal(csv: string): Promise<ActionResult> {
-  return runService(() => old.saveOldFigures(csv));
 }
 
 /** Returns the Chrome extension's token, which can only be shown this once. */

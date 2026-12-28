@@ -74,8 +74,7 @@ describe("the AI queue", () => {
     const task = createTask({ title: "Write essay" });
     const first = enqueueJob("split_task", task.id);
     expect(enqueueJob("split_task", task.id).id).toBe(first.id);
-    enqueueJob("tag_energy", task.id);
-    expect(jobRows()).toHaveLength(2);
+    expect(jobRows()).toHaveLength(1);
     expect(listTasks()[0].splitQueued).toBe(true);
     // Once it's closed, it can be queued again.
     cancelJob("split_task", task.id);
@@ -93,12 +92,12 @@ describe("the AI queue", () => {
   });
 
   it("lists compact rows by type and claims a job when it's read", () => {
-    const task = createTask({ title: "Write essay", energy: "high" });
+    const task = createTask({ title: "Write essay" });
     enqueueJob("split_task", task.id);
     queueInboxSort([addCapture("buy stamps\nand envelopes").id]);
     const queue = listQueue();
     expect(queue.total).toBe(2);
-    expect(queue.counts).toEqual({ split_task: 1, tag_energy: 0, sort_inbox: 1, review_trade: 0, review_plan: 0, review_day: 0, read_money: 0, draft_lesson: 0, expand_idea: 0, find_connections: 0, describe_perfume: 0 });
+    expect(queue.counts).toEqual({ split_task: 1, sort_inbox: 1, review_trade: 0, review_plan: 0, review_day: 0, read_money: 0, draft_lesson: 0, expand_idea: 0, find_connections: 0, describe_perfume: 0 });
     expect(queue.groups.map((g) => [g.type, g.jobs.map((j) => j.summary)])).toEqual([
       ["split_task", ["Write essay"]],
       ["sort_inbox", ["buy stamps"]],
@@ -123,10 +122,8 @@ describe("the AI queue", () => {
   it("checks a result fits its job, writing nothing if not", () => {
     const task = createTask({ title: "Essay" });
     const job = enqueueJob("split_task", task.id);
-    expect(() => completeJob({ id: job.id, energy: "low" })).toThrow("needs subtasks");
+    expect(() => completeJob({ id: job.id, entries: [] })).toThrow("needs subtasks");
     expect(jobRows()[0].status).toBe("queued");
-    const tag = enqueueJob("tag_energy", task.id);
-    expect(completeJob({ id: tag.id, energy: "low" }).task?.energy).toBe("low");
   });
 
   it("sorts an inbox item from the queue", () => {
@@ -139,8 +136,8 @@ describe("the AI queue", () => {
   });
 
   it("closes jobs whose target goes away", () => {
-    const task = createTask({ title: "A", energy: "low" });
-    const other = createTask({ title: "B", energy: "low" });
+    const task = createTask({ title: "A" });
+    const other = createTask({ title: "B" });
     enqueueJob("split_task", task.id);
     enqueueJob("split_task", other.id);
     completeTask(task.id);
@@ -224,7 +221,7 @@ describe("through MCP", () => {
 
   it("answers REST too, with path ids", async () => {
     const token = newToken("write");
-    const task = createTask({ title: "Essay", energy: "okay" });
+    const task = createTask({ title: "Essay" });
     const job = enqueueJob("split_task", task.id);
     const { status, body } = await rest("POST", `/ai-queue/${job.id}/dismiss`, { token, body: { reason: "Too small" } });
     expect(status).toBe(200);

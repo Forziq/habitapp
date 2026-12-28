@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, healthDays, settings, topTasks, users } from "@/db/schema";
+import { healthDays, settings, topTasks, users } from "@/db/schema";
 import { getCockpit } from "@/server/services/cockpit";
 import { healthOn, syncHealth } from "@/server/services/health";
-import { finishWindDown, journalOn, listJournal, saveJournal } from "@/server/services/journal";
 import { setClaudeAccess, settingsFor } from "@/server/services/settings";
 import { completeTask, createTask, deleteTask } from "@/server/services/tasks";
 import { setTopThree, topCandidates, topThree } from "@/server/services/top-tasks";
@@ -26,7 +25,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const text = (result: unknown) => (result as { content: { text: string }[] }).content[0].text;
-const add = (title: string, dueDate: string | null = null) => createTask({ title, energy: "okay", dueDate }).id;
+const add = (title: string, dueDate: string | null = null) => createTask({ title, dueDate }).id;
 const titles = (date?: string) => topThree(date).tasks.map((t) => t.title);
 
 describe("the Top 3", () => {
@@ -82,26 +81,6 @@ describe("the Top 3", () => {
   });
 });
 
-describe("the journal", () => {
-  it("keeps three lines a day, changes only those given and drops an empty day", () => {
-    saveJournal({ wentWell: " Finished the essay ", forTomorrow: "Gym first" });
-    saveJournal({ wentBadly: "Slept late" });
-    expect(journalOn(TODAY)).toEqual({ date: TODAY, wentWell: "Finished the essay", wentBadly: "Slept late", forTomorrow: "Gym first" });
-    saveJournal({ date: "2026-12-01", wentWell: "Old" });
-    expect(listJournal().map((entry) => entry.date)).toEqual([TODAY]);
-    expect(listJournal({ from: "2026-12-01" }).map((entry) => entry.date)).toEqual([TODAY, "2026-12-01"]);
-    saveJournal({ date: "2026-12-01", wentWell: "" });
-    expect(listJournal({ from: "2026-12-01" })).toHaveLength(1);
-    expect(() => saveJournal({ date: TOMORROW, wentWell: "x" })).toThrow("hasn't come yet");
-    expect(() => saveJournal({ wentWell: "x".repeat(281) })).toThrow("under 280");
-  });
-
-  it("remembers that today's wind-down is finished", () => {
-    finishWindDown();
-    expect(getDb().select().from(settings).get()?.windDownDoneOn).toBe(TODAY);
-  });
-});
-
 describe("New York's opening time", () => {
   const open = (date: string) => getCockpit(date, [], settingsFor(ownerId)).day.tradingOpen;
 
@@ -129,25 +108,21 @@ describe("Health figures", () => {
 });
 
 describe("the API", () => {
-  it("reads and sets the Top 3 and the journal over REST", async () => {
+  it("reads and sets the Top 3 over REST", async () => {
     const token = newToken("write");
     const task = add("Essay");
     const set = await rest("PUT", "/top3", { token, body: { date: TOMORROW, taskIds: [task] } });
     expect(set.body).toMatchObject({ date: TOMORROW, chosen: true, tasks: [{ id: task, doneAt: null }] });
     expect((await rest("GET", `/top3?date=${TOMORROW}`, { token })).body.tasks).toHaveLength(1);
-    await rest("POST", "/journal", { token, body: { wentWell: "A quiet private line" } });
-    expect((await rest("GET", "/journal", { token })).body.entries).toEqual([{ date: TODAY, wentWell: "A quiet private line", wentBadly: "", forTomorrow: "" }]);
-    // The journal's words never reach the activity log.
-    expect(JSON.stringify(getDb().select().from(activityLog).all())).not.toContain("quiet private");
   });
 
-  it("refuses Claude the journal when its switch is off", async () => {
+  it("refuses Claude the Top 3 when the switch for tasks is off", async () => {
     const client = await mcpClient(newToken("write"));
-    const save = () => client.callTool({ name: "add_journal_entry", arguments: { wentWell: "Walked" } });
+    const save = () => client.callTool({ name: "set_top3", arguments: { taskIds: [] } });
     expect((await save()).isError).toBeFalsy();
-    setClaudeAccess(ownerId, "journal", false);
+    setClaudeAccess(ownerId, "tasks", false);
     const refused = await save();
     expect(refused.isError).toBe(true);
-    expect(text(refused)).toContain("Journal is switched off");
+    expect(text(refused)).toContain("Tasks is switched off");
   });
 });

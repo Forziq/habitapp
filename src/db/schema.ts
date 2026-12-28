@@ -12,7 +12,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { COUNTDOWN_FORMATS, DEFAULT_NEAR } from "@/lib/countdowns";
-import { AI_USES } from "@/lib/ai";
 import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { INBOX_DESTINATIONS } from "@/lib/capture";
 import { BRAIN_KINDS, IDEA_SORTS, BRAIN_SOURCES, RECORD_TYPES, type Expansion } from "@/lib/brain";
@@ -20,8 +19,6 @@ import type { Candle } from "@/lib/candles";
 import type { Drawing } from "@/lib/drawing";
 import type { AccentSlot } from "@/lib/accent";
 import type { ClaudeModule } from "@/lib/claude-access";
-import { ENERGY_LEVELS } from "@/lib/energy";
-import { STUCK_REASONS } from "@/lib/stuck";
 import type { CsvMapping, Preset } from "@/lib/trade-csv";
 import type { FieldMarks } from "@/lib/field-marks";
 import type { GoalSource } from "@/lib/goals";
@@ -45,8 +42,6 @@ import {
 import { CORRECTION_TYPES, LINK_ROLES, POSITION_OUTCOMES, POSITION_STATUSES } from "@/lib/positions/types";
 import { EVENT_KINDS, VENUES } from "@/lib/solana/parser/types";
 import type { TrimmedTx } from "@/lib/solana/types";
-import type { Backup } from "@/lib/solana/backup";
-import type { OldTrade } from "@/lib/solana/parity";
 import type { Capture, Pass } from "@/lib/extension/captures";
 import type { StoredConfig } from "@/lib/extension/config";
 import { DEFAULT_NEWS_FILTER, type HeldNews, NewsEvent, type NewsFilter } from "@/lib/news";
@@ -110,9 +105,6 @@ export const settings = sqliteTable("settings", {
   dayEndHour: integer("day_end_hour").notNull().default(4),
   morningTime: text("morning_time").notNull().default("08:00"),
   morningOn: integer("morning_on", { mode: "boolean" }).notNull().default(true),
-  // Unused: the evening summary is gone.
-  eveningTime: text("evening_time").notNull().default("21:00"),
-  eveningOn: integer("evening_on", { mode: "boolean" }).notNull().default(true),
   /** New rows are given DEFAULT_ACCENT: SQLite can only change the column's own default by rebuilding the table. */
   accent: text("accent").notNull().default("#08716b"),
   /** Egor's own accents, four at most. */
@@ -132,8 +124,6 @@ export const settings = sqliteTable("settings", {
   calendarCountdowns: integer("calendar_countdowns", { mode: "boolean" }).notNull().default(true),
   /** Shows today's check habits as a list in Apple Reminders. */
   habitsInReminders: integer("habits_in_reminders", { mode: "boolean" }).notNull().default(false),
-  /** Retired in phase 16: Today no longer asks for a mood. Kept so older backups still restore. */
-  moodOn: integer("mood_on", { mode: "boolean" }).notNull().default(false),
   /** One push late in the day when a habit with a streak is still open. */
   streakAlertOn: integer("streak_alert_on", { mode: "boolean" }).notNull().default(true),
   streakAlertTime: text("streak_alert_time").notNull().default("22:30"),
@@ -145,11 +135,6 @@ export const settings = sqliteTable("settings", {
   sleepAllowanceMin: integer("sleep_allowance_min").notNull().default(10),
   /** Monday of the last week whose wake-up prompt was answered or put off on Today. */
   sleepWeekAsked: text("sleep_week_asked"),
-  /** One push at a time Egor picks, to start the wind-down. */
-  windDownOn: integer("wind_down_on", { mode: "boolean" }).notNull().default(false),
-  windDownTime: text("wind_down_time").notNull().default("22:00"),
-  /** The last app day whose wind-down was finished. */
-  windDownDoneOn: text("wind_down_done_on"),
   /** One push a week that opens the weekly review. */
   reviewOn: integer("review_on", { mode: "boolean" }).notNull().default(true),
   /** 0 = Monday … 6 = Sunday. */
@@ -180,13 +165,6 @@ export const settings = sqliteTable("settings", {
   tradingPlannedLoss: integer("trading_planned_loss", { mode: "boolean" }).notNull().default(true),
   tradingHideUntilWrap: integer("trading_hide_until_wrap", { mode: "boolean" }).notNull().default(true),
   tradingCompareLast: integer("trading_compare_last").$type<CalmSettings["tradingCompareLast"]>().notNull().default(20),
-  /** Not used any more: the task on the Now card the app had until December 2026. */
-  nowTaskId: integer("now_task_id"),
-  nowTaskDate: text("now_task_date"),
-  /** The OpenRouter buttons. Off until Egor switches them on, which needs a key on the server. */
-  aiOn: integer("ai_on", { mode: "boolean" }).notNull().default(false),
-  /** The most OpenRouter may cost in a calendar month, in US cents. */
-  aiCapCents: integer("ai_cap_cents").notNull().default(500),
   /** A push when a parcel is out for delivery or needs him. */
   parcelsOn: integer("parcels_on", { mode: "boolean" }).notNull().default(true),
   /** How many more parcels 17TRACK will follow. null: it hasn't been asked yet. */
@@ -444,12 +422,6 @@ export const habitSlips = sqliteTable(
   (t) => [index("habit_slips_habit").on(t.habitId, t.date)],
 );
 
-/** How the day felt, 1 (low) to 5 (great). No longer asked daily (phase 16); kept as history. */
-export const moods = sqliteTable("moods", {
-  date: text("date").primaryKey(),
-  value: integer("value").notNull(),
-});
-
 export const lists = sqliteTable("lists", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -498,7 +470,6 @@ export const tasks = sqliteTable(
     // Tasks made in the app have neither and go by their id.
     davName: text("dav_name"),
     davUid: text("dav_uid"),
-    energy: text("energy", { enum: ENERGY_LEVELS }),
     isAssignment: integer("is_assignment", { mode: "boolean" }).notNull().default(false),
     /** The class module an assignment is for: its code, or its title when it has none. */
     classModule: text("class_module"),
@@ -880,62 +851,6 @@ export const aiJobs = sqliteTable(
       .where(sql`${t.status} in ('queued', 'claimed')`),
     index("ai_jobs_target_idx").on(t.targetTable, t.targetId),
   ],
-);
-
-/** What each OpenRouter call cost, for the monthly cap. Never what was asked or answered. */
-export const aiUsage = sqliteTable(
-  "ai_usage",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    at: integer("at", { mode: "timestamp_ms" }).notNull(),
-    kind: text("kind", { enum: AI_USES }).notNull(),
-    model: text("model").notNull(),
-    /** Millionths of a US dollar. */
-    costMicros: integer("cost_micros").notNull(),
-  },
-  (t) => [index("ai_usage_at_idx").on(t.at)],
-);
-
-/** Every change of the energy selector on Today, recorded silently for the reviews. */
-export const energyLog = sqliteTable(
-  "energy_log",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    at: integer("at", { mode: "timestamp_ms" }).notNull(),
-    level: text("level", { enum: ENERGY_LEVELS }).notNull(),
-  },
-  (t) => [index("energy_log_at_idx").on(t.at)],
-);
-
-/** Sessions of the focus timer the app had until December 2026. Nothing writes them any more; they're kept as history. */
-export const focusSessions = sqliteTable(
-  "focus_sessions",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    taskId: integer("task_id").references(() => tasks.id),
-    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
-    preset: integer("preset").notNull(),
-    minutes: integer("minutes"),
-    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
-    /** Set while it's paused. */
-    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
-    /** Milliseconds of the pauses that are over. */
-    pausedMs: integer("paused_ms").notNull().default(0),
-  },
-  (t) => [index("focus_sessions_started_idx").on(t.startedAt)],
-);
-
-/** "I'm stuck" on a task, with the reason picked. */
-export const stuckLogs = sqliteTable(
-  "stuck_logs",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    /** Kept, emptied, when the task is purged: the reviews still count it. */
-    taskId: integer("task_id").references(() => tasks.id),
-    reason: text("reason", { enum: STUCK_REASONS }).notNull(),
-    at: integer("at", { mode: "timestamp_ms" }).notNull(),
-  },
-  (t) => [index("stuck_logs_task_idx").on(t.taskId)],
 );
 
 /** A wake-up time set for one morning. Mornings without one use the default in settings. */
@@ -1674,22 +1589,6 @@ export const solanaAllocations = sqliteTable(
   (t) => [index("solana_allocations_event_idx").on(t.eventId), index("solana_allocations_position_idx").on(t.positionKey)],
 );
 
-/** A backup of the old Solana journal. Its rows wait here until the sync has built the trades they belong to. */
-export const solanaImports = sqliteTable("solana_imports", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  backup: text("backup", { mode: "json" }).$type<Backup>().notNull(),
-  /** Its setups, tags, emotions and rules: their ids there, and here. */
-  lists: text("lists", { mode: "json" }).$type<Record<string, number>>().notNull(),
-  /** What has found its place: position keys whose notes are on their trade, and ids of corrections and claims. */
-  done: text("done", { mode: "json" }).$type<string[]>().notNull().default([]),
-  /** The screenshots whose image is here, by their id there, with the checksum of the file that came. */
-  shots: text("shots", { mode: "json" }).$type<Record<string, string>>().notNull().default({}),
-  /** The old journal's list of trades, to compare with. */
-  figures: text("figures", { mode: "json" }).$type<OldTrade[]>(),
-  figuresAt: moment("figures_at"),
-  createdAt: createdAt(),
-});
-
 /** What the Chrome extension saw when Egor pressed buy. Matched to a position again on every rebuild. */
 export const solanaCaptures = sqliteTable(
   "solana_captures",
@@ -1741,7 +1640,7 @@ export const extensionSettings = sqliteTable("extension_settings", {
   updatedAt: moment("updated_at").notNull(),
 });
 
-/** The Top 3 of a day, in order. Chosen in the wind-down the evening before, or on the cockpit. */
+/** The Top 3 of a day, in order. Chosen on the cockpit, or by Claude when he asks. */
 export const topTasks = sqliteTable(
   "top_tasks",
   {
@@ -1753,16 +1652,6 @@ export const topTasks = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.date, t.taskId] })],
 );
-
-/** The wind-down's three short lines, one row a day. */
-export const journalEntries = sqliteTable("journal_entries", {
-  date: text("date").primaryKey(),
-  wentWell: text("went_well").notNull().default(""),
-  wentBadly: text("went_badly").notNull().default(""),
-  forTomorrow: text("for_tomorrow").notNull().default(""),
-  createdAt: createdAt(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-});
 
 /** Egor's own lists of money (Personal, Trading, a side project). Every entry is in one. */
 export const moneyLists = sqliteTable("money_lists", {
@@ -1839,8 +1728,6 @@ export const moneyShots = sqliteTable("money_shots", {
   createdAt: createdAt(),
   /** Read, or deleted by Egor: the image goes. */
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
-  /** The OpenRouter model that read it. null: Claude did. */
-  model: text("model"),
 });
 
 export const moneyEntries = sqliteTable(
@@ -2016,7 +1903,7 @@ export const brainItems = sqliteTable(
     note: text("note").notNull().default(""),
     /** Suggested, and not Egor's until he keeps it. It isn't listed, searched or shown on Today. */
     draft: integer("draft", { mode: "boolean" }).notNull().default(false),
-    /** null: Egor. Otherwise "claude" or the OpenRouter model, until he rewrites it. */
+    /** null: Egor. Otherwise "claude" or the model that did, until he rewrites it. */
     writtenBy: text("written_by"),
     /** Where it came from. The record may be gone later. */
     sourceType: text("source_type", { enum: BRAIN_SOURCES }),
@@ -2182,7 +2069,6 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type Activity = typeof activityLog.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type AiJob = typeof aiJobs.$inferSelect;
-export type JournalEntry = typeof journalEntries.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
 export type IdeaCategory = typeof ideaCategories.$inferSelect;
 export type Countdown = typeof countdowns.$inferSelect;
@@ -2192,11 +2078,9 @@ export type MoneyList = typeof moneyLists.$inferSelect;
 export type MoneyShot = typeof moneyShots.$inferSelect;
 export type MoneyEntry = typeof moneyEntries.$inferSelect;
 export type Subscription = typeof subscriptions.$inferSelect;
-export type FocusSession = typeof focusSessions.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type SolanaWallet = typeof solanaWallets.$inferSelect;
 export type SolanaEvent = typeof solanaEvents.$inferSelect;
-export type SolanaImport = typeof solanaImports.$inferSelect;
 export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;

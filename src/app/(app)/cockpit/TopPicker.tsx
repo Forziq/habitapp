@@ -4,7 +4,6 @@ import { Check } from "lucide-react";
 import { ListGroup } from "@/components/ListGroup";
 import { useToast } from "@/components/Toast";
 import { relativeDay } from "@/lib/dates";
-import { ENERGY_LABELS } from "@/lib/energy";
 import { TOP_MAX } from "@/lib/top-three";
 import type { TaskItem } from "@/server/services/tasks";
 
@@ -33,7 +32,7 @@ export function TopPicker({ tasks, today, value, onChange }: Props) {
       {tasks.map((task) => {
         const place = value.indexOf(task.id);
         const picked = place !== -1;
-        const detail = [task.completed ? "Done" : task.dueDate && (task.dueDate < today ? "Overdue" : relativeDay(task.dueDate, today)), task.energy && `${ENERGY_LABELS[task.energy]} energy`, task.listName].filter(Boolean).join(" · ");
+        const detail = [task.completed ? "Done" : task.dueDate && (task.dueDate < today ? "Overdue" : relativeDay(task.dueDate, today)), task.listName].filter(Boolean).join(" · ");
         return (
           <li key={task.id} className="border-t border-line first:border-t-0">
             <button

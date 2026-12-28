@@ -40,7 +40,7 @@ async function main() {
   // Imported after DATABASE_PATH is set; the client reads it when first used.
   const { fakeFx } = await import("../tests/fake-fx");
   const { getDb } = await import("../src/db/client");
-  const { activityLog, aiJobs, aiUsage, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, fxRates, alarmLogs, habitLogs, healthDays, journalEntries, topTasks, habitPauses, habitSlips, habits, inboxItems, moods, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
+  const { activityLog, aiJobs, apiTokens, classExceptions, classLinks, classSeries, externalCalendars, externalEvents, fxRates, alarmLogs, habitLogs, healthDays, topTasks, habitPauses, habitSlips, habits, inboxItems, linkClasses, lists, oauthClients, oauthTokens, passkeys, pushSubscriptions, sessions, settings, subtasks, taskSeries, tasks, templates, users, wakeTimes } =
     await import("../src/db/schema");
   // Only the demo's own made-up links are sealed with this, so any value will do.
   process.env.SESSION_SECRET ??= "demo-only-secret-demo-only-secret-demo";
@@ -61,10 +61,8 @@ async function main() {
     .returning()
     .get();
   db.insert(settings)
-    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), moodOn: true, aiOn: true, tradingMode: "live", /* The demo and its pictures are there to show results. */ tradingHideUntilWrap: false, positionSizing: { ...DEFAULT_POSITION_SIZING, balance: "10000" } })
+    .values({ userId: user.id, accent: DEFAULT_ACCENT, calendarToken: randomBytes(32).toString("base64url"), tradingMode: "live", /* The demo and its pictures are there to show results. */ tradingHideUntilWrap: false, positionSizing: { ...DEFAULT_POSITION_SIZING, balance: "10000" } })
     .run();
-  // The buttons only show where the server has a key, which the screenshots' server has (a made-up one).
-  db.insert(aiUsage).values([1_200_000, 635_000, 5_000].map((costMicros) => ({ at: new Date(), kind: "review_trade" as const, model: "fake/vision-1", costMicros }))).run();
 
   const token = process.env.DEMO_SESSION_TOKEN;
   if (token) {
@@ -121,7 +119,6 @@ async function main() {
   for (const [daysAgo, note] of [[4, "Late night messages"], [19, ""], [26, "Couldn't sleep"], [41, ""]] as const) {
     db.insert(habitSlips).values({ habitId: phone.id, at: new Date(Date.now() - daysAgo * 86_400_000), date: ago(daysAgo), note }).run();
   }
-  for (let d = 1; d < 21; d++) db.insert(moods).values({ date: ago(d), value: 2 + ((d * 3) % 4) }).run();
 
   const inbox = db.select().from(lists).where(eq(lists.isInbox, true)).get()!;
   const [work, home] = ["Work", "Home", "Someday"].map((name, i) =>
@@ -131,15 +128,15 @@ async function main() {
   const completedAt = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000);
   const taskRows: (Partial<typeof tasks.$inferInsert> & { title: string; listId: number })[] = [
     // Overdue
-    { title: "Send invoice to the accountant", listId: work.id, dueDate: ago(5), priority: 3, energy: "high" },
+    { title: "Send invoice to the accountant", listId: work.id, dueDate: ago(5), priority: 3 },
     { title: "Book dentist", listId: inbox.id, dueDate: ago(2), priority: 1 },
     { title: "Return parcel", listId: home.id, dueDate: ago(1), notes: "Label is in the hall drawer. Drop-off closes at 6pm." },
     // Due today
-    { title: "Team stand-up", listId: work.id, dueDate: today, dueTime: "14:30", reminderOffsetMin: 15, priority: 2, energy: "okay" },
-    { title: "Water the plants", listId: home.id, dueDate: today, energy: "low" },
-    { title: "Reply to Sam", listId: inbox.id, dueDate: today, priority: 1, energy: "okay" },
+    { title: "Team stand-up", listId: work.id, dueDate: today, dueTime: "14:30", reminderOffsetMin: 15, priority: 2 },
+    { title: "Water the plants", listId: home.id, dueDate: today },
+    { title: "Reply to Sam", listId: inbox.id, dueDate: today, priority: 1 },
     // An assignment: on Today with a countdown.
-    { title: "Databases report", listId: inbox.id, dueDate: ahead(4), energy: "high", isAssignment: true, classModule: "COMP2007" },
+    { title: "Databases report", listId: inbox.id, dueDate: ahead(4), isAssignment: true, classModule: "COMP2007" },
     // Upcoming
     { title: "Plan the quarterly review", listId: work.id, dueDate: ahead(1), priority: 2, notes: "Pull last quarter's numbers first." },
     { title: "Pick up prescription", listId: inbox.id, dueDate: ahead(2) },
@@ -193,7 +190,6 @@ async function main() {
     if (daysAgo === 5) continue;
     db.insert(healthDays).values({ date: ago(daysAgo), steps: 4200 + ((daysAgo * 2777) % 9000), sleepMinutes: 350 + ((daysAgo * 53) % 160), workouts: daysAgo % 3 === 1 ? 1 : 0, updatedAt: new Date() }).run();
   }
-  db.insert(journalEntries).values({ date: ago(1), wentWell: "Finished the lab early", wentBadly: "Phone in bed again", forTomorrow: "Gym before college", updatedAt: new Date() }).run();
 
   // Captured notes: three to sort (one queued for Claude), one kept as a trade note. A split waits for Claude.
   const captured = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
@@ -211,7 +207,6 @@ async function main() {
     .values([
       { type: "sort_inbox", targetTable: "inbox_items", targetId: notes[2].id },
       { type: "split_task", targetTable: "tasks", targetId: taskIds.get("Update the CV")! },
-      { type: "tag_energy", targetTable: "tasks", targetId: taskIds.get("Book dentist")! },
     ])
     .run();
   // Wake-up times for this week and last (weekdays earlier), and last night's alarm. The Monday prompt is answered.
@@ -464,35 +459,35 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
 
 /**
  * The made-up wallet of the tests, as if it had traded yesterday afternoon: a trade that closed, one still open and a failed attempt.
- * It came from the old journal, whose list has a trade that isn't here, and the Chrome extension has a token.
+ * The closed one has notes, some of them from the old journal, and the Chrome extension has a token.
  */
 async function seedSolana(ago: (days: number) => string) {
   const { FakeProvider, fakeDeps, fixtureTxs } = await import("../tests/fake-solana");
-  const { CLOSED, fakeBackup, fakeList, OPEN } = await import("../tests/fake-journal");
-  const { startSync } = await import("../src/server/services/solana-sync");
-  const { importBackup, saveOldFigures } = await import("../src/server/services/solana-import");
+  const { CLOSED, keyIn, OPEN } = await import("../tests/fixtures/solana/positions");
+  const { WALLET } = await import("../tests/fixtures/solana/wallet");
+  const { activeWallet, saveWallet, startSync } = await import("../src/server/services/solana-sync");
   const { createExtensionToken } = await import("../src/server/services/tokens");
   const txs = fixtureTxs();
   const shift = Math.floor(dublinInstant(ago(1), "14:00").getTime() / 1000) - txs[0].blockTime!;
-  const backup = fakeBackup();
-  backup.tables.wallets[0].historyStart = dublinInstant(ago(30), "00:00").toISOString();
-  importBackup(JSON.stringify(backup));
+  saveWallet({ address: WALLET, from: ago(30) });
   await startSync(fakeDeps(new FakeProvider(txs.map((tx) => ({ ...tx, blockTime: tx.blockTime! + shift })), 100, "GIGACAT"), undefined, new Date()));
-  const opened = (time: string) => `${ago(1)} ${time}:00`;
-  saveOldFigures(
-    fakeList([
-      [opened("14:40"), "GIGACAT", CLOSED.mint, "closed", "win", "0.007907502", "1.19", "0.003342498", CLOSED.buy],
-      [opened("14:10"), "GIGACAT", OPEN.mint, "open", "", "", "", "0.001", OPEN.buy],
-      [opened("09:05"), "MOONDOG", OPEN.mint, "closed", "loss", "-0.0214", "-3.21", "0.002", CLOSED.sell],
-    ]),
-  );
   createExtensionToken();
 
-  const { addListItem, startSession } = await import("../src/server/services/trading");
+  const { addListItem, startSession, updateTrade } = await import("../src/server/services/trading");
   const { saveTradingDay } = await import("../src/server/services/trading-days");
   addListItem({ kind: "tag", name: "Rugged", polarity: "mistake", side: "solana" });
   addListItem({ kind: "tag", name: "Good research", polarity: "positive", side: "solana" });
   addListItem({ kind: "rule", name: "Sell half at double", side: "solana" });
+  const { getDb } = await import("../src/db/client");
+  const { solanaReflections, trades } = await import("../src/db/schema");
+  const keyOf = (position: typeof OPEN) => keyIn(activeWallet()!.id, position);
+  const idOf = (position: typeof OPEN) => getDb().select({ id: trades.id }).from(trades).where(eq(trades.positionKey, keyOf(position))).get()!.id;
+  updateTrade({ id: idOf(CLOSED), setup: "Narrative", lesson: "Let it run", tags: ["Good research"], comment: "Sold too early." });
+  updateTrade({ id: idOf(OPEN), comment: "Holding a tenth." });
+  getDb()
+    .insert(solanaReflections)
+    .values({ positionKey: keyOf(CLOSED), grade: "B", confidence: 4, terminal: "padre", planned: true, entryReason: "Volume before the crowd", plannedTargetPct: "100", takeAgain: false, outcomeDriver: "good_execution", updatedAt: new Date() })
+    .run();
   startSession({ side: "solana", plan: "Two tokens at most, small size.", maxTrades: 2 });
   await seedChain(ago);
   saveTradingDay({ date: ago(1), side: "solana", comment: "Sold too early, but the size was right." });
@@ -584,7 +579,7 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
 async function seedReviews(putOff: number) {
   const { saveReview, reviewsDue } = await import("../src/server/services/reviews");
   const { getDb } = await import("../src/db/client");
-  const { energyLog, reviews, stuckLogs, taskMoves, tasks } = await import("../src/db/schema");
+  const { reviews, taskMoves } = await import("../src/db/schema");
   const db = getDb();
   const due = reviewsDue();
   for (let back = 1; back <= 4; back++) saveReview({ week: addDays(due.week.from, -7 * back) });
@@ -594,14 +589,6 @@ async function seedReviews(putOff: number) {
   // The latest month is there to go through again; the one before keeps its place in the list.
   db.update(reviews).set({ plan: [{ taskId: putOff, date: addDays(due.week.from, 1) }] }).where(eq(reviews.period, addDays(due.week.from, -7))).run();
   for (const daysAgo of [18, 12, 5]) db.insert(taskMoves).values({ taskId: putOff, fromDate: ago(daysAgo), toDate: ago(daysAgo - 4), at: dublinInstant(ago(daysAgo), "18:00") }).run();
-  const open = db.select({ id: tasks.id }).from(tasks).limit(6).all();
-  const reasons = ["unclear", "unclear", "overwhelmed", "unclear", "tired", "bored"] as const;
-  const levels = [["09:10", "high"], ["14:20", "okay"], ["20:40", "low"], ["10:05", "okay"], ["15:30", "okay"], ["22:00", "low"]] as const;
-  for (let daysAgo = 1; daysAgo <= 66; daysAgo += 3) {
-    const [time, level] = levels[daysAgo % levels.length];
-    db.insert(energyLog).values({ at: dublinInstant(ago(daysAgo), time), level }).run();
-    if (daysAgo % 2 === 0) db.insert(stuckLogs).values({ taskId: open[daysAgo % open.length].id, reason: reasons[daysAgo % reasons.length], at: dublinInstant(ago(daysAgo), "16:00") }).run();
-  }
 }
 
 /** One of each kind: soon and live, months away, every year, and one that is over. */

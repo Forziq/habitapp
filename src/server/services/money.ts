@@ -35,7 +35,7 @@ export type EntryItem = {
   /** Who said so for this entry. null: it goes by its list. */
   profitBy: ProfitBy | null;
   /** Who read it off a screenshot. null: it wasn't. */
-  readBy: "Claude" | "OpenRouter" | null;
+  readBy: "Claude" | null;
 };
 export type Sum = { currency: string; expense: number; income: number };
 
@@ -179,7 +179,7 @@ const entryColumns = {
   profit: sql<boolean>`coalesce(${moneyEntries.profit}, ${moneyLists.countsAsProfit})`.mapWith(Boolean),
   profitBy: moneyEntries.profitBy,
   fromSubscription: sql<boolean>`${moneyEntries.subscriptionId} is not null`.mapWith(Boolean),
-  readBy: sql<EntryItem["readBy"]>`case when ${moneyShots.id} is null then null when ${moneyShots.model} is null then 'Claude' else 'OpenRouter' end`,
+  readBy: sql<EntryItem["readBy"]>`case when ${moneyShots.id} is null then null else 'Claude' end`,
 };
 
 type EntryFilter = { from: string; to: string; listId?: number; kind?: MoneyKind; note?: string; /** A key. none: expenses without one. */ category?: string; limit?: number };

@@ -61,7 +61,7 @@ export const SETTINGS_PLACES: { href: string; label: string; Icon: LucideIcon }[
 export const growPlace = (pathname: string): string => GROW_PLACES.findLast(({ href }) => pathname.startsWith(href))?.href ?? "/grow";
 
 /** Every place from the top of the sidebar to its foot, which on the phone is from the left tab to the right one. */
-const ORDER = ["/", "/wind-down", "/track", ...TRACK_PLACES.map(({ root }) => root), "/brain", ...BRAIN_PLACES.flatMap(({ roots }) => roots), ...GROW_PLACES.map(({ href }) => href), "/settings"];
+const ORDER = ["/", "/track", ...TRACK_PLACES.map(({ root }) => root), "/brain", ...BRAIN_PLACES.flatMap(({ roots }) => roots), ...GROW_PLACES.map(({ href }) => href), "/settings"];
 
 /** Where a page is in that order, by the longest address it starts with. */
 export function placeOrder(pathname: string): number {
@@ -77,7 +77,7 @@ export const isAlone = (pathname: string): boolean => pathname.startsWith("/grow
 
 /** Pages with the whole screen to themselves: their own buttons stand where the tabs would. */
 export function isFullScreen(pathname: string): boolean {
-  return isAlone(pathname) || pathname === "/wind-down" || /^\/grow\/reviews\/.+\/go$/.test(pathname);
+  return isAlone(pathname) || /^\/grow\/reviews\/.+\/go$/.test(pathname);
 }
 
 /** Where a place opens. Trading has two pages, and opens on the one that was open last. */
@@ -89,5 +89,5 @@ export function placeHref({ name, href }: { name: string; href: string }, tradin
 export function spaceOf(pathname: string): "today" | "track" | "brain" | "grow" {
   if (pathname.startsWith("/brain")) return "brain";
   if (pathname.startsWith("/grow")) return "grow";
-  return pathname === "/" || pathname.startsWith("/wind-down") ? "today" : "track";
+  return pathname === "/" ? "today" : "track";
 }

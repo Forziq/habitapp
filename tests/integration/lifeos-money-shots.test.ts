@@ -2,29 +2,20 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as uploadMedia } from "@/app/api/media/upload/route";
 import { getDb } from "@/db/client";
 import { activityLog, aiJobs, moneyShots, settings, users } from "@/db/schema";
 import { uploadUrl } from "@/server/media-links";
 import { completeJob, dismissJob, enqueueJob, getJob, listQueue, type CompleteInput } from "@/server/services/ai-queue";
-import { runJob } from "@/server/services/ai-run";
-import { setAiSettings } from "@/server/services/ai-spend";
 import * as money from "@/server/services/money";
 import { deleteMoneyShot, removeClosedShots, waitingShots } from "@/server/services/money-shots";
 import { setClaudeAccess } from "@/server/services/settings";
-import { ANSWERS, startFakeOpenRouter, VISION_MODEL } from "../fake-openrouter";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 const TODAY = "2026-12-21";
-let fake: Awaited<ReturnType<typeof startFakeOpenRouter>>;
 let mediaDir: string;
 let ownerId: number;
-
-beforeAll(async () => {
-  fake = await startFakeOpenRouter();
-});
-afterAll(() => fake.stop());
 
 beforeEach(() => {
   mediaDir = mkdtempSync(path.join(tmpdir(), "habit-media-"));
@@ -32,12 +23,8 @@ beforeEach(() => {
   vi.stubEnv("MEDIA_ACCOUNT", "");
   vi.stubEnv("BACKUP_ACCOUNT", "");
   vi.stubEnv("SESSION_SECRET", "test-secret-test-secret-test-secret-1234");
-  vi.stubEnv("OPENROUTER_URL", fake.url);
-  vi.stubEnv("OPENROUTER_API_KEY", "fake-key");
-  vi.stubEnv("OPENROUTER_MODEL", VISION_MODEL);
   vi.spyOn(console, "error").mockImplementation(() => {});
   freshDb();
-  fake.asked.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-21T16:05:00Z"));
   ownerId = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get().id;
@@ -185,30 +172,5 @@ describe("over MCP and REST", () => {
     const token = newToken("write");
     expect((await rest("GET", `/ai-queue/${id}`, { token })).body.shot).toMatchObject({ addedOn: TODAY, usualList: "Personal" });
     expect((await rest("POST", `/ai-queue/${id}/complete`, { token, body: { entries: [lunch] } })).status).toBe(200);
-  });
-});
-
-describe("with OpenRouter", () => {
-  beforeEach(() => void setAiSettings(ownerId, { on: true }));
-
-  it("reads the image, never sends its key, and says who did it", async () => {
-    const id = await upload();
-    const key = shot(id).photoKey!;
-    await expect(runJob({ type: "read_money", targetId: id })).resolves.toMatchObject({ kind: "done", message: "Added 1 entry" });
-    expect(entries()).toMatchObject([{ amountMinor: 380, note: "Coffee", readBy: "OpenRouter" }]);
-    const [asked] = fake.asked;
-    expect(asked.messages[1].content.filter((part) => part.type === "image_url")).toHaveLength(1);
-    expect(JSON.stringify(asked.messages)).not.toContain(key);
-  });
-
-  it("leaves the job queued when it can't read it", async () => {
-    const id = await upload();
-    fake.reply({ json: { ...ANSWERS.entries, readable: false } });
-    await expect(runJob({ type: "read_money", targetId: id })).rejects.toThrow("couldn’t read");
-    vi.stubEnv("OPENROUTER_MODEL", "fake/text-1");
-    await expect(runJob({ type: "read_money", targetId: id })).rejects.toThrow("couldn’t be sent");
-    expect(waitingShots()).toMatchObject([{ id, queued: true }]);
-    expect(jobs()).toMatchObject([{ status: "queued" }]);
-    expect(entries()).toEqual([]);
   });
 });

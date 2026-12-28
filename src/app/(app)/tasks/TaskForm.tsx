@@ -14,7 +14,6 @@ import { createTask, updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, Subtask, TaskItem, TaskPatch } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
-import { StuckButton } from "./StuckButton";
 import { PickedShots } from "../track/trading/NewShots";
 import { sendTaskImages, TaskImages } from "./TaskImages";
 import { TaskFields, draftChanges, draftInput, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
@@ -189,15 +188,12 @@ function EditTaskForm({ task, lists, today, onDone, onDelete, onSnooze, modules 
         book={task.book}
         modules={modules}
       />
-      <div className="flex gap-3">
-        <StuckButton task={task} className="flex-1 px-3!" />
-        {onSnooze && (
-          <Button variant="quiet" aria-label="Move to tomorrow" onClick={onSnooze} className="flex-1 px-3!">
-            <CalendarArrowDown aria-hidden strokeWidth={1.8} className="size-4.5" />
-            Tomorrow
-          </Button>
-        )}
-      </div>
+      {onSnooze && (
+        <Button variant="quiet" onClick={onSnooze}>
+          <CalendarArrowDown aria-hidden strokeWidth={1.8} className="size-4.5" />
+          Move to tomorrow
+        </Button>
+      )}
       <Button variant="ghost" onClick={onDelete} className="self-center text-danger!">Delete task</Button>
       <ConfirmSheet
         open={asking !== null}

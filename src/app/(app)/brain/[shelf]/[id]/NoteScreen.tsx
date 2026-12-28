@@ -67,7 +67,7 @@ export function NoteScreen({ today, item, categories }: { today: string; item: B
 
   const when = date.slice(0, 4) === today.slice(0, 4) ? dayMonth(date) : fullDate(date);
   // What has a page of its own is among the links.
-  const from = source?.type === "capture" ? "Captured" : source?.type === "stall" && source.title ? source.title : null;
+  const from = source?.type === "capture" ? "Captured" : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -120,8 +120,8 @@ export function NoteScreen({ today, item, categories }: { today: string; item: B
           <div className="flex min-w-0 flex-col gap-6">
             <LinkedPanel of={{ type: "brain", id }} links={links} add />
             <Section label="Ask Claude">
-              {kind === "idea" && <AskClaude label={expansion ? "Expand it again" : "Expand this idea"} queued={expanding.queued} closed={reasonOf(expanding)} job={{ type: "expand_idea", targetId: id }} onAsk={() => askAbout(id, "expand_idea")} onCancel={() => cancelAsk(id, "expand_idea")} />}
-              <AskClaude label="Find connections" queued={connecting.queued} closed={reasonOf(connecting)} job={{ type: "find_connections", targetId: id }} onAsk={() => askAbout(id, "find_connections")} onCancel={() => cancelAsk(id, "find_connections")} />
+              {kind === "idea" && <AskClaude label={expansion ? "Expand it again" : "Expand this idea"} queued={expanding.queued} closed={reasonOf(expanding)} onAsk={() => askAbout(id, "expand_idea")} onCancel={() => cancelAsk(id, "expand_idea")} />}
+              <AskClaude label="Find connections" queued={connecting.queued} closed={reasonOf(connecting)} onAsk={() => askAbout(id, "find_connections")} onCancel={() => cancelAsk(id, "find_connections")} />
             </Section>
           </div>
         )}

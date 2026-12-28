@@ -5,5 +5,5 @@ import type { TaskItem } from "@/server/services/tasks";
 /** Queues the task for Claude to break into steps; Claude does it when asked to do the AI tasks. */
 export function AskClaudeSplit({ task }: { task: TaskItem }) {
   if (task.completed) return null;
-  return <AskClaude label="Ask Claude to split" queued={task.splitQueued} job={{ type: "split_task", targetId: task.id }} onAsk={() => queueSplit(task.id)} onCancel={() => cancelSplit(task.id)} />;
+  return <AskClaude label="Ask Claude to split" queued={task.splitQueued} onAsk={() => queueSplit(task.id)} onCancel={() => cancelSplit(task.id)} />;
 }

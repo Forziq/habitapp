@@ -1,6 +1,6 @@
 "use server";
 
-import type { JobRef } from "@/lib/ai";
+import type { JobRef } from "@/lib/ai-queue";
 import type { Drawing } from "@/lib/drawing";
 import { practiceRules, type PracticeRules } from "@/lib/practice-rules";
 import type { TradingSide } from "@/lib/trading";

@@ -1,14 +1,13 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { focusSessions, inboxItems, lists, stuckLogs, subtasks, taskImages, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
+import { inboxItems, lists, subtasks, taskImages, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
 import { addDays, daysBetween } from "@/lib/day";
-import { ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
 import type { BookRef } from "@/lib/media";
 import { bookRefs, requireLinkable } from "./books";
-import { dismissOpenJobs, queueJobRow, targetsWithOpenJob } from "./ai-queue-rows";
+import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
@@ -43,8 +42,6 @@ export type TaskItem = {
   /** How it repeats, or null. */
   recurrence: Recurrence | null;
   subtasks: Subtask[];
-  /** Set on the form or by Claude (tag_energy), or null. */
-  energy: Energy | null;
   isAssignment: boolean;
   /** For an assignment: the class module's code, or its title when it has none. */
   classModule: string | null;
@@ -122,10 +119,6 @@ export const taskFields = z.object({
     .array(subtaskInput)
     .max(MAX_SUBTASKS, `Use at most ${MAX_SUBTASKS} steps.`)
     .describe("The task's checklist, in order. This replaces the whole list: steps that are left out are removed."),
-  energy: z
-    .enum(ENERGY_LEVELS)
-    .nullable()
-    .describe("How much energy it takes: low, okay or high. A task saved without one is queued for Claude to tag (tag_energy)."),
   isAssignment: z.boolean().describe(`A college assignment: shown on Today with a countdown from ${ASSIGNMENT_DAYS} days before it's due.`),
   classModule: z
     .string()
@@ -142,20 +135,15 @@ export const quickAddText = z.string().trim().min(1, "Give the task a title.").m
 
 export type TaskInput = z.input<typeof taskCreateInput>;
 export type TaskPatch = z.input<typeof taskUpdateInput>;
-/** What a task shares with its series. Energy, the assignment fields and the book are the task's own. */
-type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks" | "energy" | "isAssignment" | "classModule" | "bookId">;
-type TaskOwn = { energy: Energy | null; isAssignment: boolean; classModule: string | null; mediaId: number | null };
+/** What a task shares with its series. The assignment fields and the book are the task's own. */
+type TaskValues = Omit<z.output<typeof taskFields>, "recurrence" | "subtasks" | "isAssignment" | "classModule" | "bookId">;
+type TaskOwn = { isAssignment: boolean; classModule: string | null; mediaId: number | null };
 
 /** An assignment's module only means something while it's an assignment. */
-function ownValues({ energy, isAssignment, classModule, mediaId }: TaskOwn): TaskOwn {
-  return { energy, isAssignment, classModule: isAssignment ? classModule || null : null, mediaId };
+function ownValues({ isAssignment, classModule, mediaId }: TaskOwn): TaskOwn {
+  return { isAssignment, classModule: isAssignment ? classModule || null : null, mediaId };
 }
 
-/** A task without energy waits for Claude to tag it. */
-function queueEnergyTag(taskId: number, energy: Energy | null): void {
-  if (energy === null) queueJobRow("tag_energy", "tasks", taskId);
-  else dismissOpenJobs("tasks", taskId, "Energy was set in the app.", "tag_energy");
-}
 type SubtaskInput = z.output<typeof subtaskInput>;
 
 export type TaskFilter = {
@@ -191,7 +179,6 @@ const taskColumns = {
   reminderOffsetMin: tasks.reminderOffsetMin,
   completedAt: tasks.completedAt,
   recurrence: taskSeries.rule,
-  energy: tasks.energy,
   isAssignment: tasks.isAssignment,
   classModule: tasks.classModule,
   mediaId: tasks.mediaId,
@@ -298,7 +285,6 @@ function addNextInSeries(task: Task): TaskItem | null {
     .get();
   saveSubtasks(next.id, getTask(task.id).subtasks.map((step) => ({ title: step.title })));
   copyTaskImages(task.id, next.id);
-  if (own.energy === null) queueEnergyTag(next.id, null);
   return getTask(next.id);
 }
 
@@ -320,8 +306,6 @@ function purgeDeletedTasks(): void {
   // What points at a purged task stays, without the link.
   const purged = db.select({ id: tasks.id }).from(tasks).where(lt(tasks.deletedAt, before));
   db.update(inboxItems).set({ taskId: null }).where(inArray(inboxItems.taskId, purged)).run();
-  db.update(focusSessions).set({ taskId: null }).where(inArray(focusSessions.taskId, purged)).run();
-  db.update(stuckLogs).set({ taskId: null }).where(inArray(stuckLogs.taskId, purged)).run();
   const keys = db.select({ key: taskImages.key }).from(taskImages).where(inArray(taskImages.taskId, purged)).all().map((row) => row.key);
   db.delete(tasks).where(lt(tasks.deletedAt, before)).run();
   void forgetFiles(keys);
@@ -409,9 +393,9 @@ export function taskView(view: TaskView, today: string): { title: string; tasks:
 }
 
 export function createTask(input: TaskInput): TaskItem {
-  const { recurrence = null, subtasks: steps = [], energy = null, isAssignment = false, classModule = null, bookId = null, ...given } = defined(parseInput(taskCreateInput, input));
+  const { recurrence = null, subtasks: steps = [], isAssignment = false, classModule = null, bookId = null, ...given } = defined(parseInput(taskCreateInput, input));
   if (bookId !== null) requireLinkable(bookId);
-  const own = ownValues({ energy, isAssignment, classModule, mediaId: bookId });
+  const own = ownValues({ isAssignment, classModule, mediaId: bookId });
   if (recurrence) given.dueDate ??= firstOccurrence(recurrence, currentDay());
   const values = checkDue(
     {
@@ -437,7 +421,6 @@ export function createTask(input: TaskInput): TaskItem {
       .get();
     saveSubtasks(row.id, steps);
     if (recurrence) startSeries(row.id, recurrence, values);
-    if (own.energy === null) queueEnergyTag(row.id, null);
     return getTask(row.id);
   });
 }
@@ -475,8 +458,8 @@ export function createTasks(inputs: TaskInput[]): TaskItem[] {
  * always this task's own, and the next one starts from it.
  */
 export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope): TaskItem {
-  const { recurrence, subtasks: steps, energy, isAssignment, classModule, bookId, ...changes } = defined(parseInput(taskUpdateInput, patch));
-  const ownGiven = energy !== undefined || isAssignment !== undefined || classModule !== undefined || bookId !== undefined;
+  const { recurrence, subtasks: steps, isAssignment, classModule, bookId, ...changes } = defined(parseInput(taskUpdateInput, patch));
+  const ownGiven = isAssignment !== undefined || classModule !== undefined || bookId !== undefined;
   if (Object.keys(changes).length === 0 && recurrence === undefined && steps === undefined && !ownGiven) throw invalid("Nothing to change.");
 
   const task = requireTask(taskId);
@@ -495,7 +478,6 @@ export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope):
   requireList(values.listId);
 
   const own = ownValues({
-    energy: energy === undefined ? task.energy : energy,
     isAssignment: isAssignment ?? task.isAssignment,
     classModule: classModule === undefined ? task.classModule : classModule,
     mediaId: bookId === undefined ? task.mediaId : bookId,
@@ -508,8 +490,6 @@ export function updateTask(taskId: number, patch: TaskPatch, scope?: EditScope):
       .run();
     if (!task.completedAt) noteMove(taskId, task.dueDate, values.dueDate, currentDay());
     if (steps) saveSubtasks(taskId, steps);
-    // Cleared by hand: Claude may tag it again. Set by hand: Claude needn't.
-    if (energy !== undefined && energy !== task.energy && !task.completedAt) queueEnergyTag(taskId, energy);
 
     if (newRule && !series) startSeries(taskId, newRule, values);
     else if (series && forward) {
@@ -618,12 +598,6 @@ export function upcomingAssignments(today: string): AssignmentItem[] {
     .orderBy(...byDue)
     .all();
   return toItems(rows).map((task) => ({ task, daysLeft: daysBetween(today, task.dueDate!) }));
-}
-
-export function setEnergy(taskId: number, energy: Energy): TaskItem {
-  requireTask(taskId);
-  getDb().update(tasks).set({ energy, updatedAt: new Date() }).where(eq(tasks.id, taskId)).run();
-  return getTask(taskId);
 }
 
 /** The task as the API shows it, or an error if it's gone. */

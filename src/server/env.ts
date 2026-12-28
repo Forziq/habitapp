@@ -27,17 +27,6 @@ export const env = {
   get oauthRedirectHosts(): string[] {
     return (process.env.OAUTH_REDIRECT_HOSTS || "claude.ai,claude.com").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
   },
-  /** Null without a key: everything about OpenRouter is then hidden. */
-  get openRouterKey(): string | null {
-    return process.env.OPENROUTER_API_KEY?.trim() || null;
-  },
-  get openRouterModel(): string | null {
-    return process.env.OPENROUTER_MODEL?.trim() || null;
-  },
-  /** Only the tests point this somewhere else. */
-  get openRouterUrl(): string {
-    return process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1";
-  },
   /** Null without a key: the Solana wallet can't be synced then. */
   get heliusKey(): string | null {
     return process.env.HELIUS_API_KEY?.trim() || null;

@@ -59,7 +59,6 @@ import {
   type TradeKind,
   type TradeSource,
   type TradingSide,
-  type ReviewOrigin,
   type TradingStats,
   tradeName,
   type TradingMode,
@@ -976,9 +975,9 @@ export function fillTrade(tradeId: number, given: z.output<typeof tradeFacts>): 
 }
 
 /** Claude's review, stored apart from Egor's text. */
-export function setCoach(tradeId: number, review: CoachInput, origin?: ReviewOrigin): TradeView {
+export function setCoach(tradeId: number, review: CoachInput): TradeView {
   requireTradeRow(tradeId);
-  getDb().update(trades).set({ coach: coachReview(review, origin) }).where(eq(trades.id, tradeId)).run();
+  getDb().update(trades).set({ coach: coachReview(review) }).where(eq(trades.id, tradeId)).run();
   return getTrade(tradeId);
 }
 

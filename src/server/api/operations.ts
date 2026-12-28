@@ -9,26 +9,20 @@ import { AI_JOB_STATUSES, AI_JOB_TARGETS, AI_JOB_TYPES } from "@/lib/ai-queue";
 import { BRAIN_KINDS, BRAIN_SOURCES, BRAIN_WORDS, CLAUDE, RECORD_TYPES, type RecordType } from "@/lib/brain";
 import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
-import { ENERGY_LABELS, ENERGY_LEVELS } from "@/lib/energy";
-import { STUCK_LABELS, STUCK_REASONS } from "@/lib/stuck";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
 import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, SOL_CURRENCY, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine, TRADING_SIDES } from "@/lib/trading";
 import { netWithoutBest, winRange, type FormSpan } from "@/lib/trading-calm";
 import { POSITION_STATUSES } from "@/lib/positions/types";
 import { VENUES } from "@/lib/solana/parser/types";
-import { currentEnergy, setEnergyLevel } from "@/server/services/energy";
-import * as journal from "@/server/services/journal";
 import * as learning from "@/server/services/learning";
 import * as top from "@/server/services/top-tasks";
 import * as sleep from "@/server/services/sleep";
-import { logStuck, stuckInput } from "@/server/services/stuck";
 import { recordActivity } from "@/server/services/activity";
 import * as aiQueue from "@/server/services/ai-queue";
 import * as brain from "@/server/services/brain";
 import { linkRecords, type LinkView } from "@/server/services/links";
 import { RECORD_MODULES } from "@/server/services/records";
 import type { StoppedReview } from "@/server/services/ai-queue-rows";
-import { aiStatus } from "@/server/services/ai-spend";
 import * as inbox from "@/server/services/inbox";
 import * as calendars from "@/server/services/calendars";
 import { answerClassChanges, classAnswers, listClassChanges, type ClassChange } from "@/server/services/class-changes";
@@ -62,7 +56,6 @@ import { addCategories, categoryPatch, newCategories, updateCategory } from "@/s
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
 import { listSubscriptions } from "@/server/services/subscriptions";
-import { moodValue, setMood } from "@/server/services/mood";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent } from "@/lib/grades";
@@ -71,7 +64,7 @@ import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, statusWords } from "@/
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKind, periodRange, type GoalSourceType } from "@/lib/goals";
 import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
-import { DAY_PARTS, PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
+import { PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
 import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import * as lists from "@/server/services/lists";
@@ -88,7 +81,6 @@ import type { TaskRef } from "@/server/services/task-moves";
 import { search } from "@/server/services/search";
 import { changeOwnerSettings, claudeModulesOff, currentDay, currentWeekStart, requireClaudeAccess, settingsFields, settingsInput } from "@/server/services/settings";
 import type { SolanaDetail } from "@/server/services/solana-positions";
-import { importStatus, shotLinks, shotLinksInput, type ImportStatus } from "@/server/services/solana-import";
 import { rebuildAll, solanaStatus, startSync, type SolanaStatus } from "@/server/services/solana-sync";
 import * as tasks from "@/server/services/tasks";
 import { applyTemplate, blueprint, listTemplates, type TemplateItem } from "@/server/services/templates";
@@ -255,7 +247,6 @@ const taskOutput = z.object({
   completed: z.boolean(),
   recurrence: tasks.recurrenceRule.nullable(),
   subtasks: z.array(z.object({ id, title: z.string(), done: z.boolean() })),
-  energy: z.enum(ENERGY_LEVELS).nullable().describe("How much energy it takes, or null."),
   isAssignment: z.boolean(),
   classModule: z.string().nullable().describe("For an assignment: the class module's code, or its title."),
   splitQueued: z.boolean().describe("Egor asked Claude to split it: see list_ai_queue."),
@@ -419,11 +410,6 @@ const manyTasks = z.object({ tasks: z.array(taskOutput) });
 const oneSettings = z.object({ settings: settingsFields });
 const byId = z.strictObject({ id });
 
-const energyOutput = z.object({
-  level: z.enum(ENERGY_LEVELS).nullable().describe("Today's energy, or null if it hasn't been set today."),
-  at: z.string().nullable().describe("When it was set (ISO 8601)."),
-});
-
 const wakeDayOutput = z.object({
   date: calendarDate,
   time: z.string().nullable().describe("This morning's own time, or null when none is set."),
@@ -452,12 +438,7 @@ const topThreeOutput = z.object({
   chosen: z.boolean().describe("false: nothing was chosen, so these are the first three due today."),
 }) satisfies z.ZodType<top.TopThree>;
 
-const journalOutput = z.object({
-  date: calendarDate,
-  wentWell: z.string(),
-  wentBadly: z.string(),
-  forTomorrow: z.string(),
-}) satisfies z.ZodType<journal.JournalItem>;
+
 
 const inboxItemOutput = z.object({
   id,
@@ -497,8 +478,7 @@ const coachOutput = z
     headline: z.string().optional().describe("The review in one line. Older ones have none."),
     couldntRead: z.string().nullable(),
     reviewedAt: z.string(),
-    model: z.string().optional().describe("The OpenRouter model that wrote it. Left out when Claude did."),
-    textOnly: z.boolean().optional().describe("That model couldn't see the screenshots."),
+    model: z.string().optional().describe("The model that wrote it, for older reviews. Left out when Claude did."),
   })
   .nullable()
   .describe("The review, kept apart from Egor's words. By Claude, unless model says otherwise.") satisfies z.ZodType<CoachReview | null>;
@@ -798,32 +778,6 @@ const solanaStatusOutput = z.object({
   }),
 }) satisfies z.ZodType<SolanaStatus>;
 
-const movedOutput = z.object({ old: z.number().int(), here: z.number().int() });
-const totalsOutput = z.object({
-  trades: z.number().int(),
-  open: z.number().int().describe("Without a result: open, or sent away."),
-  wins: z.number().int(),
-  losses: z.number().int(),
-  net: solText,
-  eur: z.string().describe("In euro, over the trades whose price is known."),
-  winRate: z.string().nullable().describe("Percent."),
-});
-const importOutput = z.object({
-  importedAt: z.string(),
-  backupAt: z.string().describe("When the backup was made."),
-  moved: z.object({ reflections: movedOutput, tags: movedOutput, ruleResults: movedOutput, corrections: movedOutput, screenshots: movedOutput }).describe("For the wallet that is shown now: how many the old journal had, and how many are on their trade here."),
-  otherWallets: z.array(z.string()).describe("Other wallets of the backup whose trades aren't in yet, by short address. One comes in when Egor changes to it in Settings and syncs."),
-  comparison: z
-    .object({
-      listAddedAt: z.string(),
-      old: totalsOutput,
-      here: totalsOutput,
-      differences: z.array(z.object({ token: z.string(), openedAt: z.string(), ref: z.string().describe("The token's address and the signature of the first fill."), what: z.string() })),
-    })
-    .nullable()
-    .describe("Every trade of the old journal next to the one here. null: its list of trades isn't here yet."),
-}) satisfies z.ZodType<ImportStatus>;
-
 const statLine = z.object({
   trades: z.number().int(),
   wins: z.number().int(),
@@ -1027,7 +981,7 @@ const oneBrainItem = z.object({
     text: z.string(),
     note: z.string(),
     date: calendarDate.describe("The day it was added."),
-    writtenBy: z.string().nullable().describe("null: Egor. Otherwise claude or an OpenRouter model."),
+    writtenBy: z.string().nullable().describe("null: Egor. Otherwise claude, or the name of another model."),
     category: z.string().nullable().describe("Ideas only: one of his categories."),
     draft: z.boolean().describe("A suggested lesson he hasn't kept yet."),
     source: z.object({ type: z.enum(BRAIN_SOURCES), title: z.string() }).nullable(),
@@ -1499,12 +1453,10 @@ export const operations: Operation[] = [
     output: z.object({
       today: calendarDate,
       habits: z.array(habitOutput),
-      mood: z.number().int().nullable().describe("Today's mood, 1 to 5, if logged."),
       overdue: z.array(taskOutput),
       dueToday: z.array(taskOutput),
       classes: z.array(classOnDayOutput),
       events: z.array(eventOutput),
-      energy: energyOutput,
       assignments: z
         .array(z.object({ task: taskOutput, daysLeft: z.number().int() }))
         .describe("Open assignments due in the next 14 days, soonest first."),
@@ -1811,27 +1763,6 @@ export const operations: Operation[] = [
       entity: "habit",
       entityId: habit.id,
       summary: `Logged a slip of “${habit.name}” on ${onDay(slip.date)}`,
-    }),
-    module: "habits",
-  }),
-  operation({
-    name: "log_mood",
-    title: "Log mood",
-    description: "Set the day's mood from 1 (low) to 5 (great), or clear it with null.",
-    method: "PUT",
-    path: "/moods/{date}",
-    idempotent: true,
-    input: z.strictObject({
-      date: calendarDate.optional().describe("YYYY-MM-DD, today if left out. Future days are refused."),
-      value: moodValue.nullable(),
-    }),
-    output: z.object({ date: calendarDate, value: z.number().int().nullable() }),
-    run: ({ date = currentDay(), value }) => ({ date, value: setMood(date, value)?.value ?? null }),
-    log: ({ date, value }) => ({
-      action: "mood",
-      entity: "mood",
-      entityId: null,
-      summary: value === null ? `Cleared the mood for ${onDay(date)}` : `Set the mood for ${onDay(date)} to ${value}`,
     }),
     module: "habits",
   }),
@@ -2472,7 +2403,7 @@ export const operations: Operation[] = [
     name: "get_monthly_review",
     title: "Get a monthly review",
     description:
-      "One month: highlights, habits, money in and out by list, trading with the mood before a session against broken rules, goals, sleep, energy by time of day, why he got stuck by kind of task, what he finished and read, and patterns. A part is null when it's empty or switched off for Claude. Groups under 10 trades prove nothing: say so.",
+      "One month: highlights, habits, money in and out by list, trading with the mood before a session against broken rules, goals, sleep, what he finished and read, and patterns. A part is null when it's empty or switched off for Claude. Groups under 10 trades prove nothing: say so.",
     method: "GET",
     path: "/reviews/month",
     input: z.strictObject({ month: z.string().regex(/^2\d{3}-(0[1-9]|1[0-2])$/, "Use a month, like 2026-12.").optional().describe("Default: the latest one there is to review.") }),
@@ -2495,8 +2426,6 @@ export const operations: Operation[] = [
       trading: reviewTrading,
       goals: z.array(goalOutput),
       sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int().describe("Nights of at least goodNightMinutes."), goodNightMinutes: z.number().int() }).nullable(),
-      energy: z.array(z.object({ part: z.enum(DAY_PARTS.map(({ key }) => key)), level: z.number().nullable().describe("Average, 1 low to 3 high."), times: z.number().int() })).nullable(),
-      stuck: z.array(z.object({ tasks: z.string().describe("Assignments, or the list they're in."), bored: z.number().int(), overwhelmed: z.number().int(), unclear: z.number().int(), tired: z.number().int() })).nullable(),
       media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().nullable() })), daysRead: z.number().int() }).nullable(),
       patterns: reviewPatterns,
     }),
@@ -2504,7 +2433,7 @@ export const operations: Operation[] = [
       const review = reviews.monthReview(month);
       const off = claudeModulesOff();
       const on = <T>(module: ClaudeModule, value: T) => (off.includes(module) ? null : value);
-      const { highlights, money: spent, sleep: slept, stuck, energy } = review;
+      const { highlights, money: spent, sleep: slept } = review;
       const { streak, media: seen } = highlights;
       const inOut = ({ expense, income }: { expense: number; income: number }, currency: string) => ({ spent: minorToDecimal(expense, currency), cameIn: minorToDecimal(income, currency) });
       return {
@@ -2530,8 +2459,6 @@ export const operations: Operation[] = [
         ),
         goals: off.includes("goals") ? [] : review.goals.filter(mayShowGoal()).map(toGoal),
         sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, goodNights: slept.good, goodNightMinutes: slept.target }),
-        energy: on("tasks", energy),
-        stuck: on("tasks", stuck.length === 0 ? null : stuck.map(({ type, reasons }) => ({ tasks: type, ...reasons }))),
         media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
       };
     },
@@ -3175,7 +3102,7 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. tag_energy: energy. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
@@ -3201,54 +3128,9 @@ export const operations: Operation[] = [
     module: jobModule,
   }),
   operation({
-    name: "get_ai_status",
-    title: "Get the OpenRouter status",
-    description:
-      "Whether Egor's own OpenRouter buttons are on, the model, and what they have cost this calendar month against his cap. Read only: he runs them, switches them and sets the cap in the app.",
-    method: "GET",
-    path: "/ai-status",
-    input: z.strictObject({}),
-    output: z.object({
-      available: z.boolean().describe("The server has an OpenRouter key."),
-      on: z.boolean(),
-      ready: z.boolean().describe("On, with a model, and under this month's cap."),
-      model: z.string().nullable(),
-      spentUsd: z.number().describe("This calendar month, in US dollars."),
-      capUsd: z.number(),
-    }),
-    run: () => {
-      const { available, on, ready, model, spentMicros, capCents } = aiStatus();
-      return { available, on, ready, model, spentUsd: spentMicros / 1_000_000, capUsd: capCents / 100 };
-    },
-  }),
-  operation({
-    name: "get_energy",
-    title: "Get energy",
-    description: "Today's energy from the selector on Today: low, okay or high, or null if Egor hasn't set it today. Tasks that match it come first; untagged tasks count as okay.",
-    method: "GET",
-    path: "/energy",
-    input: z.strictObject({}),
-    output: energyOutput,
-    run: () => currentEnergy(),
-    module: "tasks",
-  }),
-  operation({
-    name: "set_energy",
-    title: "Set energy",
-    description: "Set today's energy, as the selector on Today does. Only when Egor says how he feels: never guess it.",
-    method: "PUT",
-    path: "/energy",
-    idempotent: true,
-    input: z.strictObject({ level: z.enum(ENERGY_LEVELS) }),
-    output: energyOutput,
-    run: ({ level }) => setEnergyLevel(level),
-    log: ({ level }) => ({ action: "set", entity: "energy", entityId: null, summary: `Set energy to ${ENERGY_LABELS[level!].toLowerCase()}` }),
-    module: "tasks",
-  }),
-  operation({
     name: "get_top3",
     title: "Get the Top 3",
-    description: "A day's Top 3 tasks (today unless date names another). Egor chooses them in the wind-down the evening before, or on Today.",
+    description: "A day's Top 3 tasks (today unless date names another). Egor chooses them on Today; until he does, they're the first three that are due.",
     method: "GET",
     path: "/top3",
     input: z.strictObject({ date: calendarDate.optional() }),
@@ -3267,47 +3149,6 @@ export const operations: Operation[] = [
     output: topThreeOutput,
     run: (input) => top.setTopThree(input),
     log: ({ date }, { taskIds }) => ({ action: "set", entity: "top3", entityId: null, summary: taskIds.length === 0 ? `Cleared the Top 3 for ${date}` : `Chose ${taskIds.length} for the Top 3 on ${date}` }),
-    module: "tasks",
-  }),
-  operation({
-    name: "get_journal",
-    title: "Get the journal",
-    description: "Egor's three-line journal from the wind-down, newest day first: what went well, what didn't, one thing for tomorrow. The last two weeks unless from and to say otherwise.",
-    method: "GET",
-    path: "/journal",
-    input: journal.journalRange,
-    output: z.object({ entries: z.array(journalOutput) }),
-    run: (range) => ({ entries: journal.listJournal(range) }),
-    module: "journal",
-  }),
-  operation({
-    name: "add_journal_entry",
-    title: "Add to the journal",
-    description: "Save a day's journal lines in Egor's own words, as he said them. Never write your own thoughts here. Lines left out stay as they are; an empty one is cleared.",
-    method: "POST",
-    path: "/journal",
-    idempotent: true,
-    input: journal.journalInput,
-    output: z.object({ entry: journalOutput }),
-    run: (input) => ({ entry: journal.saveJournal(input) }),
-    // The words stay out of the log: it's a private journal.
-    log: ({ entry }) => ({ action: "write", entity: "journal", entityId: null, summary: `Wrote in the journal for ${entry.date}` }),
-    module: "journal",
-  }),
-  operation({
-    name: "log_stuck",
-    title: "I'm stuck",
-    description:
-      "Record that Egor is stuck on a task, and why. offers says what helps: split (unclear or overwhelmed: queue a split_task, e.g. through the app's Ask Claude to split) and lowEnergy (tired: set_energy low).",
-    method: "POST",
-    path: "/tasks/{taskId}/stuck",
-    input: stuckInput,
-    output: z.object({ task: taskOutput, reason: z.enum(STUCK_REASONS), offers: z.object({ split: z.boolean(), lowEnergy: z.boolean() }) }),
-    run: (input) => {
-      const { task, reason, offers } = logStuck(input);
-      return { task, reason, offers };
-    },
-    log: ({ task, reason }) => ({ action: "stuck", entity: "task", entityId: task.id, summary: `Stuck on “${task.title}”: ${STUCK_LABELS[reason].toLowerCase()}` }),
     module: "tasks",
   }),
   operation({
@@ -3747,34 +3588,6 @@ export const operations: Operation[] = [
     output: z.object({ positions: z.number().int() }),
     run: () => ({ positions: rebuildAll() }),
     log: ({ positions }) => ({ action: "rebuild", entity: "solana", entityId: null, summary: `Rebuilt ${positions} Solana ${positions === 1 ? "trade" : "trades"}` }),
-    module: "trading",
-  }),
-  operation({
-    name: "get_solana_import",
-    title: "Compare with the old Solana journal",
-    description: "How far the move from Egor's old Solana journal is: his notes, tags, rules and screenshots that are here, and every trade that differs from the old journal's. null: its backup isn't in yet, which he adds in Settings → Solana wallet.",
-    method: "GET",
-    path: "/solana/import",
-    input: z.strictObject({}),
-    output: z.object({ import: importOutput.nullable() }),
-    run: () => ({ import: importStatus() }),
-    module: "trading",
-  }),
-  operation({
-    name: "get_old_screenshot_links",
-    title: "Where the old journal's screenshots go",
-    description: "For the script that copies the old Solana journal's screenshots: the next ones that aren't here, each with its path there and a signed link to PUT the file to, valid for 10 minutes.",
-    method: "POST",
-    path: "/solana/import/screenshots",
-    input: shotLinksInput,
-    output: z.object({
-      total: z.number().int(),
-      here: z.number().int(),
-      withoutTrade: z.number().int().describe("Their trade isn't in the journal, so there's nowhere to put them."),
-      next: z.array(z.object({ id: z.string(), path: z.string(), bytes: z.number().int(), url: z.string() })),
-    }),
-    run: (input) => shotLinks(input),
-    log: ({ next }) => ({ action: "import", entity: "solana", entityId: null, summary: `Asked where ${next.length} old ${next.length === 1 ? "screenshot goes" : "screenshots go"}` }),
     module: "trading",
   }),
   operation({
@@ -4267,7 +4080,7 @@ export const operations: Operation[] = [
   operation({
     name: "get_settings",
     title: "Get settings",
-    description: "The app's settings: day end, summaries, wind-down reminder, theme, accent, motion and first day of the week.",
+    description: "The app's settings: day end, summaries, theme, accent, motion and first day of the week.",
     method: "GET",
     path: "/settings",
     input: z.strictObject({}),

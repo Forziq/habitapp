@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { env } from "@/server/env";
 import { DEMO_TAKES_NO_IMAGES, MAX_UPLOAD_BYTES, MediaError, removeImage, storeImage } from "@/server/media";
 import { imageUrl, verifyUploadUrl } from "@/server/media-links";
@@ -6,7 +5,6 @@ import { reportError } from "@/server/report-error";
 import { ServiceError } from "@/server/services/errors";
 import { setCaptureShot } from "@/server/services/extension-captures";
 import { addMoneyShot } from "@/server/services/money-shots";
-import { addOldShot, oldShotTrade } from "@/server/services/solana-attach";
 import { addSetupExample, setupExists } from "@/server/services/setups";
 import { addTaskImage, taskExists } from "@/server/services/task-images";
 import { addPlanScreenshot, planExists } from "@/server/services/trade-plans";
@@ -14,8 +12,8 @@ import { addScreenshot, startSession, tradeExists } from "@/server/services/trad
 import { saveTradingDay } from "@/server/services/trading-days";
 
 /**
- * Takes one image through a signed upload link: from a server action, Claude's add_trading_screenshot, the Chrome
- * extension (which uses PUT) or the script that copies the old journal's screenshots, which checks the checksum.
+ * Takes one image through a signed upload link: from a server action, Claude's add_trading_screenshot or the
+ * Chrome extension (which uses PUT).
  */
 async function upload(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -30,9 +28,7 @@ async function upload(request: Request) {
   if (target.kind === "task" && !taskExists(target.taskId)) return Response.json({ error: "Unknown task." }, { status: 404 });
   if (target.kind === "setup" && !setupExists(target.setupId)) return Response.json({ error: "Unknown setup." }, { status: 404 });
   try {
-    if (target.kind === "old") oldShotTrade(target.shotId);
     const bytes = Buffer.from(await request.arrayBuffer());
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
     // Every journal image is stored under trade/, whatever it ends up on.
     const image = await storeImage(target.kind === "capture" || target.kind === "money" || target.kind === "task" ? target.kind : "trade", bytes);
     try {
@@ -43,7 +39,6 @@ async function upload(request: Request) {
       else if (target.kind === "task") addTaskImage(target.taskId, image);
       else if (target.kind === "setup") addSetupExample(target.setupId, image);
       else if (target.kind === "money") addMoneyShot(image.key);
-      else if (target.kind === "old") addOldShot(target.shotId, image, sha256);
       else if (target.kind === "shot") {
         const replaced = setCaptureShot(target.captureId, image);
         if (replaced) await removeImage(replaced);
@@ -52,7 +47,7 @@ async function upload(request: Request) {
       await removeImage(image.key);
       throw error;
     }
-    return Response.json({ ...image, sha256, thumb: imageUrl(image.key, "thumb") });
+    return Response.json({ ...image, thumb: imageUrl(image.key, "thumb") });
   } catch (error) {
     if (error instanceof MediaError) return Response.json({ error: error.message }, { status: 400 });
     if (error instanceof ServiceError) return Response.json({ error: error.message }, { status: error.code === "conflict" ? 409 : 404 });

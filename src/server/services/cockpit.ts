@@ -6,7 +6,6 @@ import { classesBetween, nextClass, type ClassOnDay } from "./classes";
 import type { HabitCard } from "./habit-stats";
 import { goalOfTheMonth } from "./goals";
 import { healthOn } from "./health";
-import { currentEnergy } from "./energy";
 import { inboxCount } from "./inbox";
 import { lessonOfTheDay } from "./brain";
 import { comingBirthdays } from "./people";
@@ -67,7 +66,6 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     candidates: topCandidates(),
     /** Open tasks due by today that aren't in the Top 3. */
     moreDue: tasksDueBy(today).filter((task) => !inTop.has(task.id)).length,
-    energy: currentEnergy().level,
     assignments: upcomingAssignments(today),
     classes: classes.filter((one) => one.status !== "cancelled"),
     nextClass: nextClass(today),
@@ -90,7 +88,6 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     money: spentToday(today),
     /** The current month's goal. */
     goal: goalOfTheMonth(today),
-    windDown: { done: settings.windDownDoneOn === today, time: settings.windDownTime },
   };
 }
 

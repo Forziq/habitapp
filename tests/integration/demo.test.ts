@@ -59,7 +59,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("the demo's data", () => {
   it("has something in every module", () => {
     const db = new Database(fileOf("now"), { readonly: true });
-    const tables = ["habits", "habit_logs", "tasks", "templates", "class_series", "assessments", "external_events", "wake_times", "alarm_logs", "health_days", "inbox_items", "ai_jobs", "energy_log", "stuck_logs", "journal_entries", "trades", "trade_plans", "trading_days", "prop_accounts", "practice_attempts", "solana_positions", "news_feed", "fx_rates", "money_entries", "subscriptions", "goals", "reviews", "people", "media_items", "reading_logs", "perfumes", "perfume_notes", "perfume_changes", "brain_items", "record_links", "learn_videos"];
+    const tables = ["habits", "habit_logs", "tasks", "templates", "class_series", "assessments", "external_events", "wake_times", "alarm_logs", "health_days", "inbox_items", "ai_jobs", "trades", "trade_plans", "trading_days", "prop_accounts", "practice_attempts", "solana_positions", "news_feed", "fx_rates", "money_entries", "subscriptions", "goals", "reviews", "people", "media_items", "reading_logs", "perfumes", "perfume_notes", "perfume_changes", "brain_items", "record_links", "learn_videos"];
     expect(tables.filter((table) => db.prepare(`SELECT count(*) FROM "${table}"`).pluck().get() === 0)).toEqual([]);
     db.close();
   });
@@ -89,7 +89,7 @@ describe("the demo's data", () => {
 });
 
 describe("demo mode", () => {
-  const real = { DATABASE_PATH: "/data/demo.db", VAPID_PRIVATE_KEY: "", OPENROUTER_API_KEY: "", HELIUS_API_KEY: "", MEDIA_ACCOUNT: "", BACKUP_ACCOUNT: "" };
+  const real = { DATABASE_PATH: "/data/demo.db", VAPID_PRIVATE_KEY: "", HELIUS_API_KEY: "", MEDIA_ACCOUNT: "", BACKUP_ACCOUNT: "" };
   const given = (values: Partial<typeof real>) => Object.entries({ ...real, ...values }).forEach(([name, value]) => vi.stubEnv(name, value));
 
   it("doesn't start on another database or with a real key", () => {

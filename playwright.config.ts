@@ -14,10 +14,6 @@ export default defineConfig({
     url: "http://localhost:3103",
     reuseExistingServer: false,
   }, {
-    command: "npx tsx tests/fake-openrouter.ts 3101",
-    url: "http://localhost:3101",
-    reuseExistingServer: false,
-  }, {
     // Reset and seed the database, then run a production build. A production
     // server doesn't take the dev-server lock, so it works while `npm run dev` runs.
     command: `npx tsx tests/e2e/prepare-db.ts && ${build}npx next start --port 3100`,
@@ -31,9 +27,6 @@ export default defineConfig({
       RP_ID: "localhost",
       TZ: "Europe/Dublin",
       TRADES_EVERY_DAY: "1",
-      OPENROUTER_URL: "http://localhost:3101",
-      OPENROUTER_API_KEY: "fake-key",
-      OPENROUTER_MODEL: "fake/vision-1",
       HELIUS_URL: "http://localhost:3103",
       SOL_RATES_URL: "http://localhost:3103",
       HELIUS_API_KEY: "fake-key",

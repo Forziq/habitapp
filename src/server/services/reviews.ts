@@ -1,14 +1,13 @@
 // The weekly and monthly reviews (§11): everything other parts of the app logged, over one week or month, and what
 // Egor saved with it. Figures are worked out each time; only the plan and the one thing to change are kept.
-import { and, asc, between, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, between, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { energyLog, healthDays, lists, reviews, stuckLogs, tasks, type Review } from "@/db/schema";
-import { addDays, appDayRange, dayFor, dublinParts, startOfWeek, type WeekStart } from "@/lib/day";
+import { healthDays, reviews, type Review } from "@/db/schema";
+import { addDays, appDayRange, dayFor, startOfWeek, type WeekStart } from "@/lib/day";
 import { addMonths, formatMoney, isMonth, monthRange } from "@/lib/money";
 import {
   CHANGE_MAX,
-  energyByPart,
   habitPatterns,
   moneyWeeks,
   monthToReview,
@@ -17,14 +16,10 @@ import {
   sleepPattern,
   spendingPattern,
   standouts,
-  stuckByType,
-  stuckPattern,
   weekToReview,
-  type EnergyPart,
   type Pattern,
   type PlannedTask,
   type ReviewKind,
-  type StuckRow,
 } from "@/lib/reviews";
 import { CYCLE_MINUTES, GOOD_NIGHT_CYCLES } from "@/lib/sleep";
 import { SIDE_LABELS, TRADING_SIDES, type TradeKind, type TradingSide, type TradingStats } from "@/lib/trading";
@@ -227,9 +222,6 @@ export type MonthReview = Range & {
   trading: TradingPart[];
   goals: GoalView[];
   sleep: { average: number; /** Minutes of a good night. */ target: number; good: number; nights: { date: string; minutes: number }[] } | null;
-  /** null: the level was never set. */
-  energy: EnergyPart[] | null;
-  stuck: StuckRow[];
   patterns: Pattern[];
 };
 
@@ -251,23 +243,7 @@ export function sleepPart({ from, to }: Range): MonthReview["sleep"] {
   return { average: Math.round(nights.reduce((sum, { minutes }) => sum + minutes, 0) / nights.length), target, good: nights.filter(({ minutes }) => minutes >= target).length, nights };
 }
 
-function energyPart(start: Date, end: Date, dayEndHour: number): EnergyPart[] | null {
-  const rows = getDb().select().from(energyLog).where(and(gte(energyLog.at, start), lt(energyLog.at, end))).all();
-  return rows.length === 0 ? null : energyByPart(rows.map(({ at, level }) => ({ hour: dublinParts(at).hour, level })), dayEndHour);
-}
-
-function stuckPart(start: Date, end: Date): StuckRow[] {
-  const rows = getDb()
-    .select({ reason: stuckLogs.reason, taskId: tasks.id, isAssignment: tasks.isAssignment, listName: lists.name })
-    .from(stuckLogs)
-    .leftJoin(tasks, eq(tasks.id, stuckLogs.taskId))
-    .leftJoin(lists, eq(lists.id, tasks.listId))
-    .where(and(gte(stuckLogs.at, start), lt(stuckLogs.at, end)))
-    .all();
-  return stuckByType(rows.map(({ reason, taskId, isAssignment, listName }) => ({ reason, type: taskId === null ? "Deleted tasks" : isAssignment ? "Assignments" : listName! })));
-}
-
-function monthPatterns({ month, from, to, habits, sleep, trading, money, stuck }: Omit<MonthReview, "patterns">, entries: HabitData[], start: Date, end: Date, now: Now): Pattern[] {
+function monthPatterns({ month, from, to, habits, sleep, trading, money }: Omit<MonthReview, "patterns">, entries: HabitData[], start: Date, end: Date, now: Now): Pattern[] {
   const slept = new Map(sleep?.nights.map(({ date, minutes }) => [date, minutes]));
   const money_ = money && spendingPattern(money.categories.flatMap(({ category, minor, before }) => (category ? [{ name: category.name, minor, before }] : [])), (minor) => formatMoney(minor, money.currency), month);
   return [
@@ -275,7 +251,6 @@ function monthPatterns({ month, from, to, habits, sleep, trading, money, stuck }
     sleepPattern((habits?.days ?? []).map((day) => ({ ...day, sleepMinutes: slept.get(day.date) ?? null }))),
     moodPattern(trading.flatMap(({ stats }) => stats.moodRules)),
     money_,
-    stuckPattern(stuck),
     ...pushedPatterns(timesPutOff(start, end)),
   ].filter((pattern) => pattern !== null);
 }
@@ -317,8 +292,6 @@ export function monthReview(asked?: string): MonthReview {
     trading: tradingParts(range),
     goals,
     sleep: sleepPart(range),
-    energy: energyPart(start, end, dayEndHour),
-    stuck: stuckPart(start, end),
   };
   return { ...review, patterns: monthPatterns(review, entries, start, end, now) };
 }

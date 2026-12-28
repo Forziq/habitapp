@@ -10,7 +10,6 @@ import { updateTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { EditScope, TaskItem } from "@/server/services/tasks";
 import { AskClaudeSplit } from "./AskClaudeSplit";
-import { StuckButton } from "./StuckButton";
 import { TaskImages } from "./TaskImages";
 import { TaskFields, draftChanges, taskDraft, type ModuleOption, type TaskDraft } from "./TaskFields";
 
@@ -109,7 +108,6 @@ export function TaskPanel({ task, lists, today, onClose, onDelete, onSnooze, onT
             </>
           )}
         </p>
-        <StuckButton task={task} size="small" />
         <IconButton label="Close" onClick={onClose} icon={<X aria-hidden strokeWidth={1.8} className="size-4.5" />} />
       </div>
       {asking && (

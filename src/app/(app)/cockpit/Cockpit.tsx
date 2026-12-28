@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Inbox, Moon, Plus } from "lucide-react";
+import { Inbox, Plus } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { useCapture } from "@/components/Capture";
@@ -13,13 +13,11 @@ import { useClock, useNow } from "@/components/useClock";
 import { useHabitActions } from "@/components/useHabitActions";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { longDate, shortDate, weekdayName } from "@/lib/dates";
-import type { Energy } from "@/lib/energy";
 import { todayCount } from "@/lib/habits";
 import { streaksAtRisk } from "@/lib/notifications";
 import { TOP_MAX, orderTop } from "@/lib/top-three";
 import { axisMinutes, yourDay } from "@/lib/your-day";
 import { setTopThree } from "@/server/actions/cockpit";
-import { setEnergy } from "@/server/actions/energy";
 import { completeTask, deleteTask, reopenTask, restoreTask, snoozeTask } from "@/server/actions/tasks";
 import type { TodayViewData } from "@/server/queries";
 import type { TaskItem } from "@/server/services/tasks";
@@ -27,7 +25,6 @@ import type { TopTask } from "@/server/services/top-tasks";
 import { EditTaskSheet } from "../tasks/TaskForm";
 import { Countdowns } from "./Countdowns";
 import { DayStrip } from "./DayStrip";
-import { EnergyPicker } from "./EnergyPicker";
 import { GoalLine } from "./GoalLine";
 import { Habits } from "./Habits";
 import { Morning } from "./Morning";
@@ -40,15 +37,13 @@ import { TopThree } from "./TopThree";
 import { TradingStrip, useTradingSheets } from "./Trading";
 import { WakeCard, WeekPromptCard } from "./Wake";
 
-/** From then on the cockpit offers the wind-down, or earlier if its reminder is. */
-const EVENING = "19:00";
 const NOON = "12:00";
 /** Parts that follow each other in one column. */
 const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, energy, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal, windDown } = props;
+  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -64,11 +59,10 @@ export function Cockpit(props: TodayViewData) {
   const [choosing, setChoosing] = useState(false);
   const chooserKey = useOpenKey(choosing);
 
-  const [level, setLevel] = useOptimistic(energy);
   const [tasks, setDone] = useOptimistic(top.tasks, (state, change: { id: number; done: boolean }) =>
     state.map((task) => (task.id === change.id ? { ...task, completed: change.done, doneAt: null } : task)),
   );
-  const ordered = orderTop(tasks, level);
+  const ordered = orderTop(tasks);
 
   // N captures from anywhere on the page, unless something is being typed or a sheet is open.
   useEffect(() => {
@@ -82,16 +76,6 @@ export function Cockpit(props: TodayViewData) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [capture]);
-
-  /** Shows a change at once and says so if the server disagrees. */
-  function chooseEnergy(next: Energy) {
-    pressField();
-    startTransition(async () => {
-      setLevel(next);
-      const result = await setEnergy(next);
-      if (!result.ok) toast(result.error, { tone: "error" });
-    });
-  }
 
   function toggleTask(task: TopTask, row: Element) {
     pressField();
@@ -123,7 +107,6 @@ export function Cockpit(props: TodayViewData) {
 
   const isLater = (time: string) => axisMinutes(clock.time, dayEndHour) >= axisMinutes(time, dayEndHour);
   const morning = !clock.pastMidnight && clock.time < NOON;
-  const evening = !windDown.done && isLater(windDown.time < EVENING && windDown.time >= NOON ? windDown.time : EVENING);
   const hasMorning = morning && (alarm !== null || classes.length > 0 || health?.sleepMinutes != null);
 
   const doneKeys = new Map<string, boolean>([...habits.list.map((h) => [`habit-${h.id}`, h.doneToday] as const), ...tasks.map((t) => [`task-${t.id}`, t.completed] as const)]);
@@ -143,17 +126,7 @@ export function Cockpit(props: TodayViewData) {
     count: others.length > 0 && <Countdowns countdowns={others} today={today} now={minute} />,
     morning: hasMorning && <Morning alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
     day: <DayStrip day={plan} clock={clock} dayEndHour={dayEndHour} />,
-    wind: evening && (
-      <Link href="/wind-down" className="row pressable flex min-h-16 items-center gap-3.5 rounded-[14px] px-4 desk:rounded-2xl desk:px-5">
-        <Moon aria-hidden strokeWidth={1.8} className="size-5 shrink-0 text-accent" />
-        <span className="flex-1">
-          <span className="block font-medium">Wind down</span>
-          <span className="block text-small text-ink-2">Habits, three lines and tomorrow’s Top 3</span>
-        </span>
-        <ChevronRight aria-hidden strokeWidth={1.8} className="size-4.5 text-ink-3" />
-      </Link>
-    ),
-    top: <TopThree tasks={ordered} chosen={top.chosen} level={level} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
+    top: <TopThree tasks={ordered} chosen={top.chosen} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
     habits: (
       <Habits
         habits={habits.list}
@@ -207,16 +180,15 @@ export function Cockpit(props: TodayViewData) {
           </div>
           <InboxLink count={toSort} className="h-11 rounded-[22px] px-3.5 desk:hidden" />
         </div>
-        <div className="flex flex-col gap-3 desk:flex-row desk:items-center">
-          <EnergyPicker level={level} onChoose={chooseEnergy} />
-          <InboxLink count={toSort} className="h-13 rounded-2xl px-4 max-desk:hidden" />
+        <div className="flex items-center gap-3 max-desk:hidden">
+          <InboxLink count={toSort} className="h-13 rounded-2xl px-4" />
           <button
             type="button"
             onClick={() => {
               pressField();
               capture();
             }}
-            className="hidden h-13 items-center gap-2 rounded-2xl bg-accent pl-4 pr-5 text-[0.9375rem] font-semibold text-on-accent shadow-[0_12px_28px_-14px_var(--accent)] transition-[background-color,scale] duration-fast hover:bg-accent-hover active:scale-[0.97] desk:flex"
+            className="flex h-13 items-center gap-2 rounded-2xl bg-accent pl-4 pr-5 text-[0.9375rem] font-semibold text-on-accent shadow-[0_12px_28px_-14px_var(--accent)] transition-[background-color,scale] duration-fast hover:bg-accent-hover active:scale-[0.97]"
           >
             <Plus aria-hidden strokeWidth={2.4} className="size-5" />
             Capture
@@ -252,7 +224,6 @@ export function Cockpit(props: TodayViewData) {
         ) : (
           <>
             {parts.day}
-            {parts.wind}
             <div className="cockpit-columns">
               {parts.top}
               {parts.habits}

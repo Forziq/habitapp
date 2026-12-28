@@ -8,8 +8,7 @@ import { BRAIN_WORDS, CLAUDE, type BrainKind, type DraftSource, type RecordRef }
 import { DESTINATION_LABELS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
-import { KIND_LABELS, PLAN_STATUS_LABELS, SIDE_LABELS, tradeName, type ReviewOrigin, type TradingSide } from "@/lib/trading";
-import { ENERGY_LEVELS } from "@/lib/energy";
+import { KIND_LABELS, PLAN_STATUS_LABELS, SIDE_LABELS, tradeName, type TradingSide } from "@/lib/trading";
 import { queueJobRow } from "./ai-queue-rows";
 import * as brain from "./brain";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
@@ -26,7 +25,7 @@ import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView }
 import { fillTrade, getTrade, setCoach, tradeExists, tradeFacts, type TradeView } from "./trading";
 import { getTradingDayById, setDayCoach, type DayView } from "./trading-days";
 import { coachInput, screenshotsOf, tradingDay } from "./trading-shared";
-import { appendSubtasks, isOpenTask, requireTaskItem, setEnergy, type TaskItem } from "./tasks";
+import { appendSubtasks, isOpenTask, requireTaskItem, type TaskItem } from "./tasks";
 import { id } from "./validation";
 
 export type AiJobView = {
@@ -93,7 +92,7 @@ const SUMMARY_MAX = 80;
 export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", tag_energy: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain" };
 
 export const completeInput = z.object({
   id,
@@ -104,7 +103,6 @@ export const completeInput = z.object({
     .max(MAX_SPLIT_STEPS)
     .optional()
     .describe("split_task: the steps, in order. They're added after the task's existing steps."),
-  energy: z.enum(ENERGY_LEVELS).optional().describe("tag_energy: how much energy the task takes."),
   destination: inboxDestination.optional().describe("sort_inbox: where the item goes. task makes a task from it."),
   task: taskFromItem.optional().describe("sort_inbox with destination task: the task's title, list and date. Left out, they're read from the note."),
   personId: id.optional().describe("sort_inbox with destination person: who the note is about, from search_people."),
@@ -303,30 +301,7 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
 
 /** The job and its target in full. Reading a queued job claims it. */
 export function getJob(jobId: number): JobDetail {
-  const row = requireJob(jobId);
-  if (row.status === "queued") getDb().update(aiJobs).set({ status: "claimed", claimedAt: new Date() }).where(eq(aiJobs.id, jobId)).run();
-  return peekJob(jobId);
-}
-
-/** The open job on a target, for the app's own buttons, which know the target and not the job. */
-export function requireOpenJob(type: AiJobType, targetId: number): AiJobView {
-  const job = openJob(type, targetId);
-  if (!job) throw new ServiceError("conflict", "That isn’t queued any more.");
-  return toView(job);
-}
-
-/** Puts a job back as it was before it was read, because nothing came of it. */
-export function releaseJob({ id: jobId, status, claimedAt }: Pick<AiJobView, "id" | "status" | "claimedAt">): void {
-  if (status !== "queued") return;
-  getDb()
-    .update(aiJobs)
-    .set({ status, claimedAt: claimedAt === null ? null : new Date(claimedAt) })
-    .where(and(isOpen, eq(aiJobs.id, jobId)))
-    .run();
-}
-
-/** The job without claiming it. */
-export function peekJob(jobId: number): JobDetail {
+  if (requireJob(jobId).status === "queued") getDb().update(aiJobs).set({ status: "claimed", claimedAt: new Date() }).where(eq(aiJobs.id, jobId)).run();
   const row = requireJob(jobId);
   const day = row.targetTable === "trading_days" ? getTradingDayById(row.targetId) : null;
   const source = row.type === "draft_lesson" ? brain.draftSource(row.targetId) : null;
@@ -345,11 +320,18 @@ export function peekJob(jobId: number): JobDetail {
     practice: row.targetTable === "trades" ? [practiceAround(row.targetId)].filter((one) => one !== null) : day ? practiceOver(day.trades.map((trade) => trade.id)) : [],
     shot: row.targetTable === "money_shots" ? getMoneyShot(row.targetId) : null,
     review: source?.type === "review" ? withoutOff(reviewNotes(source.id)) : null,
-    lessons: source && source.type !== "capture" && source.type !== "stall" ? linksOf({ type: source.type, id: source.id }).filter(({ record, suggested }) => record.type === "brain" && !suggested).map(({ record }) => record.title) : [],
+    lessons: source && source.type !== "capture" ? linksOf({ type: source.type, id: source.id }).filter(({ record, suggested }) => record.type === "brain" && !suggested).map(({ record }) => record.title) : [],
     brain: own,
     perfume: row.targetTable === "perfumes" ? perfumeForJob(row.targetId) : null,
     candidates: own && row.type === "find_connections" ? candidatesFor(own) : [],
   };
+}
+
+/** The open job on a target. For the demo's data, which knows the target and not the job. */
+export function requireOpenJob(type: AiJobType, targetId: number): AiJobView {
+  const job = openJob(type, targetId);
+  if (!job) throw new ServiceError("conflict", "That isn’t queued any more.");
+  return toView(job);
 }
 
 /** Whether Claude may see a record of this type. */
@@ -412,15 +394,12 @@ function fillFields(job: AiJob, { tradeFields, planFields }: Pick<z.output<typeo
 }
 
 /** Writes Claude's result to the target and closes the job, all or nothing. */
-export function completeJob(input: CompleteInput, origin?: ReviewOrigin): JobOutcome {
-  return completeParsedJob(parseInput(completeInput, input), origin);
+export function completeJob(input: CompleteInput): JobOutcome {
+  return completeParsedJob(parseInput(completeInput, input));
 }
 
-/**
- * For callers that have parsed the input already: a review's fields hold dates and minor units by then.
- * origin: OpenRouter did it in place of Claude, which a review says.
- */
-export function completeParsedJob({ id: jobId, summary, subtasks, energy, destination, task, personId, brainKind, lesson, expansion, links, perfume, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>, origin?: ReviewOrigin): JobOutcome {
+/** For callers that have parsed the input already: a review's fields hold dates and minor units by then. */
+export function completeParsedJob({ id: jobId, summary, subtasks, destination, task, personId, brainKind, lesson, expansion, links, perfume, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -430,11 +409,6 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
         const steps = subtasks.length === 1 ? "1 step" : `${subtasks.length} steps`;
         return { ...NO_TARGET, job: finish(jobId, summary ?? `Added ${steps}.`), skipped: [], task: done };
       }
-      case "tag_energy": {
-        if (!energy) throw invalid("A tag_energy job needs energy.");
-        const done = setEnergy(job.targetId, energy);
-        return { ...NO_TARGET, job: finish(jobId, summary ?? `Energy: ${energy}.`), skipped: [], task: done };
-      }
       case "sort_inbox": {
         if (!destination) throw invalid("A sort_inbox job needs a destination.");
         const sorted = sortInboxItem(job.targetId, destination, task ?? {}, "queue", personId, brainKind);
@@ -443,17 +417,17 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
       }
       case "draft_lesson": {
         if (!lesson) throw invalid("A draft_lesson job needs lesson.");
-        brain.writeDraft(job.targetId, lesson, origin?.model ?? CLAUDE);
+        brain.writeDraft(job.targetId, lesson, CLAUDE);
         return { ...NO_TARGET, job: finish(jobId, summary ?? "Drafted a lesson."), skipped: [] };
       }
       case "expand_idea": {
         if (!expansion) throw invalid("An expand_idea job needs expansion.");
-        brain.setExpansion(job.targetId, expansion, origin?.model ?? CLAUDE);
+        brain.setExpansion(job.targetId, expansion, CLAUDE);
         return { ...NO_TARGET, job: finish(jobId, summary ?? "Expanded the idea."), skipped: [], brain: brainForJob(job.targetId) };
       }
       case "find_connections": {
         if (!links) throw invalid("A find_connections job needs links: [] when nothing fits.");
-        const added = suggestLinks({ type: "brain", id: job.targetId }, links, origin?.model ?? CLAUDE);
+        const added = suggestLinks({ type: "brain", id: job.targetId }, links, CLAUDE);
         const count = added === 0 ? "Found nothing new to link." : `Suggested ${added === 1 ? "1 link" : `${added} links`}.`;
         return { ...NO_TARGET, job: finish(jobId, summary ?? count), skipped: [], brain: brainForJob(job.targetId) };
       }
@@ -466,7 +440,7 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
       }
       case "read_money": {
         if (!entries) throw invalid("A read_money job needs entries: [] when the screenshot shows nothing new.");
-        readMoneyShot(job.targetId, entries, origin?.model ?? null);
+        readMoneyShot(job.targetId, entries);
         const count = entries.length === 0 ? "Nothing new." : `Added ${entries.length === 1 ? "1 entry" : `${entries.length} entries`}.`;
         return { ...NO_TARGET, job: finish(jobId, summary ?? count), skipped: [], shot: getMoneyShot(job.targetId) };
       }
@@ -477,9 +451,9 @@ export function completeParsedJob({ id: jobId, summary, subtasks, energy, destin
         if (!wentWrong || !didWell || !nextTime) throw invalid("A review needs wentWrong, didWell and nextTime.");
         const skipped = fillFields(job, { tradeFields, planFields });
         const review = { wentWrong, didWell, nextTime, headline, couldntRead };
-        if (job.type === "review_trade") setCoach(job.targetId, review, origin);
-        else if (job.type === "review_plan") setPlanCoach(job.targetId, review, origin);
-        else setDayCoach(job.targetId, review, origin);
+        if (job.type === "review_trade") setCoach(job.targetId, review);
+        else if (job.type === "review_plan") setPlanCoach(job.targetId, review);
+        else setDayCoach(job.targetId, review);
         const reviewJob = finish(jobId, summary ?? "Reviewed.");
         // Egor added something after Claude read it: this review hasn't seen that.
         if (job.status === "queued" && job.claimedAt !== null) queueJobRow(job.type, job.targetTable, job.targetId);

@@ -1,11 +1,9 @@
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, brainItems, settings, users } from "@/db/schema";
 import type { DraftSource, RecordRef } from "@/lib/brain";
 import { cancelJob, cancelLesson, completeJob, dismissJob, enqueueJob, getJob, listQueue, queueLesson } from "@/server/services/ai-queue";
-import { runJob } from "@/server/services/ai-run";
-import { setAiSettings } from "@/server/services/ai-spend";
 import {
   addBrainItem, brainCounts, decideTask, deleteBrainItem, getBrainItem, keepDraft, lessonDraftOf, lessonOfTheDay, listBrain, restoreBrainItem, searchBrain, setStillTrue,
   taskFromIdea, updateBrainItem, waitingInBrain,
@@ -17,27 +15,15 @@ import { addPerson } from "@/server/services/people";
 import { saveReview } from "@/server/services/reviews";
 import { search } from "@/server/services/search";
 import { setClaudeAccess } from "@/server/services/settings";
-import { logStuck } from "@/server/services/stuck";
 import { createTask, deleteTask, listTasks } from "@/server/services/tasks";
 import { createTrade } from "@/server/services/trading";
-import { ANSWERS, startFakeOpenRouter, TEXT_MODEL } from "../fake-openrouter";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
-let fake: Awaited<ReturnType<typeof startFakeOpenRouter>>;
 let ownerId: number;
-
-beforeAll(async () => {
-  fake = await startFakeOpenRouter();
-});
-afterAll(() => fake.stop());
 
 beforeEach(() => {
   vi.stubEnv("SESSION_SECRET", "test-secret-test-secret-test-secret-1234");
-  vi.stubEnv("OPENROUTER_URL", fake.url);
-  vi.stubEnv("OPENROUTER_API_KEY", "fake-key");
-  vi.stubEnv("OPENROUTER_MODEL", TEXT_MODEL);
   freshDb();
-  fake.asked.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-24T15:00:00Z"));
   ownerId = getDb().insert(users).values({ username: "owner", passwordHash: "x" }).returning().get().id;
@@ -121,7 +107,7 @@ describe("links", () => {
     expect(() => linkRecords(brainRef(item), { type: "goal", id: 9 })).toThrow("Unknown goal");
   });
 
-  it("show where a lesson came from on both sides, a stall on its task", () => {
+  it("show where a lesson came from on both sides", () => {
     const tradeId = trade();
     const fromTrade = addBrainItem({ kind: "lesson", text: "Wait for the close", source: { type: "trade", id: tradeId } }).id;
     expect(linksOf(brainRef(fromTrade))).toMatchObject([{ id: null, record: { type: "trade", title: "MES long, 23 Dec" } }]);
@@ -129,13 +115,6 @@ describe("links", () => {
     // Linking the two as well doesn't show it twice.
     linkRecords(brainRef(fromTrade), { type: "trade", id: tradeId });
     expect(linksOf(brainRef(fromTrade))).toHaveLength(1);
-
-    const task = createTask({ title: "Essay" });
-    const stall = logStuck({ taskId: task.id, reason: "unclear" });
-    const fromStall = addBrainItem({ kind: "lesson", text: "Ask what they want first", source: { type: "stall", id: stall.id } });
-    expect(fromStall.source).toEqual({ type: "stall", title: "Stuck on Essay: unclear" });
-    expect(titles({ type: "task", id: task.id })).toEqual(["Ask what they want first"]);
-    expect(() => addBrainItem({ kind: "lesson", text: "x", source: { type: "stall", id: 99 } })).toThrow("Unknown stuck log");
   });
 
   it("suggested ones wait, and one that was removed isn't suggested again", () => {
@@ -271,43 +250,6 @@ describe("what Claude can do", () => {
     expect(completeJob({ id: job.id, links: [{ type: "habit", id: habit.id, reason: "Both are about getting out on time" }] }).job.result).toBe("Suggested 1 link.");
     expect(linksOf(brainRef(id))).toMatchObject([{ suggested: true, record: { title: "Up at seven" } }]);
     expect(completeJob({ id: enqueueJob("find_connections", id).id, links: [] }).job.result).toBe("Found nothing new to link.");
-  });
-});
-
-describe("with OpenRouter", () => {
-  beforeEach(() => setAiSettings(ownerId, { on: true }));
-  const sent = () => JSON.stringify(fake.asked.at(-1)!.messages);
-
-  it("does the same three jobs, marked with its model", async () => {
-    const source: DraftSource = { type: "trade", id: trade() };
-    const draft = queueLesson(source);
-    await expect(runJob({ type: "draft_lesson", targetId: draft.targetId })).resolves.toMatchObject({ kind: "done", message: "Lesson drafted" });
-    expect(lessonDraftOf(source)).toMatchObject({ text: (ANSWERS.lesson as { text: string }).text, writtenBy: TEXT_MODEL });
-
-    const id = idea("A bus app");
-    enqueueJob("expand_idea", id);
-    await expect(runJob({ type: "expand_idea", targetId: id })).resolves.toMatchObject({ message: "Idea expanded" });
-    expect(getBrainItem(id).expansion).toMatchObject({ by: TEXT_MODEL, tasks: [{ state: "suggested" }, {}] });
-    expect(listTasks()).toEqual([]);
-  });
-
-  it("only links what it was shown, and is never told who he knows", async () => {
-    const id = idea("A bus app");
-    const other = idea("A train app");
-    const person = addPerson({ name: "Zebedee" });
-    linkRecords(brainRef(id), { type: "person", id: person.id });
-    enqueueJob("find_connections", id);
-    fake.reply({ json: { links: [{ type: "brain", id: other, reason: "Both are about getting there" }, { type: "person", id: person.id, reason: "made up" }, { type: "task", id: 77, reason: "made up" }] } });
-    await expect(runJob({ type: "find_connections", targetId: id })).resolves.toMatchObject({ message: "1 link to look at" });
-    expect(sent()).toContain("A train app");
-    expect(sent()).not.toContain("Zebedee");
-  });
-
-  it("leaves the draft queued when it finds no lesson", async () => {
-    const draft = queueLesson({ type: "trade", id: trade() });
-    fake.reply({ json: { text: null, note: null } });
-    await expect(runJob({ type: "draft_lesson", targetId: draft.targetId })).rejects.toThrow("nothing worth a lesson");
-    expect(listQueue().counts.draft_lesson).toBe(1);
   });
 });
 

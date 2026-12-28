@@ -160,14 +160,9 @@ export type CoachReview = {
   /** What the screenshots didn't show clearly enough to fill in. */
   couldntRead: string | null;
   reviewedAt: string;
-  /** The OpenRouter model that wrote it. Claude did when there is none. */
+  /** The model that wrote it, for reviews from before Claude did them all. */
   model?: string;
-  /** There were screenshots, and that model can't see them. */
-  textOnly?: boolean;
 };
-
-/** Set when OpenRouter did a job in place of Claude. */
-export type ReviewOrigin = Required<Pick<CoachReview, "model" | "textOnly">>;
 
 export const CURRENCY_RE = /^[A-Z]{3}$/;
 const UNSIGNED_RE = /^\d+(\.\d+)?$/;

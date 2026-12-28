@@ -6,7 +6,7 @@ import { tradingDays, tradingSessions, type TradingDay } from "@/db/schema";
 import type { MarketClosed } from "@/lib/market-days";
 import { addDays } from "@/lib/day";
 import type { TradingLock } from "@/lib/trading-calm";
-import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type ReviewOrigin, type TradeKind, type TradeSource, type TradingSide } from "@/lib/trading";
+import { NO_TRADE_REASONS, type CoachReview, type NoTradeReason, type TradeKind, type TradeSource, type TradingSide } from "@/lib/trading";
 import { queueJobRow, requeueJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { listPlans, type PlanRow } from "./trade-plans";
@@ -158,8 +158,8 @@ export function requestDayReview(input: z.input<typeof dayReviewInput> = {}): Da
   });
 }
 
-export function setDayCoach(dayId: number, review: CoachInput, origin?: ReviewOrigin): DayView {
-  getDb().update(tradingDays).set({ coach: coachReview(review, origin) }).where(eq(tradingDays.id, dayId)).run();
+export function setDayCoach(dayId: number, review: CoachInput): DayView {
+  getDb().update(tradingDays).set({ coach: coachReview(review) }).where(eq(tradingDays.id, dayId)).run();
   return getTradingDayById(dayId);
 }
 

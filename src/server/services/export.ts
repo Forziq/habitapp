@@ -17,11 +17,6 @@ export const EXPORTED = {
   healthDays: schema.healthDays,
   wakeTimes: schema.wakeTimes,
   alarmLogs: schema.alarmLogs,
-  moods: schema.moods,
-  energyLog: schema.energyLog,
-  stuckLogs: schema.stuckLogs,
-  journalEntries: schema.journalEntries,
-  focusSessions: schema.focusSessions,
 
   lists: schema.lists,
   tasks: schema.tasks,
@@ -100,13 +95,11 @@ export const EXPORTED = {
   solanaPeriodReviews: schema.solanaPeriodReviews,
   solanaCounterparties: schema.solanaCounterparties,
   solanaAllocations: schema.solanaAllocations,
-  solanaImports: schema.solanaImports,
   solanaCaptures: schema.solanaCaptures,
   solanaPasses: schema.solanaPasses,
   extensionSettings: schema.extensionSettings,
 
   aiJobs: schema.aiJobs,
-  aiUsage: schema.aiUsage,
   activityLog: schema.activityLog,
 } satisfies Record<string, SQLiteTable>;
 

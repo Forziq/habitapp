@@ -3,10 +3,9 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { brainItems, inboxItems, stuckLogs, type BrainItem } from "@/db/schema";
+import { brainItems, inboxItems, type BrainItem } from "@/db/schema";
 import { BRAIN_KINDS, BRAIN_NOTE_MAX, BRAIN_SOURCES, BRAIN_TEXT_MAX, lessonToShow, LINK_REASON_MAX, RECORD_TYPES, splitNote, type BrainKind, type BrainSource, type DraftSource, type Expansion, type Writer } from "@/lib/brain";
 import { dayFor } from "@/lib/day";
-import { STUCK_LABELS } from "@/lib/stuck";
 import { lessonThatHeld } from "@/lib/wrapped";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { dismissOpenJobs, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
@@ -94,10 +93,7 @@ function requireKept(itemId: number): BrainItem {
 function sourceTitle(source: BrainSource | null): string {
   if (!source) return "";
   const record = sourceRecord(source);
-  const title = record ? (recordView(record)?.title ?? "") : "";
-  if (source.type !== "stall") return title;
-  const reason = getDb().select({ reason: stuckLogs.reason }).from(stuckLogs).where(eq(stuckLogs.id, source.id)).get()?.reason;
-  return reason && title ? `Stuck on ${title}: ${STUCK_LABELS[reason].toLowerCase()}` : title;
+  return record ? (recordView(record)?.title ?? "") : "";
 }
 
 const reindex = (itemId: number, row: Pick<BrainItem, "sourceType" | "sourceId">) => indexItem(itemId, sourceTitle(sourceOf(row)));
@@ -109,7 +105,7 @@ function requireSource(source: BrainSource): void {
     return;
   }
   const record = sourceRecord(source);
-  if (!record || !recordView(record)) throw notFound(`Unknown ${source.type === "stall" ? "stuck log" : source.type}.`);
+  if (!record || !recordView(record)) throw notFound(`Unknown ${source.type}.`);
 }
 
 /** A shelf, the latest first. */

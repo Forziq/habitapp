@@ -13,8 +13,8 @@ const LEADS = { rules: "Rules first", r: "R first", money: "Money first" };
 const THEMES = { system: "Device", light: "Light", dark: "Dark" };
 
 /** One page of groups, each row saying its current value. On desktop it is the General pane and the nav beside it opens the rest. */
-export function SettingsView({ now, demo, settings, passkeys, notifications, calendars, ai, solana, tokenNames, lastChangeAt }: SettingsData) {
-  const kinds = [settings.morningOn, settings.streakAlertOn, settings.windDownOn].filter(Boolean).length;
+export function SettingsView({ now, demo, settings, passkeys, notifications, calendars, queued, solana, tokenNames, lastChangeAt }: SettingsData) {
+  const kinds = [settings.morningOn, settings.streakAlertOn, settings.reviewOn].filter(Boolean).length;
   const row = (href: string, Icon: LucideIcon, title: string, value: string | number) => (
     <ListRow prefetch href={href} leading={<RowIcon Icon={Icon} />} title={title} after={<span className="shrink-0 text-sm text-ink-2">{value}</span>} />
   );
@@ -31,7 +31,7 @@ export function SettingsView({ now, demo, settings, passkeys, notifications, cal
           {row("/settings/appearance", Palette, "Appearance", THEMES[settings.theme])}
           {row("/settings/notifications", Bell, "Notifications", notifications.devices.length === 0 || kinds === 0 ? "Off" : "On")}
           {row("/settings/calendar", Calendar, "Calendars", calendars.length || "None")}
-          {row("/settings/ai", Sparkles, "AI", ai.on ? "On" : ai.queued > 0 ? `${ai.queued} queued` : "")}
+          {row("/settings/ai", Sparkles, "AI", queued > 0 ? `${queued} queued` : "")}
           {row("/settings/trading", ChartCandlestick, "Trading", LEADS[settings.tradingLead])}
           {row("/settings/solana", Wallet, "Solana wallet", solana ? "On" : "None")}
         </ListGroup>

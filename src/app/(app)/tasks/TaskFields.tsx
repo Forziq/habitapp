@@ -9,7 +9,6 @@ import { Toggle } from "@/components/Toggle";
 import { WeekdayPicker } from "@/components/WeekdayPicker";
 import { shortDate } from "@/lib/dates";
 import { addDays, startOfWeek, weekdayIndex } from "@/lib/day";
-import { ENERGY_LABELS, ENERGY_LEVELS, type Energy } from "@/lib/energy";
 import type { BookRef } from "@/lib/media";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, type Recurrence } from "@/lib/recurrence";
 import type { ListItem } from "@/server/services/lists";
@@ -21,7 +20,6 @@ export const PRIORITY_OPTIONS = PRIORITIES.map((name, value) => ({
   value,
   label: value === 0 ? name : <><span aria-hidden className="mono">{"!".repeat(value)}</span><span className="sr-only">{name}</span></>,
 }));
-const ENERGY_OPTIONS: { value: Energy | ""; label: string }[] = [{ value: "", label: "Not set" }, ...ENERGY_LEVELS.map((value) => ({ value, label: ENERGY_LABELS[value] }))];
 
 /** A class module an assignment can be for. */
 export type ModuleOption = { key: string; label: string };
@@ -51,7 +49,6 @@ export type TaskDraft = {
   dueTime: string;
   reminder: string;
   recurrence: Recurrence | null;
-  energy: Energy | "";
   isAssignment: boolean;
   classModule: string;
   bookId: number | null;
@@ -67,17 +64,15 @@ export function taskDraft(task: Partial<TaskItem> & { listId: number }): TaskDra
     dueTime: task.dueTime ?? "",
     reminder: task.reminderOffsetMin == null ? "" : String(task.reminderOffsetMin),
     recurrence: task.recurrence ?? null,
-    energy: task.energy ?? "",
     isAssignment: task.isAssignment ?? false,
     classModule: task.classModule ?? "",
     bookId: task.book?.id ?? null,
   };
 }
 
-export function draftInput({ dueDate, dueTime, reminder, energy, isAssignment, classModule, ...rest }: TaskDraft): TaskInput {
+export function draftInput({ dueDate, dueTime, reminder, isAssignment, classModule, ...rest }: TaskDraft): TaskInput {
   return {
     ...rest,
-    energy: energy || null,
     isAssignment,
     classModule: isAssignment && classModule ? classModule : null,
     dueDate: dueDate || null,
@@ -150,10 +145,6 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, fixed
         </Field>
       </div>
       <SegmentedControl name="task-priority" legend="Priority" options={PRIORITY_OPTIONS} value={draft.priority} onChange={(priority) => onChange({ priority })} />
-      <div>
-        <SegmentedControl name="task-energy" legend="Energy it takes" options={ENERGY_OPTIONS} value={draft.energy} onChange={(energy) => onChange({ energy })} />
-        {draft.energy === "" && <p className="text-small mt-1.5 text-ink-3">Left unset, Claude tags it.</p>}
-      </div>
       <div className="grid grid-cols-2 gap-3">
         <RepeatFields draft={draft} today={today} disabled={fixedRule} onChange={onChange}>
           <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>

@@ -24,8 +24,8 @@ export const BRAIN_WORDS: Record<BrainKind, { one: string; many: string; shelf: 
 export const kindOfShelf = (shelf: string): BrainKind | undefined => BRAIN_KINDS.find((kind) => BRAIN_WORDS[kind].shelf === shelf);
 export const brainHref = ({ id, kind }: { id: number; kind: BrainKind }) => `/brain/${BRAIN_WORDS[kind].shelf}/${id}`;
 
-/** Where one can come from. stall: one "I'm stuck" on a task. */
-export const BRAIN_SOURCES = ["trade", "plan", "review", "stall", "task", "capture"] as const;
+/** Where one can come from. */
+export const BRAIN_SOURCES = ["trade", "plan", "review", "task", "capture"] as const;
 export type BrainSource = { type: (typeof BRAIN_SOURCES)[number]; id: number };
 /** What Claude can draft a lesson from. */
 export const DRAFT_SOURCES = ["trade", "plan", "review"] as const satisfies readonly BrainSource["type"][];
@@ -37,7 +37,7 @@ export type RecordType = (typeof RECORD_TYPES)[number];
 export type RecordRef = { type: RecordType; id: number };
 export const recordKey = ({ type, id }: RecordRef) => `${type}:${id}`;
 
-/** Who wrote something Egor didn't: Claude, or the name of the OpenRouter model. */
+/** Who wrote something Egor didn't: Claude, or the name of the model that did before December 2026. */
 export type Writer = string;
 export const CLAUDE: Writer = "claude";
 export const addedBy = (writer: Writer) => `Added by ${writer === CLAUDE ? "Claude" : "OpenRouter"}`;

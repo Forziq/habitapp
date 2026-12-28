@@ -52,14 +52,6 @@ export function extensionConfig(now = new Date()): LoadedConfig {
   return loaded();
 }
 
-/** The old journal's pause that ends a session. */
-export function setSessionGap(minutes: number, now = new Date()): void {
-  extensionConfig(now);
-  const { config } = storedRow()!;
-  if (config.session.sessionGapMinutes === minutes) return;
-  saveConfig({ ...config, session: { ...config.session, sessionGapMinutes: minutes }, updatedAt: { ...config.updatedAt, session: now.toISOString() } }, now, false);
-}
-
 /** Takes each section that was saved later than the one here. The session is the app's, so it never comes from the extension. */
 export function putExtensionConfig({ sections }: ConfigPut, now = new Date()): LoadedConfig & { accepted: ConfigSection[]; rejected: ConfigSection[] } {
   return getDb().transaction(() => {

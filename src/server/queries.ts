@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { passkeys, pushSubscriptions, type Settings } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { timeAgo } from "@/lib/dates";
-import { addDays, dayClock, dayFor, dublinParts, isValidDate, startOfWeek } from "@/lib/day";
+import { addDays, dayClock, dayFor, isValidDate, startOfWeek } from "@/lib/day";
 import { nextMarketDay } from "@/lib/market-days";
 import { addMonths, monthRange } from "@/lib/money";
 import { averageOf } from "@/lib/grades";
@@ -20,7 +20,6 @@ import { getCurrentUser, requireUser } from "@/server/auth/session";
 import { calendarFeedUrl } from "@/server/calendar";
 import { env } from "@/server/env";
 import { listQueue } from "@/server/services/ai-queue";
-import { aiStatus } from "@/server/services/ai-spend";
 import { UPCOMING_DAYS, eventsBetween, listCalendars } from "@/server/services/calendars";
 import { listClassChanges } from "@/server/services/class-changes";
 import { linkStatus } from "@/server/services/class-link";
@@ -41,7 +40,6 @@ import { getTradingAccount, listPropAccounts } from "@/server/services/prop-firm
 import { habitHistory, habitOverview, type HabitHistory } from "@/server/services/habit-stats";
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
-import { journalOn } from "@/server/services/journal";
 import { listLists } from "@/server/services/lists";
 import type { ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
@@ -61,13 +59,11 @@ import { moneyCharts } from "@/server/services/money-charts";
 import { moneyInUse, moneyListItems, moneyMonth, sumEntries, usualListId } from "@/server/services/money";
 import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
-import { importStatus } from "@/server/services/solana-import";
 import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
-import { topCandidates, topThree } from "@/server/services/top-tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
 import { accountBalances } from "@/server/services/balances";
@@ -121,7 +117,6 @@ export async function getShell() {
     },
     lists,
     classChanges: listClassChanges(),
-    aiReady: aiStatus().ready,
     tradingSide: s.tradingSide,
     calm: calmOf(s),
     lock: tradingLock(),
@@ -173,27 +168,6 @@ export async function getTodayView() {
 }
 
 export type TodayViewData = Awaited<ReturnType<typeof getTodayView>>;
-
-/** The wind-down's five steps. */
-export async function getWindDownView() {
-  const { settings: s, today } = await getAppContext();
-  const tomorrow = addDays(today, 1);
-  const next = wakeWeek().next;
-  return {
-    today,
-    tomorrow,
-    now: Date.now(),
-    habits: todayHabits(habitOverview(today, s.weekStart).habits),
-    journal: journalOn(today),
-    inbox: listInbox(),
-    top: topThree(tomorrow),
-    candidates: topCandidates(),
-    wake: next,
-    wakeDefault: sleepSettings().wakeDefault,
-    fallAsleepMin: sleepSettings().fallAsleepMin,
-    wakeClass: classesBetween(next.date, next.date).find((one) => one.status !== "cancelled")?.start ?? null,
-  };
-}
 
 /** The Sleep tab: this week's wake-up times, the settings and the last alarms. */
 export async function getSleepView() {
@@ -705,24 +679,22 @@ export async function getSettingsView() {
     },
     calendars: listCalendars(),
     calendarUrl: s.calendarToken ? calendarFeedUrl(s.calendarToken) : null,
-    ai: { on: aiStatus().on, queued: listQueue().total },
+    queued: listQueue().total,
     solana: activeWallet() !== null,
     tokenNames: listTokens().map((token) => token.name),
     lastChangeAt: listActivity({}, 1).items[0]?.at ?? null,
   };
 }
 
-export async function getAiView() {
+export async function getAiQueue() {
   await requireUser();
-  const nextMonth = addDays(`${dublinParts(new Date()).date.slice(0, 7)}-28`, 4);
-  return { status: aiStatus(), queue: listQueue(), resets: `${nextMonth.slice(0, 7)}-01` };
+  return listQueue();
 }
 
 export async function getSolanaView() {
   const { today } = await getAppContext();
   return {
     status: solanaStatus(),
-    old: importStatus(),
     extension: { tokens: listExtensionTokens(), address: new URL(env.appUrl).origin },
     now: Date.now(),
     today,

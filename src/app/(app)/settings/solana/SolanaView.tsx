@@ -15,17 +15,14 @@ import { isWalletAddress, shortAddress } from "@/lib/solana/address";
 import { rebuildTrades, restoreTrades, saveWallet } from "@/server/actions/solana";
 import type { SolanaStatus } from "@/server/services/solana-sync";
 import type { AppPasswordItem } from "@/server/services/tokens";
-import type { ImportStatus } from "@/server/services/solana-import";
 import { ActionRow, PhoneHeader, Row, RowLabel, Section } from "../ui";
 import { ExtensionSection } from "./ExtensionSection";
-import { OldJournal } from "./OldJournal";
 
 const FORM = "wallet-form";
 
 /** The wallet whose trades are in the journal: what came in, when, and what was left out. */
-export function SolanaView({ status, old, extension, now, today }: {
+export function SolanaView({ status, extension, now, today }: {
   status: SolanaStatus;
-  old: ImportStatus | null;
   extension: { tokens: AppPasswordItem[]; address: string };
   now: number;
   today: string;
@@ -62,7 +59,6 @@ export function SolanaView({ status, old, extension, now, today }: {
           </Sheet>
         </>
       )}
-      <OldJournal old={old} />
       <ExtensionSection {...extension} now={now} />
       {wallet && <Rebuild />}
     </div>

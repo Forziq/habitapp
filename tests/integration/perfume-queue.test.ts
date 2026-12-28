@@ -6,7 +6,6 @@ import { createList } from "@/server/services/lists";
 import { addByHand, saveFetched } from "@/server/services/perfume-add";
 import { answerChanges, sawMissingShape } from "@/server/services/perfume-describe";
 import { addPerfume, deletePerfume, getPerfume, sayNote, updatePerfume, type FoundPerfume } from "@/server/services/perfumes";
-import { runJob } from "@/server/services/ai-run";
 import { completeTask, listTasks } from "@/server/services/tasks";
 import { freshDb, mcpClient, newToken } from "./helpers";
 
@@ -50,10 +49,6 @@ describe("joining Claude's queue", () => {
     expect(detail.perfume!.shapes).toHaveLength(SHAPE_NAMES.length);
     expect(JSON.stringify(detail)).not.toContain("Secret line");
     expect(INSTRUCTIONS.describe_perfume).toContain("theessencevault.co.uk");
-  });
-
-  it("isn't for OpenRouter", async () => {
-    await expect(runJob({ type: "describe_perfume", targetId: found().id })).rejects.toThrow("Only Claude");
   });
 });
 

@@ -15,7 +15,7 @@ import { sessionState } from "@/server/services/extension";
 import { createExtensionToken, listExtensionTokens, listTokens, revokeToken, verifyToken } from "@/server/services/tokens";
 import { rebuildAll, saveWallet, startSync } from "@/server/services/solana-sync";
 import { deleteTrade, getTrade, listTrades, removeScreenshot } from "@/server/services/trading";
-import { CLOSED } from "../fake-journal";
+import { CLOSED } from "../fixtures/solana/positions";
 import { FakeProvider, fakeDeps } from "../fake-solana";
 import { WALLET } from "../fixtures/solana/wallet";
 import { freshDb, newToken, rest } from "./helpers";

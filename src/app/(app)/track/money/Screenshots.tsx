@@ -3,7 +3,6 @@
 import { ImagePlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { RunButton } from "@/components/Ai";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
@@ -96,11 +95,7 @@ export function WaitingScreenshots({ shots }: { shots: WaitingShot[] }) {
               subtitle={
                 <span className="mt-1 flex flex-col items-start gap-2">
                   {shot.queued ? <Badge tone="queued">Queued for Claude</Badge> : <span className="wrap-anywhere">Not read: {shot.problem ?? "it isn’t queued."}</span>}
-                  {shot.queued ? (
-                    <RunButton job={{ type: "read_money", targetId: shot.id }} name={name} />
-                  ) : (
-                    <Button variant="quiet" size="small" aria-label={`Try again: ${name}`} onClick={() => void run(queueMoneyShot(shot.id))}>Try again</Button>
-                  )}
+                  {!shot.queued && <Button variant="quiet" size="small" aria-label={`Try again: ${name}`} onClick={() => void run(queueMoneyShot(shot.id))}>Try again</Button>}
                 </span>
               }
               trailing={<IconButton variant="plain" label={`Delete the screenshot from ${name}`} onClick={() => setDeleting(shot.id)} icon={<X aria-hidden strokeWidth={1.8} className="size-5" />} />}

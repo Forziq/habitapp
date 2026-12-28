@@ -1,9 +1,7 @@
 // The weekly and monthly reviews (§11): which one is due, and what stands out. Plain rules on what was logged, no AI.
 import { addDays, daysBetween, startOfWeek, weekdayIndex, type WeekStart } from "./day";
-import type { Energy } from "./energy";
 import type { HabitDay } from "./habits";
 import { addMonths, monthRange } from "./money";
-import { STUCK_REASONS, type StuckReason } from "./stuck";
 
 export const REVIEW_KINDS = ["week", "month"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -98,7 +96,7 @@ export function brokenAfterSkip(days: HabitDay[], from: string, today: string): 
 
 // Patterns -------------------------------------------------------------------------------------
 
-export const PATTERN_KINDS = ["weekday", "most_days", "after_skip", "pushed_back", "short_nights", "low_mood", "spending", "stuck"] as const;
+export const PATTERN_KINDS = ["weekday", "most_days", "after_skip", "pushed_back", "short_nights", "low_mood", "spending"] as const;
 
 /** Something that keeps happening: a finding, the figures behind it and where to look. */
 export type Pattern = { kind: (typeof PATTERN_KINDS)[number]; title: string; detail: string; href: string | null };
@@ -171,63 +169,6 @@ export function spendingPattern(categories: { name: string; minor: number; befor
     .filter((one) => one.before !== null && one.before > 0 && one.minor - one.before >= MORE_MINOR && one.minor >= one.before * MORE_TIMES)
     .sort((a, b) => b.minor - b.before! - (a.minor - a.before!));
   return most ? { kind: "spending", title: `More on ${most.name.toLowerCase()}`, detail: `${money(most.minor)}, ${money(most.before!)} the month before`, href: `/track/money?month=${month}` } : null;
-}
-
-// Energy and I'm stuck --------------------------------------------------------------------------
-
-export type DayPart = "morning" | "afternoon" | "evening";
-export const DAY_PARTS: { key: DayPart; label: string }[] = [
-  { key: "morning", label: "Morning" },
-  { key: "afternoon", label: "Afternoon" },
-  { key: "evening", label: "Evening" },
-];
-const LEVELS: Record<Energy, number> = { low: 1, okay: 2, high: 3 };
-
-/** hour: on the wall clock in Dublin. After midnight still belongs to the evening. */
-export function dayPart(hour: number, dayEndHour: number): DayPart {
-  if (hour < dayEndHour || hour >= 18) return "evening";
-  return hour < 12 ? "morning" : "afternoon";
-}
-
-export type EnergyPart = { part: DayPart; /** 1 low to 3 high. null: never set then. */ level: number | null; times: number };
-
-export function energyByPart(entries: { hour: number; level: Energy }[], dayEndHour: number): EnergyPart[] {
-  return DAY_PARTS.map(({ key }) => {
-    const own = entries.filter(({ hour }) => dayPart(hour, dayEndHour) === key);
-    return { part: key, level: own.length === 0 ? null : own.reduce((sum, { level }) => sum + LEVELS[level], 0) / own.length, times: own.length };
-  });
-}
-
-export type StuckRow = { type: string; reasons: Record<StuckReason, number>; total: number };
-
-/** How often each reason was given, by the kind of task: assignments, then the list it's in. The most first. */
-export function stuckByType(logs: { type: string; reason: StuckReason }[]): StuckRow[] {
-  const rows = new Map<string, StuckRow>();
-  for (const { type, reason } of logs) {
-    const row = rows.get(type) ?? { type, reasons: { bored: 0, overwhelmed: 0, unclear: 0, tired: 0 }, total: 0 };
-    row.reasons[reason] += 1;
-    row.total += 1;
-    rows.set(type, row);
-  }
-  return [...rows.values()].sort((a, b) => b.total - a.total || a.type.localeCompare(b.type));
-}
-
-/** The reason given most, and how often. null: none was. */
-export function topReason(rows: StuckRow[]): { reason: StuckReason; times: number; total: number } | null {
-  const total = rows.reduce((sum, row) => sum + row.total, 0);
-  if (total === 0) return null;
-  const [top] = STUCK_REASONS.map((reason) => ({ reason, times: rows.reduce((sum, row) => sum + row.reasons[reason], 0) })).sort((a, b) => b.times - a.times);
-  return { ...top, total };
-}
-
-const STUCK_OFTEN = 3;
-/** "Stuck mostly when …" */
-const STUCK_WORDS: Record<StuckReason, string> = { bored: "bored", overwhelmed: "overwhelmed", unclear: "the task is unclear", tired: "tired" };
-
-export function stuckPattern(rows: StuckRow[]): Pattern | null {
-  const top = topReason(rows);
-  if (!top || top.times < STUCK_OFTEN || top.times * 2 < top.total) return null;
-  return { kind: "stuck", title: `Stuck mostly when ${STUCK_WORDS[top.reason]}`, detail: `${top.times} of ${top.total} times`, href: null };
 }
 
 /** In and out for each week of a month: a week that starts in the month before counts from the 1st. */

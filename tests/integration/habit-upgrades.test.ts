@@ -3,7 +3,6 @@ import { getDb } from "@/db/client";
 import { activityLog, habitLogs } from "@/db/schema";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
-import { setMood } from "@/server/services/mood";
 import { getToday } from "@/server/services/today";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
@@ -185,19 +184,8 @@ describe("notes", () => {
   });
 });
 
-describe("mood", () => {
-  it("is set, shown on Today and cleared", () => {
-    expect(setMood(TODAY, 4)).toEqual({ date: TODAY, value: 4 });
-    expect(getToday(TODAY).mood).toBe(4);
-    setMood(TODAY, null);
-    expect(getToday(TODAY).mood).toBeNull();
-    fails(() => setMood(TODAY, 6), "1 to 5");
-    fails(() => setMood("2026-12-17", 3), "You can't log that day.");
-  });
-});
-
 describe("API and MCP", () => {
-  it("skip, pause, note, timer, slip and mood go through REST and are logged", async () => {
+  it("skip, pause, note, timer and slip go through REST and are logged", async () => {
     const token = newToken("write");
     const read = habits.createHabit({ name: "Read", type: "duration", target: 20 });
     const smoke = habits.createHabit({ name: "Smoking", type: "quit" });
@@ -212,19 +200,18 @@ describe("API and MCP", () => {
     at("2026-12-16T12:10:00Z");
     expect((await rest("POST", `/habits/${read.id}/timer/stop`, { token, body: {} })).body).toMatchObject({ minutes: 10 });
     expect((await rest("POST", `/habits/${smoke.id}/slips`, { token, body: { note: "One" } })).body.slip.note).toBe("One");
-    expect((await rest("PUT", `/moods/${TODAY}`, { token, body: { value: 3 } })).body).toEqual({ date: TODAY, value: 3 });
     expect((await rest("PUT", `/habits/${smoke.id}/skips/${TODAY}`, { token, body: {} })).status).toBe(400);
 
     const actions = getDb().select().from(activityLog).all().map((a) => a.action);
-    expect(actions).toEqual(["skip", "unskip", "pause", "note", "timer", "timer", "slip", "mood"]);
-    expect((await rest("PUT", `/moods/${TODAY}`, { token: newToken("read"), body: { value: 3 } })).status).toBe(403);
+    expect(actions).toEqual(["skip", "unskip", "pause", "note", "timer", "timer", "slip"]);
+    expect((await rest("PUT", `/habits/${read.id}/notes/${TODAY}`, { token: newToken("read"), body: { note: "x" } })).status).toBe(403);
   });
 
   it("offers the new tools over MCP", async () => {
     const client = await mcpClient(newToken("write"));
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    for (const name of ["skip_day", "pause_habit", "log_slip", "start_timer", "stop_timer", "set_checkin_note", "log_mood"]) expect(names).toContain(name);
+    for (const name of ["skip_day", "pause_habit", "log_slip", "start_timer", "stop_timer", "set_checkin_note"]) expect(names).toContain(name);
     const read = habits.createHabit({ name: "Read" });
     const result = await client.callTool({ name: "skip_day", arguments: { id: read.id } });
     expect(result.isError).toBeFalsy();

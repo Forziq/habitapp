@@ -27,7 +27,6 @@ import { lamportsToSol, toDecimal } from "@/lib/solana/decimal";
 import { positionEur, sumEur, type EurEvent, type PositionEur } from "@/lib/solana/eur";
 import { sumBig } from "@/lib/solana/lamports";
 import type { Venue } from "@/lib/solana/parser/types";
-import type { TradeFigures } from "@/lib/solana/parity";
 import { floorMinute } from "@/lib/solana/rates";
 import { minorToDecimal, SOL_CURRENCY, type Outcome } from "@/lib/trading";
 import { dismissOpenJobs, queueJobRow } from "./ai-queue-rows";
@@ -369,29 +368,6 @@ export function solanaDetail(tradeId: number): SolanaDetail | null {
     notes: Object.entries(FLAG_NOTES).flatMap(([flag, note]) => (flag in position.flags ? [note] : [])),
     reflection: oldReflection(position.positionKey),
   };
-}
-
-/** Every position of a wallet as the old journal lists them, to compare the two. */
-export function positionFigures(walletId: string): (TradeFigures & { token: string })[] {
-  const rows = getDb()
-    .select({ position: solanaPositions, symbol: solanaTokens.symbol })
-    .from(solanaPositions)
-    .leftJoin(solanaTokens, eq(solanaTokens.mint, solanaPositions.mint))
-    .where(eq(solanaPositions.walletId, walletId))
-    .all();
-  const positions = rows.map((row) => row.position);
-  const linked = linkedEvents(positions.map((position) => position.positionKey));
-  const firstFill = new Map<string, string>();
-  for (const { positionKey, role, event } of linked) if (role === "fill" && !firstFill.has(positionKey)) firstFill.set(positionKey, event.signature);
-  const eur = inEuro(positions, linked);
-  return rows.map(({ position: { positionKey, mint, openedAt, outcome, netPnl }, symbol }) => ({
-    ref: `${mint}:${firstFill.get(positionKey)}`,
-    token: symbol ?? shortAddress(mint),
-    openedAt: openedAt.toISOString(),
-    outcome,
-    net: outcome === null ? null : lamportsToSol(netPnl).toFixed(),
-    eur: outcome === null ? null : euroText(eur.get(positionKey)!.netPnl),
-  }));
 }
 
 export type SolanaFacts = {
