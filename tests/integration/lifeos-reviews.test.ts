@@ -286,6 +286,8 @@ describe("over REST and MCP", () => {
   it("reads both reviews and saves a plan, which is logged", async () => {
     const token = newToken("write");
     const { id } = tasks.createTask({ title: "Post the parcel", dueDate: "2026-12-26" });
+    // The column's default is SQLite's own clock, which has gone past this week.
+    getDb().update(taskTable).set({ createdAt: NOW }).run();
     const week = await rest("GET", "/reviews/week", { token });
     expect(week.status).toBe(200);
     expect(week.body).toMatchObject({ from: WEEK, saved: null, habits: null, tasks: { overdue: [{ id, title: "Post the parcel", list: "Inbox" }] }, nextWeek: { toPlace: [{ id }] } });
