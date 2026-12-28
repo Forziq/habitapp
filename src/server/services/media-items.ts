@@ -1,16 +1,16 @@
 // Films, shows, books and games (Brain): what is in the backlog, what is under way and what he made of the rest.
 // What only books have, the reading log and the links to habits and tasks, is in books.ts and reading.ts.
-import { and, asc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { mediaItems, readingLogs, type MediaItem } from "@/db/schema";
-import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_WORDS, TAKE_MAX, type MediaKind, type MediaStatus } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_WORDS, TAKE_MAX, TMDB_FIELDS, type MediaKind, type MediaStatus, type TmdbField } from "@/lib/media";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { invalid, notFound, parseInput } from "./errors";
 import { currentDay } from "./settings";
-import { defined, stars } from "./validation";
+import { defined, id, stars } from "./validation";
 
-const oneLine = (max: number) => z.string().max(max * 2).transform((text) => text.replace(/\s+/g, " ").trim()).refine((text) => text.length <= max, `Keep it to ${max} characters.`);
+export const oneLine = (max: number) => z.string().max(max * 2).transform((text) => text.replace(/\s+/g, " ").trim()).refine((text) => text.length <= max, `Keep it to ${max} characters.`);
 
 export const mediaKind = z.enum(MEDIA_KINDS);
 /** No defaults here, so a partial update never resets a field that was left out. */
@@ -21,21 +21,30 @@ export const mediaFields = z.object({
   status: z.enum(MEDIA_STATUSES).describe("backlog: still to watch, read or play. in_progress: under way. done: finished."),
   rating: stars.nullable().describe("0.5 to 5 in halves, or null for none."),
   take: oneLine(TAKE_MAX).describe("Egor's one line about it."),
+  minutes: z.number().int().min(1).max(200_000).nullable().describe("How long the whole of it takes, in minutes: a show's every episode. Null when it isn't known."),
 });
-/** Where the details came from: Open Library, TVmaze or Wikipedia. Only the app sends it. */
-const source = z.object({ externalId: z.string().regex(/^(\/works\/OL\d+W|(tvmaze|wikipedia):\d+)$/).nullable() });
-const mediaCreate = mediaFields.extend(source.shape).partial().required({ title: true }).extend({ kind: mediaKind });
-const mediaUpdate = mediaFields.extend(source.shape).partial();
+/** Only the app sends these: a book's pages, where the details came from (TMDB, Open Library, TVmaze or Wikipedia), and which of them are TMDB's. */
+const appOnly = z.object({
+  pages: z.number().int().min(1).max(20_000).nullable(),
+  externalId: z.string().regex(/^(\/works\/OL\d+W|(tvmaze|wikipedia|tmdb:movie|tmdb:tv):\d+)$/).nullable(),
+  fromTmdb: z.array(z.enum(TMDB_FIELDS)),
+});
+const mediaUpdate = mediaFields.extend(appOnly.shape).partial();
+const mediaCreate = mediaUpdate.required({ title: true }).extend({ kind: mediaKind });
 export type MediaInput = z.input<typeof mediaCreate>;
 export type MediaPatch = z.input<typeof mediaUpdate>;
 
-export type MediaView = Pick<MediaItem, "id" | "kind" | "title" | "creator" | "year" | "status" | "rating" | "take" | "startedOn" | "finishedOn" | "externalId"> & { cover: ImageLinks | null };
+/** Who fills something in: what TMDB says may not go to Claude, what these two say may. */
+export type Teller = "egor" | "claude";
+
+const SHOWN = ["id", "kind", "title", "creator", "year", "status", "rating", "take", "startedOn", "finishedOn", "externalId", "minutes", "minutesFrom", "pages", "seasons", "episodes", "releasedOn", "genres", "language", "colours", "detailsState"] as const;
+export type MediaView = Pick<MediaItem, (typeof SHOWN)[number]> & { cover: ImageLinks | null };
 
 export const isLiveMedia = isNull(mediaItems.deletedAt);
 
-const toView = ({ id, kind, title, creator, year, status, rating, take, startedOn, finishedOn, externalId, coverKey }: MediaItem): MediaView => ({
-  id, kind, title, creator, year, status, rating, take, startedOn, finishedOn, externalId,
-  cover: coverKey ? imageLinks(coverKey) : null,
+const toView = (row: MediaItem): MediaView => ({
+  ...(Object.fromEntries(SHOWN.map((name) => [name, row[name]])) as Pick<MediaItem, (typeof SHOWN)[number]>),
+  cover: row.coverKey ? imageLinks(row.coverKey) : null,
 });
 
 const ORDER: Record<MediaStatus, number> = { in_progress: 0, backlog: 1, done: 2 };
@@ -82,29 +91,73 @@ function requireNew({ kind, title, creator, year }: Pick<MediaItem, "kind" | "ti
   if (twins.some((twin) => twin.id !== except && (twin.year === null || year === null || twin.year === year))) throw invalid(`“${title}” is here already.`);
 }
 
-export function addMedia(input: MediaInput): MediaView {
-  const { kind, title, creator = "", year = null, status = "backlog", rating = null, take = "", externalId = null } = parseInput(mediaCreate, input);
+/** Everything TMDB filled in, as it was before. Its pictures have files too, so they're seen to where those are. */
+export function withoutTmdb(row: MediaItem): Partial<MediaItem> {
+  const gone = new Set(row.tmdbFields);
+  return {
+    ...(gone.has("creator") && { creator: "" }),
+    ...(gone.has("year") && { year: null }),
+    ...(gone.has("minutes") && { minutes: null, minutesFrom: null }),
+    seasons: null, episodes: null, releasedOn: null, genres: [], language: null, detailsCheckedAt: null,
+    tmdbFields: row.tmdbFields.filter((field) => field === "cover"),
+    ...(row.externalId?.startsWith("tmdb:") && { externalId: null }),
+  };
+}
+
+/** Its details and cover are looked up later (media-details.ts), so adding never waits for them. */
+export function addMedia(input: MediaInput, by: Teller = "egor"): MediaView {
+  const { kind, title, creator = "", year = null, status = "backlog", rating = null, take = "", minutes = null, pages = null, externalId = null, fromTmdb = [] } = parseInput(mediaCreate, input);
   requireNew({ kind, title, creator, year });
   const row = getDb()
     .insert(mediaItems)
-    .values({ kind, title, creator, year, status, rating, take, externalId, ...datesFor(status, null) })
+    .values({
+      kind, title, creator, year, status, rating, take, minutes, pages, externalId,
+      minutesFrom: minutes === null ? null : by,
+      tmdbFields: fromTmdb,
+      detailsState: "waiting",
+      detailsCheckedAt: fromTmdb.length > 0 ? new Date() : null,
+      ...datesFor(status, null),
+    })
     .returning()
     .get();
   return toView(row);
 }
 
 /** Changes the given fields and leaves the others as they are. */
-export function updateMedia(mediaId: number, patch: MediaPatch): MediaView {
-  const changes = defined(parseInput(mediaUpdate, patch));
+export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "egor"): MediaView {
+  const { fromTmdb = [], ...changes } = defined(parseInput(mediaUpdate, patch));
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   const before = requireMedia(mediaId);
   if (changes.title !== undefined || changes.creator !== undefined || changes.year !== undefined) requireNew({ ...before, ...changes }, mediaId);
-  getDb().update(mediaItems).set({ ...changes, ...datesFor(changes.status ?? before.status, before) }).where(eq(mediaItems.id, mediaId)).run();
+  // Another title in the database: what was known of the old one goes, and the new one is looked up.
+  const another = changes.externalId !== undefined && changes.externalId !== before.externalId;
+  const base = another ? withoutTmdb(before) : {};
+  const fields = base.tmdbFields ?? before.tmdbFields;
+  const typed = (["creator", "year", "minutes"] as const).filter((field) => changes[field] !== undefined && changes[field] !== before[field]);
+  const kept = fields.filter((field) => !(typed as TmdbField[]).includes(field) && !fromTmdb.includes(field));
+  // Named better, one that couldn't be found may be found now.
+  const askAgain = another || ((before.detailsState === "unsure" || before.detailsState === "missing") && (changes.title !== undefined || changes.year !== undefined));
+  getDb()
+    .update(mediaItems)
+    .set({
+      ...base,
+      ...changes,
+      ...datesFor(changes.status ?? before.status, before),
+      ...(changes.minutes !== undefined && changes.minutes !== before.minutes && { minutesFrom: changes.minutes === null ? null : by }),
+      tmdbFields: [...kept, ...fromTmdb],
+      ...(askAgain && { detailsState: "waiting" as const, detailsCheckedAt: fromTmdb.length > 0 ? new Date() : null }),
+    })
+    .where(eq(mediaItems.id, mediaId))
+    .run();
   return mediaItem(mediaId);
 }
 
-export function setCover(mediaId: number, coverKey: string): void {
-  getDb().update(mediaItems).set({ coverKey }).where(eq(mediaItems.id, mediaId)).run();
+/** Returns the key of the one it had. */
+export function setCover(mediaId: number, coverKey: string, colours: string[] | null = null, fromTmdb = false): string | null {
+  const { coverKey: before, tmdbFields } = requireMedia(mediaId);
+  const others = tmdbFields.filter((field) => field !== "cover");
+  getDb().update(mediaItems).set({ coverKey, colours, tmdbFields: fromTmdb ? [...others, "cover"] : others }).where(eq(mediaItems.id, mediaId)).run();
+  return before;
 }
 
 /** Hidden, a book with its log. Habits and tasks keep their link, so Undo brings everything back. */
@@ -116,6 +169,17 @@ export function deleteMedia(mediaId: number): void {
 export function restoreMedia(mediaId: number): void {
   const { changes } = getDb().update(mediaItems).set({ deletedAt: null }).where(eq(mediaItems.id, mediaId)).run();
   if (changes === 0) throw notFound("Unknown title.");
+}
+
+export const deleteInput = z.array(id).min(1).max(100);
+
+/** Up to a hundred titles hidden at once, or brought back. All or none of them. */
+export function deleteMany(mediaIds: number[], undo: boolean): Pick<MediaItem, "id" | "kind" | "title">[] {
+  const ids = [...new Set(parseInput(deleteInput, mediaIds))];
+  return getDb().transaction((tx) => {
+    ids.forEach(undo ? restoreMedia : deleteMedia);
+    return tx.select({ id: mediaItems.id, kind: mediaItems.kind, title: mediaItems.title }).from(mediaItems).where(inArray(mediaItems.id, ids)).orderBy(asc(mediaItems.id)).all();
+  });
 }
 
 export type MediaStats = {

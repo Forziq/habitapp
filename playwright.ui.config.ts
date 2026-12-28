@@ -61,6 +61,8 @@ export default defineConfig({
       FX_RATES_URL: "http://localhost:3203/fx",
       BOOKS_URL: "http://localhost:3203/books",
       TVMAZE_URL: "http://localhost:3203/tvmaze",
+      TMDB_URL: "http://localhost:3203/tmdb",
+      TMDB_TOKEN: "example",
       WIKIPEDIA_URL: "http://localhost:3203/wikipedia",
       PERFUMES_URL: "http://localhost:3203/perfumes/mcp",
       SCENTO_URL: "http://localhost:3203/scento",

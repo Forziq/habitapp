@@ -60,6 +60,17 @@ export const env = {
     const url = process.env.WIKIPEDIA_URL?.trim() || "https://en.wikipedia.org";
     return url === "off" ? null : url;
   },
+  /** TMDB's read access token, for films and shows. Null without one, and always in the demo: TVmaze and Wikipedia are asked then. */
+  get tmdbToken(): string | null {
+    return this.demo ? null : process.env.TMDB_TOKEN?.trim() || null;
+  },
+  /** Only the tests point these two somewhere else. */
+  get tmdbUrl(): string {
+    return process.env.TMDB_URL || "https://api.themoviedb.org";
+  },
+  get tmdbImagesUrl(): string {
+    return process.env.TMDB_URL || "https://image.tmdb.org";
+  },
   /** ScentVerdict's MCP server, for a perfume's notes, strength and year, and Scento when it has nothing. "off": they're typed in, or Claude finds them. */
   get perfumesUrl(): string | null {
     const url = process.env.PERFUMES_URL?.trim() || "https://scentverdict.com/mcp";

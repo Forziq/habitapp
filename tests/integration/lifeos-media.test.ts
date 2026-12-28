@@ -135,8 +135,8 @@ describe("finding a title", () => {
   it("reads Open Library's answer and leaves out what isn't a work", async () => {
     const fetched = answering({ docs: [{ key: "/works/OL17930368W", title: "Atomic Habits", author_name: ["James Clear"], first_publish_year: 2016, cover_i: 12539702 }, { key: "/books/1", title: "No" }, { key: "/works/OL2W", title: "Plain" }] });
     expect(await findMedia("book", "atomic & habits")).toEqual([
-      { externalId: "/works/OL17930368W", title: "Atomic Habits", creator: "James Clear", year: 2016, cover: "https://covers.openlibrary.org/b/id/12539702-L.jpg?default=false" },
-      { externalId: "/works/OL2W", title: "Plain", creator: "", year: null, cover: null },
+      { externalId: "/works/OL17930368W", title: "Atomic Habits", creator: "James Clear", year: 2016, cover: "https://covers.openlibrary.org/b/id/12539702-L.jpg?default=false", pages: null },
+      { externalId: "/works/OL2W", title: "Plain", creator: "", year: null, cover: null, pages: null },
     ]);
     expect(fetched.mock.calls[0][0]).toContain("q=atomic+%26+habits");
   });

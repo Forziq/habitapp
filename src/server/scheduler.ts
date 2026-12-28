@@ -16,6 +16,7 @@ import { refreshDuePlaylist } from "@/server/services/learning";
 import { refreshDueNews } from "@/server/services/news";
 import { dueWeek } from "@/server/services/reviews";
 import { tidyConnections } from "@/server/services/oauth";
+import { refreshDueDetails } from "@/server/services/media-details";
 import { startDailySync } from "@/server/services/solana-sync";
 import { refreshDueParcels } from "@/server/services/parcel-tracking";
 import { newsParcels } from "@/server/services/parcels";
@@ -118,6 +119,7 @@ export function startScheduler(): void {
       void refreshDuePlaylist();
       void refreshDueCandles();
       void refreshDueParcels();
+      void refreshDueDetails();
       // Waited for, so a warning goes by what it finds. It gives up after a few seconds, and asks once a day.
       await refreshBackupCheck();
       await runTick();
