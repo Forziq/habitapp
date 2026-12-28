@@ -39,6 +39,7 @@ import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms
 import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
 import * as collections from "@/server/services/collections";
+import * as scenes from "@/server/services/media-scenes";
 import * as media from "@/server/services/media-items";
 import { habitHistory } from "@/server/services/habit-stats";
 import * as habits from "@/server/services/habits";
@@ -2713,6 +2714,22 @@ export const operations: Operation[] = [
     output: z.object({ titles: z.array(z.object({ id, kind: media.mediaKind, title: z.string() })) }),
     run: ({ ids, undo }) => ({ titles: media.deleteMany(ids, undo) }),
     log: ({ titles }, { undo }) => ({ action: undo ? "update" : "delete", entity: "media", entityId: titles.length === 1 ? titles[0].id : null, summary: `${undo ? "Brought back" : "Deleted"} ${titles.length === 1 ? media.named(titles[0]) : `${titles.length} titles from Media`}` }),
+    module: "brain",
+  }),
+  operation({
+    name: "save_title_scene",
+    title: "Draw a title's background",
+    description: "Hang something in the air round a title's poster, on its page: ash that blows, rain that falls, embers that rise. A recipe, or null for only the poster's colours. Look at the poster's background, not its people: name what floats, falls or shines there, and copy its direction, light and colours. Little on a calm poster. Mark every face in clear.",
+    method: "PUT",
+    path: "/media/{id}/scene",
+    idempotent: true,
+    input: scenes.sceneInput,
+    output: z.object({ id, title: z.string(), page: z.string().describe("Where he sees it."), changed: z.array(z.string()).describe("What the app changed so that the page still reads.") }),
+    run: (input) => {
+      const { title, leftOut } = scenes.saveScene(input);
+      return { id: input.id, title, page: new URL(`/brain/media/${input.id}`, env.appUrl).href, changed: leftOut };
+    },
+    log: ({ id: mediaId, title }, { scene }) => ({ action: "update", entity: "media", entityId: mediaId, summary: `${scene === null ? "Took away" : "Drew"} the background of “${title}”` }),
     module: "brain",
   }),
   operation({

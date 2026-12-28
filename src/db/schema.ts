@@ -60,8 +60,9 @@ import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, type ParcelEvent } from "@/lib/parcels";
-import { MEDIA_KINDS, MEDIA_STATUSES, DETAIL_STATES, MINUTES_FROM, type TmdbField } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, DETAIL_STATES, MINUTES_FROM, SCENE_STATES, type TmdbField } from "@/lib/media";
 import type { Ground } from "@/lib/poster-ground";
+import type { SceneRecipe } from "@/lib/scene";
 import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
 
@@ -224,6 +225,19 @@ export const mediaItems = sqliteTable(
   },
   (t) => [index("media_items_kind_idx").on(t.kind, t.status), index("media_items_details_idx").on(t.detailsState)],
 );
+
+/** What hangs in the air round a title's poster, on its page. One without a row waits to be drawn. */
+export const mediaScenes = sqliteTable("media_scenes", {
+  mediaId: integer("media_id")
+    .primaryKey()
+    .references(() => mediaItems.id, { onDelete: "cascade" }),
+  /** Null: only the colours. */
+  recipe: text("recipe", { mode: "json" }).$type<SceneRecipe>(),
+  state: text("state", { enum: SCENE_STATES }).notNull().default("waiting"),
+  /** What Egor wants changed. */
+  note: text("note").notNull().default(""),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 /** Films, shows, books and games that belong together. A collection has an order and one card, a theme is a filter. */
 export const mediaCollections = sqliteTable("media_collections", {

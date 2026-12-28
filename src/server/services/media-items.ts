@@ -3,7 +3,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { mediaItems, readingLogs, type MediaItem } from "@/db/schema";
+import { mediaItems, mediaScenes, readingLogs, type MediaItem } from "@/db/schema";
 import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_WORDS, TAKE_MAX, TMDB_FIELDS, type MediaKind, type MediaStatus, type TmdbField } from "@/lib/media";
 import { imageLinks, type ImageLinks } from "@/server/media-links";
 import { invalid, notFound, parseInput } from "./errors";
@@ -149,6 +149,8 @@ export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "ow
     })
     .where(eq(mediaItems.id, mediaId))
     .run();
+  // What hung round the other one's poster goes with it.
+  if (another && before.externalId !== null) getDb().update(mediaScenes).set({ recipe: null, state: "waiting", note: "", updatedAt: new Date() }).where(eq(mediaScenes.mediaId, mediaId)).run();
   return mediaItem(mediaId);
 }
 

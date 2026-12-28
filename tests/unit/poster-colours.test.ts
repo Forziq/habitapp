@@ -103,7 +103,7 @@ describe("a title's page", () => {
   it("is a grey page for a grey poster, with his own accent on it", () => {
     const page = posterPage([], groundOf(Array<string>(7).fill("#d0d0d0")), OWN)!;
     expect(page.css).toContain(`--accent-light:${OWN}`);
-    expect(page.side).toBe("light");
+    expect(page.ground.side).toBe("light");
   });
 
   it("keeps the app's look without a poster, or with colours that aren't any", () => {

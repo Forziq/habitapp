@@ -10,7 +10,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ in?: str
 /** The status bar carries on the top of the page. */
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const look = await getTitleLook(Number((await params).id));
-  return look ? { themeColor: look.top } : {};
+  return look ? { themeColor: look.ground.colours[0] } : {};
 }
 
 export default async function TitlePage({ params, searchParams }: Props) {

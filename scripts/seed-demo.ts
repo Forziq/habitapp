@@ -694,13 +694,16 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   const { addMedia, setCover, updateMedia } = await import("../src/server/services/media-items");
   const { createCollection, updatePlace, updateCollection } = await import("../src/server/services/collections");
   const { coverLook } = await import("../src/server/media-covers");
+  const { saveScene } = await import("../src/server/services/media-scenes");
   const { logReading } = await import("../src/server/services/reading");
   const { getDb } = await import("../src/db/client");
   const { habits, mediaItems } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { default: sharp } = await import("sharp");
-  const cover = async (ground: string, band: string) => {
-    const picture = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${ground}"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer();
+  const cover = async (ground: string | string[], band: string) => {
+    const sky = typeof ground === "string" ? [ground, ground] : ground;
+    const stops = sky.map((colour, i) => `<stop offset="${i / (sky.length - 1)}" stop-color="${colour}"/>`).join("");
+    const picture = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><linearGradient id="sky" x2="0" y2="1">${stops}</linearGradient><rect width="400" height="600" fill="url(#sky)"/><rect x="40" y="90" width="320" height="26" fill="${band}"/><rect x="40" y="134" width="210" height="26" fill="${band}"/><circle cx="200" cy="380" r="90" fill="${band}" opacity="0.5"/></svg>`)).png().toBuffer();
     return { key: (await storeImage("cover", picture)).key, ...(await coverLook(picture)) };
   };
 
@@ -765,14 +768,14 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   }
 
   // A made-up saga with everything a collection can have: parts, both routes, an extra, a missing time and one that isn't out.
-  const saga: { title: string; year: number; minutes?: number; colours?: [string, string]; section: string; tag?: "optional" | "extra"; note?: string; seen?: number; kind?: "show"; out?: string }[] = [
+  const saga: { title: string; year: number; minutes?: number; colours?: [string | string[], string]; section: string; tag?: "optional" | "extra"; note?: string; seen?: number; kind?: "show"; out?: string }[] = [
     { title: "Tidewatch", year: 2011, minutes: 124, colours: ["#0f3b57", "#f2b134"], section: "The first tide", note: "Where the lighthouse crew meets.", seen: 40 },
     { title: "Tidewatch: Low Water", year: 2013, minutes: 118, colours: ["#1d6f6a", "#f4e9cd"], section: "The first tide", tag: "optional", seen: 33 },
     { title: "The Keeper’s Oath", year: 2014, minutes: 131, colours: ["#6b1e2e", "#e8c39e"], section: "The first tide", note: "Ends on the night everything else goes back to.", seen: 21 },
     { title: "Harbour Lights, season 1", year: 2016, minutes: 312, colours: ["#3b2a63", "#f59e6c"], section: "The long night", tag: "extra", kind: "show" },
     { title: "Tidewatch: Undertow", year: 2017, minutes: 142, colours: ["#b4481e", "#0e2433"], section: "The long night", note: "Watch it before anyone tells you who was in the boat." },
     { title: "Saltglass", year: 2019, section: "The long night", tag: "optional", colours: ["#d7dbe0", "#8a9099"] },
-    { title: "The Ninth Wave", year: 2021, minutes: 163, colours: ["#101820", "#4fb3bf"], section: "The long night", note: "The one it was all for." },
+    { title: "The Ninth Wave", year: 2021, minutes: 163, colours: [["#9db4bd", "#6f8a95", "#31505c", "#101820"], "#e2f1f2"], section: "The long night", note: "The one it was all for." },
     { title: "Tidewatch: Landfall", year: Number(ahead(120).slice(0, 4)), out: ahead(120), section: "The long night", colours: ["#e2b714", "#5a2a0c"] },
   ];
   const places: { id: number; section: string; tag?: "optional" | "extra"; note?: string }[] = [];
@@ -785,6 +788,23 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   const collection = createCollection({ name: "Tidewatch", style: "collection", line: "In the order the story happens", mediaIds: places.map(({ id }) => id) }).id;
   for (const { id, ...place } of places) updatePlace(collection, id, place);
   updateCollection(collection, { pinned: true });
+  // One with a storm on its page: rain on the wind, spray off the waves.
+  saveScene({
+    id: getDb().select().from(mediaItems).where(eq(mediaItems.title, "The Ninth Wave")).get()!.id,
+    keep: true,
+    scene: {
+      light: "top-right",
+      haze: [{ tone: "light", strength: 0.16, x: 0.8, y: 0.1, w: 0.6, h: 0.24 }, { tone: "dark", strength: 0.25, x: 0.1, y: 0.42, w: 0.6, h: 0.2 }],
+      backdrop: [
+        { what: "a far wave", colour: "#2b4a56", strength: 0.5, points: [[0, 0.74], [0.18, 0.7], [0.36, 0.75], [0.56, 0.69], [0.78, 0.74], [1, 0.7], [1, 1], [0, 1]] },
+        { what: "a near wave", colour: "#0b141b", strength: 0.6, points: [[0, 0.85], [0.22, 0.88], [0.45, 0.82], [0.7, 0.87], [1, 0.81], [1, 1], [0, 1]] },
+      ],
+      details: [
+        { what: "rain", shape: "drop", colours: ["#dcecef", "#b9d2d8"], amount: 0.65, size: 0.6, lean: 104, spread: 4, move: "fall", speed: 1 },
+        { what: "spray", shape: "bubble", colours: ["#e6f4f5", "#b7dbe0"], amount: 0.2, size: 0.4, where: "bottom", move: "rise", speed: 0.8 },
+      ],
+    },
+  });
 
   // A theme, with one that's in the collection too.
   const byTitle = (title: string) => getDb().select().from(mediaItems).where(eq(mediaItems.title, title)).get()!.id;

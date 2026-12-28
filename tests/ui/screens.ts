@@ -177,6 +177,14 @@ async function openTitle(page: Page, title: string) {
   await page.getByRole("heading", { level: 1, name: new RegExp(title) }).waitFor();
 }
 
+/** A title with something in the air round its poster, once that's drawn. */
+async function openScene(page: Page) {
+  await openCollection(page, "Tidewatch");
+  await page.getByRole("link", { name: /^The Ninth Wave/ }).last().click();
+  await page.getByRole("heading", { level: 1, name: "The Ninth Wave" }).waitFor();
+  await page.locator(".scene-front[data-drawn]").waitFor({ state: "attached" });
+}
+
 /** A theme's or a collection's own page. */
 async function openCollection(page: Page, name: string) {
   await page.getByRole("link", { name: name === "Comfort" ? "Open the theme" : new RegExp(`^${name}`) }).filter({ visible: true }).first().click();
@@ -470,6 +478,9 @@ export const screens: ScreenEntry[] = [
   { id: "theme", path: "/brain/media", signedIn: true, open: async (page) => { await openTheme(page); await openCollection(page, "Comfort"); } },
   { id: "film-in-collection", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Tidewatch: Undertow/ }).last().click(); await page.getByRole("heading", { level: 1, name: "Tidewatch: Undertow" }).waitFor(); } },
   { id: "film-grey", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Saltglass/ }).click(); await page.getByRole("heading", { level: 1, name: "Saltglass" }).waitFor(); } },
+  { id: "film-scene", path: "/brain/media", signedIn: true, open: openScene },
+  { id: "film-scene-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await openDialog(page, "Edit film", () => page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).click()); } },
+  { id: "film-scene-menu", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); } },
   { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },
@@ -1075,6 +1086,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "theme", path: "/brain/media", signedIn: true, open: async (page) => { await openTheme(page); await openCollection(page, "Comfort"); } },
   { id: "film-in-collection", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Tidewatch: Undertow/ }).last().click(); await page.getByRole("heading", { level: 1, name: "Tidewatch: Undertow" }).waitFor(); } },
   { id: "film-grey", path: "/brain/media", signedIn: true, open: async (page) => { await openCollection(page, "Tidewatch"); await page.getByRole("link", { name: /^Saltglass/ }).click(); await page.getByRole("heading", { level: 1, name: "Saltglass" }).waitFor(); } },
+  { id: "film-scene", path: "/brain/media", signedIn: true, open: openScene },
+  { id: "film-scene-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await openDialog(page, "Edit film", () => page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).click()); } },
+  { id: "film-scene-menu", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); } },
   { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },

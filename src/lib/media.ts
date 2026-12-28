@@ -10,6 +10,8 @@ export const MINUTES_FROM = ["tmdb", "claude", "owner"] as const;
  * missing: nobody knows it. done: looked up, or he said not to.
  */
 export const DETAIL_STATES = ["waiting", "done", "unsure", "missing"] as const;
+/** A title's scene: to be drawn, drawn and not looked at yet, kept, or only the colours. */
+export const SCENE_STATES = ["waiting", "drawn", "kept", "none"] as const;
 export type DetailState = (typeof DETAIL_STATES)[number];
 /** What was filled in from TMDB, so it can be asked for again in time and never passes for something typed. */
 export const TMDB_FIELDS = ["creator", "year", "minutes", "cover"] as const;

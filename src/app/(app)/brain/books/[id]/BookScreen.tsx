@@ -18,8 +18,8 @@ import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
 import { MEDIA_STATUSES, MEDIA_WORDS } from "@/lib/media";
 import { deleteReading, restoreReading } from "@/server/actions/books";
-import type { PosterPage } from "@/lib/poster-colours";
 import type { StandsIn } from "@/server/queries";
+import type { TitleLook } from "@/server/services/media-scenes";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
 import { MediaSheet } from "../../MediaSheet";
 import { Cover } from "../../parts";
@@ -35,7 +35,7 @@ const LONG_ENTRY = 420;
 const WORDS = MEDIA_WORDS.book.status;
 const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
-type Props = { today: string; book: BookDetail; look: PosterPage | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
+type Props = { today: string; book: BookDetail; look: TitleLook | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
 export function BookScreen({ today, book, look, possible, collections, from }: Props) {

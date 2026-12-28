@@ -59,7 +59,7 @@ function accentOn({ colours, side }: Ground, lead: string | undefined, own: stri
   return { ...accent, words: away(accent[side], READS) };
 }
 
-export type PosterPage = { css: string; side: Ground["side"]; top: string };
+export type PosterPage = { css: string; ground: Ground };
 
 /** The page's colours as CSS, or null without a poster: it keeps the app's look then. Everything in it is made here, so nothing typed gets in. */
 export function posterPage(colours: readonly string[] | null, ground: Ground | null, ownAccent: string): PosterPage | null {
@@ -69,5 +69,5 @@ export function posterPage(colours: readonly string[] | null, ground: Ground | n
   const stops = ground.colours.map((colour, i) => `${colour} ${STOPS[i]}%`).join(",");
   // Twice the :root, so it wins over the one in the layout whichever comes first.
   const css = `:root:root{--ground:${top};--page-top:${top};--page-foot:${bottom};--page-sky:linear-gradient(in oklab,${stops});--accent-light:${light};--accent-dark:${dark};--on-accent-light:${onLight};--on-accent-dark:${onDark};--accent-words:${words}}`;
-  return { css, side: ground.side, top };
+  return { css, ground };
 }

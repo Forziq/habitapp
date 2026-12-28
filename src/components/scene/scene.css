@@ -1,0 +1,9 @@
+/* What hangs round a title's poster (components/scene): behind it, on it as shadows, and in front of it. */
+.scene-back, .scene-front { position: absolute; left: 0; top: 0; width: 100%; overflow: clip; pointer-events: none; }
+/* Over the page and its poster, under everything that floats: menus, bars, sheets. */
+.scene-front { z-index: 5; }
+@media (min-width: 1024px) { .scene-front { left: calc(-1 * var(--sidebar)); width: calc(100% + var(--sidebar)); } }
+.scene-haze, .scene-field { position: absolute; inset: 0; }
+.scene-shade { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+[data-poster]:has(> .scene-shade) { position: relative; }
+:is(.scene-back, .scene-front, .scene-shade) canvas { display: block; position: absolute; }

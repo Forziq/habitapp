@@ -263,7 +263,7 @@ describe("themes and collections for Claude", () => {
     const film = addMedia({ kind: "film", title: "Arrival" });
     const book = addMedia({ kind: "book", title: "Dune", minutes: 900 });
     const theme = createCollection({ name: "Scary", style: "theme", genre: "Horror" }).id;
-    getDb().update(mediaItems).set({ minutes: 11_600, minutesFrom: "tmdb", seasons: 7001, episodes: 7002, releasedOn: "1999-09-09", genres: ["Horror"], language: "xx", coverKey: "cover/00000000-0000-0000-0000-000000000000", backdropKey: "cover/11111111-1111-1111-1111-111111111111", colours: ["#abcdef", "#abcdef", "#abcdef"], externalId: "tmdb:movie:329865", detailsState: "done", tmdbFields: ["minutes", "cover"] }).where(eq(mediaItems.id, film.id)).run();
+    getDb().update(mediaItems).set({ minutes: 11_600, minutesFrom: "tmdb", seasons: 7001, episodes: 7002, releasedOn: "1999-09-09", genres: ["Horror"], language: "xx", coverKey: "cover/00000000-0000-0000-0000-000000000000", backdropKey: "cover/11111111-1111-1111-1111-111111111111", colours: ["#abcdef", "#abcdef", "#abcdef"], ground: { side: "light", colours: Array<string>(7).fill("#abcdef") }, externalId: "tmdb:movie:329865", detailsState: "done", tmdbFields: ["minutes", "cover"] }).where(eq(mediaItems.id, film.id)).run();
     fillThemes();
     const collection = createCollection({ name: "Space", style: "collection", mediaIds: [film.id] }).id;
     expect(getCollection(theme).items).toHaveLength(1);
@@ -280,6 +280,7 @@ describe("themes and collections for Claude", () => {
       await call(client, "search", { query: "arrival" }),
       await call(client, "get_weekly_review"),
       await call(client, "get_wrapped"),
+      await call(client, "save_title_scene", { id: film.id, scene: { light: "top" } }),
     ];
     const said = JSON.stringify(answers);
     for (const secret of ["11600", "7001", "7002", "1999-09-09", "Horror", "\"xx\"", "/api/media/", "00000000-0000", "11111111-1111", "abcdef", "329865", "tmdb"]) expect(said, secret).not.toContain(secret);

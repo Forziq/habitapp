@@ -50,7 +50,7 @@
 .lifeos:has([data-ground="dark"]) :is(.row, .bg-track):not(:is(dialog, .solid) *) { --ink-2: #eceff6; --ink-3: #eceff6; }
 /* Words in the accent need more than a button does. */
 .lifeos:has([data-ground]) .text-accent:not(:is(dialog, .solid) *) { color: var(--accent-words); }
-.lifeos:has([data-ground]) .glass-bar { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.lifeos:has([data-ground]) .glass-bar { background: color-mix(in oklab, var(--page-foot) 82%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 .lifeos:has([data-ground]) .spine-node { display: none; }
 .lifeos:has([data-ground]) header .glass-bar { background: color-mix(in oklab, var(--page-top) 82%, transparent); }
 .lifeos:has([data-ground]) > nav { --ground: var(--page-foot); }

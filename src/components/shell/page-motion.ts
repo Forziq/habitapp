@@ -87,6 +87,8 @@ function copyWash(root: HTMLElement): HTMLElement | null {
   copy.removeAttribute("data-ground");
   copy.dataset.leaving = "";
   const now = getComputedStyle(wash);
+  // A scene's drawings can't be copied, so the ones in front of the page and behind it go along themselves.
+  copy.querySelector(".scene-back")?.replaceChildren(...[wash.firstElementChild!, ...root.querySelectorAll(".scene-front")].flatMap((place) => [...place.childNodes]));
   for (const name of WASH_VALUES) copy.style.setProperty(name, now.getPropertyValue(name));
   // One that scrolls with its page stays where it was on the screen.
   if (now.position === "absolute") {
@@ -100,7 +102,11 @@ function copyWash(root: HTMLElement): HTMLElement | null {
 function leaveWash(root: HTMLElement, wash: HTMLElement): void {
   root.before(wash);
   const fade = wash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: EASE.enter, fill: "forwards" });
-  const gone = () => wash.remove();
+  const gone = () => {
+    // iPhones give a canvas's memory back only once it has no size.
+    wash.querySelectorAll("canvas").forEach((one) => (one.width = 0));
+    wash.remove();
+  };
   fade.finished.then(gone, gone);
 }
 
@@ -182,6 +188,10 @@ function landing(root: HTMLElement, from: string): HTMLElement | null {
   return own && place && place.bottom > 0 && place.top < window.innerHeight ? own : root.querySelector<HTMLElement>(LANDS);
 }
 
+let gliding: Promise<unknown> = Promise.resolve();
+/** Once the picture of the page that is opening has glided to its place. */
+export const landed = (): Promise<unknown> => gliding;
+
 /** From where its picture stood to its page: this replaces Glide and Depth here. In Calm the page only fades in. */
 function openLook(root: HTMLElement, before: Set<Element>, copy: HTMLElement | null, cameFrom: string): void {
   const from = isFresh(pressed) ? pressed.picture : null;
@@ -202,7 +212,8 @@ function openLook(root: HTMLElement, before: Set<Element>, copy: HTMLElement | n
   wash?.animate([{ clipPath: `circle(0px ${at})` }, { clipPath: `circle(${Math.hypot(window.innerWidth, window.innerHeight)}px ${at})` }], { duration: SPREAD_MS, easing: EASE.calm });
   const box = picture.getBoundingClientRect();
   picture.style.transformOrigin = "0 0";
-  picture.animate([{ transform: `translate(${from.left - box.left}px, ${from.top - box.top}px) scale(${from.width / box.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: EASE.calm });
+  const glide = picture.animate([{ transform: `translate(${from.left - box.left}px, ${from.top - box.top}px) scale(${from.width / box.width})` }, { transform: "none" }], { duration: GLIDE_MS, easing: EASE.calm });
+  gliding = glide.finished.catch(() => {});
   partsOf(root).filter((part) => !part.contains(picture)).forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 120, easing: EASE.enter, fill: "backwards" }));
 }
 
