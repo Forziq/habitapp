@@ -206,7 +206,7 @@ function TrackedHabitView({ today, waiting, linkable, since, last30, average, ti
                 <Detail term="Schedule">{scheduleLabel(habit)}</Detail>
                 {habit.weekProgress && <Detail term="This week">{habit.weekProgress.done} of {habit.weekProgress.target}</Detail>}
                 {habit.sharesStreakWith.length > 0 && (
-                  <Detail term="Shares its streak with">
+                  <Detail term="Streak shared with">
                     {habit.sharesStreakWith.map(({ id, name }) => <Link key={id} href={`/habits/${id}`} className="-my-2 flex min-h-11 items-center justify-end text-accent wrap-anywhere">{name}</Link>)}
                   </Detail>
                 )}
@@ -252,7 +252,7 @@ function TrackedHabitView({ today, waiting, linkable, since, last30, average, ti
                 ),
               )}
             </div>
-            <p className="text-small mt-4 text-ink-2">Full: done{isCount && " · half: part"} · dashed: skipped or paused · faint: missed{all.some((day) => day.state === "covered") && " · outlined: not needed"}</p>
+            <p className="text-small mt-4 text-ink-2">Full: done{isCount && " · half: part"} · dashed: skipped or paused · faint: missed{all.some((day) => day.state === "covered") && " · dot: not needed"}</p>
           </Card>
         </div>
       </div>
@@ -307,12 +307,14 @@ function TickCard({ habit, onLog }: { habit: HabitSummary; onLog: (value: number
   const { doneToday, weekProgress, name } = habit;
   const notNeeded = notNeededToday(habit);
   const line = notNeeded ? "The streak is kept. Tap if you did this too" : doneToday ? "Tap to undo" : weekProgress ? `${weekProgress.done} of ${weekProgress.target} this week` : habit.scheduledToday ? "Tap when it’s done" : "Not due today";
+  const title = notNeeded ? "Not needed today" : doneToday ? "Done today" : "Tick today";
   return (
     <Card as="section" hero aria-label="Today">
-      <button type="button" aria-pressed={doneToday} aria-label={`Mark ${name} ${doneToday ? "not done" : "done"}`} onClick={() => onLog(doneToday ? 0 : 1)} className="flex w-full items-center gap-5 rounded-hero p-5 text-left transition-[scale] duration-fast active:scale-[0.98] desk:p-7">
+      <button type="button" aria-pressed={doneToday} onClick={() => onLog(doneToday ? 0 : 1)} className="flex w-full items-center gap-5 rounded-hero p-5 text-left transition-[scale] duration-fast active:scale-[0.98] desk:p-7">
         <TickMark done={doneToday} className="size-17 shrink-0 [&_svg]:size-9" />
         <span>
-          <span className="text-title block">{notNeeded ? "Not needed today" : doneToday ? "Done today" : "Tick today"}</span>
+          <span className="sr-only">Mark {name} {doneToday ? "not done" : "done"}. </span>
+          <span className="text-title block">{title}</span>
           <span className="text-small mt-0.5 block text-ink-2">{line}</span>
         </span>
       </button>
@@ -347,7 +349,7 @@ const CELLS: Record<DayState, string> = {
   skipped: "border border-dashed border-ink-3 text-ink-2",
   paused: "bg-track text-ink-2",
   missed: "text-ink-2 inset-ring inset-ring-ink-3",
-  covered: "bg-row text-ink-2",
+  covered: "bg-track text-ink-2",
   off: "text-ink-2",
 };
 const KEY: [state: DayState, name: string][] = [["done", "Done"], ["part", "Part"], ["skipped", "Skipped"], ["paused", "Paused"], ["missed", "Missed"], ["covered", "Not needed"]];

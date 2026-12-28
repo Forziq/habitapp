@@ -421,6 +421,7 @@ export const screens: ScreenEntry[] = [
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
+  { id: "habit-linked", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Yoga/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   { id: "wind-down-habits", path: "/wind-down", signedIn: true },
   { id: "wind-down-journal", path: "/wind-down", signedIn: true, open: windDownStep("Three lines about today") },
@@ -505,6 +506,7 @@ export const screens: ScreenEntry[] = [
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
   { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
+  { id: "goal-rules", path: "/grow", signedIn: true, open: (page) => openGoal(page, "20 trades with every rule kept") },
   { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
   { id: "goal-long", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Move abroad") },
   { id: "goal-long-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Save for a van") },
@@ -699,6 +701,16 @@ export const openStates: ScreenEntry[] = [
       await openDialog(page, "Search or add", click(page, "button", "Search"));
       await page.getByRole("combobox", { name: /^Search/ }).fill("re");
       await page.getByRole("option", { name: /Read 20 pages/ }).waitFor();
+    },
+  },
+  {
+    id: "habit-linked-edit",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page, /Yoga/);
+      await openDialog(page, "Edit habit", click(page, "button", "Edit"));
+      await page.getByRole("dialog", { name: "Edit habit" }).getByLabel("Shares its streak with").scrollIntoViewIfNeeded();
     },
   },
   {
@@ -1095,6 +1107,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
   { id: "goal-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Put money aside") },
   { id: "goal-tasks", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Get the flat") },
+  { id: "goal-rules", path: "/grow", signedIn: true, open: (page) => openGoal(page, "20 trades with every rule kept") },
   { id: "goal-ended", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Meditate on 28 days") },
   { id: "goal-long", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Move abroad") },
   { id: "goal-long-money", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Save for a van") },
@@ -1148,6 +1161,7 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },
+  { id: "habit-linked", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Yoga/) },
   { id: "habit-quit", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /No phone in bed/) },
   {
     id: "tasks-task-open",
@@ -1234,6 +1248,16 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "settings-activity", path: "/settings/activity", signedIn: true },
   { id: "settings-sign-in", path: "/settings/sign-in", signedIn: true },
   { id: "settings-data", path: "/settings/data", signedIn: true },
+  {
+    id: "habit-linked-edit",
+    path: "/habits",
+    signedIn: true,
+    open: async (page) => {
+      await goToHabitDetail(page, /Yoga/);
+      await openDialog(page, "Edit habit", click(page, "button", "Edit"));
+      await page.getByRole("dialog", { name: "Edit habit" }).getByLabel("Shares its streak with").scrollIntoViewIfNeeded();
+    },
+  },
   {
     id: "habits-new-habit",
     path: "/habits",

@@ -108,7 +108,7 @@ export function HabitsTable({ habits }: { habits: HabitCard[] }) {
           </tbody>
         </table>
       </Card>
-      <p className="text-small px-1 text-ink-2">Full: done · half: part · dashed: skipped or paused · faint: missed{habits.some((habit) => habit.streakGroup !== null) && " · outlined: not needed"}</p>
+      <p className="text-small px-1 text-ink-2">Full: done · half: part · dashed: skipped or paused · faint: missed{habits.some((habit) => habit.streakGroup !== null) && " · dot: not needed"}</p>
     </div>
   );
 }

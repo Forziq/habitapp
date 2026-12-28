@@ -778,6 +778,14 @@ test("the playbook: conditions on a setup, ticked on a trade, and a drawing on i
   await conditions.getByRole("checkbox", { name: "Low swept" }).click();
   await expect(conditions).toContainText("1 of 2 there");
   await expect(conditions.getByRole("checkbox", { name: /Gap inverted/ })).toContainText("Missing");
+  // The rule about the strategy marks itself.
+  const strategy = page.getByRole("region", { name: "Rules" }).locator("div").filter({ hasText: /^Followed my strategy/ }).last();
+  await expect(strategy).toContainText("1 condition was missing");
+  await expect(strategy).toContainText("Broken");
+  await conditions.getByRole("checkbox", { name: /Gap inverted/ }).click();
+  await expect(strategy).toContainText("Every condition was there");
+  await conditions.getByRole("checkbox", { name: /Gap inverted/ }).click();
+  await expect(strategy).toContainText("Broken");
 
   await page.getByRole("button", { name: "Screenshot 1" }).click();
   const viewer = page.getByRole("dialog", { name: "Screenshot", exact: true });

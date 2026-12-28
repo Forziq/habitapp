@@ -558,6 +558,7 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
   goals.createGoal({ name: fits("Get the flat and the paperwork in order before the summer, one thing at a time", "Get the flat in order"), period: year, source: { type: "tasks", taskIds: tasks } });
   goals.createGoal({ name: "Read on 25 evenings", period: month, source: { type: "habits", habitIds: [read] }, target: 25, yearGoalId: month.startsWith(year) ? evenings.id : null });
   goals.createGoal({ name: "Put money aside", period: month, source: { type: "saved", list: moneyListItems()[0].id }, target: "900" });
+  goals.createGoal({ name: "20 trades with every rule kept", period: month, source: { type: "rules_kept", kind: "live" }, target: 20 });
   goals.createGoal({ name: "Three workouts a week", period: nextMonth, source: { type: "workout_weeks", perWeek: 3 }, target: 4 });
   goals.createGoal({ name: "Profit", period: month, source: { type: "profit" }, target: "200", repeats: true });
   goals.createGoal({ name: "Profit", period: year, source: { type: "profit" }, target: "1500" });
@@ -838,6 +839,8 @@ async function seedPlaybook(trading: typeof import("../src/server/services/tradi
   addSetupExample(id, example);
   for (const [i, trade] of trading.listTrades({ setup: name, kind: "live", limit: 6 }).trades.entries()) {
     trading.updateTrade({ id: trade.id, conditions: trade.id === latest || trade.outcome === "win" ? conditions : conditions.filter((_, at) => at !== i % 4 && at !== 1) });
+    // The winners kept every rule there is. The others still have some to mark.
+    if (trade.outcome === "win") trading.updateTrade({ id: trade.id, rules: trading.tradingLists(false, "futures_forex").rules.filter((rule) => !rule.auto).map((rule) => ({ rule: rule.name, result: "followed" as const })) });
   }
 }
 
@@ -867,12 +870,14 @@ async function seedTrading(ago: (days: number) => string, anHourAgo: Date) {
   const { createPlan, setPlanCoach } = await import("../src/server/services/trade-plans");
   const { saveTradingDay } = await import("../src/server/services/trading-days");
   const { getDb } = await import("../src/db/client");
-  const { trades } = await import("../src/db/schema");
+  const { trades, tradingRules } = await import("../src/db/schema");
   const { storeImage } = await import("../src/server/media");
   const { commitImport } = await import("../src/server/services/trade-import");
   const { completeJob, requireOpenJob } = await import("../src/server/services/ai-queue");
   const finishReview = (type: "review_trade" | "review_day", targetId: number, coach: { wentWrong: string; didWell: string; nextTime: string; headline?: string }) => completeJob({ id: requireOpenJob(type, targetId).id, ...coach });
   const account = trading.addListItem({ kind: "account", name: "Combine 50K", source: "futures", currency: "USD" });
+  // As if the rules had been there before the first trade.
+  getDb().update(tradingRules).set({ createdAt: new Date(Date.now() - 60 * 86_400_000) }).run();
   const forex = trading.addListItem({ kind: "account", name: "MT5 demo", source: "forex", currency: "EUR" });
   for (const name of ["MES", "MNQ", "MGC"]) trading.addListItem({ kind: "instrument", name, source: "futures" });
   for (const name of ["EURUSD", "GBPJPY", "XAUUSD"]) trading.addListItem({ kind: "instrument", name, source: "forex" });
