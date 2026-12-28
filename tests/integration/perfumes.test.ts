@@ -3,7 +3,7 @@ import { getDb } from "@/db/client";
 import { activityLog, settings, users } from "@/db/schema";
 import { DEFAULT_ACCENT } from "@/lib/accent";
 import { addMedia, listMedia, mediaItem, updateMedia } from "@/server/services/media-items";
-import { addPerfume, deletePerfume, exportPerfumes, getPerfume, listPerfumes, restorePerfume, sayNote, updatePerfume } from "@/server/services/perfumes";
+import { addPerfume, deletePerfume, getPerfume, listPerfumes, restorePerfume, sayNote, updatePerfume } from "@/server/services/perfumes";
 import { getPerfumeTaste } from "@/server/services/perfume-taste";
 import { search } from "@/server/services/search";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
@@ -62,7 +62,6 @@ describe("his shelves", () => {
     restorePerfume(id);
     expect(getPerfume(id).notes.base[1].said).toBe(-1);
     expect(search("dior").perfumes).toEqual([{ id, title: "Sauvage", house: "Dior" }]);
-    expect(exportPerfumes()[0].notes).toHaveLength(5);
   });
 
   it("never count as films, shows, books or games", () => {

@@ -1,5 +1,5 @@
 // Egor's perfumes (Brain → Media): what is on his shelves, what he makes of each, and Essence Vault's versions of them.
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { perfumeChanges, perfumeNotes, perfumes, type Perfume } from "@/db/schema";
@@ -245,13 +245,4 @@ export function searchPerfumes(query: string, limit: number): Pick<PerfumeView, 
     .filter(({ title, house }) => `${title}\n${house}`.toLowerCase().includes(wanted))
     .slice(0, limit)
     .map(({ id, title, house }) => ({ id, title, house }));
-}
-
-/** For the export: his perfumes with their notes. */
-export function exportPerfumes() {
-  const db = getDb();
-  const rows = db.select().from(perfumes).where(isLive).all();
-  const notes = db.select().from(perfumeNotes).orderBy(asc(perfumeNotes.position)).all();
-  const changes = db.select().from(perfumeChanges).where(ne(perfumeChanges.status, "waiting")).all();
-  return rows.map((row) => ({ ...row, notes: notes.filter((note) => note.perfumeId === row.id), changes: changes.filter((change) => change.perfumeId === row.id) }));
 }
