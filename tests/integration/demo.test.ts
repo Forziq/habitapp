@@ -68,7 +68,8 @@ describe("the demo's data", () => {
     expect(matches(/\b(egor|grigorciuc)/gi, () => false)).toEqual([]);
     expect(matches(/[\w.%+-]+@[\w-]+\.[a-z]{2,}/gi, () => false)).toEqual([]);
     expect(matches(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, () => false)).toEqual([]);
-    const madeUp = /^https:\/\/([\w-]+\.)*(example\.(com|org|test)|claude\.ai)$/;
+    // The pages Claude designed take their typefaces from Google.
+    const madeUp = /^https:\/\/([\w-]+\.)*(example\.(com|org|test)|claude\.ai|fonts\.googleapis\.com)$/;
     expect(matches(/https?:\/\/[^/\s"\\]+/g, (origin) => madeUp.test(origin))).toEqual([]);
   });
 
@@ -84,7 +85,7 @@ describe("the demo's data", () => {
     const sources = ["scripts/seed-demo.ts", ...readdirSync("tests").filter((name) => name.startsWith("fake-")).map((name) => `tests/${name}`)];
     const reads = sources.flatMap((source) => readFileSync(source, "utf8").match(/(?:readFile|createReadStream|copyFile)\w*\([^)]*/g) ?? []);
     expect(reads.length).toBeGreaterThan(0);
-    expect(reads.filter((read) => !read.includes("(`tests/fixtures/solana/${name}.json`"))).toEqual([]);
+    expect(reads.filter((read) => !read.includes("(`tests/fixtures/solana/${name}.json`") && !read.includes("(`tests/fixtures/designs/${name}.html`"))).toEqual([]);
   });
 });
 

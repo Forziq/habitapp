@@ -41,10 +41,11 @@ import { habitHistory, habitOverview, type HabitHistory } from "@/server/service
 import { listHabits } from "@/server/services/habits";
 import { inboxCount, listInbox, listKept, oldestInboxItem } from "@/server/services/inbox";
 import { listLists } from "@/server/services/lists";
-import { tabOf, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_TABS, tabOf, type MediaTab, type ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { getCollection, listCollections } from "@/server/services/collections";
 import { listMedia } from "@/server/services/media-items";
+import { listTaste, pageArt, pageDesign, type PageDesign } from "@/server/services/media-pages";
 import { newScenes, scenesQueued, titleBackground, titleLook } from "@/server/services/media-scenes";
 import { listPerfumes } from "@/server/services/perfumes";
 import { larp } from "@/lib/perfume-larp";
@@ -401,12 +402,17 @@ export async function getAccountView(accountId: number) {
 }
 export type AccountViewData = NonNullable<Awaited<ReturnType<typeof getAccountView>>>;
 
+const isShown = ({ inUse }: PageDesign) => inUse !== null && inUse.broken === null;
+
 /** Media: every film, show, book and game, and the ticks that still want a summary. */
 export async function getMediaView() {
   const { today } = await getAppContext();
   // The titles are in items: a collection only says where each one stands in it.
   const collections = listCollections().map(({ items, ...collection }) => ({ ...collection, places: items.map(({ id, section, tag, note }) => ({ id, section, tag, note })) }));
-  return { today, items: mediaShelf(), collections, waiting: waitingReading(today), newBackgrounds: newScenes().length };
+  const items = mediaShelf();
+  const designs = Object.fromEntries(MEDIA_TABS.map((tab) => [tab, pageDesign({ tab })])) as Record<MediaTab, PageDesign>;
+  const drawn = items.filter(({ kind }) => isShown(designs[tabOf(kind)]));
+  return { today, items, collections, waiting: waitingReading(today), newBackgrounds: newScenes().length, designs, art: pageArt(drawn.map(({ id }) => id)) };
 }
 
 /** One theme or collection, and the titles that could still go in it. */
@@ -416,7 +422,8 @@ export async function getCollectionView(collectionId: number) {
   if (!collection) return null;
   const inside = new Set(collection.items.map(({ id }) => id));
   const others = listMedia().filter(({ id }) => !inside.has(id)).map(({ id, kind, title, year, creator }) => ({ id, kind, title, year, creator }));
-  return { today, collection, others };
+  const design = pageDesign({ collectionId });
+  return { today, collection, others, design, art: isShown(design) ? pageArt([...inside]) : {} };
 }
 
 /** Whether larp mode is on in this browser. */
@@ -787,4 +794,10 @@ export async function getParcelView(parcelId: number) {
 export async function getActivityView() {
   await requireUser();
   return { now: Date.now(), page: listActivity(), tokens: activityTokens() };
+}
+
+/** What he always wants of the pages Claude designs. */
+export async function getPageTaste() {
+  await requireUser();
+  return listTaste();
 }

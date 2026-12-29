@@ -1,6 +1,6 @@
 "use client";
 
-import { Dices, Layers, Plus, SwatchBook, Tag } from "lucide-react";
+import { Dices, Layers, Library, Plus, SwatchBook, Tag } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
@@ -19,13 +19,16 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
-import { standingOf, watchNext, type CollectionStyle } from "@/lib/collections";
+import { anyOf, cardFronts, routeProgress, standingOf, watchNext, type CollectionStyle, type Route } from "@/lib/collections";
 import { relativeDay } from "@/lib/dates";
-import { collectionHref, dayCount, MEDIA_KIND_NAMES, MEDIA_KINDS, MEDIA_STATUS_LABELS, MEDIA_STATUSES, MEDIA_WORDS, mediaHref, placedHref, tabOf, timeText, type MediaKind, type MediaStatus } from "@/lib/media";
+import { collectionHref, dayCount, MEDIA_KIND_NAMES, MEDIA_KINDS, MEDIA_STATUS_LABELS, MEDIA_STATUSES, MEDIA_TABS, MEDIA_WORDS, mediaHref, placedHref, TAB_NAMES, tabOf, timeText, type MediaKind, type MediaStatus } from "@/lib/media";
+import { tabPage } from "@/lib/page-design";
 import { updateMedia } from "@/server/actions/media";
 import type { getMediaView } from "@/server/queries";
 import type { ShelfItem } from "@/server/services/books";
 import { CollectionCard } from "./CollectionCard";
+import { DesignedPage } from "./design/DesignedPage";
+import { useDesign } from "./design/useDesign";
 import { KindChips } from "./KindChips";
 import { MediaSheet } from "./MediaSheet";
 import { NewCollection } from "./NewCollection";
@@ -34,10 +37,6 @@ import { FinishSheet } from "./Verdict";
 
 /** Eight rows of covers on the phone, four on desktop. */
 const SHOWN = 24;
-
-function anyOf<T>(items: T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
-}
 
 /** A tab, or one of the two kinds inside Watch. */
 type Shown = MediaKind | "watch";
@@ -63,13 +62,21 @@ function useShelf() {
   return { shown: SHOWN_KINDS.find((kind) => kind === params?.get("kind")) ?? null, themeId: Number(params?.get("theme")) || null, asked: MEDIA_STATUSES.find((status) => status === params?.get("status")), open };
 }
 
+/** On a designed tab: what's under way first. */
+const SHELVES = ["in_progress", "backlog", "done"] as const;
+const countOf = (items: Parameters<typeof routeProgress>[0], route: Route) => {
+  const { done, total } = routeProgress(items, route);
+  return { done, total };
+};
+
 type Collection = Props["collections"][number];
 type Props = Awaited<ReturnType<typeof getMediaView>>;
 type Adding = "title" | CollectionStyle;
 
 /** Media: what he's at or what's next big, then the shelves. A collection is one card on them, and its titles don't stand beside it. */
-export function MediaScreen({ today, items, collections: all, waiting, newBackgrounds }: Props) {
+export function MediaScreen({ today, items, collections: all, waiting, newBackgrounds, designs, art }: Props) {
   const { ask } = useReading();
+  const toast = useToast();
   const { shown, themeId, asked, open } = useShelf();
   const [adding, setAdding] = useState<Adding | null>(null);
   const [finishing, setFinishing] = useState<ShelfItem | null>(null);
@@ -103,6 +110,8 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
   const another = backlog.find((item) => item.id === drawn);
   const hero = active ?? another ?? (next && inside(next) ? next : backlog.at(0));
   const from = hero !== undefined && hero === next ? leading : undefined;
+  const canDraw = !active && backlog.some((item) => item !== hero);
+  const drawAnother = () => canDraw && setDrawn(anyOf(backlog.filter((item) => item !== hero)).id);
 
   // A collection he has begun is what he comes for, so its shelf is the one that's open.
   const status = asked ?? (cardsOn("in_progress").length > 0 ? "in_progress" : MEDIA_STATUSES.find((one) => countOn(one) > 0)) ?? "backlog";
@@ -116,13 +125,72 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
   const addLabel = shown ? `Add a ${ONE[shown]}` : "Add something";
   const tab = shown && tabOf(shown === "watch" ? "film" : shown);
 
+  // A tab as it is, without a filter, is the page that can be designed.
+  const wholeTab = MEDIA_TABS.find((one) => one === shown);
+  const own = useDesign({ tab: wholeTab ?? "watch" }, TAB_NAMES[wholeTab ?? "watch"], designs[wholeTab ?? "watch"]);
+
+  function save(patch: { status?: MediaStatus; rating?: number | null }, item: ShelfItem, then?: () => void) {
+    if (patch.status) pressField();
+    startTransition(async () => {
+      const result = await updateMedia(item.id, patch).catch(() => ({ ok: false as const, error: "Couldn’t reach the server. Try again." }));
+      if (!result.ok) toast(result.error, { tone: "error" });
+      else then?.();
+    });
+  }
+
   function choose(changes: Parameters<typeof open>[0]) {
     setDrawn(null);
     setAllShown(false);
     open({ status: null, ...changes });
   }
 
-  const add = <Menu label="Add" icon={<Plus aria-hidden strokeWidth={2} className="size-5" />} items={[{ label: addLabel, icon: Plus, onSelect: () => setAdding("title") }, { label: "New collection", icon: Layers, onSelect: () => setAdding("collection") }, { label: "New theme", icon: Tag, onSelect: () => setAdding("theme") }]} />;
+  const adds = [{ label: addLabel, icon: Plus, onSelect: () => setAdding("title") }, { label: "New collection", icon: Layers, onSelect: () => setAdding("collection") }, { label: "New theme", icon: Tag, onSelect: () => setAdding("theme") }];
+  const sheets = (
+    <>
+      <MediaSheet key={`add-${addKey}`} open={adding === "title"} kind={shown === null || shown === "watch" ? "film" : shown} onClose={() => setAdding(null)} />
+      {(["collection", "theme"] as const).map((style) => <NewCollection key={`${style}-${addKey}`} open={adding === style} style={style} items={items} onClose={() => setAdding(null)} />)}
+      {finishing && <FinishSheet key={`finish-${finishKey}`} open item={finishing} onClose={() => setFinishing(null)} />}
+      {own.sheets}
+    </>
+  );
+
+  if (wholeTab && own.shown && !theme && !asked && !empty) {
+    const inHere = new Set(here.map(({ id }) => id));
+    const page = tabPage({
+      tab: wholeTab, name: TAB_NAMES[wholeTab], today, art,
+      shelves: SHELVES.map((one) => ({ name: labels[one], items: on(one) })),
+      all: here,
+      hero: hero && { item: hero, label: heroLabel(hero, from), oneTap: isOneTap(hero, from), another: canDraw },
+      collections: collections.map(({ id, name, route, items: own }) => ({ id, name, ...countOf(own, route), fronts: cardFronts(own, route, today).map((one) => one.id).filter((one) => inHere.has(one)) })),
+      write: toWrite.map((prompt) => ({ title: relativeDay(prompt.date, today), line: `${prompt.book.title} · ${prompt.from}` })),
+    });
+    const find = (id: number) => byId.get(id)!;
+    return (
+      <>
+        <DesignedPage
+          name={TAB_NAMES[wholeTab]}
+          back={{ href: "/brain/media", label: "Media" }}
+          menu={[adds[0], { label: "Show the shelves", icon: Library, onSelect: () => open({ status }) }, ...own.items]}
+          design={own.shown}
+          page={page}
+          onBroken={own.onBroken}
+          act={{
+            move: (id, to) => {
+              const item = find(id);
+              if (item.kind === "book" && item.status === "in_progress" && to === "in_progress") ask({ book: item, date: today, entry: null, anyDay: true });
+              else save({ status: to }, item, () => to === "done" && setFinishing(item));
+            },
+            stars: (id, rating) => save({ rating }, find(id)),
+            route: () => {},
+            pick: drawAnother,
+            write: (index) => ask(toWrite[index]),
+            hrefOf: (id) => (from && id === hero?.id ? placedHref(find(id), from.id) : mediaHref(find(id))),
+          }}
+        />
+        {sheets}
+      </>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -132,7 +200,12 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
         backOnPhoneOnly
         eyebrow="Brain"
         beside={tab === "watch" && !empty && <SegmentedControl name="media-watch" legend="Films or shows" hideLegend small options={[...WATCH_OPTIONS]} value={shown as (typeof WATCH_OPTIONS)[number]["value"]} onChange={(kind) => choose({ kind })} />}
-        actions={add}
+        actions={
+          <>
+            <Menu label="Add" icon={<Plus aria-hidden strokeWidth={2} className="size-5" />} items={adds} />
+            {wholeTab && !empty && <Menu label="More actions" items={own.items} />}
+          </>
+        }
       />
       <div className="flex flex-col gap-3">
         <KindChips kind={tab} onChoose={(kind) => choose({ kind, theme: null })} />
@@ -143,6 +216,7 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
           </div>
         )}
       </div>
+      {wholeTab && own.notice}
       {empty && (
         <EmptyState
           ring
@@ -155,7 +229,7 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
       )}
       {(hero || toWrite.length > 0) && (
         <div className={`flex flex-col gap-6 ${hero && beside ? "desk:grid desk:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] desk:items-start" : ""}`}>
-          {hero && <Hero key={hero.id} item={hero} from={from} today={today} onAnother={!active && backlog.some((item) => item !== hero) ? () => setDrawn(anyOf(backlog.filter((item) => item !== hero)).id) : undefined} onDone={() => setFinishing(hero)} />}
+          {hero && <Hero key={hero.id} item={hero} from={from} today={today} onAnother={canDraw ? drawAnother : undefined} onDone={() => setFinishing(hero)} />}
           {toWrite.length > 0 && (
             <Section label="Still to write">
               <ListGroup label="Still to write">
@@ -202,9 +276,7 @@ export function MediaScreen({ today, items, collections: all, waiting, newBackgr
           {!allShown && shelf.length > SHOWN && <Button variant="ghost" size="small" onClick={() => setAllShown(true)} className="self-start">Show all <span className="mono">{shelf.length + cards.length}</span></Button>}
         </Section>
       )}
-      <MediaSheet key={`add-${addKey}`} open={adding === "title"} kind={shown === null || shown === "watch" ? "film" : shown} onClose={() => setAdding(null)} />
-      {(["collection", "theme"] as const).map((style) => <NewCollection key={`${style}-${addKey}`} open={adding === style} style={style} items={items} onClose={() => setAdding(null)} />)}
-      {finishing && <FinishSheet key={`finish-${finishKey}`} open item={finishing} onClose={() => setFinishing(null)} />}
+      {sheets}
     </div>
   );
 }
@@ -224,16 +296,19 @@ function Tile({ item, named = false }: { item: ShelfItem; /** Says what kind it 
 
 type HeroProps = { item: ShelfItem & { note?: string }; /** The collection it's next in. */ from?: Pick<Collection, "id" | "name">; today: string; onAnother?: () => void; onDone: () => void };
 
+const heroLabel = ({ kind, status }: ShelfItem, from: HeroProps["from"]) => (status === "in_progress" ? `${MEDIA_WORDS[kind].status.in_progress} now` : from ? `Next in ${from.name}` : "Next up");
+/** A film in a collection goes from the backlog to watched in one tap. Anything else is started first. */
+const isOneTap = ({ kind, status }: ShelfItem, from: HeroProps["from"]) => status === "in_progress" || (from !== undefined && kind === "film");
+
 function Hero({ item, from, today, onAnother, onDone }: HeroProps) {
   const { ask } = useReading();
   const toast = useToast();
   const [working, setWorking] = useState(false);
   const words = MEDIA_WORDS[item.kind];
   const active = item.status === "in_progress";
-  const label = active ? `${words.status.in_progress} now` : from ? `Next in ${from.name}` : "Next up";
+  const label = heroLabel(item, from);
   const href = from ? placedHref(item, from.id) : mediaHref(item);
-  // A film in a collection goes from the backlog to watched in one tap. Anything else is started first.
-  const oneTap = active || (from !== undefined && item.kind === "film");
+  const oneTap = isOneTap(item, from);
 
   function move(status: MediaStatus) {
     pressField();

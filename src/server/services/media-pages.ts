@@ -13,7 +13,7 @@ import { env } from "@/server/env";
 import { imageUrl } from "@/server/media-links";
 import { queueJobRow, stoppedJobs, targetsWithOpenJob } from "./ai-queue-rows";
 import { getCollection, listCollections } from "./collections";
-import { conflict, invalid, notFound, parseInput } from "./errors";
+import { conflict, invalid, notFound, parseInput, ServiceError } from "./errors";
 import { listMedia, oneLine } from "./media-items";
 import { id } from "./validation";
 
@@ -124,25 +124,29 @@ export function wishForDesign(target: DesignTarget, wish: string): void {
 export const pageIdOf = (target: DesignTarget): number | null => findPage(target)?.id ?? null;
 
 /** Another of its designs, or null for the app's own page. */
-export function useDesign(target: DesignTarget, versionId: number | null): void {
+export function putDesign(target: DesignTarget, versionId: number | null): void {
   const page = findPage(target);
   if (!page) throw notFound("This page has no designs.");
   if (versionId !== null) requireVersion(page.id, versionId);
   getDb().update(mediaPages).set({ versionId, lastCheck: null }).where(eq(mediaPages.id, page.id)).run();
 }
 
+const FAULTS_KEPT = 12;
 export const reportInput = z.strictObject({
   versionId: id,
   broken: z.string().max(400).nullable(),
   late: z.boolean(),
-  faults: z.array(z.string().max(300)).max(12),
+  faults: z.array(z.string().max(300)).max(FAULTS_KEPT),
 });
 
 /** What was found on his screen. One about a design that isn't in use any more is let go. */
 export function reportDesign(pageId: number, report: z.input<typeof reportInput>): void {
   const found = parseInput(reportInput, report);
-  if (requirePage(pageId).versionId !== found.versionId) return;
-  const lastCheck: DesignCheck = { ...found, at: new Date().toISOString() };
+  const page = requirePage(pageId);
+  if (page.versionId !== found.versionId) return;
+  // The phone and the desktop each find their own.
+  const before = page.lastCheck?.versionId === found.versionId ? page.lastCheck.faults : [];
+  const lastCheck: DesignCheck = { ...found, faults: [...new Set([...found.faults, ...before])].slice(0, FAULTS_KEPT), at: new Date().toISOString() };
   getDb().update(mediaPages).set({ lastCheck }).where(eq(mediaPages.id, pageId)).run();
 }
 
@@ -256,6 +260,8 @@ function applyEdits(html: string, edits: z.output<typeof edit>[]): string {
 /** Puts a design live: a whole one, a changed one or an earlier one. */
 export function saveDesign(input: z.input<typeof saveDesignInput>): SavedDesign {
   const { collectionId, tab, standard, html, edits, restore, line } = parseInput(saveDesignInput, input);
+  // Anyone may write to the demo, and it isn't there to show their pages.
+  if (env.demo) throw new ServiceError("forbidden", "The demo keeps the pages it has.");
   const target = toTarget({ collectionId, tab });
   if ([html, edits, restore].filter((one) => one !== undefined).length !== 1) throw invalid("Send one of the three: html, edits or restore.");
   if (standard !== DESIGN_STANDARD) throw invalid(`The standard is number ${DESIGN_STANDARD} now. Read it with get_page_design before you design.`);

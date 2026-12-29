@@ -29,6 +29,7 @@ type FakeTitle = { id: number; title: string; date: string; poster?: string; cre
 /** Arrival is a normal one, Plain Paper has no poster, two are called Echo, and an animation made in Japan makes a theme fill. */
 const FILMS: FakeTitle[] = [
   { id: 329865, title: "Arrival", date: "2016-11-10", poster: "/arrival.jpg", crew: [{ job: "Writer", name: "Eric Heisserer" }, { job: "Director", name: "Denis Villeneuve" }], runtime: 116, genres: ["Drama", "Science Fiction", "Mystery"] },
+  { id: 12, title: "First Tide", date: "2019-05-03", poster: "/tide.jpg", runtime: 118 },
   { id: 9, title: "The Arrival", date: "1996-05-31", poster: "/old.jpg", runtime: 115 },
   { id: 11, title: "Plain Paper", date: "2020-02-01", runtime: 0, genres: ["Horror"] },
   { id: 21, title: "Echo", date: "2019-03-01", poster: "/echo-one.jpg", runtime: 90 },

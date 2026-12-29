@@ -132,6 +132,11 @@ export function cardFronts<T extends Placed>(items: readonly T[], route: Route, 
   return [next, ...after, ...rest].slice(0, most);
 }
 
+/** For "Pick one for me". */
+export function anyOf<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
 /** Neighbours under the same heading, in order. */
 export function bySection<T extends Pick<Entry, "section">>(items: readonly T[]): { section: string; items: T[] }[] {
   const groups: { section: string; items: T[] }[] = [];

@@ -810,6 +810,33 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   const byTitle = (title: string) => getDb().select().from(mediaItems).where(eq(mediaItems.title, title)).get()!.id;
   createCollection({ name: "Comfort", style: "theme", mediaIds: ["Spirited Away", "The Grand Budapest Hotel", "The Keeper’s Oath", "Portal 2"].map(byTitle) });
 
+  // Two pages Claude designed, on titles of their own: a collection that is only dark, and a theme in both looks.
+  const { saveDesign, saveTaste } = await import("../src/server/services/media-pages");
+  const designOf = (name: string) => fs.readFileSync(`tests/fixtures/designs/${name}.html`, "utf8");
+  const street: { title: string; year: number; minutes: number; colours: [string | string[], string]; section: string; tag?: "optional" | "extra"; note?: string; seen?: number; rating?: number }[] = [
+    { title: "Redline Avenue", year: 2004, minutes: 102, colours: [["#ff5f7e", "#5a1238", "#1b0716"], "#ffd2dc"], section: "The harbour years", seen: 70, rating: 4 },
+    { title: "Redline: Harbour Lights", year: 2007, minutes: 109, colours: [["#3fd6cf", "#0f5560", "#062026"], "#e7fffb"], section: "The harbour years", seen: 61, rating: 4.5 },
+    { title: "Tollgate", year: 2009, minutes: 96, colours: [["#8f7bff", "#30226e", "#0f0a28"], "#e6e0ff"], section: "The harbour years", tag: "optional", seen: 52 },
+    { title: "The Night Shift", year: 2012, minutes: 118, colours: [["#ffb648", "#7a3a10", "#221004"], "#fff0d6"], section: "The harbour years", tag: "extra" },
+    { title: "Redline: Last Exit Before the Sea", year: 2015, minutes: 127, colours: [["#6fd3ff", "#1c4f86", "#081a30"], "#ffffff"], section: "Across the water", note: "Picks up the minute the ferry leaves." },
+    { title: "Quarter Mile", year: 2018, minutes: 111, colours: [["#ff8a5c", "#7c2236", "#1f0a14"], "#ffe3d6"], section: "Across the water", tag: "optional" },
+    { title: "Redline Zero", year: 2021, minutes: 134, colours: [["#e4f45a", "#4e6a1b", "#141d07"], "#1b2207"], section: "Across the water" },
+  ];
+  const redline: typeof places = [];
+  for (const { colours, section, tag, note, seen, ...details } of street) {
+    const { id } = addMedia({ kind: "film", creator: "Made up", ...details, status: seen === undefined ? "backlog" : "done" });
+    if (seen !== undefined) getDb().update(mediaItems).set({ finishedOn: ago(seen) }).where(eq(mediaItems.id, id)).run();
+    setCover(id, await cover(...colours));
+    redline.push({ id, section, tag, note });
+  }
+  const neon = createCollection({ name: "Redline", style: "collection", line: "", mediaIds: redline.map(({ id }) => id) }).id;
+  for (const { id, ...place } of redline) updatePlace(neon, id, place);
+  const rainy = createCollection({ name: "Rainy days", style: "theme", mediaIds: ["Arrival", "Severance", "Chernobyl", "Hollow Knight", "Redline: Harbour Lights", "Tollgate"].map(byTitle) }).id;
+  saveDesign({ collectionId: neon, standard: 1, html: designOf("redline").replace("--lo-poster: 150px", "--lo-poster: 104px"), line: "A wet street at night" });
+  saveDesign({ collectionId: neon, standard: 1, edits: [{ old: "--lo-poster: 104px", new: "--lo-poster: 150px" }], line: "Bigger posters" });
+  saveDesign({ collectionId: rainy, standard: 1, html: designOf("rainy-days"), line: "Rain on a window" });
+  saveTaste({ add: ["Always make the posters bigger"] });
+
   // Six that Claude has drawn and he hasn't looked at yet. The public demo has no queue of its own.
   const { queueScenes } = await import("../src/server/services/media-scenes");
   const { completeJob, getJob, listQueue } = await import("../src/server/services/ai-queue");

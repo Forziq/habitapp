@@ -8,7 +8,11 @@ export default defineConfig({
   workers: 1,
   // These are about what the app does. How it moves is checked in tests/ui/motion.spec.ts.
   use: { baseURL: "http://localhost:3100", contextOptions: { reducedMotion: "reduce" } },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    // The frame round a page Claude designed is locked by rules that each browser keeps in its own way.
+    { name: "webkit", testMatch: "designed-pages.spec.ts", use: { ...devices["iPhone 16"] } },
+  ],
   webServer: [{
     command: "npx tsx tests/fake-solana.ts 3103",
     url: "http://localhost:3103",

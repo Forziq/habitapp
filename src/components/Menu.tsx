@@ -18,8 +18,14 @@ export function Menu({ label, items, icon }: { label: string; items: MenuItem[];
     const onPointerDown = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
+    // A press inside a frame, such as a page Claude designed, only shows as the focus going there.
+    const onBlur = () => document.activeElement instanceof HTMLIFrameElement && setOpen(false);
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [open]);
 
   function close() {

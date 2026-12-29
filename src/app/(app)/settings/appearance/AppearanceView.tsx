@@ -10,11 +10,13 @@ import { pressField } from "@/components/shell/press";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { ACCENT_PALETTE, ACCENT_SLOTS, DEFAULT_ACCENT, accentShades, type AccentSlot } from "@/lib/accent";
 import type { AppSettings } from "@/server/services/settings";
+import type { TasteLine } from "@/server/services/media-pages";
 import { useSettings } from "../useSettings";
 import { AccentSheet } from "./AccentSheet";
+import { Taste } from "./Taste";
 
 /** Theme, dark style, accent and motion. Everything applies at once, with a preview under the swatches. */
-export function AppearanceView({ settings }: { settings: AppSettings }) {
+export function AppearanceView({ settings, taste }: { settings: AppSettings; taste: TasteLine[] }) {
   const { current, save } = useSettings(settings);
   /** The slot being filled or changed; its index is where it goes. */
   const [editing, setEditing] = useState<number | null>(null);
@@ -105,6 +107,8 @@ export function AppearanceView({ settings }: { settings: AppSettings }) {
             <p className="text-small text-ink-2">{current.motion === "calm" ? "With Calm, pages only fade." : current.pageMotion === "glide" ? "Pages slide the way you move in the menu." : "The old page sinks back as the new one settles."}</p>
           </Card>
         </Section>
+
+        {taste.length > 0 && <Taste lines={taste} />}
       </div>
 
       <AccentSheet key={wheelKey} open={editing !== null} slot={editing === null ? undefined : slots[editing]} onClose={() => setEditing(null)} onKeep={(slot) => editing !== null && keep(editing, slot)} onRemove={() => editing !== null && remove(editing)} />

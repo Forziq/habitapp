@@ -116,7 +116,7 @@
     const under = title.status === "in_progress" ? title.statusText : title.out ?? (seen && title.stars ? `★ ${HALVES(title.stars)}` : title.time);
     return [
       make("a", { part: "card-link", class: "card-link", href: `#title-${title.id}`, "data-act": "open", "data-id": title.id }, picture(title, "small"), make("span", { part: "name", class: "name" }, title.title), under && make("span", { part: "time", class: "quiet small", "aria-label": under.startsWith("★") ? `${title.stars} stars` : null, role: under.startsWith("★") ? "img" : null }, under), title.tag === "extra" && make("span", { part: "extra", class: "quiet small" }, "Extra"), title.note && make("span", { part: "note", class: "quiet small note" }, title.note)),
-      state.ticks && (seen || !title.out) && make("button", { part: seen ? "tick tick-on" : "tick", class: "tick", type: "button", "aria-pressed": String(seen), "aria-label": `${title.title}: ${title.kind === "book" ? "read" : title.kind === "game" ? "played" : "watched"}`, "data-act": "move", "data-id": title.id, "data-to": seen ? "backlog" : "done" }, make("span", { class: "disc", part: "disc" }, drawing(TICK))),
+      state.ticks && (seen || !title.out) && make("span", { class: "tick-place" }, make("button", { part: seen ? "tick tick-on" : "tick", class: "tick", type: "button", "aria-pressed": String(seen), "aria-label": `${title.title}: ${title.kind === "book" ? "read" : title.kind === "game" ? "played" : "watched"}`, "data-act": "move", "data-id": title.id, "data-to": seen ? "backlog" : "done" }, make("span", { class: "disc", part: "disc" }, drawing(TICK)))),
     ];
   }
 
@@ -209,18 +209,19 @@
     .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; font-size: .9375rem; line-height: 1.25; font-weight: 600; }
     .note { display: none; }
     @media (min-width: 900px) { .note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } }
-    .tick { position: absolute; top: 0; left: 0; display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; aspect-ratio: var(--lo-shape); pointer-events: none; }
-    .disc { display: grid; place-items: center; width: 44px; height: 44px; pointer-events: auto; }
-    .disc::before { content: ""; grid-area: 1 / 1; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--quiet); background: var(--ground); box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
-    .disc svg { grid-area: 1 / 1; z-index: 1; width: 18px; fill: none; stroke: var(--quiet); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-    .tick[aria-pressed=true] .disc::before { border-color: var(--accent); background: var(--accent); }
+    /* As large as the poster, so the tick lies in its corner whatever stands under it. */
+    .tick-place { position: absolute; top: 0; left: 0; display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; aspect-ratio: var(--lo-shape); pointer-events: none; }
+    .tick { display: grid; place-items: center; width: 44px; height: 44px; pointer-events: auto; }
+    .disc { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--quiet); background: var(--ground); box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
+    .disc svg { width: 18px; fill: none; stroke: var(--quiet); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .tick[aria-pressed=true] .disc { border-color: var(--accent); background: var(--accent); }
     .tick[aria-pressed=true] .disc svg { stroke: var(--on-accent); }
     .rows { margin-top: 8px; }
     .rows li + li { border-top: 1px solid color-mix(in srgb, var(--words) 16%, transparent); }
     .row { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 56px; padding: 8px 0; text-align: left; font-weight: 600; }
   `;
   /** Calm or Reduce Motion: whatever would have moved is at its end at once. */
-  const STILL = "*, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }";
+  const STILL = "*, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }";
 
   class Part extends HTMLElement {
     static observedAttributes = ["for", "kind"];
@@ -389,7 +390,7 @@
     if (boxes.some(({ top }) => top + scrollY < above - 1)) faults.push("A part starts under the app's own buttons: leave var(--room-top) free at the top.");
     if (boxes.some(({ bottom }) => bottom + scrollY > page.scrollHeight - below + 1)) faults.push("The end of the page lies under the tab bar: leave var(--room-bottom) free at the foot.");
     const small = all.filter((element) => element.matches("a[href], button, input, select, textarea, [role=button], [role=link]") && !element.closest("[aria-hidden=true]") && element.checkVisibility()).filter((element) => {
-      const { width, height } = (element.classList.contains("tick") ? element.firstElementChild : element).getBoundingClientRect();
+      const { width, height } = element.getBoundingClientRect();
       return width > 0 && (width < 43.5 || height < 43.5);
     });
     if (small.length > 0) faults.push(`${small.length === 1 ? "One thing" : `${small.length} things`} to press ${small.length === 1 ? "is" : "are"} smaller than 44 px (${screen}): ${[...new Set(small.map(nameOf))].slice(0, 3).join(", ")}.`);

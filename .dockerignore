@@ -24,4 +24,6 @@ screenshots
 integrations
 # Settings hands this one out with a token in it
 !integrations/scriptable/countdown-widget.js
+# Goes into every page Claude designs
+!integrations/page-kit
 .lighthouseci

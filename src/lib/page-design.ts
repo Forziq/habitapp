@@ -90,6 +90,20 @@ export function lookCss(looks: Looks): string {
   }).join("");
 }
 
+/** The app's own bars and buttons round a design, in its colours. `only`: the one look it has. */
+export function barsLook(looks: Looks): { css: string; only: Look | null } {
+  const { light, dark } = looks;
+  const one = light ?? dark;
+  if (!one) return { css: "", only: null };
+  const both = (name: (colours: NamedColours) => string) => (light && dark ? `light-dark(${name(light)},${name(dark)})` : name(one));
+  const [ground, words, soft, accent] = [both((c) => c.ground), both((c) => c.words), both(quiet), both((c) => c.accent)];
+  // Twice the class, so it wins over what a page's colours usually do to these (page-wash.css).
+  return {
+    css: `:root:root{--page-top:${ground};--page-foot:${ground};--page-sky:linear-gradient(${ground},${ground});--accent-words:${accent}}.lifeos.lifeos:has([data-design]){--ink:${words};--ink-2:${soft};--ink-3:${soft}}`,
+    only: light && dark ? null : light ? "light" : "dark",
+  };
+}
+
 /** Which named pairs can't be read, in words. */
 export function unread(look: Look, colours: NamedColours): string[] {
   const pairs = [["words", "ground"], ["accent", "ground"], ["on-accent", "accent"]] as const;
@@ -205,13 +219,17 @@ type TabPage = {
   today: string;
 };
 
+/** A book he's in asks what he read, and stays under way. */
+const heroStep = (item: Shown, oneTap: boolean): Pick<PageNext, "button" | "to"> =>
+  item.kind === "book" && item.status === "in_progress" ? { button: "Add what you read", to: "in_progress" } : nextStep(item, oneTap);
+
 /** The Watch, Books or Games tab, from what Media has worked out. */
 export function tabPage({ tab, name, shelves, all, hero, collections, write, art, today }: TabPage): PageState {
   return {
     kind: tab, name, line: "",
     titles: all.map((item) => toPageTitle(item, art, today)),
     sections: shelves.filter(({ items }) => items.length > 0).map(({ name: shelf, items }) => ({ name: shelf, ids: items.map(({ id }) => id), done: doneOf(items) })),
-    next: hero ? { id: hero.item.id, label: hero.label, ...nextStep(hero.item, hero.oneTap), before: [], another: hero.another } : null,
+    next: hero ? { id: hero.item.id, label: hero.label, ...heroStep(hero.item, hero.oneTap), before: [], another: hero.another } : null,
     nothing: hero ? null : { title: "Nothing under way", line: "" },
     progress: { done: doneOf(all), total: all.length, left: null },
     route: null, toPick: 0, collections, write, ticks: false,

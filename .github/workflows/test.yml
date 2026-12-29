@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: e2e, run: "npm run test:e2e", browsers: chromium }
+          - { name: e2e, run: "npm run test:e2e", browsers: chromium webkit }
           - { name: lighthouse, run: "npm run lighthouse", browsers: chromium }
           # The slowest part by far, so it gets the most machines.
           - { name: ui-1, run: "npm run test:ui -- --shard=1/12", browsers: chromium webkit }

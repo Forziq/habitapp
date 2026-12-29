@@ -6,7 +6,7 @@ import { designDocument, designPolicy } from "@/server/page-document";
 import { cancelJob, completeJob, getJob, listQueue } from "@/server/services/ai-queue";
 import { createCollection, deleteCollection, restoreCollection } from "@/server/services/collections";
 import { addMedia } from "@/server/services/media-items";
-import { designHtml, forgetCheck, listTaste, pageDesign, pageIdOf, pageToDesign, reportDesign, restoreTaste, saveDesign, saveTaste, useDesign as putDesign, wishForDesign } from "@/server/services/media-pages";
+import { designHtml, forgetCheck, listTaste, pageDesign, pageIdOf, pageToDesign, putDesign, reportDesign, restoreTaste, saveDesign, saveTaste, wishForDesign } from "@/server/services/media-pages";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 const LOOK = `<meta name="look-dark" content="#0b0d14 #f3f1ea #ff8fbf #14060d">`;

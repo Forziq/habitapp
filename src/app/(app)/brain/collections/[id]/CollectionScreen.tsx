@@ -8,18 +8,21 @@ import { Card } from "@/components/Card";
 import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
-import { Menu } from "@/components/Menu";
+import { Menu, type MenuItem } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
-import { isOut, moveEntry, onRoute, outText, watchNext, type Route } from "@/lib/collections";
-import type { MediaStatus } from "@/lib/media";
+import { anyOf, isOut, moveEntry, onRoute, outText, watchNext, type Route } from "@/lib/collections";
+import { placedHref, type MediaStatus } from "@/lib/media";
+import { collectionPage } from "@/lib/page-design";
 import { deleteCollection, moveTitle, openCollection, restoreCollection, takeOut, updateCollection } from "@/server/actions/collections";
 import { updateMedia } from "@/server/actions/media";
 import type { ActionResult } from "@/server/actions/result";
 import type { getCollectionView } from "@/server/queries";
 import type { CollectionItem, PlacedTitle } from "@/server/services/collections";
+import { DesignedPage } from "../../design/DesignedPage";
+import { useDesign } from "../../design/useDesign";
 import { MediaSheet } from "../../MediaSheet";
 import { FinishSheet } from "../../Verdict";
 import { useDetailsComing, WhichOne } from "../../WhichOne";
@@ -40,7 +43,7 @@ function apply(items: CollectionItem[], change: Change): CollectionItem[] {
 }
 
 /** One collection: what's next, how far he is, and every poster in its order. A theme has no order, so it picks one for him. */
-export function CollectionScreen({ today, collection, others }: NonNullable<Awaited<ReturnType<typeof getCollectionView>>>) {
+export function CollectionScreen({ today, collection, others, design, art }: NonNullable<Awaited<ReturnType<typeof getCollectionView>>>) {
   const router = useRouter();
   const toast = useToast();
   const { id, name, style, line, pinned } = collection;
@@ -53,6 +56,7 @@ export function CollectionScreen({ today, collection, others }: NonNullable<Awai
   const askKey = useOpenKey(asking !== null);
   const finishKey = useOpenKey(finishing !== null);
   const ordered = style === "collection";
+  const own = useDesign({ collectionId: id }, name, design);
 
   useEffect(() => void openCollection(id), [id]);
   useDetailsComing(items.some(({ detailsState }) => detailsState === "waiting"));
@@ -76,9 +80,11 @@ export function CollectionScreen({ today, collection, others }: NonNullable<Awai
     save(() => change({ id: item.id, status }), () => updateMedia(item.id, { status }), () => thenStars && status === "done" && setFinishing(item));
   }
 
+  const changeRoute = (to: Route) => save(() => showRoute(to), () => updateCollection(id, { route: to }));
+
   function pickOne() {
     const left = unseen.filter((item) => item.id !== drawn);
-    setDrawn((left[Math.floor(Math.random() * left.length)] ?? unseen[0]).id);
+    setDrawn(anyOf(left.length > 0 ? left : unseen).id);
   }
 
   const remove = (item: PlacedTitle) =>
@@ -96,30 +102,64 @@ export function CollectionScreen({ today, collection, others }: NonNullable<Awai
     });
   }
 
-  const menu = (
-    <Menu
-      label="More actions"
-      items={[
-        { label: `Edit the ${style}`, icon: Pencil, onSelect: () => setAsking("details") },
-        ...(ordered ? [{ label: pinned ? "Take off the top of Media" : "Keep at the top of Media", icon: pinned ? PinOff : Pin, onSelect: () => save(() => {}, () => updateCollection(id, { pinned: !pinned }), () => toast(pinned ? `${name} isn’t at the top any more` : `${name} is at the top of Media`)) }] : []),
-        { label: "Delete", icon: Trash2, tone: "danger" as const, onSelect: () => setAsking("delete") },
-      ]}
-    />
+  const back = { href: ordered ? "/brain/media" : `/brain/media?theme=${id}`, label: "Media" };
+  const menu: MenuItem[] = [
+    { label: `Edit the ${style}`, icon: Pencil, onSelect: () => setAsking("details") },
+    ...(ordered ? [{ label: pinned ? "Take off the top of Media" : "Keep at the top of Media", icon: pinned ? PinOff : Pin, onSelect: () => save(() => {}, () => updateCollection(id, { pinned: !pinned }), () => toast(pinned ? `${name} isn’t at the top any more` : `${name} is at the top of Media`)) }] : []),
+    ...(items.length > 0 ? own.items : []),
+    { label: "Delete", icon: Trash2, tone: "danger", onSelect: () => setAsking("delete") },
+  ];
+  const sheets = (
+    <>
+      <AddTitles key={`titles-${askKey}`} open={asking === "titles"} collectionId={id} others={others} onNew={() => setAsking("new")} onClose={() => setAsking(null)} />
+      <MediaSheet key={`new-${askKey}`} open={asking === "new"} kind="film" into={id} onClose={() => setAsking(null)} />
+      <DetailsSheet key={`details-${askKey}`} open={asking === "details"} collection={collection} onClose={() => setAsking(null)} />
+      <ConfirmSheet open={asking === "delete"} title={`Delete ${name}?`} message={items.length > 0 ? "Its titles stay in Media." : "There is nothing in it."} confirmLabel={`Delete the ${style}`} onConfirm={removeAll} onCancel={() => setAsking(null)} />
+      {finishing && <FinishSheet key={`finish-${finishKey}`} open item={finishing} onClose={() => setFinishing(null)} />}
+      {own.sheets}
+    </>
   );
+
+  if (own.shown && !editing && items.length > 0) {
+    const page = collectionPage({ collection, items, route, next, upcoming, picked: draw, unseen: unseen.length, art, today });
+    const find = (mediaId: number) => items.find((item) => item.id === mediaId)!;
+    return (
+      <>
+        <DesignedPage
+          name={name}
+          back={back}
+          menu={[{ label: "Edit the titles", icon: ListOrdered, onSelect: () => setEditing(true) }, ...menu]}
+          design={own.shown}
+          page={page}
+          onBroken={own.onBroken}
+          act={{
+            move: (mediaId, status) => move(find(mediaId), status, mediaId === page.next?.id),
+            stars: (mediaId, rating) => save(() => {}, () => updateMedia(mediaId, { rating })),
+            route: changeRoute,
+            pick: () => unseen.length > 0 && pickOne(),
+            write: () => {},
+            hrefOf: (mediaId) => placedHref(find(mediaId), id),
+          }}
+        />
+        {sheets}
+      </>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title={name}
-        back={{ href: ordered ? "/brain/media" : `/brain/media?theme=${id}`, label: "Media" }}
+        back={back}
         subtitle={line || (style === "theme" && collection.genre ? `Fills itself with ${collection.genre.toLowerCase()}` : undefined)}
         actions={
           <>
             {items.length > 0 && <IconButton label={editing ? "Done editing" : "Edit the titles"} aria-pressed={editing} onClick={() => setEditing(!editing)} icon={editing ? <Check aria-hidden strokeWidth={2} className="size-5" /> : <ListOrdered aria-hidden strokeWidth={1.8} className="size-5" />} />}
-            {menu}
+            <Menu label="More actions" items={menu} />
           </>
         }
       />
+      {!editing && own.notice}
       {items.length === 0 ? (
         <EmptyState ring icon={ordered ? Layers : Tag} title="Nothing in it yet" message={collection.genre ? "Titles come by themselves as their details do." : undefined}>
           <Button onClick={() => setAsking("titles")}><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add titles</Button>
@@ -144,17 +184,13 @@ export function CollectionScreen({ today, collection, others }: NonNullable<Awai
                 {unseen.length > 0 && <Button onClick={pickOne}><Dices aria-hidden strokeWidth={1.8} className="size-4.5" />Pick one for me</Button>}
               </Card>
             )}
-            <HowFar items={items} route={ordered ? route : "full"} onRoute={ordered ? (to: Route) => save(() => showRoute(to), () => updateCollection(id, { route: to })) : undefined} />
+            <HowFar items={items} route={ordered ? route : "full"} onRoute={ordered ? changeRoute : undefined} />
           </div>
           <WhichOne items={items.filter(({ detailsState }) => detailsState === "unsure")} />
           <Posters collectionId={id} items={shown} today={today} onMove={move} />
         </>
       )}
-      <AddTitles key={`titles-${askKey}`} open={asking === "titles"} collectionId={id} others={others} onNew={() => setAsking("new")} onClose={() => setAsking(null)} />
-      <MediaSheet key={`new-${askKey}`} open={asking === "new"} kind="film" into={id} onClose={() => setAsking(null)} />
-      <DetailsSheet key={`details-${askKey}`} open={asking === "details"} collection={collection} onClose={() => setAsking(null)} />
-      <ConfirmSheet open={asking === "delete"} title={`Delete ${name}?`} message={items.length > 0 ? "Its titles stay in Media." : "There is nothing in it."} confirmLabel={`Delete the ${style}`} onConfirm={removeAll} onCancel={() => setAsking(null)} />
-      {finishing && <FinishSheet key={`finish-${finishKey}`} open item={finishing} onClose={() => setFinishing(null)} />}
+      {sheets}
     </div>
   );
 }

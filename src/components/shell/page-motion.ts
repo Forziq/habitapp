@@ -65,6 +65,12 @@ export function rememberRow(event: MouseEvent): void {
   };
 }
 
+/** The same for a poster on a page Claude designed: what is pressed in there can't be seen from here. */
+export function rememberPoster(path: string, box: DOMRect | null): void {
+  pageIsUp();
+  pressed = { path, at: Date.now(), box: box ?? new DOMRect(), picture: box, words: [] };
+}
+
 export type Leaving = { parts: Set<Element>; copy: HTMLElement | null; wash: HTMLElement | null };
 
 /** Before the old page goes: what is on it, and a copy that can still be seen on its way out. */
@@ -116,6 +122,7 @@ function copyOf(root: HTMLElement): HTMLElement {
   const side = getComputedStyle(root);
   const copy = document.createElement("div");
   copy.append(...[...root.children].map((child) => child.cloneNode(true)));
+  standInForDesign(root, copy);
   // Its own colours go by themselves, and their <style> would go on colouring the whole app.
   copy.querySelectorAll("dialog, .page-wash, style").forEach((one) => one.remove());
   // A second radio button with the same name would switch off the one on the new page.
@@ -131,6 +138,16 @@ function copyOf(root: HTMLElement): HTMLElement {
   return copy;
 }
 
+/** A designed page would load a second time in the copy, so only its ground goes along. */
+function standInForDesign(root: HTMLElement, copy: HTMLElement): void {
+  const [frame, wash] = [root.querySelector<HTMLElement>("[data-design]"), root.querySelector(".page-wash")];
+  if (!frame || !wash) return;
+  const [box, own] = [frame.getBoundingClientRect(), root.getBoundingClientRect()];
+  const ground = document.createElement("div");
+  Object.assign(ground.style, { position: "absolute", left: `${box.left - own.left}px`, top: `${box.top - own.top}px`, width: `${box.width}px`, height: `${box.height}px`, background: getComputedStyle(wash).backgroundColor });
+  copy.querySelector("[data-design]")!.replaceWith(ground);
+}
+
 /** 1: on to something further down the sidebar or deeper in, −1: back up. */
 export function directionOf(from: string, to: string): 1 | -1 {
   const [a, b] = [placeOrder(from), placeOrder(to)];
@@ -142,6 +159,12 @@ export function directionOf(from: string, to: string): 1 | -1 {
 export function playPage(root: HTMLElement, { parts: before, copy, wash }: Leaving, from: string, to: string): void {
   if (wash) leaveWash(root, wash);
   if (isAlone(to)) return;
+  // A designed page comes in its own time, and has an entrance of its own if it wants one.
+  if (root.querySelector("[data-design]")) {
+    pressed = null;
+    partsOf(root).filter((part) => !before.has(part)).forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: EASE.enter }));
+    return;
+  }
   if ((PERFUME.test(to) && (from === "/brain/media" || PERFUME.test(from))) || TITLE.test(to) || (COLLECTION.test(to) && picturePressed())) return openLook(root, before, copy, from);
   // What was there already, such as the list beside a note, stays still.
   const parts = partsOf(root).filter((part) => !before.has(part));
