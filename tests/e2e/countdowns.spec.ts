@@ -8,8 +8,8 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).waitFor();
 });
 
-/** A day from today, by the app's day. */
-const day = (from: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin" }).format(new Date(Date.now() - 4 * 3_600_000 + from * 86_400_000));
+/** A day from today, by the calendar: that is how a countdown counts, also after midnight while the app's day goes on. */
+const day = (from: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin" }).format(new Date(Date.now() + from * 86_400_000));
 
 async function add(page: Page, name: string, date: string, format: string, shown = true) {
   await page.goto("/grow/countdowns");
