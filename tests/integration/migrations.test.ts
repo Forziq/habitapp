@@ -861,3 +861,17 @@ describe("0062_scene_batches", () => {
     expect(db.prepare("SELECT * FROM media_scenes").get()).toEqual({ ...before, batch_id: null, asked_at: null });
   });
 });
+
+describe("0063_designed_pages", () => {
+  it("leaves collections and the queue as they were, with no page designed", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0063").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO media_collections (id, name, style) VALUES (2, 'Tidewatch', 'collection'); INSERT INTO ai_jobs (type, target_table, target_id) VALUES ('draw_scenes', 'media_scene_batches', 1)");
+    const all = () => ["media_collections", "ai_jobs"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+    const before = all();
+    apply(db, files.find((file) => file.startsWith("0063"))!);
+    expect(all()).toEqual(before);
+    for (const table of ["media_pages", "media_page_versions", "media_page_taste"]) expect(db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()).toBe(0);
+  });
+});

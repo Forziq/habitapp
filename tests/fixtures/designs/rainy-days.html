@@ -1,0 +1,81 @@
+<meta name="look-light" content="#dfe7ea #1a2730 #1b5470 #ffffff">
+<meta name="look-dark" content="#0f171d #e4eaec #f4bd78 #201304">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karla:wght@400;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
+<style>
+  html[data-look=light] { --sky: #b9c8cf; --puddle: #9fb3bc; --drop: #48697a; }
+  html[data-look=dark] { --sky: #1c2c37; --puddle: #263b48; --drop: #8fb0c0; }
+  body { font-family: Karla, sans-serif; }
+  .window { position: relative; margin: calc(-1 * var(--room-top)) -16px 0; background: linear-gradient(var(--sky), var(--ground)); }
+  .rain { display: block; width: 100%; height: 400px; }
+  h1 { position: absolute; inset: auto 16px 74px; font: italic 400 clamp(4rem, 19vw, 9rem)/.86 Newsreader, serif; letter-spacing: -.035em; }
+
+  lo-pick { margin-top: 24px; }
+  lo-pick::part(title) { font: italic 400 2.5rem/1 Newsreader, serif; }
+  lo-pick::part(button), lo-pick::part(another) { border-radius: 99px; padding-inline: 26px; }
+  lo-pick::part(poster) { border-radius: 2px 2px 40px 2px; }
+  lo-progress { max-width: 340px; margin-top: 32px; }
+  lo-progress::part(done) { font: italic 400 3.5rem/.8 Newsreader, serif; }
+  lo-progress::part(track) { height: 3px; }
+  lo-titles { --lo-poster: 155px; --lo-corner: 2px 2px 28px 2px; --lo-gap: 18px; margin-top: 44px; }
+
+  @media (min-width: 900px) {
+    body { padding-inline: 56px; }
+    .window { margin-inline: -56px; }
+    .rain { height: 460px; }
+    h1 { inset: auto 56px 84px; }
+    .top { display: grid; grid-template-columns: 1.5fr 1fr; gap: 56px; align-items: center; margin-top: 8px; }
+    lo-titles { --lo-poster: 220px; --lo-gap: 32px; }
+  }
+</style>
+
+<div class="window"><canvas class="rain" role="img" aria-label="Rain on a window"></canvas><h1>Rainy days</h1></div>
+<div class="top"><lo-pick></lo-pick><lo-progress></lo-progress></div>
+<lo-titles></lo-titles>
+
+<script>
+  // A drop for every title. What is still to see runs down the window, and what he has seen lies in the puddle.
+  const canvas = document.querySelector(".rain");
+  const pen = canvas.getContext("2d");
+  let drops = [];
+  const between = (seed) => (Math.sin(seed * 91.7) * 4373.5 % 1 + 1) % 1;
+  LO.on(({ titles }) => {
+    drops = titles.map(({ id, status, minutes }) => ({ seen: status === "done", x: between(id), from: between(id + 40), long: 26 + (minutes ?? 90) / 2, slow: 5200 + between(id + 7) * 5200 }));
+    canvas.setAttribute("aria-label", "Rain on a window: " + drops.filter(({ seen }) => !seen).length + " drops still falling, " + drops.filter(({ seen }) => seen).length + " in the puddle");
+  });
+  LO.loop(canvas, (time) => {
+    const { clientWidth: wide, clientHeight: high } = canvas;
+    const sharp = Math.min(devicePixelRatio, 2);
+    if (canvas.width !== Math.round(wide * sharp) || canvas.height !== Math.round(high * sharp)) [canvas.width, canvas.height] = [Math.round(wide * sharp), Math.round(high * sharp)];
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    pen.clearRect(0, 0, wide, high);
+    const colours = getComputedStyle(document.documentElement);
+    const [puddle, drop] = [colours.getPropertyValue("--puddle"), colours.getPropertyValue("--drop")];
+    const ground = high - 44;
+    const seen = drops.filter((one) => one.seen);
+    pen.fillStyle = puddle;
+    if (seen.length > 0) {
+      pen.beginPath();
+      pen.ellipse(wide * .62, ground + 14, Math.min(wide * .46, 60 + seen.length * 34), 7 + seen.length * 1.2, 0, 0, 7);
+      pen.fill();
+    }
+    pen.strokeStyle = drop;
+    pen.lineCap = "round";
+    for (const { x, from, long, slow } of drops.filter((one) => !one.seen)) {
+      const down = ((time / slow + from) % 1) * (ground + long);
+      const left = 24 + x * (wide - 48);
+      const trail = pen.createLinearGradient(0, down - long, 0, down);
+      trail.addColorStop(0, "transparent");
+      trail.addColorStop(1, drop);
+      pen.strokeStyle = trail;
+      pen.lineWidth = 3;
+      pen.beginPath();
+      pen.moveTo(left, down - long);
+      pen.lineTo(left, down);
+      pen.stroke();
+      pen.fillStyle = drop;
+      pen.beginPath();
+      pen.ellipse(left, down, 5, 7, 0, 0, 7);
+      pen.fill();
+    }
+  });
+</script>

@@ -209,11 +209,8 @@ export function pageNames(pageIds: number[]): Map<number, string> {
   return new Map(pageIds.flatMap((pageId) => (isPageHere(pageId) ? [[pageId, `${designForJob(pageId).name}: ${designForJob(pageId).wish}`] as const] : [])));
 }
 
-/** Whether a design was saved since this moment: only then is the job done. */
-export function designedSince(pageId: number, since: Date): boolean {
-  const newest = getDb().select({ at: mediaPageVersions.createdAt }).from(mediaPageVersions).where(eq(mediaPageVersions.pageId, pageId)).orderBy(desc(mediaPageVersions.id)).limit(1).get();
-  return newest !== undefined && newest.at.getTime() >= since.getTime();
-}
+/** Whether Claude put a design live since this moment: only then is the job done. */
+export const designedSince = (pageId: number, since: Date): boolean => (requirePage(pageId).designedAt?.getTime() ?? 0) >= since.getTime();
 
 /** A page for Claude to design. Which of its titles may be named is up to the caller (operations.ts). */
 export function pageToDesign(target: DesignTarget) {
@@ -275,7 +272,7 @@ export function saveDesign(input: z.input<typeof saveDesignInput>): SavedDesign 
       if (faults.length > 0) throw invalid(`Not saved. ${faults.join(" ")}`);
       versionId = tx.insert(mediaPageVersions).values({ pageId: page.id, html: made, line, standard }).returning().get().id;
     }
-    tx.update(mediaPages).set({ versionId, lastCheck: null }).where(eq(mediaPages.id, page.id)).run();
+    tx.update(mediaPages).set({ versionId, lastCheck: null, designedAt: new Date() }).where(eq(mediaPages.id, page.id)).run();
     const newest = versionsOf(page.id).slice(0, VERSIONS_KEPT).map((one) => one.id);
     tx.delete(mediaPageVersions).where(and(eq(mediaPageVersions.pageId, page.id), notInArray(mediaPageVersions.id, [...newest, versionId!]), lt(mediaPageVersions.id, newest.at(-1)!))).run();
     return { version: versionId!, name, page: new URL(href, env.appUrl).href, kind, kept: versionsOf(page.id).length };

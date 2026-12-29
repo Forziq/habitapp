@@ -9,7 +9,7 @@ import { DESTINATION_LABELS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { longDate } from "@/lib/dates";
 import { KIND_LABELS, PLAN_STATUS_LABELS, SIDE_LABELS, tradeName, type TradingSide } from "@/lib/trading";
-import { queueJobRow } from "./ai-queue-rows";
+import { cancelJobRow, queueJobRow } from "./ai-queue-rows";
 import * as brain from "./brain";
 import { invalid, notFound, parseInput, ServiceError } from "./errors";
 import { getInboxItem, inboxDestination, isUnsorted, sortInboxItem, taskFromItem, type InboxItemView } from "./inbox";
@@ -20,6 +20,7 @@ import { getMoneyShot, isWaitingShot, MAX_SHOT_ENTRIES, readMoneyShot, shotDays,
 import { recordsLike, RECORD_MODULES, type RecordView } from "./records";
 import { describePerfume, isPerfumeHere, perfumeDescription, perfumeForJob, perfumeNames, type PerfumeForJob } from "./perfume-describe";
 import { reviewNotes, type ReviewNotes } from "./reviews";
+import { designedSince, designForJob, isPageHere, pageNames, type DesignForJob } from "./media-pages";
 import { batchNames, drawBatch, drawnScenes, posters, scenesForJob, type ScenesForJob } from "./media-scenes";
 import { claudeModulesOff } from "./settings";
 import { fillPlan, getPlan, planExists, planFacts, setPlanCoach, type PlanView } from "./trade-plans";
@@ -75,6 +76,8 @@ export type JobDetail = {
   perfume: PerfumeForJob | null;
   /** For draw_scenes. */
   scenes: ScenesForJob | null;
+  /** For design_page. Everything else about it is in get_page_design. */
+  design: DesignForJob | null;
   /** For find_connections: what it's most likely to belong with. People are never here. */
   candidates: Candidate[];
 };
@@ -95,7 +98,7 @@ const SUMMARY_MAX = 80;
 export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain", draw_scenes: "brain" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain", draw_scenes: "brain", design_page: "brain" };
 
 export const completeInput = z.object({
   id,
@@ -169,6 +172,7 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   if (type === "find_connections" && !brain.isInBrain(targetId)) throw notFound("That isn't in Brain.");
   if (TARGET_OF[type] === "perfumes" && !isPerfumeHere(targetId)) throw notFound("Unknown perfume.");
   if (type === "draw_scenes" && scenesForJob(targetId).titles.length === 0) throw notFound("Nothing is left to draw in that batch.");
+  if (TARGET_OF[type] === "media_pages" && !isPageHere(targetId)) throw notFound("Unknown page.");
   const existing = openJob(type, targetId);
   if (existing) return toView(existing);
   return toView(getDb().insert(aiJobs).values({ type, targetTable: TARGET_OF[type], targetId }).returning().get());
@@ -194,9 +198,7 @@ export function cancelLesson(source: DraftSource): void {
 
 /** Egor takes back a queued job, e.g. Queued · Cancel on a task or a review. It can be queued again. */
 export function cancelJob(type: AiJobType, targetId: number): void {
-  const job = openJob(type, targetId);
-  if (!job) return;
-  getDb().update(aiJobs).set({ status: "cancelled", doneAt: new Date() }).where(eq(aiJobs.id, job.id)).run();
+  cancelJobRow(type, TARGET_OF[type], targetId);
 }
 
 export function jobModule(jobId: number): ClaudeModule | null {
@@ -287,7 +289,7 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .map((row) => [row.id, `${longDate(row.date)}${row.side === "solana" ? ` · ${SIDE_LABELS.solana}` : ""}`]),
   );
   const shotNames = new Map([...shotDays(rows.filter((r) => r.targetTable === "money_shots").map((r) => r.targetId))].map(([shotId, day]) => [shotId, `From ${longDate(day)}`]));
-  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames, brain_items: brain.brainNames(rows.filter((r) => r.targetTable === "brain_items").map((r) => r.targetId)), perfumes: perfumeNames(rows.filter((r) => r.targetTable === "perfumes").map((r) => r.targetId)), media_scene_batches: batchNames(rows.filter((r) => r.targetTable === "media_scene_batches").map((r) => r.targetId)) };
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames, brain_items: brain.brainNames(rows.filter((r) => r.targetTable === "brain_items").map((r) => r.targetId)), perfumes: perfumeNames(rows.filter((r) => r.targetTable === "perfumes").map((r) => r.targetId)), media_scene_batches: batchNames(rows.filter((r) => r.targetTable === "media_scene_batches").map((r) => r.targetId)), media_pages: pageNames(rows.filter((r) => r.targetTable === "media_pages").map((r) => r.targetId)) };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
@@ -329,6 +331,7 @@ export function getJob(jobId: number): JobDetail {
     brain: own,
     perfume: row.targetTable === "perfumes" ? perfumeForJob(row.targetId) : null,
     scenes: row.type === "draw_scenes" ? scenesForJob(row.targetId) : null,
+    design: row.type === "design_page" ? designForJob(row.targetId) : null,
     candidates: own && row.type === "find_connections" ? candidatesFor(own) : [],
   };
 }
@@ -449,6 +452,10 @@ export function completeParsedJob({ id: jobId, summary, subtasks, destination, t
         if (!scenes) throw invalid("A draw_scenes job needs scenes, one for every title.");
         const drew = drawBatch(job.targetId, scenes);
         return { ...NO_TARGET, job: finish(jobId, summary ?? drew), skipped: [] };
+      }
+      case "design_page": {
+        if (!designedSince(job.targetId, job.createdAt)) throw invalid("No design was saved for this page yet. Save one with save_page_design, then complete the job with a summary.");
+        return { ...NO_TARGET, job: finish(jobId, summary ?? "Designed the page."), skipped: [] };
       }
       case "read_money": {
         if (!entries) throw invalid("A read_money job needs entries: [] when the screenshot shows nothing new.");

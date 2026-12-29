@@ -76,3 +76,8 @@ export function requeueJobRow(type: AiJobType, table: AiJobTarget, targetId: num
 export function queueJobRow(type: AiJobType, table: AiJobTarget, targetId: number): void {
   getDb().insert(aiJobs).values({ type, targetTable: table, targetId }).onConflictDoNothing().run();
 }
+
+/** Egor takes a job back, or deletes what it was for. */
+export function cancelJobRow(type: AiJobType, table: AiJobTarget, targetId: number): void {
+  getDb().update(aiJobs).set({ status: "cancelled", doneAt: new Date() }).where(and(isOpen, eq(aiJobs.type, type), eq(aiJobs.targetTable, table), eq(aiJobs.targetId, targetId))).run();
+}

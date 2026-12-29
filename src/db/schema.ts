@@ -301,6 +301,8 @@ export const mediaPages = sqliteTable("media_pages", {
   wish: text("wish").notNull().default(""),
   /** The design in use. Null: the app's own page. */
   versionId: integer("version_id"),
+  /** When Claude last put one live. Its job is only done after that. */
+  designedAt: integer("designed_at", { mode: "timestamp_ms" }),
   /** What the design in use looked like on his screen when it was last opened. */
   lastCheck: text("last_check", { mode: "json" }).$type<DesignCheck>(),
   createdAt: createdAt(),

@@ -33,6 +33,7 @@
     port.onmessage = ({ data }) => show(data);
     unsent.splice(0).forEach(say);
   });
+  if (app !== window) app.postMessage("lo-hello", "*");
 
   // What is pressed -------------------------------------------------------------------------------
 
@@ -192,7 +193,7 @@
     .button { min-height: 48px; padding: 0 20px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 650; }
     .button:active, .choice:active, .tick:active { scale: .97; }
     .plain { background: color-mix(in srgb, var(--words) 12%, var(--ground)); color: var(--words); }
-    :host(lo-pick) > .button { margin-top: 14px; }
+    .title + .button { margin-top: 14px; }
     .done { font-size: 2.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
     .track { height: 8px; margin-top: 10px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--words) 18%, var(--ground)); }
     .bar { display: block; height: 100%; border-radius: inherit; background: var(--words); transition: width .6s cubic-bezier(.22, 1, .36, 1); }

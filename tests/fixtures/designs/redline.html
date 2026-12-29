@@ -1,0 +1,88 @@
+<meta name="look-dark" content="#07101a #eaf4f2 #ff6b9d #1b040d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Tilt+Neon&display=swap">
+<style>
+  html { --wet: #0e1c2b; --off: #3c5063; }
+  body { font-family: "Saira Condensed", "Arial Narrow", sans-serif; font-size: 1.125rem; overflow-x: clip; }
+  h1 { padding-top: 12px; font: 400 clamp(4.25rem, 23vw, 11rem)/.86 "Tilt Neon", "Arial Narrow", sans-serif; letter-spacing: -.02em; text-shadow: 0 0 6px #ff6b9d88, 0 0 34px #ff2f7288; }
+
+  lo-next { margin: 26px -16px 0; padding: 20px 16px; background: linear-gradient(100deg, #ff6b9d26, #21d4c41f 70%, transparent); border-block: 1px solid #ff6b9d55; }
+  lo-next::part(poster-link) { width: 46%; }
+  lo-next::part(poster) { border-radius: 3px; box-shadow: 0 0 0 1px #ffffff22, 0 0 44px #ff2f7255; }
+  lo-next::part(title) { font-size: 2.125rem; line-height: 1; font-weight: 700; }
+  lo-next::part(button), lo-next::part(another) { border-radius: 4px; font-size: 1.125rem; }
+  .count { display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: end; margin-top: 28px; }
+  lo-progress { flex: 1 1 150px; }
+  lo-progress::part(done) { font: 400 4.5rem/.8 "Tilt Neon", sans-serif; }
+  lo-route::part(group), lo-route::part(choice) { border-radius: 4px; }
+
+  /* The street: a sign for every film, lit once it's seen. */
+  .street { position: relative; margin: 44px -16px 0; padding: 30px 12px 0; background: linear-gradient(#0a1623, #13273a); }
+  .signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); align-items: end; gap: 0 2px; max-width: 900px; margin: 0; padding: 0; list-style: none; }
+  .signs li { display: flex; flex-direction: column; align-items: center; }
+  .sign { display: grid; place-items: center; width: 44px; min-height: 96px; padding: 10px 0; border: 2px solid var(--off); border-radius: 6px; background: #07101a; color: #a9bccb; font: 400 1.25rem/1 "Tilt Neon", sans-serif; writing-mode: vertical-rl; text-orientation: upright; cursor: pointer; }
+  .sign[data-lit] { color: #fff; border-color: var(--glow); box-shadow: 0 0 22px var(--glow), inset 0 0 14px var(--glow); }
+  .sign[data-next] { color: var(--ground); background: var(--accent); border-color: var(--accent); box-shadow: 0 0 34px #ff2f72aa; animation: buzz 5s infinite; }
+  .pole { width: 3px; background: var(--off); }
+  .wet { height: 74px; margin: 0 -12px; background: linear-gradient(#0b1521, var(--ground)); overflow: hidden; }
+  .wet i { position: absolute; bottom: -10px; width: 34px; height: 74px; border-radius: 50%; background: linear-gradient(var(--glow), transparent); filter: blur(9px); opacity: .55; transform: translateX(-50%); }
+  @keyframes buzz { 0%, 91%, 94%, 100% { opacity: 1; } 92%, 95% { opacity: .55; } }
+
+  lo-titles { --lo-poster: 150px; --lo-corner: 3px; margin-top: 44px; }
+  lo-titles::part(section-name) { font: 400 2rem/1 "Tilt Neon", sans-serif; }
+  lo-titles::part(name) { font-size: 1.125rem; font-weight: 700; }
+  lo-titles::part(poster) { box-shadow: 0 0 0 1px #ffffff1f; }
+
+  @media (min-width: 900px) {
+    body { padding-inline: 44px; }
+    .top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 44px; align-items: end; }
+    lo-next { margin-inline: -44px 0; padding: 28px 28px 28px 44px; }
+    .count { display: block; margin: 0; }
+    lo-route { margin-top: 24px; }
+    lo-progress::part(done) { font-size: 8rem; }
+    .street { margin-inline: -44px; padding: 40px 44px 0; }
+    .signs { gap: 0 10px; }
+    .wet { margin-inline: -44px; }
+    lo-titles { --lo-poster: 190px; }
+  }
+</style>
+
+<h1>Redline</h1>
+<div class="top">
+  <lo-next></lo-next>
+  <div class="count"><lo-progress></lo-progress><lo-route></lo-route></div>
+</div>
+<section class="street" aria-label="The street"><ol class="signs"></ol><div class="wet" aria-hidden="true"></div></section>
+<lo-titles></lo-titles>
+
+<script>
+  const [signs, wet] = [document.querySelector(".signs"), document.querySelector(".wet")];
+  const TUBES = ["#ff4f8b", "#21d4c4", "#ffb02e", "#7d7bff", "#5ee06b"];
+  const POLES = [38, 12, 58, 26, 70, 18, 48, 30];
+  LO.on(({ titles, sections, next }) => {
+    const byId = new Map(titles.map((title) => [title.id, title]));
+    const street = sections.flatMap(({ ids }) => ids.map((id) => byId.get(id)));
+    signs.replaceChildren(...street.map((title, i) => {
+      const seen = title.status === "done";
+      const [place, sign, pole] = ["li", "button", "span"].map((name) => document.createElement(name));
+      place.style.setProperty("--glow", TUBES[i % TUBES.length]);
+      sign.className = "sign";
+      sign.type = "button";
+      sign.textContent = title.year ? String(title.year).slice(2) : i + 1;
+      sign.setAttribute("aria-label", title.title + (seen ? ", seen" : ", not seen yet"));
+      sign.toggleAttribute("data-lit", seen);
+      sign.toggleAttribute("data-next", next?.id === title.id);
+      sign.onclick = () => LO.open(title.id, sign);
+      pole.className = "pole";
+      pole.style.height = POLES[i % POLES.length] + "px";
+      place.append(sign, pole);
+      return place;
+    }));
+    // What is lit shines in the wet road under it.
+    wet.replaceChildren(...[...signs.children].filter((place) => place.querySelector("[data-lit], [data-next]")).map((place) => {
+      const shine = document.createElement("i");
+      shine.style.left = place.offsetLeft + place.offsetWidth / 2 + "px";
+      shine.style.setProperty("--glow", place.querySelector("[data-next]") ? "var(--accent)" : place.style.getPropertyValue("--glow"));
+      return shine;
+    }));
+  });
+</script>

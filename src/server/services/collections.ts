@@ -3,9 +3,10 @@
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { mediaCollectionItems, mediaCollections, mediaItems, type MediaCollection, type MediaItem } from "@/db/schema";
+import { mediaCollectionItems, mediaCollections, mediaItems, mediaPages, type MediaCollection, type MediaItem } from "@/db/schema";
 import { COLLECTION_STYLES, COLLECTION_TAGS, GENRES, hasGenre, ITEMS_MAX, LINE_MAX, moveEntry, NAME_MAX, NOTE_MAX, ROUTES, SECTION_MAX, type Entry } from "@/lib/collections";
 import { plainTitle } from "@/lib/media";
+import { cancelJobRow } from "./ai-queue-rows";
 import { invalid, notFound, parseInput } from "./errors";
 import { addMedia, isLiveMedia, listMedia, mediaFields, mediaKind, oneLine, requireMedia, updateMedia, type MediaView } from "./media-items";
 import { defined, id, idList } from "./validation";
@@ -102,6 +103,8 @@ export function updateCollection(collectionId: number, patch: CollectionPatch): 
 /** Its titles stay in the library. */
 export function deleteCollection(collectionId: number): MediaCollection {
   const row = requireCollection(collectionId);
+  const page = getDb().select({ id: mediaPages.id }).from(mediaPages).where(eq(mediaPages.collectionId, collectionId)).get();
+  if (page) cancelJobRow("design_page", "media_pages", page.id);
   getDb().update(mediaCollections).set({ deletedAt: new Date() }).where(eq(mediaCollections.id, collectionId)).run();
   return row;
 }
