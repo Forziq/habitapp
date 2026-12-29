@@ -11,8 +11,9 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self'",
-  // The player on a video's page, and nothing else from there: no script of YouTube's runs on this site.
-  "frame-src https://www.youtube-nocookie.com",
+  // The player on a video's page, and nothing else from there: no script of YouTube's runs on this site. 'self' is for the
+  // pages Claude designs, and keeps them from taking their frame anywhere else.
+  "frame-src 'self' https://www.youtube-nocookie.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -23,7 +24,8 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
+    // A page Claude designed brings a stricter policy of its own (api/media-page), and two of them would add up.
+    return [{ source: "/((?!api/media-page/).*)", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
   },
   // CalDAV collections end in a slash, and Reminders doesn't expect to be redirected away from them.
   skipTrailingSlashRedirect: true,
@@ -48,7 +50,7 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ["better-sqlite3", "argon2", "sharp"],
   outputFileTracingIncludes: {
-    "/**": ["./drizzle/**/*", "./integrations/scriptable/countdown-widget.js"],
+    "/**": ["./drizzle/**/*", "./integrations/scriptable/countdown-widget.js", "./integrations/page-kit/*"],
   },
   turbopack: {
     rules: {

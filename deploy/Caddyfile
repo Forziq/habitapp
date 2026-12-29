@@ -9,11 +9,16 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
+
+	# Nobody may put the app in a frame. A page Claude designed is one, inside the app itself.
+	@designed path /api/media-page/*
+	@notDesigned not path /api/media-page/*
+	header @designed X-Frame-Options "SAMEORIGIN"
+	header @notDesigned X-Frame-Options "DENY"
 
 	reverse_proxy @mcp {args[0]} {
 		flush_interval -1

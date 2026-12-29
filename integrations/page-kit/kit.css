@@ -1,0 +1,12 @@
+/* Under every page Claude designs, before its own styles, so all of this can be changed. */
+*, ::before, ::after { box-sizing: border-box; }
+html { background: var(--ground); color: var(--words); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-wrap: anywhere; }
+body { margin: 0; min-height: 100dvh; padding: var(--room-top, 0px) 16px var(--room-bottom, 0px); font: 400 1rem/1.45 system-ui, sans-serif; background: var(--ground); }
+img, svg, canvas { max-width: 100%; }
+button, a { font: inherit; color: inherit; }
+h1, h2, h3, p, figure { margin: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+lo-next, lo-progress, lo-route, lo-titles, lo-pick, lo-collections, lo-write, lo-card { display: block; min-width: 0; }
+lo-picture { display: block; overflow: hidden; }
+lo-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+[data-nothing] { display: none; }

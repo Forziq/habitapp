@@ -60,7 +60,8 @@ import { PAGE_MOTIONS } from "@/lib/motion";
 import { CLASS_KINDS, TONES, WEEKDAYS, WEEK_RULES } from "@/lib/classes";
 import { HABIT_TYPES, SCHEDULES } from "@/lib/habits";
 import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, type ParcelEvent } from "@/lib/parcels";
-import { MEDIA_KINDS, MEDIA_STATUSES, DETAIL_STATES, MINUTES_FROM, SCENE_STATES, type TmdbField } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_TABS, DETAIL_STATES, MINUTES_FROM, SCENE_STATES, type TmdbField } from "@/lib/media";
+import type { DesignCheck } from "@/lib/page-design";
 import type { Ground } from "@/lib/poster-ground";
 import type { SceneRecipe } from "@/lib/scene";
 import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
@@ -288,6 +289,48 @@ export const mediaCollectionItems = sqliteTable(
   },
   (t) => [uniqueIndex("media_collection_items_once").on(t.collectionId, t.mediaId), index("media_collection_items_media_idx").on(t.mediaId)],
 );
+
+/** A page Claude designs: a theme's, a collection's or one of Media's tabs. It is for exactly one of the two. */
+export const mediaPages = sqliteTable("media_pages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  collectionId: integer("collection_id")
+    .unique()
+    .references(() => mediaCollections.id, { onDelete: "cascade" }),
+  tab: text("tab", { enum: MEDIA_TABS }).unique(),
+  /** What he asked for last, in a line. */
+  wish: text("wish").notNull().default(""),
+  /** The design in use. Null: the app's own page. */
+  versionId: integer("version_id"),
+  /** What the design in use looked like on his screen when it was last opened. */
+  lastCheck: text("last_check", { mode: "json" }).$type<DesignCheck>(),
+  createdAt: createdAt(),
+});
+
+/** Its designs. The last twenty are kept. */
+export const mediaPageVersions = sqliteTable(
+  "media_page_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => mediaPages.id, { onDelete: "cascade" }),
+    html: text("html").notNull(),
+    /** What changed, in a line. */
+    line: text("line").notNull(),
+    /** The standard it was made by. */
+    standard: integer("standard").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("media_page_versions_page_idx").on(t.pageId)],
+);
+
+/** What he always wants of a designed page, in short lines. */
+export const mediaPageTaste = sqliteTable("media_page_taste", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  line: text("line").notNull(),
+  createdAt: createdAt(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
 
 /** Egor's perfumes. Each strength is one of its own, and so is each of Essence Vault's versions. */
 export const perfumes = sqliteTable(
@@ -2175,6 +2218,7 @@ export type PropAccountRow = typeof propAccounts.$inferSelect;
 export type MediaItem = typeof mediaItems.$inferSelect;
 export type MediaScene = typeof mediaScenes.$inferSelect;
 export type MediaCollection = typeof mediaCollections.$inferSelect;
+export type MediaPage = typeof mediaPages.$inferSelect;
 export type Perfume = typeof perfumes.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type ReadingLog = typeof readingLogs.$inferSelect;

@@ -69,6 +69,12 @@ export function contrast(a: string, b: string): number {
   return ratio(parseHex(a), parseHex(b));
 }
 
+/** One colour with a part of another in it: 0 is all `a`, 1 all `b`. */
+export function mixed(a: string, b: string, part: number): string {
+  const [from, to] = [parseHex(a), parseHex(b)];
+  return toHex(from.map((c, i) => c + (to[i] - c) * part) as Rgb);
+}
+
 /** Mixes `base` towards `towards` in 1% steps until it is far enough from everything it stands on. */
 function mixUntil(base: Rgb, towards: Rgb, reads: (candidate: Rgb) => boolean): Rgb {
   for (let step = 0; step < 100; step++) {
