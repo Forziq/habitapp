@@ -6,6 +6,7 @@ import { Field, FieldError } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
 import { pressField } from "@/components/shell/press";
 import { useToast } from "@/components/Toast";
+import { Toggle } from "@/components/Toggle";
 import { formatPercent, parsePercent, percentInput } from "@/lib/grades";
 import { createAssessment, deleteAssessment, restoreAssessment, updateAssessment } from "@/server/actions/grades";
 import type { AssessmentItem, GradeModule } from "@/server/services/grades";
@@ -61,16 +62,20 @@ function AssessmentForm({ modules, assessment, saving, setSaving, onClose }: Omi
   const [name, setName] = useState(assessment?.name ?? "");
   const [weight, setWeight] = useState(assessment ? percentInput(assessment.weight) : "");
   const [mark, setMark] = useState(assessment && assessment.mark !== null ? percentInput(assessment.mark) : "");
+  const [dueDate, setDueDate] = useState(assessment?.dueDate ?? "");
+  const [addTask, setAddTask] = useState(false);
   const [error, setError] = useState<string>();
   const current = modules.find((module) => module.key === moduleKey)!;
   /** Added before, and still without a mark. */
   const waiting = assessment ? [] : current.assessments.filter((one) => one.mark === null);
+  const canAddTask = dueDate !== "" && mark.trim() === "" && !chosen?.taskId;
   const read = mark.includes("/") ? parsePercent(mark) : null;
 
   function choose(one?: AssessmentItem) {
     setChosen(one);
     setName(one?.name ?? "");
     setWeight(one ? percentInput(one.weight) : "");
+    setDueDate(one?.dueDate ?? "");
     setError(undefined);
   }
 
@@ -78,7 +83,7 @@ function AssessmentForm({ modules, assessment, saving, setSaving, onClose }: Omi
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    const values = { name, weight, mark: mark.trim() || null };
+    const values = { name, weight, mark: mark.trim() || null, dueDate: dueDate || null, addTask: canAddTask && addTask };
     const result = chosen ? await updateAssessment(chosen.id, values) : await createAssessment({ module: moduleKey, ...values });
     setSaving(false);
     if (!result.ok) return setError(result.error);
@@ -116,6 +121,13 @@ function AssessmentForm({ modules, assessment, saving, setSaving, onClose }: Omi
         <Field id="assessment-mark" label="Mark, if you have it" figure maxLength={12} autoComplete="off" placeholder="68 or 34/50" value={mark} onChange={(event) => setMark(event.target.value)} />
       </div>
       {read !== null && <p className="text-small -mt-2 text-ink-2" aria-live="polite">That’s <span className="mono">{formatPercent(read)}</span></p>}
+      <Field id="assessment-due" label="Date (optional)" type="date" figure value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+      {canAddTask && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-medium">Add it to Tasks too</p>
+          <Toggle id="assessment-task" label="Add it to Tasks too" checked={addTask} onChange={setAddTask} />
+        </div>
+      )}
     </form>
   );
 }

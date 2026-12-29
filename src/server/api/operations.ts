@@ -34,7 +34,7 @@ import * as countdowns from "@/server/services/countdowns";
 import * as parcels from "@/server/services/parcels";
 import { ideaCategoryNamed, listIdeaCategories } from "@/server/services/idea-categories";
 import * as goals from "@/server/services/goals";
-import { addMark, getGrades, listGrades, markInput, type GradeModule } from "@/server/services/grades";
+import { addMark, getGrades, listGrades, markInput, setAssessments, splitInput, type GradeModule } from "@/server/services/grades";
 import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms";
 import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
@@ -59,10 +59,10 @@ import { importStatement, previewStatement, removeEntryRange, unknownCategories 
 import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
-import { listSubscriptions } from "@/server/services/subscriptions";
+import { listSubscriptions, namedSubscription, saveSubscription, type SubscriptionItem } from "@/server/services/subscriptions";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
-import { bandOf, formatPercent } from "@/lib/grades";
+import { bandOf, formatPercent, WHOLE } from "@/lib/grades";
 import { COUNTDOWN_FORMATS } from "@/lib/countdowns";
 import { PARCEL_ISSUES, PARCEL_STATUSES, PARCEL_TRACKING, statusWords } from "@/lib/parcels";
 import { GOAL_SOURCES, goalAmount, goalFigure, goalStanding, goalTime, periodKind, periodRange, type GoalSourceType } from "@/lib/goals";
@@ -101,7 +101,7 @@ import { getRecentForm } from "@/server/services/trading-form";
 import { drawingSchema } from "@/lib/drawing";
 import { clockOf } from "@/lib/learning";
 import { daySide, type Screenshot } from "@/server/services/trading-shared";
-import { calendarDate, id, timeOfDay } from "@/server/services/validation";
+import { calendarDate, defined, id, timeOfDay } from "@/server/services/validation";
 import { getWrapped } from "@/server/services/wrapped";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
@@ -907,6 +907,8 @@ const importRow = z.object({
 }) satisfies z.ZodType<tradeImport.PreviewRow>;
 /** Renewals money_summary mentions. */
 const RENEWALS_AHEAD_DAYS = 30;
+const subscriptionOutput = z.object({ id, name: z.string(), amount: z.string().describe("With its currency."), cadence: z.enum(CADENCES), nextRenewal: calendarDate, remind: z.boolean(), list: z.string() });
+const toSubscription = ({ id: subscriptionId, name, amountMinor, currency, cadence, nextRenewal, remind, listName }: SubscriptionItem): z.output<typeof subscriptionOutput> => ({ id: subscriptionId, name, amount: formatMoney(amountMinor, currency), cadence, nextRenewal, remind, list: listName });
 const moneyLine = z.object({
   id,
   line: z.string().describe("Date, amount (+ for money in), note, list and category."),
@@ -1319,7 +1321,7 @@ function toProp({ id: accountId, name, firm, stage, currency, today, rules, stat
   };
 }
 
-const assessmentOutput = z.object({ id, name: z.string(), weight: z.string(), mark: z.string().nullable().describe("null: not marked yet.") });
+const assessmentOutput = z.object({ id, name: z.string(), weight: z.string(), mark: z.string().nullable().describe("null: not marked yet."), dueDate: calendarDate.nullable() });
 const gradeOutput = z.object({
   module: z.string().describe("Its code, or its title without one."),
   title: z.string(),
@@ -1332,7 +1334,7 @@ const gradeOutput = z.object({
   assessments: z.array(assessmentOutput),
 });
 
-const toAssessment = ({ id: assessmentId, name, weight, mark }: GradeModule["assessments"][number]): z.output<typeof assessmentOutput> => ({ id: assessmentId, name, weight: formatPercent(weight), mark: mark === null ? null : formatPercent(mark) });
+const toAssessment = ({ id: assessmentId, name, weight, mark, dueDate }: GradeModule["assessments"][number]): z.output<typeof assessmentOutput> => ({ id: assessmentId, name, weight: formatPercent(weight), mark: mark === null ? null : formatPercent(mark), dueDate });
 
 function toGrade({ key, title, average, marked, target, needed, state, assessments }: GradeModule): z.output<typeof gradeOutput> {
   return {
@@ -2070,6 +2072,18 @@ export const operations: Operation[] = [
     module: "tasks",
   }),
   operation({
+    name: "add_task_list",
+    title: "Add a task list",
+    description: "Make a new task list, or give one a new name with its id from list_lists. Only when Egor asks.",
+    method: "POST",
+    path: "/lists",
+    input: z.strictObject({ name: lists.listName, id: id.optional().describe("The list to rename. Left out: a new one.") }),
+    output: z.object({ list: listOutput }),
+    run: (input) => ({ list: lists.saveList(input) }),
+    log: ({ list }, { id: renamed }) => ({ action: renamed === undefined ? "create" : "update", entity: "task", entityId: null, summary: renamed === undefined ? `Added the list “${list.name}”` : `Renamed a list to “${list.name}”` }),
+    module: "tasks",
+  }),
+  operation({
     name: "list_classes",
     title: "List classes",
     description:
@@ -2266,6 +2280,30 @@ export const operations: Operation[] = [
     },
     log: ({ assessment, module }) => ({ action: "update", entity: "grade", entityId: assessment.id, summary: `${assessment.name} in ${module.title}: ${assessment.mark}` }),
     say: ({ assessment, module }) => `${assessment.name}: ${assessment.mark}. ${module.title} is at ${module.average} so far.`,
+  }),
+  operation({
+    name: "set_assessments",
+    title: "Set what counts in a module",
+    description: "Fill in a module's split when Egor sends it: every test, assignment and exam with its weight, before there are any marks. It replaces the list, but keeps the marks there are. Tell him when it isn't 100% yet, and what was kept. For one mark later use add_assessment_mark.",
+    method: "PUT",
+    path: "/grades/assessments",
+    idempotent: true,
+    input: splitInput,
+    output: z.object({
+      module: gradeOutput,
+      total: z.string().describe("What the weights add up to."),
+      stillMissing: z.string().nullable().describe("The part of the module that isn't in the list. null: it's all there."),
+      kept: z.array(z.string()).describe("Not in the list, but they have a mark, so they stayed."),
+      withoutTask: z.array(z.string()).describe("Have a due date and no task: offer Egor to make them (addTasks)."),
+    }),
+    run: (input) => {
+      const { module, total, kept, withoutTask } = setAssessments(input);
+      return { module: toGrade(module), total: formatPercent(total), stillMissing: total < WHOLE ? formatPercent(WHOLE - total) : null, kept, withoutTask };
+    },
+    guard: ({ addTasks }) => {
+      if (addTasks) requireClaudeAccess("tasks");
+    },
+    log: ({ module, total }) => ({ action: "update", entity: "grade", entityId: null, summary: `Set what counts in ${module.title} (${total})` }),
   }),
   operation({
     name: "list_goals",
@@ -3205,6 +3243,19 @@ export const operations: Operation[] = [
     module: "people",
   }),
   operation({
+    name: "update_person",
+    title: "Change a person",
+    description: "Change someone's name, group, line or birthday, only from what Egor told you. Fields that are left out stay as they are.",
+    method: "PATCH",
+    path: "/people/{id}",
+    idempotent: true,
+    input: people.personFields.pick({ name: true, group: true, description: true, birthday: true }).partial().extend({ id }).strict(),
+    output: onePerson,
+    run: ({ id: personId, ...patch }) => ({ person: toPerson(people.updatePerson(personId, patch)) }),
+    log: ({ person }) => ({ action: "update", entity: "person", entityId: person.id, summary: `Changed ${person.name} in People` }),
+    module: "people",
+  }),
+  operation({
     name: "add_person_fact",
     title: "Add a fact about a person",
     description: "Keep one thing about someone, in one line of Egor's own words, e.g. \"Trades gold\". One fact a call.",
@@ -3271,6 +3322,19 @@ export const operations: Operation[] = [
     log: ({ item }) => ({ action: "create", entity: "brain", entityId: item.id, summary: `Added ${withArticle(BRAIN_WORDS[item.kind].one)} to Brain` }),
     module: "brain",
     guard: ({ source }) => requireRecordAccess(source?.type),
+  }),
+  operation({
+    name: "update_brain_item",
+    title: "Change an idea, a lesson or a memory",
+    description: "Change the sentence (text) or the note of something in Brain, when Egor asks. A sentence you rewrite is labelled as added by Claude, until he changes it himself.",
+    method: "PATCH",
+    path: "/brain/{id}",
+    idempotent: true,
+    input: z.strictObject({ id, text: brain.brainText.optional(), note: brain.brainNote.optional() }),
+    output: oneBrainItem,
+    run: ({ id: itemId, ...patch }) => ({ item: toBrainItem(brain.updateBrainItem(itemId, defined(patch), CLAUDE)) }),
+    log: ({ item }) => ({ action: "update", entity: "brain", entityId: item.id, summary: `Changed ${withArticle(BRAIN_WORDS[item.kind].one)} in Brain` }),
+    module: "brain",
   }),
   operation({
     name: "list_idea_categories",
@@ -4246,6 +4310,45 @@ export const operations: Operation[] = [
     },
     log: ({ entry }) => ({ action: "create", entity: "money", entityId: entry.id, summary: `Added ${entry.amount} ${entry.kind === "income" ? "that came in" : "spent"} to ${entry.list}` }),
     say: ({ entry }) => `Added ${entry.amount} to ${entry.list}.`,
+    module: "money",
+  }),
+  operation({
+    name: "update_money_entry",
+    title: "Change a money entry",
+    description: "Correct one entry: its amount, date, note, list or category. Ids are in list_money. Fields that are left out stay as they are. To sort many at once, or to say what counts as profit, use categorise_money.",
+    method: "PATCH",
+    path: "/money/entries/{id}",
+    idempotent: true,
+    input: money.entryPatch.extend({ id }),
+    output: z.object({ entry: moneyLine }),
+    run: ({ id: entryId, ...patch }) => ({ entry: money.toLine(money.updateNamedEntry(entryId, patch)) }),
+    log: ({ entry }) => ({ action: "update", entity: "money", entityId: entry.id, summary: `Changed a money entry: ${entry.line}` }),
+    module: "money",
+  }),
+  operation({
+    name: "list_subscriptions",
+    title: "List subscriptions",
+    description: "Every subscription that renews by itself, the soonest first.",
+    method: "GET",
+    path: "/money/subscriptions",
+    input: z.strictObject({}),
+    output: z.object({ subscriptions: z.array(subscriptionOutput) }),
+    run: () => ({ subscriptions: listSubscriptions().map(toSubscription) }),
+    module: "money",
+  }),
+  operation({
+    name: "save_subscription",
+    title: "Save a subscription",
+    description: "Add a subscription, change one (with its id; fields that are left out stay as they are) or end it with ended. It adds an entry by itself on each renewal day.",
+    method: "POST",
+    path: "/money/subscriptions",
+    input: namedSubscription,
+    output: z.object({ id, name: z.string(), subscription: subscriptionOutput.nullable().describe("null: it has ended.") }),
+    run: (input) => {
+      const { subscription, ...saved } = saveSubscription(input);
+      return { ...saved, subscription: subscription && toSubscription(subscription) };
+    },
+    log: ({ id: savedId, name, subscription }, input) => ({ action: input.id === undefined ? "create" : "update", entity: "money", entityId: savedId, summary: `${subscription === null ? "Ended" : input.id === undefined ? "Added" : "Changed"} the subscription ${name}` }),
     module: "money",
   }),
   operation({

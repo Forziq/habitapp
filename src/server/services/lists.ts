@@ -7,7 +7,7 @@ import { idList } from "./validation";
 
 export type ListItem = { id: number; name: string; isInbox: boolean; openCount: number };
 
-const listName = z.string().trim().min(1, "Give the list a name.").max(40);
+export const listName = z.string().trim().min(1, "Give the list a name.").max(40);
 
 export function inboxId(): number {
   return getDb().select({ id: lists.id }).from(lists).where(eq(lists.isInbox, true)).get()!.id;
@@ -53,6 +53,19 @@ export function renameList(listId: number, name: string): void {
     .set({ name: value })
     .where(and(eq(lists.id, listId), eq(lists.isInbox, false)))
     .run();
+}
+
+/** For Claude: a new list, or a new name for the one with this id. Two lists never share a name. */
+export function saveList({ id: listId, name }: { id?: number; name: string }): ListItem {
+  const all = listLists();
+  const before = listId === undefined ? undefined : all.find((list) => list.id === listId);
+  if (listId !== undefined && !before) throw notFound("Unknown list.");
+  if (before?.isInbox) throw invalid("The Inbox keeps its name.");
+  const twin = all.find((list) => list.id !== listId && list.name.toLowerCase() === name.toLowerCase());
+  if (twin) throw invalid(`There's a list called ${twin.name} already (${twin.id}).`);
+  if (before) renameList(before.id, name);
+  const saved = before?.id ?? createList(name).id;
+  return listLists().find((list) => list.id === saved)!;
 }
 
 /** ids: the user lists in their new order (the Inbox always stays first). */

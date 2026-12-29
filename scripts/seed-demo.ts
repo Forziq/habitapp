@@ -281,16 +281,17 @@ async function main() {
     .run();
 
   const { createAssessment, setGradeTarget } = await import("../src/server/services/grades");
-  const marks: [module: string, name: string, weight: string, mark: string | null][] = [
+  const marks: [module: string, name: string, weight: string, mark: string | null, dueDate?: string][] = [
     ["COMP2007", "Lab exam", "30", "34/50"],
     ["COMP2007", fits("Group project with a long name, handed in twice", "Group project"), "10", "72.5"],
-    ["COMP2007", "Exam", "60", null],
+    ["COMP2007", "Exam", "50", null, ahead(24)],
+    ["COMP2007", "Reflection", "10", null],
     ["STAT2301", "Class test", "30", "35"],
     ["STAT2301", "Weekly sheets", "20", "45"],
     ["COMP2020", "Portfolio", "60", "74"],
     ["COMP2020", "Presentation", "40", "66"],
   ];
-  for (const [module, name, weight, mark] of marks) createAssessment({ module, name, weight, mark });
+  for (const [module, name, weight, mark, dueDate] of marks) createAssessment({ module, name, weight, mark, dueDate });
   setGradeTarget("COMP2007", "60");
   setGradeTarget("STAT2301", "70");
   setGradeTarget("COMP2020", "70");

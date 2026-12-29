@@ -895,3 +895,18 @@ describe("0064_quarterly_review", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0065_assessment_dates", () => {
+  it("leaves the marks as they were, and lets go of a task that is removed", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0065").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO assessments (id, module, name, weight, mark, updated_at) VALUES (1, 'CMPU2007', 'Labs', 4000, 6800, 1)");
+    db.exec("INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1); INSERT INTO tasks (id, list_id, title) VALUES (5, 1, 'Labs')");
+    const before = db.prepare("SELECT * FROM assessments").get() as object;
+    apply(db, files.find((file) => file.startsWith("0065"))!);
+    expect(db.prepare("SELECT * FROM assessments").get()).toEqual({ ...before, due_date: null, task_id: null });
+    db.exec("UPDATE assessments SET task_id = 5; DELETE FROM tasks");
+    expect(db.prepare("SELECT task_id FROM assessments").get()).toEqual({ task_id: null });
+  });
+});

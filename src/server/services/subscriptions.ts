@@ -4,11 +4,11 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { moneyEntries, moneyLists, subscriptions } from "@/db/schema";
 import type { Tone } from "@/lib/classes";
-import { CADENCES, CURRENCIES, renewalAfter, SUBSCRIPTIONS_CATEGORY, type Cadence, type Currency } from "@/lib/money";
+import { CADENCES, CURRENCIES, HOME_CURRENCY, renewalAfter, SUBSCRIPTIONS_CATEGORY, type Cadence, type Currency } from "@/lib/money";
 import { invalid, notFound, parseInput } from "./errors";
-import { amount, requireMoneyList } from "./money";
+import { amount, moneyListNamed, requireMoneyList, usualListId } from "./money";
 import { currentDay } from "./settings";
-import { calendarDate, id } from "./validation";
+import { calendarDate, defined, id } from "./validation";
 
 export type SubscriptionItem = {
   id: number;
@@ -107,6 +107,45 @@ export function deleteSubscription(subscriptionId: number): void {
 export function restoreSubscription(subscriptionId: number): void {
   const changed = getDb().update(subscriptions).set({ deletedAt: null }).where(eq(subscriptions.id, subscriptionId)).run();
   if (changed.changes === 0) throw notFound("Unknown subscription.");
+}
+
+export const namedSubscription = z.strictObject({
+  id: id.optional().describe("The one to change, from list_subscriptions. Left out: a new one, which needs name, amount and nextRenewal."),
+  name: subscriptionInput.shape.name.optional(),
+  amount: amount.optional().describe("What it costs each time."),
+  currency: z.enum(CURRENCIES).optional().describe("Default: EUR."),
+  cadence: z.enum(CADENCES).optional().describe("Default: monthly."),
+  nextRenewal: calendarDate.optional().describe("The next day it's paid. Today or later."),
+  remind: z.boolean().optional().describe("Tell him two days before. Default: true."),
+  list: z.string().max(60).optional().describe("The money list its entries go to, by name. Default: the one used last."),
+  ended: z.boolean().optional().describe("true: he cancelled it, so it stops renewing. Its entries stay. false: it goes on after all."),
+});
+
+/** For Claude: adds one, changes one or ends one. Takes parsed input. null: it has ended. */
+export function saveSubscription({ id: subscriptionId, amount: minor, list, ended, ...rest }: z.output<typeof namedSubscription>): { id: number; name: string; subscription: SubscriptionItem | null } {
+  const given = defined(rest);
+  return getDb().transaction(() => {
+    if (subscriptionId !== undefined && ended === false) restoreSubscription(subscriptionId);
+    const before = subscriptionId === undefined ? null : requireSubscription(subscriptionId);
+    const amountMinor = minor ?? before?.amountMinor;
+    const name = given.name ?? before?.name;
+    const nextRenewal = given.nextRenewal ?? before?.nextRenewal;
+    if (name === undefined || amountMinor === undefined || nextRenewal === undefined) throw invalid("A new one needs a name, an amount and the day it renews next.");
+    const values = {
+      name,
+      nextRenewal,
+      amount: amountMinor / 100,
+      currency: given.currency ?? before?.currency ?? HOME_CURRENCY,
+      cadence: given.cadence ?? before?.cadence ?? "monthly",
+      remind: given.remind ?? before?.remind ?? true,
+      listId: list === undefined ? (before?.listId ?? usualListId()) : moneyListNamed(list).id,
+    };
+    if (before) updateSubscription(before.id, values);
+    else if (ended) throw invalid("Say which one ended: its id is in list_subscriptions.");
+    const saved = before?.id ?? createSubscription(values).id;
+    if (ended) deleteSubscription(saved);
+    return { id: saved, name, subscription: listSubscriptions().find((one) => one.id === saved) ?? null };
+  });
 }
 
 /** Adds an entry for each renewal whose day has come, also for days the server was off, and moves on to the next. */

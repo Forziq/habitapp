@@ -110,6 +110,9 @@ test("add marks to a module and see what the exam needs", async ({ page }) => {
   await add.getByRole("button", { name: "Save" }).click();
   await expect(add).toBeHidden();
 
+  await expect(page.getByRole("list", { name: "Still to come" })).toContainText("60% of the module");
+  await expect(page.getByRole("list", { name: "Marked" })).toContainText("68%");
+
   // 60 − 27.2 = 32.8 points, from 60% of the module.
   await page.getByRole("button", { name: "2.1", exact: true }).click();
   await expect(page.getByRole("region", { name: "Needed in Exam" })).toContainText("54.7%");

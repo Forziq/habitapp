@@ -4,6 +4,7 @@ import { activityLog, settings, users } from "@/db/schema";
 import { createClass } from "@/server/services/classes";
 import * as grades from "@/server/services/grades";
 import * as prop from "@/server/services/prop-firms";
+import * as tasks from "@/server/services/tasks";
 import * as trading from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
@@ -156,6 +157,41 @@ describe("grades", () => {
     expect(JSON.parse((await call({ module: "Databases", assessment: "Labs", mark: 70, weight: 40 })).text).module).toMatchObject({ average: "70%", neededInTheRest: "20%", targetName: "Pass" });
     expect(JSON.parse((await call({ module: "CMPU2007", assessment: "exam", mark: "45/60" })).text)).toMatchObject({ assessment: { name: "Exam", weight: "60%", mark: "75%" }, module: { state: "reached", neededInTheRest: null } });
     expect(getDb().select().from(activityLog).all().map(({ entity, summary }) => [entity, summary])).toEqual([["grade", "Labs in Databases: 70%"], ["grade", "Exam in Databases: 75%"]]);
+  });
+
+  it("takes a module's split from Claude without marks, and marks later", async () => {
+    const client = await mcpClient(newToken("write"));
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const answer = await client.callTool({ name, arguments: args });
+      const text = (answer.content as { text: string }[])[0].text;
+      return answer.isError ? { error: text } : JSON.parse(text);
+    };
+    const first = await call("set_assessments", { module: "CMPU2007", assessments: [{ name: "Labs", weight: 30 }, { name: "Test", weight: 20, dueDate: "2027-02-10" }] });
+    expect(first).toMatchObject({ total: "50%", stillMissing: "50%", kept: [], withoutTask: ["Test"], module: { average: null, neededInTheRest: "40%" } });
+    expect((await call("add_assessment_mark", { module: "CMPU2007", assessment: "Labs", mark: 80 })).module).toMatchObject({ average: "80%" });
+    // Sent again without the labs: they have a mark, so they stay and still count.
+    expect((await call("set_assessments", { module: "CMPU2007", assessments: [{ name: "Exam", weight: 80 }] })).error).toContain("110%, which is over 100%. “Labs” (30%) has a mark");
+    const second = await call("set_assessments", { module: "CMPU2007", assessments: [{ name: "test", weight: 20 }, { name: "Exam", weight: 50, dueDate: "2027-05-12" }], addTasks: true });
+    expect(second).toMatchObject({ total: "100%", stillMissing: null, kept: ["Labs"], withoutTask: [] });
+    expect(second.module.assessments.map((one: { name: string; dueDate: string | null; mark: string | null }) => [one.name, one.dueDate, one.mark])).toEqual([["Labs", null, "80%"], ["test", "2027-02-10", null], ["Exam", "2027-05-12", null]]);
+    expect(tasks.listTasks({ limit: 10 }).map(({ title, dueDate, isAssignment, classModule }) => [title, dueDate, isAssignment, classModule])).toEqual([["test", "2027-02-10", true, "CMPU2007"], ["Exam", "2027-05-12", true, "CMPU2007"]]);
+    const third = await call("set_assessments", { module: "CMPU2007", assessments: [{ name: "Exam", weight: 100, dueDate: "2027-05-14" }], addTasks: true, dropMarked: true });
+    expect(third.module).toMatchObject({ average: null, assessments: [{ name: "Exam" }] });
+    // The task goes along with the date, and there is still one.
+    expect(tasks.listTasks({ limit: 10 }).map(({ title, dueDate }) => [title, dueDate])).toEqual([["test", "2027-02-10"], ["Exam", "2027-05-14"]]);
+    expect((await call("set_assessments", { module: "CMPU2007", assessments: [{ name: "A", weight: 10 }, { name: "a", weight: 10 }] })).error).toContain("same name");
+  });
+
+  it("makes a task for one with a date when he asks, and leaves a task he moved himself alone", () => {
+    const essay = grades.createAssessment({ module: "CMPU2007", name: "Essay", weight: "40", mark: null, dueDate: "2027-02-10", addTask: true }).id;
+    const [task] = tasks.listTasks({ limit: 10 });
+    expect(grades.getGrades("CMPU2007").assessments[0]).toMatchObject({ dueDate: "2027-02-10", taskId: task.id });
+    tasks.updateTask(task.id, { dueDate: "2027-02-08" });
+    grades.updateAssessment(essay, { name: "Essay", weight: "40", mark: null, dueDate: "2027-02-12" });
+    expect(tasks.listTasks({ limit: 10 })[0].dueDate).toBe("2027-02-08");
+    tasks.deleteTask(task.id);
+    expect(grades.getGrades("CMPU2007").assessments[0].taskId).toBeNull();
+    expect(() => grades.updateAssessment(essay, { name: "Essay", weight: "40", mark: null, dueDate: null, addTask: true })).toThrow("a date first");
   });
 
   it("answers over REST, one module or all, and only writes with a writing token", async () => {

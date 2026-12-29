@@ -155,16 +155,16 @@ export function addBrainItem(input: BrainInput, writtenBy: Writer | null = null)
 /** A captured note sorted to Brain. Its first line is the sentence, and its photo comes along. */
 export const addFromCapture = (inboxItemId: number, note: string, kind: BrainKind): BrainView => addBrainItem({ kind, ...splitNote(note), source: { type: "capture", id: inboxItemId } });
 
-/** Changes the given fields. A sentence Egor rewrote is his own from then on. */
-export function updateBrainItem(itemId: number, patch: BrainPatch): BrainView {
+/** Changes the given fields. A sentence belongs to whoever rewrote it last: null is Egor. Claude leaves drafts to their job. */
+export function updateBrainItem(itemId: number, patch: BrainPatch, writtenBy: Writer | null = null): BrainView {
   const changes = parseInput(brainUpdate, patch);
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   return getDb().transaction((tx) => {
-    const before = requireItem(itemId);
+    const before = writtenBy ? requireKept(itemId) : requireItem(itemId);
     const kind = changes.kind ?? before.kind;
     checkCategory(kind, changes.categoryId);
     const rewritten = changes.text !== undefined && changes.text !== before.text;
-    tx.update(brainItems).set({ ...changes, ...(kind !== "idea" && { categoryId: null }), ...(rewritten && { writtenBy: null }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
+    tx.update(brainItems).set({ ...changes, ...(kind !== "idea" && { categoryId: null }), ...(rewritten && { writtenBy }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
     if (changes.kind && changes.kind !== "idea") dismissOpenJobs("brain_items", itemId, "It isn't an idea any more.", "expand_idea");
     reindex(itemId, before);
     return getBrainItem(itemId);

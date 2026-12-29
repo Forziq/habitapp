@@ -2,7 +2,6 @@
 
 import { Plus, Target } from "lucide-react";
 import { startTransition, useState } from "react";
-import { Badge } from "@/components/Badge";
 import { CountUp } from "@/components/CountUp";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -15,6 +14,7 @@ import { Section } from "@/components/Section";
 import { Sheet } from "@/components/Sheet";
 import { StatTile } from "@/components/StatTile";
 import { useToast } from "@/components/Toast";
+import { dayMonth } from "@/lib/dates";
 import { bandOf, formatPercent, GRADE_BANDS, percentInput, restOf, targetWords, WHOLE } from "@/lib/grades";
 import { setGradeTarget } from "@/server/actions/grades";
 import type { AssessmentItem, GradeModule } from "@/server/services/grades";
@@ -48,6 +48,12 @@ export function ModuleScreen({ module: shown }: { module: GradeModule }) {
     });
   }
 
+  // By date, those without one last.
+  const toCome = assessments.filter((one) => one.mark === null).sort((a, b) => (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"));
+  const done = assessments.filter((one) => one.mark !== null);
+  const notAdded = planned < WHOLE && <><span className="mono">{formatPercent(WHOLE - planned)}</span> not added yet</>;
+  const weightOf = (one: AssessmentItem) => <><span className="mono">{formatPercent(one.weight)}</span> of the module</>;
+
   const width = (value: number) => `${(value / WHOLE) * 100}%`;
   return (
     <div className="flex flex-col gap-6">
@@ -77,24 +83,32 @@ export function ModuleScreen({ module: shown }: { module: GradeModule }) {
             <StatTile label="Marked">{formatPercent(marked)}</StatTile>
           </div>
         </div>
-        <Section label="What counts" aside={planned > 0 && planned < WHOLE && <><span className="mono">{formatPercent(WHOLE - planned)}</span> not added yet</>}>
-          {assessments.length > 0 ? (
-            <ListGroup label="What counts">
-              {assessments.map((one) => (
-                <ListRow
-                  key={one.id}
-                  title={one.name}
-                  subtitle={<><span className="mono">{formatPercent(one.weight)}</span> of the module</>}
-                  after={one.mark === null ? <Badge>Not marked yet</Badge> : <span className="mono shrink-0 text-lg font-medium">{formatPercent(one.mark)}</span>}
-                  disclosure
-                  onClick={() => setSheet({ assessment: one })}
-                />
-              ))}
-            </ListGroup>
-          ) : (
-            <EmptyState icon={Target} title="Nothing added yet" message="Add the exam too, without a mark." className="py-6" />
+        <div className="flex min-w-0 flex-col gap-6">
+          {assessments.length === 0 && <Section label="What counts"><EmptyState icon={Target} title="Nothing added yet" message="Add the exam too, without a mark." className="py-6" /></Section>}
+          {toCome.length > 0 && (
+            <Section label="Still to come" aside={notAdded}>
+              <ListGroup label="Still to come">
+                {toCome.map((one) => (
+                  <ListRow
+                    key={one.id}
+                    title={one.name}
+                    subtitle={weightOf(one)}
+                    after={one.dueDate !== null && <span className="mono shrink-0 text-sm text-ink-2"><span className="sr-only">On </span>{dayMonth(one.dueDate)}</span>}
+                    disclosure
+                    onClick={() => setSheet({ assessment: one })}
+                  />
+                ))}
+              </ListGroup>
+            </Section>
           )}
-        </Section>
+          {done.length > 0 && (
+            <Section label="Marked" aside={toCome.length === 0 && notAdded}>
+              <ListGroup label="Marked">
+                {done.map((one) => <ListRow key={one.id} title={one.name} subtitle={weightOf(one)} after={<span className="mono shrink-0 text-lg font-medium">{formatPercent(one.mark!)}</span>} disclosure onClick={() => setSheet({ assessment: one })} />)}
+              </ListGroup>
+            </Section>
+          )}
+        </div>
       </div>
       <AssessmentSheet open={sheet !== null} onClose={() => setSheet(null)} modules={[shown]} assessment={sheet?.assessment} />
       <Sheet open={typing} onClose={() => setTyping(false)} title="Aim for" primaryAction={{ label: "Save", form: TARGET_FORM }}>

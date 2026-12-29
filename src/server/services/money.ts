@@ -450,6 +450,21 @@ export function createNamedEntry({ amount: minor, list, date, ...rest }: z.outpu
   return createEntry({ ...rest, amount: minor / 100, listId: list === undefined ? usualListId() : moneyListNamed(list).id, date: date ?? currentDay() }, shotId, "claude");
 }
 
+export const entryPatch = namedEntryInput
+  .pick({ amount: true, list: true, date: true })
+  .partial()
+  .extend({ note: noteText.optional(), category: categoryText.nullable().optional().describe("A category's key or name, see categoryChoices in money_summary. null: none.") });
+
+/** Fields that are left out stay as they are. Takes parsed input. */
+export function updateNamedEntry(entryId: number, { amount: minor, list, ...changes }: z.output<typeof entryPatch>): EntryItem {
+  const { kind, currency, amountMinor, listId, date, note } = getEntry(entryId);
+  const given = defined(changes);
+  if (minor === undefined && list === undefined && Object.keys(given).length === 0) throw invalid("Nothing to change.");
+  if (kind === "income" && given.category) throw invalid("Money that came in has no category.");
+  updateEntry(entryId, { kind, currency, date, note, ...given, amount: (minor ?? amountMinor) / 100, listId: list === undefined ? listId : moneyListNamed(list, true).id });
+  return getEntry(entryId);
+}
+
 /** An entry for Claude. */
 export const toLine = (entry: EntryItem) => ({ id: entry.id, line: entryLine(entry), profit: entry.profit, profitSaidBy: entry.profitBy });
 

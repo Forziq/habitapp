@@ -755,6 +755,10 @@ export const assessments = sqliteTable(
     weight: integer("weight").notNull(),
     /** null: not marked yet. */
     mark: integer("mark"),
+    /** The day it's on, or has to be handed in. */
+    dueDate: text("due_date"),
+    /** The assignment made from it. */
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
