@@ -849,3 +849,15 @@ describe("0059_media_collections", () => {
     expect(db.prepare("SELECT count(*) FROM media_collections").pluck().get()).toBe(0);
   });
 });
+
+describe("0062_scene_batches", () => {
+  it("leaves the scenes that are there as they were, in no batch", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0062").forEach((file) => apply(db, file));
+    db.exec(`INSERT INTO media_items (id, kind, title) VALUES (13, 'film', 'Tidewatch'); INSERT INTO media_scenes (media_id, recipe, state, updated_at) VALUES (13, '{"light":"top"}', 'kept', 1)`);
+    const before = db.prepare("SELECT * FROM media_scenes").get() as object;
+    apply(db, files.find((file) => file.startsWith("0062"))!);
+    expect(db.prepare("SELECT * FROM media_scenes").get()).toEqual({ ...before, batch_id: null, asked_at: null });
+  });
+});

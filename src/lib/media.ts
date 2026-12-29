@@ -12,6 +12,11 @@ export const MINUTES_FROM = ["tmdb", "claude", "owner"] as const;
 export const DETAIL_STATES = ["waiting", "done", "unsure", "missing"] as const;
 /** A title's scene: to be drawn, drawn and not looked at yet, kept, or only the colours. */
 export const SCENE_STATES = ["waiting", "drawn", "kept", "none"] as const;
+/** The same as its page's menu needs it. queued: Claude draws it next. none: he can ask for one. */
+export type Background = "drawn" | "kept" | "queued" | "none";
+/** How many Claude draws before Egor has a look. */
+export const SCENE_BATCH = 6;
+export const SCENE_NOTE_MAX = 300;
 export type DetailState = (typeof DETAIL_STATES)[number];
 /** What was filled in from TMDB, so it can be asked for again in time and never passes for something typed. */
 export const TMDB_FIELDS = ["creator", "year", "minutes", "cover"] as const;

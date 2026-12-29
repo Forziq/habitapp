@@ -287,6 +287,11 @@ describe("themes and collections for Claude", () => {
     expect(answers[1].item).toMatchObject({ title: "Arrival", minutes: null, hasPoster: true, collections: [collection] });
     // What he or Claude said may go out.
     expect((await call(client, "get_media", { id: book.id })).book.minutes).toBe(900);
+    // The one exception (Egor, 28 Dec): to draw a title's background Claude sees its poster and the colours taken from it.
+    const drawing = await call(client, "get_title_scene", { id: film.id });
+    expect(Object.keys(drawing).sort()).toEqual(["howTo", "id", "kind", "note", "page", "scene", "state", "title", "year"]);
+    expect(drawing.page).toEqual({ side: "light", colours: Array<string>(7).fill("#abcdef") });
+    for (const secret of ["11600", "7001", "7002", "1999-09-09", "Horror", "\"xx\"", "/api/media/", "00000000-0000", "11111111-1111", "329865", "tmdb"]) expect(JSON.stringify(drawing), secret).not.toContain(secret);
     // A genre is what put it in the theme, so the theme says nothing about it.
     expect(answers[4]).toMatchObject({ collection: { titles: 0, fillsItself: true }, items: [] });
   });

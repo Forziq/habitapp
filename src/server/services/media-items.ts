@@ -150,7 +150,7 @@ export function updateMedia(mediaId: number, patch: MediaPatch, by: Teller = "ow
     .where(eq(mediaItems.id, mediaId))
     .run();
   // What hung round the other one's poster goes with it.
-  if (another && before.externalId !== null) getDb().update(mediaScenes).set({ recipe: null, state: "waiting", note: "", updatedAt: new Date() }).where(eq(mediaScenes.mediaId, mediaId)).run();
+  if (another && before.externalId !== null) getDb().update(mediaScenes).set({ recipe: null, state: "waiting", note: "", batchId: null, askedAt: new Date(), updatedAt: new Date() }).where(eq(mediaScenes.mediaId, mediaId)).run();
   return mediaItem(mediaId);
 }
 

@@ -40,6 +40,7 @@ export const EXPORTED = {
 
   mediaItems: schema.mediaItems,
   mediaScenes: schema.mediaScenes,
+  mediaSceneBatches: schema.mediaSceneBatches,
   mediaCollections: schema.mediaCollections,
   mediaCollectionItems: schema.mediaCollectionItems,
   readingLogs: schema.readingLogs,

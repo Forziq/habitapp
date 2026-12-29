@@ -226,16 +226,26 @@ export const mediaItems = sqliteTable(
   (t) => [index("media_items_kind_idx").on(t.kind, t.status), index("media_items_details_idx").on(t.detailsState)],
 );
 
+/** Up to six titles Claude draws at once. The next six wait until Egor has answered each of them. */
+export const mediaSceneBatches = sqliteTable("media_scene_batches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  createdAt: createdAt(),
+});
+
 /** What hangs in the air round a title's poster, on its page. One without a row waits to be drawn. */
 export const mediaScenes = sqliteTable("media_scenes", {
   mediaId: integer("media_id")
     .primaryKey()
     .references(() => mediaItems.id, { onDelete: "cascade" }),
-  /** Null: only the colours. */
+  /** Null: only the colours. One he took away stays here, for Undo. */
   recipe: text("recipe", { mode: "json" }).$type<SceneRecipe>(),
   state: text("state", { enum: SCENE_STATES }).notNull().default("waiting"),
   /** What Egor wants changed. */
   note: text("note").notNull().default(""),
+  /** The one it is drawn in. Null: it's still to come, or it was drawn in a chat. */
+  batchId: integer("batch_id").references(() => mediaSceneBatches.id),
+  /** He asked for it, so it comes first. */
+  askedAt: integer("asked_at", { mode: "timestamp_ms" }),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
@@ -2163,6 +2173,7 @@ export type SolanaCapture = typeof solanaCaptures.$inferSelect;
 export type SolanaPosition = typeof solanaPositions.$inferSelect;
 export type PropAccountRow = typeof propAccounts.$inferSelect;
 export type MediaItem = typeof mediaItems.$inferSelect;
+export type MediaScene = typeof mediaScenes.$inferSelect;
 export type MediaCollection = typeof mediaCollections.$inferSelect;
 export type Perfume = typeof perfumes.$inferSelect;
 export type Person = typeof people.$inferSelect;

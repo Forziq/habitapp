@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { contrast } from "@/lib/accent";
 import { groundAt, groundOf, QUIET } from "@/lib/poster-ground";
-import { fitScene, MOVES, sceneRecipe, SHAPES, unseen, type SceneRecipe } from "@/lib/scene";
+import { fitScene, MOVES, PLACES, sceneRecipe, SHAPES, unseen, type SceneRecipe } from "@/lib/scene";
+import { CALM_NIGHT, SCENE_GUIDE, STORM } from "@/lib/scene-guide";
 import { behind, clearBoxes, fitHaze, inFront, inTheWay, seeded, SOFT, STRAY, sway, type Field, type Room } from "@/lib/scene-pieces";
 
 const GROUND = groundOf(["#a9adaf", "#a9adaf", "#a3a7aa", "#acb0b3", "#808487", "#4f5354", "#080808"]);
@@ -32,6 +33,16 @@ describe("a recipe", () => {
     refused({ haze: Array(7).fill({ tone: "light", strength: 0.1, x: 0, y: 0, w: 1, h: 1 }) });
     refused({ clear: Array(4).fill({ x: 0, y: 0, w: 1, h: 1 }) });
     refused({ script: "alert(1)" });
+  });
+
+  it("is explained to Claude in full, with two examples that can be drawn", () => {
+    for (const word of [...SHAPES, ...MOVES, ...PLACES, "light", "clear", "haze", "backdrop", "seed", "onDark", "rim", "lean", "spread"]) expect(SCENE_GUIDE, word).toContain(word);
+    const [redSky, night] = [groundOf(["#b0503c", "#a04a3a", "#7c3a30", "#5a2c28", "#3a1f1e", "#241516", "#140d0e"]), groundOf(["#1c2a45", "#18243c", "#141e33", "#111a2c", "#0e1524", "#0b111d", "#080d16"])];
+    for (const [example, ground] of [[STORM, redSky], [CALM_NIGHT, night]] as const) {
+      const scene = sceneRecipe.parse(example);
+      expect(unseen(scene, ground)).toEqual([]);
+      expect(fitScene(scene, ground).leftOut).toEqual([]);
+    }
   });
 
   it("names a colour nobody would see on this page", () => {

@@ -148,6 +148,21 @@ export function refreshDueDetails(now = Date.now()): Promise<void> {
     }));
 }
 
+/** Its poster and the colours of its page now, when they haven't come by themselves yet: Claude is about to look at them. */
+export async function bringPoster(mediaId: number): Promise<void> {
+  if (env.demo) return;
+  await shared.detailsFetching;
+  const row = requireMedia(mediaId);
+  try {
+    if (row.coverKey === null && row.detailsState === "waiting") await look(row);
+    const { coverKey, ground } = requireMedia(mediaId);
+    const colours = coverKey !== null && ground === null ? await storedLook(coverKey) : null;
+    if (colours) getDb().update(mediaItems).set(colours).where(and(eq(mediaItems.id, mediaId), eq(mediaItems.coverKey, coverKey!))).run();
+  } catch (error) {
+    reportError("[media] details failed", error);
+  }
+}
+
 export type TitleChoice = { externalId: string; title: string; creator: string; year: number | null; poster: string | null };
 
 const search = (row: MediaItem): Promise<FoundMedia[] | null> => findMedia(row.kind, row.title);

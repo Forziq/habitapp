@@ -39,6 +39,7 @@ import { listPropAccounts, type PropAccount } from "@/server/services/prop-firms
 import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
 import * as collections from "@/server/services/collections";
+import { bringPoster } from "@/server/services/media-details";
 import * as scenes from "@/server/services/media-scenes";
 import * as media from "@/server/services/media-items";
 import { habitHistory } from "@/server/services/habit-stats";
@@ -68,8 +69,9 @@ import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import { PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
 import { COLLECTION_STYLES, COLLECTION_TAGS } from "@/lib/collections";
-import { MEDIA_KINDS, MEDIA_STATUSES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, SCENE_STATES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
+import { sceneRecipe } from "@/lib/scene";
 import * as lists from "@/server/services/lists";
 import * as people from "@/server/services/people";
 import { findPerfumes } from "@/server/perfume-lookup";
@@ -101,6 +103,8 @@ import { calendarDate, id, timeOfDay } from "@/server/services/validation";
 import { getWrapped } from "@/server/services/wrapped";
 
 export type Caller = { token: ApiToken; source: Activity["source"] };
+/** A stored image's key, with what is said about it where there are several to tell apart. */
+export type Picture = string | { key: string; caption: string };
 type LogEntry = Pick<Activity, "action" | "entity" | "entityId" | "summary">;
 
 type Definition<I extends z.ZodObject, O extends z.ZodType, F = undefined> = {
@@ -126,7 +130,7 @@ type Definition<I extends z.ZodObject, O extends z.ZodType, F = undefined> = {
   /** A sentence for Siri: REST sends only this when the request accepts text/plain. */
   say?: (output: z.output<O>) => string;
   /** Stored images (keys) sent along as image content over MCP. REST callers follow the signed links instead. */
-  images?: (output: z.output<O>) => string[];
+  images?: (output: z.output<O>) => Picture[];
   /** The module whose switch in Settings → Integrations decides whether Claude (MCP) may use it. */
   module?: ClaudeModule | ((input: z.output<I>) => ClaudeModule | null);
   /** Claude (MCP) only: throws when it may not do this now. */
@@ -136,7 +140,7 @@ type Definition<I extends z.ZodObject, O extends z.ZodType, F = undefined> = {
 export type Operation = Omit<Definition<z.ZodObject, z.ZodType>, "run" | "fetch" | "log" | "say" | "module" | "images" | "guard"> & {
   scope: ApiToken["scope"];
   say?: (output: unknown) => string;
-  images?: (output: unknown) => string[];
+  images?: (output: unknown) => Picture[];
   /** Checks the scope and the input, runs the service and logs a write, all or nothing. What had to be fetched for it comes first. */
   call: (input: unknown, caller: Caller) => unknown | Promise<unknown>;
 };
@@ -146,7 +150,7 @@ function operation<I extends z.ZodObject, O extends z.ZodType, F = undefined>({ 
     ...rest,
     scope: log ? "write" : "read",
     say: say as ((output: unknown) => string) | undefined,
-    images: images as ((output: unknown) => string[]) | undefined,
+    images: images as ((output: unknown) => Picture[]) | undefined,
     call(raw, { token, source }) {
       if (log && token.scope !== "write") throw new ServiceError("forbidden", "This token is read-only.");
       const parsed = rest.input.safeParse(raw);
@@ -296,6 +300,20 @@ const shared = ({ id: mediaId, title, year, status, rating, take, startedOn, fin
 const inWhichFor = () => collections.membership({ byHandOnly: true });
 const toBook = (book: books.BookItem, inWhich = inWhichFor()) => ({ ...shared(book, inWhich), author: book.creator, daysRead: book.daysRead, lastRead: book.lastRead, position: book.position });
 const toItem = (view: media.MediaView, inWhich = inWhichFor()) => ({ ...shared(view, inWhich), kind: view.kind, creator: view.creator });
+
+/**
+ * A title to draw. Its poster's picture and the colours taken from it go to Claude here and in the draw_scenes job, and
+ * nowhere else (Egor, 28 Dec: TMDB said that is fine).
+ */
+const sceneToDraw = z.object({
+  id,
+  title: z.string(),
+  kind: media.mediaKind,
+  year: z.number().int().nullable(),
+  page: z.object({ side: z.enum(["light", "dark"]), colours: z.array(z.string()) }).nullable().describe("The page's colours from top to bottom, and whether it's light or dark. Null: it has no poster yet."),
+  scene: sceneRecipe.nullable().describe("The recipe it has now."),
+  note: z.string().describe("What Egor wants changed about it."),
+});
 
 /** One title the way the media tools answer: a book under `book`, anything else under `item`. */
 const oneTitle = z.object({
@@ -982,7 +1000,7 @@ const toPerfume = (view: perfumes.PerfumeView): z.output<typeof onePerfume> => {
 };
 const perfumeLog = (action: "create" | "update" | "delete", verb: string) => ({ perfume }: z.output<typeof onePerfume>): LogEntry => ({ action, entity: "perfume", entityId: perfume.id, summary: `${verb} the perfume “${perfume.title}”` });
 
-const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, the perfume, or when the screenshot was added.") });
+const queueRow = z.object({ id, targetId: id, status: z.enum(AI_JOB_STATUSES), summary: z.string().describe("The task's title, the note's first line, the trade, plan or day, the perfume, the titles to draw, or when the screenshot was added.") });
 
 const queueOutput = z.object({
   total: z.number().int(),
@@ -2675,7 +2693,7 @@ export const operations: Operation[] = [
   operation({
     name: "add_media",
     title: "Add a film, show, book or game",
-    description: "Add a title to the backlog, one that is under way or one he has finished. Say its kind; without one it's a book. Its poster and details come by themselves; for many at once use save_collection. To have a habit or task ask about a book, give its id to update_habit or update_task as bookId.",
+    description: "Add a title to the backlog, one that is under way or one he has finished. Say its kind; without one it's a book. Its poster and details come by themselves; for many at once use save_collection. For a single one you may draw its page's background too: see get_title_scene. To have a habit or task ask about a book, give its id to update_habit or update_task as bookId.",
     method: "POST",
     path: "/media",
     input: z.strictObject({ ...titleInput.shape, title: media.mediaFields.shape.title, kind: media.mediaKind.default("book") }),
@@ -2717,9 +2735,23 @@ export const operations: Operation[] = [
     module: "brain",
   }),
   operation({
+    name: "get_title_scene",
+    title: "Get a title's background",
+    description: "A title's poster (as an image), its page's colours, what hangs in the air round it now, what Egor wants changed (note), and how to write a recipe for save_title_scene (howTo).",
+    method: "GET",
+    path: "/media/{id}/scene",
+    input: byId,
+    output: sceneToDraw.extend({ state: z.enum(SCENE_STATES).describe("waiting: not drawn yet. drawn: he hasn't said what he thinks of it. kept: he likes it, so only change it when he asks. none: only the colours."), howTo: z.string() }),
+    // One that was added a moment ago has no poster yet.
+    fetch: ({ id: mediaId }) => bringPoster(mediaId),
+    run: ({ id: mediaId }) => scenes.sceneToDraw(mediaId),
+    images: (output) => scenes.posters([output]),
+    module: "brain",
+  }),
+  operation({
     name: "save_title_scene",
     title: "Draw a title's background",
-    description: "Hang something in the air round a title's poster, on its page: ash that blows, rain that falls, embers that rise. A recipe, or null for only the poster's colours. Look at the poster's background, not its people: name what floats, falls or shines there, and copy its direction, light and colours. Little on a calm poster. Mark every face in clear.",
+    description: "Hang something in the air round a title's poster, on its page: ash that blows, rain that falls, embers that rise. A recipe, or null for only the poster's colours. Call get_title_scene first: it has the poster and says how to write one.",
     method: "PUT",
     path: "/media/{id}/scene",
     idempotent: true,
@@ -3202,7 +3234,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, something from Brain, or a perfume). Screenshots and photos come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, something from Brain, a perfume, or posters to draw backgrounds for). Screenshots, photos and posters come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -3221,6 +3253,7 @@ export const operations: Operation[] = [
       lessons: z.array(z.string()).describe("draft_lesson: the lessons he took from the same record already."),
       brain: brainForJob.nullable().describe("expand_idea and find_connections."),
       perfume: perfumeForJob.nullable().describe("describe_perfume."),
+      scenes: z.object({ howTo: z.string(), titles: z.array(sceneToDraw) }).nullable().describe("draw_scenes."),
       candidates: z.array(brainCandidate).describe("find_connections: what it's most likely to belong with."),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
@@ -3231,7 +3264,7 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. draw_scenes: scenes. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),

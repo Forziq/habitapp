@@ -435,6 +435,13 @@
       "when": 1798499822764,
       "tag": "0061_media_scenes",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1798502594599,
+      "tag": "0062_scene_batches",
+      "breakpoints": true
     }
   ]
 }

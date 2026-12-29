@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult, type ImageContent } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult, type ImageContent, type TextContent } from "@modelcontextprotocol/sdk/types.js";
 import type { ApiToken } from "@/db/schema";
 import { authenticate, errorResponse } from "@/server/auth/api-token";
 import { env } from "@/server/env";
@@ -9,15 +9,22 @@ import { drawnOver } from "@/server/services/trading-shared";
 import { ServiceError } from "@/server/services/errors";
 import { ALL_SCOPES, resourceMetadataUrl, verifyAccessToken } from "@/server/services/oauth";
 import { verifyToken } from "@/server/services/tokens";
-import { operations, type Operation } from "./operations";
+import { operations, type Operation, type Picture } from "./operations";
 import { reportError } from "@/server/report-error";
 
 const INSTRUCTIONS =
-  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days, reading money screenshots, drafting lessons, expanding ideas, describing perfumes): see list_ai_queue. What he writes about the books he reads is in get_reading_log; his films, shows, books and games are in list_media, and the themes and collections they belong to in list_collections: save_collection makes or changes a whole one. His perfumes, and how he wants one suggested, are in get_perfume_taste. Who he knows is found with search_people, several queries at once. His ideas, lessons and memories are found with search_brain. How a week or month went is in get_weekly_review and get_monthly_review, and a year's highlights in get_wrapped.";
+  "The user's habit tracker and task planner. Dates are YYYY-MM-DD and times HH:MM, both in Europe/Dublin. The app's day can end after midnight, so get today's date from get_today before working out relative dates. Egor queues work for Claude (splitting tasks, sorting his inbox, reviewing trades, planned trades and trading days, reading money screenshots, drafting lessons, expanding ideas, describing perfumes, drawing the backgrounds of his titles' pages): see list_ai_queue. What he writes about the books he reads is in get_reading_log; his films, shows, books and games are in list_media, and the themes and collections they belong to in list_collections: save_collection makes or changes a whole one. His perfumes, and how he wants one suggested, are in get_perfume_taste. Who he knows is found with search_people, several queries at once. His ideas, lessons and memories are found with search_brain. How a week or month went is in get_weekly_review and get_monthly_review, and a year's highlights in get_wrapped.";
 
-/** Screenshots and photos as image content, at most 1600 px. */
-async function imageContent(keys: string[]): Promise<ImageContent[]> {
-  return (await readImages(keys, drawnOver(keys))).map((bytes) => ({ type: "image", data: bytes.toString("base64"), mimeType: "image/webp" }));
+/** Screenshots, photos and posters as image content, at most 1600 px. One with a caption has it in front, so it's never taken for another. */
+async function imageContent(pictures: Picture[]): Promise<(ImageContent | TextContent)[]> {
+  const named = pictures.map((one) => (typeof one === "string" ? { key: one, caption: null } : one));
+  const keys = named.map(({ key }) => key);
+  const loaded = await readImages(keys, drawnOver(keys));
+  return loaded.flatMap((bytes, i) => {
+    const { caption } = named[i];
+    const words: TextContent[] = caption === null ? [] : [{ type: "text", text: bytes ? caption : `${caption} it couldn't be loaded.` }];
+    return bytes ? [...words, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/webp" }] : words;
+  });
 }
 
 async function callTool(operation: Operation, input: unknown, token: ApiToken): Promise<CallToolResult> {

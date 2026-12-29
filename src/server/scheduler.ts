@@ -17,6 +17,7 @@ import { refreshDueNews } from "@/server/services/news";
 import { dueWeek } from "@/server/services/reviews";
 import { tidyConnections } from "@/server/services/oauth";
 import { refreshDueDetails } from "@/server/services/media-details";
+import { queueScenes } from "@/server/services/media-scenes";
 import { startDailySync } from "@/server/services/solana-sync";
 import { refreshDueParcels } from "@/server/services/parcel-tracking";
 import { newsParcels } from "@/server/services/parcels";
@@ -111,6 +112,7 @@ export function startScheduler(): void {
       tidyConnections();
       recordRenewals();
       renewGoals();
+      queueScenes();
       // These run on by themselves: a long import must not hold up the reminders.
       void startDailySync();
       void removeClosedShots();
