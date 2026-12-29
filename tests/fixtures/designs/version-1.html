@@ -1,0 +1,44 @@
+<!-- Made by standard 1, and never changed: what it uses has to go on working (tests/e2e/designed-pages.spec.ts). -->
+<meta name="look-light" content="#f4efe6 #22180f #8a3412 #ffffff">
+<meta name="look-dark" content="#17110b #f5ead9 #f3a261 #1e0f04">
+<style>
+  body { font-family: Georgia, serif; }
+  lo-next::part(layout) { flex-direction: row-reverse; }
+  lo-next::part(title) { font-size: 40px; }
+  lo-next::part(button) { border-radius: 3px; }
+  lo-progress::part(done) { font-size: 72px; }
+  lo-progress::part(bar) { background: var(--accent); }
+  lo-route::part(choice-on) { text-decoration: underline; }
+  lo-titles { --lo-poster: 140px; --lo-gap: 10px; --lo-corner: 0px; --lo-shape: 3 / 4; }
+  lo-titles::part(section-name) { font-size: 30px; }
+  lo-titles::part(card-seen) { opacity: .7; }
+  lo-titles::part(name) { font-style: italic; }
+  .wide { height: 160px; margin: 20px -16px; }
+  .shelf { display: flex; gap: 12px; }
+  .shelf lo-card { width: 120px; }
+</style>
+<h1></h1>
+<lo-next></lo-next>
+<lo-picture class="wide" for="next" kind="wide"></lo-picture>
+<lo-progress></lo-progress>
+<lo-route></lo-route>
+<div class="shelf"></div>
+<canvas width="300" height="40" aria-hidden="true"></canvas>
+<lo-titles></lo-titles>
+<p id="told"></p>
+<button id="own" style="min-height: 44px">Mark the next one</button>
+<script>
+  LO.on((data) => {
+    document.querySelector("h1").textContent = data.name;
+    document.querySelector("#told").textContent = [data.kind, data.look, data.calm, data.progress.done, data.progress.total, data.sections[0].ids.length, data.titles[0].statusText, data.next && data.next.button].join(" ");
+    const shelf = document.querySelector(".shelf");
+    if (shelf.childElementCount === 0) for (const { id } of data.titles.slice(0, 2)) {
+      const card = document.createElement("lo-card");
+      card.setAttribute("for", id);
+      shelf.append(card);
+    }
+  });
+  let frames = 0;
+  LO.loop(document.querySelector("canvas"), () => { document.querySelector("canvas").dataset.drawn = ++frames; });
+  document.querySelector("#own").onclick = () => LO.data.next && LO.move(LO.data.next.id, LO.data.next.to);
+</script>

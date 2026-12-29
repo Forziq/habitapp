@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Database from "better-sqlite3";
@@ -31,7 +32,7 @@ function letIn(browserName: string): string {
 }
 let session = "";
 
-const api = async (page: Page, method: "get" | "post" | "patch", path: string, data?: object) => {
+const api = async (page: Page, method: "get" | "post" | "patch" | "delete", path: string, data?: object) => {
   const response = await page.request[method](`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` }, data });
   expect(response.status(), await response.text()).toBe(200);
   return response.json();
@@ -265,6 +266,23 @@ test("he asks to have it mended, tries again, and goes back a design", async ({ 
   await expect(frame(page).getByText("Deep water")).toBeVisible();
 });
 
+test("a design made by the first standard goes on working", async ({ page }) => {
+  await save(page, { html: readFileSync("tests/fixtures/designs/version-1.html", "utf8"), line: "Version 1" });
+  await open(page);
+  const next = frame(page).locator("lo-next");
+  await expect(frame(page).getByRole("heading", { level: 1 })).toHaveText(/^Tides /);
+  await expect(frame(page).locator("#told")).toHaveText("collection light true 2 8 8 Watched Watched");
+  await expect(frame(page).locator("canvas")).toHaveAttribute("data-drawn", "1");
+  await expect(next.getByText("Second tide").last()).toHaveCSS("font-size", "40px");
+  await expect(next.getByRole("button", { name: "Watched" })).toHaveCSS("border-radius", "3px");
+  await expect(frame(page).locator(".shelf lo-card").getByRole("link", { name: /^First Tide/ })).toBeVisible();
+  await expect(frame(page).locator("lo-picture img")).toHaveCount(0);
+  await frame(page).getByRole("button", { name: "Mark the next one" }).click();
+  await page.getByRole("dialog", { name: "How was it?" }).getByRole("button", { name: "Not now" }).click();
+  await expect(frame(page).locator("lo-progress")).toContainText("3 of 8");
+  await expect.poll(() => lastCheck(page)).toMatchObject({ broken: null, faults: [] });
+});
+
 test("Design this page goes to the queue, and a line of taste can be taken away", async ({ page, browserName }) => {
   await api(page, "post", "/media/page-taste", { add: [`Bigger posters in ${browserName}`] });
   await page.goto("/brain/media?kind=game");
@@ -291,8 +309,12 @@ test("Design this page goes to the queue, and a line of taste can be taken away"
   await page.goto("/settings/appearance");
   await page.getByRole("button", { name: `Delete “Bigger posters in ${browserName}”` }).click();
   await expect(page.getByText(`Bigger posters in ${browserName}`)).toBeHidden();
-  expect((await api(page, "get", "/media/page-design?tab=game")).taste.map(({ line }: { line: string }) => line)).not.toContain(`Bigger posters in ${browserName}`);
+  await expect.poll(async () => (await api(page, "get", "/media/page-design?tab=game")).taste.map(({ line }: { line: string }) => line)).not.toContain(`Bigger posters in ${browserName}`);
   await page.goto("/brain/media?kind=game");
   await menu(page, "Use the standard page");
   await expect(page.locator("iframe")).toHaveCount(0);
+
+  // The other specs count what is in Media.
+  await api(page, "delete", `/collections/${collection}`);
+  await api(page, "post", "/media/delete", { ids: [...films.map(({ id }) => id), stranger, item.id] });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@/lib/accent";
-import { collectionPage, DESIGN_BYTES, lookCss, lookFor, looksOf, NEEDS, rightLooks, tabPage, type PageKind, type Shown } from "@/lib/page-design";
+import { collectionPage, DESIGN_BYTES, DESIGN_STANDARD, lookCss, lookFor, looksOf, NEEDS, rightLooks, tabPage, type PageKind, type Shown } from "@/lib/page-design";
 import { designFaults } from "@/lib/page-design-check";
 import { DESIGN_EXAMPLE, DESIGN_GUIDE } from "@/lib/page-design-guide";
 import { pageMessage } from "@/lib/page-design-messages";
@@ -117,5 +117,13 @@ describe("the standard", () => {
     const [, functions] = kit.match(/const LO = \{([\s\S]*?)\n {2}\};/)!;
     for (const [, name] of functions.matchAll(/^ {4}(\w+)[:(]/gm)) expect(DESIGN_GUIDE, name).toContain(`LO.${name}`);
     for (const name of Object.values(NEEDS).flat()) expect(DESIGN_GUIDE).toContain(`<${name}>`);
+  });
+
+  it("keeps everything a design of the first standard may use", () => {
+    const kit = readFileSync("integrations/page-kit/kit.js", "utf8");
+    const parts = "layout poster-link poster words label title-link title meta note before before-link buttons button another count done left track bar group choice choice-on section section-head section-name section-count list card card-seen card-link no-poster name time extra tick tick-on disc rows row";
+    for (const part of parts.split(" ")) expect(kit, part).toMatch(new RegExp(`part: [^,}]*["\`\\s]${part}["\\s]`));
+    for (const name of ["--lo-poster", "--lo-gap", "--lo-corner", "--lo-shape", "data-nothing", "data-calm", "--room-top", "--room-bottom", "lo-card", "lo-picture", "loop(", "openCollection:", "move:", "stars:", "route:", "pick:", "open:"]) expect(kit).toContain(name);
+    expect(DESIGN_STANDARD).toBe(1);
   });
 });

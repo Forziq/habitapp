@@ -68,7 +68,7 @@
       sign.className = "sign";
       sign.type = "button";
       sign.textContent = title.year ? String(title.year).slice(2) : i + 1;
-      sign.setAttribute("aria-label", title.title + (seen ? ", seen" : ", not seen yet"));
+      sign.setAttribute("aria-label", sign.textContent + ", " + title.title + (seen ? ", seen" : ", not seen yet"));
       sign.toggleAttribute("data-lit", seen);
       sign.toggleAttribute("data-next", next?.id === title.id);
       sign.onclick = () => LO.open(title.id, sign);

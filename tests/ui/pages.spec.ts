@@ -135,6 +135,32 @@ test.describe("from page to page", () => {
     await expect(page.locator(".page-wash")).toHaveCount(0, { timeout: 20_000 });
   });
 
+  test("a poster glides out of a page Claude designed, which isn't loaded a second time", async ({ page }) => {
+    let loads = 0;
+    page.on("request", (request) => void (loads += Number(request.url().includes("/api/media-page/"))));
+    await start(page, "/brain/media");
+    await page.getByRole("link", { name: /^Redline \d of/ }).click();
+    await page.waitForURL(/\/brain\/collections\/\d+$/);
+    const design = page.frameLocator("iframe[data-design]");
+    await expect(page.locator("iframe[data-design]")).toHaveCSS("opacity", "1");
+    await settled(page);
+    await page.evaluate(() => {
+      const log: string[] = [];
+      (window as unknown as { glides: string[] }).glides = log;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches("[data-poster=big]")) log.push(String((frames as Keyframe[])[0].transform));
+        return animate.call(this, frames, options);
+      };
+    });
+    // The big one at the top, wherever it is on this screen.
+    await design.locator("lo-next [data-act=open]").first().click();
+    await page.waitForURL(/\/brain\/media\/\d+\?in=\d+$/);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { glides: string[] }).glides)).toEqual([expect.stringMatching(/^translate\(-?[\d.]+px, -?[\d.]+px\) scale\(\d/)]);
+    await expect(page.locator(".page-leaving")).toHaveCount(0);
+    expect(loads).toBe(1);
+  });
+
   test("going back, Calm and Reduce Motion keep it quiet", async ({ page }) => {
     await start(page, "/track");
     await nav(page, "Brain").click();

@@ -90,7 +90,7 @@ LO.on(data => …) calls you now and after every change. LO.data is the same, an
   progress: { done, total, left }, collections: [{ id, name, done, total, fronts }], write: [{ title, line }] }
 sections are the titles on the route he's on, in order. Anything can be null or empty, and titles come and go: draw from the data, never from a list you typed. Ids are only worth typing for something about that very title.
 LO.open(id, element) opens a title; element is the poster it flies from. LO.move(id, "done" | "in_progress" | "backlog"), LO.stars(id, 0.5 to 5 or null), LO.route("full" | "short"), LO.pick(), LO.openCollection(id), LO.loop(element, draw).
-Your signature may be pressed: use real <button>s or <a href="#…">s with a name.
+Your signature may be pressed: use real <button>s or <a href="#…">s. If one has an aria-label, the words that can be seen on it have to be in there too.
 
 CHECKING
 The server refuses a page that breaks these rules and says why. When Egor opens it, the app looks at his real screen: can every part be seen, does anything stick out, is anything smaller than 44 px, is there a script error. lastCheck has what it found. A page with a script error or a missing part isn't shown, so guard your script against empty data.
