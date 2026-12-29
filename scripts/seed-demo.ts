@@ -239,6 +239,7 @@ async function main() {
   await seedPerfumes();
   await seedPeople();
   await seedReviews(taskIds.get("Reply to Sam")!);
+  await seedQuarters();
   await seedBrain();
   await seedCountdowns();
   await seedParcels();
@@ -575,6 +576,30 @@ async function seedGoals({ read, meditate, tasks }: { read: number; meditate: nu
 }
 
 /** One book being read with a habit that asks about it, one beside it, some to read and some read. Then films, shows and games. */
+/** The last two quarters reviewed in full, and this one's under way. */
+async function seedQuarters() {
+  const { quarterReview, saveQuarter } = await import("../src/server/services/quarter-reviews");
+  const { addQuarters, quarterOf } = await import("../src/lib/reviews");
+  const current = quarterOf(today);
+  const said = [
+    ["Reading stuck. Most evenings the phone stayed in the kitchen.", "Reading held up, even in the busy weeks.", "The gym, three times most weeks."],
+    ["Too many trades after lunch, and most of them were boredom.\nThe essay started a week late again.", "I moved the same four tasks from week to week.", ""],
+    ["If a task has no day, it doesn't happen.", "Two good trades a day beat six.", ""],
+    ["Work on it every Tuesday and Thursday before class. What could stop it: saying yes to extra shifts.", "One hour each morning, before the phone. A busy month at college could stop it.", ""],
+    ["Checking the charts on days I'm not trading.", "Opening Reddit in bed.", ""],
+  ];
+  [2, 1, 0].forEach((back, column) => {
+    const quarter = addQuarters(current, -back);
+    const { questions, goals } = quarterReview(quarter);
+    const answers = questions.flatMap(({ id: questionId, perGoal }, row) => {
+      const answer = said[row][column];
+      if (!answer) return [];
+      return perGoal ? goals.slice(0, 2).map((goal) => ({ questionId, goalId: goal.id, answer })) : [{ questionId, answer }];
+    });
+    saveQuarter({ quarter, answers, done: back > 0 });
+  });
+}
+
 /** Four weeks and a month that were reviewed, a task that keeps being put off, and what the month's review draws. */
 async function seedReviews(putOff: number) {
   const { saveReview, reviewsDue } = await import("../src/server/services/reviews");

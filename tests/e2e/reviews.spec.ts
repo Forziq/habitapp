@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addDays, dayFor } from "../../src/lib/day";
-import { weekToReview } from "../../src/lib/reviews";
+import { quarterOf, weekToReview } from "../../src/lib/reviews";
 import { openNewTask } from "./helpers";
 
 const today = dayFor(new Date(), 4);
@@ -40,7 +40,7 @@ test("goes through the week, gives a task a day and keeps the review", async ({ 
   await addTask(page, title);
 
   await page.goto("/grow");
-  await page.getByRole("link", { name: /^Weekly and monthly/ }).click();
+  await page.getByRole("link", { name: /^Week, month and quarter/ }).click();
   await page.waitForURL("**/grow/reviews");
   await page.goto(`/grow/reviews/week/${week}/go`);
   await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
@@ -96,4 +96,28 @@ test("keeps the one thing to change and shows it in the month after", async ({ p
   await expect(page.getByText("Lights out by eleven")).toBeVisible();
   await page.goto("/grow");
   await expect(page.getByRole("region", { name: "Reviews" })).toContainText("Lights out by eleven");
+});
+
+test("a quarter's questions are his to change, and it says what to tell Claude", async ({ page }) => {
+  await page.goto(`/grow/reviews/quarter/${quarterOf(today)}`);
+  await expect(page.getByRole("region", { name: "Quarter to review" })).toContainText("Do my quarterly review");
+  const openQuestions = async () => {
+    await page.getByRole("button", { name: "More" }).filter({ visible: true }).click();
+    await page.getByRole("menuitem", { name: "Edit questions" }).click();
+  };
+  await openQuestions();
+  const sheet = page.getByRole("dialog", { name: "Questions" });
+  await sheet.getByRole("button", { name: "Add a question" }).click();
+  await sheet.getByRole("textbox", { name: "Question 6" }).fill("Who helped you?");
+  await sheet.getByRole("button", { name: "Move question 6 up" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("region", { name: "Who helped you?" })).toContainText("Not answered yet");
+  await openQuestions();
+  await expect(sheet.getByRole("textbox", { name: "Question 5" })).toHaveValue("Who helped you?");
+  await sheet.getByRole("button", { name: "Remove question 5" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("region", { name: "Who helped you?" })).toBeHidden();
+  expect((await page.goto(`/grow/reviews/quarter/${quarterOf(today)}/go`))?.status()).toBe(404);
 });

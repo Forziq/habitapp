@@ -196,7 +196,7 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
       <Section title="Send me">
         <SummaryRow label="Morning summary" note="Sleep, classes and today’s tasks" on={summaries.morningOn} time={summaries.morningTime} onToggle={(morningOn) => save({ morningOn })} onTime={(morningTime) => save({ morningTime })} />
         <SummaryRow label="Streak at risk" note="Only if one would break" on={summaries.streakAlertOn} time={summaries.streakAlertTime} onToggle={(streakAlertOn) => save({ streakAlertOn })} onTime={(streakAlertTime) => save({ streakAlertTime })} />
-        <SummaryRow label="Weekly review" note="How it went, then next week’s tasks" on={summaries.reviewOn} time={summaries.reviewTime} onToggle={(reviewOn) => save({ reviewOn })} onTime={(reviewTime) => save({ reviewTime })} />
+        <SummaryRow label="Weekly review" note="How it went, then next week’s tasks. The quarter’s too, on its first day" on={summaries.reviewOn} time={summaries.reviewTime} onToggle={(reviewOn) => save({ reviewOn })} onTime={(reviewTime) => save({ reviewTime })} />
         {summaries.reviewOn && (
           <Row>
             <RowLabel title="Review day" htmlFor="review-day" />

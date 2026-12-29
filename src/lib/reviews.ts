@@ -1,9 +1,10 @@
-// The weekly and monthly reviews (§11): which one is due, and what stands out. Plain rules on what was logged, no AI.
+// The weekly, monthly and quarterly reviews: which one is due, and what stands out. Plain rules on what was logged, no AI.
 import { addDays, daysBetween, startOfWeek, weekdayIndex, type WeekStart } from "./day";
+import { monthName } from "./dates";
 import type { HabitDay } from "./habits";
 import { addMonths, monthRange } from "./money";
 
-export const REVIEW_KINDS = ["week", "month"] as const;
+export const REVIEW_KINDS = ["week", "month", "quarter"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 export type PlannedTask = { taskId: number; date: string };
@@ -28,6 +29,56 @@ export function weekToReview(today: string, weekStart: WeekStart, reviewDay: num
 export function monthToReview(today: string): string {
   const month = today.slice(0, 7);
   return daysBetween(today, monthRange(month).to) < LAST_DAYS ? month : addMonths(month, -1);
+}
+
+// The quarter --------------------------------------------------------------------------------------
+
+/** What to say to Claude: the quarter's review is done in a chat. */
+export const QUARTER_WORDS = "Do my quarterly review";
+/** The first one there is to ask about. */
+const FIRST_QUARTER = "2027-Q1";
+/** From this many days before a quarter begins, its review is the one to do. */
+const QUARTER_AHEAD = 14;
+const MONTHS = 3;
+export const QUESTION_MAX = 200;
+export const QUESTIONS_MAX = 20;
+export const ANSWER_MAX = 4000;
+
+export const isQuarter = (value: string): boolean => /^2\d{3}-Q[1-4]$/.test(value);
+/** Its first month: "2027-01". */
+const quarterStart = (quarter: string): string => `${quarter.slice(0, 4)}-${String((Number(quarter.slice(6)) - 1) * MONTHS + 1).padStart(2, "0")}`;
+
+export const quarterOf = (date: string): string => `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / MONTHS)}`;
+export const addQuarters = (quarter: string, count: number): string => quarterOf(addMonths(quarterStart(quarter), count * MONTHS));
+
+export function quarterRange(quarter: string): { from: string; to: string } {
+  const first = quarterStart(quarter);
+  return { from: `${first}-01`, to: monthRange(addMonths(first, MONTHS - 1)).to };
+}
+
+/** The quarter to plan: the one that's running, or the next once this one is nearly over. */
+export function quarterToPlan(today: string): string {
+  const quarter = quarterOf(today);
+  return daysBetween(today, quarterRange(quarter).to) < QUARTER_AHEAD ? addQuarters(quarter, 1) : quarter;
+}
+
+/** The quarter whose review is due from its first day on. null: they hadn't begun yet. */
+export function dueQuarterOn(today: string): string | null {
+  const quarter = quarterOf(today);
+  return quarter >= FIRST_QUARTER ? quarter : null;
+}
+
+/** January's looks back on the whole year too. */
+export const looksBackOnYear = (quarter: string): boolean => quarter.endsWith("Q1");
+
+/** "Q1 2027" */
+export const quarterName = (quarter: string): string => `${quarter.slice(5)} ${quarter.slice(0, 4)}`;
+
+/** What a quarter's review looks back on: "October to December", or "October to December, and all of 2026". */
+export function lookBackWords(quarter: string): string {
+  const { from, to } = quarterRange(addQuarters(quarter, -1));
+  const month = (date: string) => monthName(date.slice(0, 7), date);
+  return `${month(from)} to ${month(to)}${looksBackOnYear(quarter) ? `, and all of ${from.slice(0, 4)}` : ""}`;
 }
 
 export const reviewHref = (kind: ReviewKind, period: string) => `/grow/reviews/${kind}/${period}`;

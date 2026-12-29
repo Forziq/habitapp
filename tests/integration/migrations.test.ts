@@ -875,3 +875,23 @@ describe("0063_designed_pages", () => {
     for (const table of ["media_pages", "media_page_versions", "media_page_taste"]) expect(db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()).toBe(0);
   });
 });
+
+describe("0064_quarterly_review", () => {
+  it("leaves the reviews that are there as they were, and brings Egor's five questions", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0064").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO reviews (kind, period, change, updated_at) VALUES ('week', '2026-12-21', '', 1), ('month', '2026-11', 'Lights out by eleven', 1)");
+    const before = db.prepare("SELECT * FROM reviews").all() as object[];
+    apply(db, files.find((file) => file.startsWith("0064"))!);
+    expect(db.prepare("SELECT * FROM reviews").all()).toEqual(before.map((row) => ({ ...row, finished_at: null })));
+    expect(db.prepare("SELECT text, per_goal, position, archived FROM review_questions ORDER BY id").raw().all()).toEqual([
+      ["What went well?", 0, 1, 0],
+      ["What didn't?", 0, 2, 0],
+      ["What did you learn?", 0, 3, 0],
+      ["What's the number, what will you do each week, and what could stop it?", 1, 4, 0],
+      ["What will you stop doing?", 0, 5, 0],
+    ]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

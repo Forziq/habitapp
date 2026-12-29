@@ -32,6 +32,8 @@ export const EXPORTED = {
   goals: schema.goals,
   goalMilestones: schema.goalMilestones,
   reviews: schema.reviews,
+  reviewQuestions: schema.reviewQuestions,
+  reviewAnswers: schema.reviewAnswers,
 
   classSeries: schema.classSeries,
   classExceptions: schema.classExceptions,

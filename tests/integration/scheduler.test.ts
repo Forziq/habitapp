@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { parcels, settings, users } from "@/db/schema";
 import * as habits from "@/server/services/habits";
 import { createParcel, markArrived } from "@/server/services/parcels";
+import { saveQuarter } from "@/server/services/quarter-reviews";
 import { saveReview } from "@/server/services/reviews";
 import { createTask } from "@/server/services/tasks";
 import { freshDb } from "./helpers";
@@ -83,6 +84,30 @@ describe("scheduler", () => {
     at("2027-01-03T19:00:00Z");
     await runTick();
     expect(sent).toHaveLength(4);
+  });
+
+  it("sends the quarterly review on the first day of a quarter, unless it's finished or switched off", async () => {
+    at("2027-01-01T19:00:00Z");
+    await runTick();
+    await runTick();
+    expect(sent).toEqual([
+      expect.objectContaining({
+        tag: "review:2027-Q1",
+        title: "Your review for Q1 2027",
+        url: "/grow/reviews/quarter/2027-Q1",
+        body: "Your 19:00 reminder for the first day of a quarter. Say “Do my quarterly review” to Claude: it looks back on October to December, and all of 2026.",
+      }),
+    ]);
+    at("2027-01-02T19:00:00Z");
+    await runTick();
+    expect(sent).toHaveLength(1);
+    at("2027-04-01T18:00:00Z");
+    saveQuarter({ quarter: "2027-Q2", done: true });
+    await runTick();
+    getDb().update(settings).set({ reviewOn: false }).run();
+    at("2027-07-01T18:00:00Z");
+    await runTick();
+    expect(sent).toHaveLength(1);
   });
 
   it("sends at most three a day, but always a deadline today", async () => {

@@ -1996,22 +1996,60 @@ export const parcels = sqliteTable("parcels", {
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
 
-/** A weekly or monthly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
+/** A weekly, monthly or quarterly review Egor went through (§11). Its figures are never stored: they're worked out from the logs. */
 export const reviews = sqliteTable(
   "reviews",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     kind: text("kind", { enum: REVIEW_KINDS }).notNull(),
-    /** The week's first day, or "2026-12". */
+    /** The week's first day, "2026-12", or the quarter it plans: "2027-Q1". */
     period: text("period").notNull(),
     /** Monthly: the one thing to change next month. */
     change: text("change").notNull().default(""),
     /** Weekly: the tasks he put on a day of the next week. */
     plan: text("plan", { mode: "json" }).$type<PlannedTask[]>().notNull().default([]),
+    /** Quarterly: when the last answer came. null: under way. The others are done once they're saved. */
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [uniqueIndex("reviews_period_idx").on(t.kind, t.period)],
+);
+
+/** What Claude asks in the quarterly review, in order. */
+export const reviewQuestions = sqliteTable("review_questions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  text: text("text").notNull(),
+  /** Asked once for each goal. */
+  perGoal: integer("per_goal", { mode: "boolean" }).notNull().default(false),
+  position: integer("position").notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** An answer in a quarterly review, with the question as it was asked: changing a question never changes an old review. */
+export const reviewAnswers = sqliteTable(
+  "review_answers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    reviewId: integer("review_id")
+      .notNull()
+      .references(() => reviews.id, { onDelete: "cascade" }),
+    questionId: integer("question_id")
+      .notNull()
+      .references(() => reviewQuestions.id),
+    question: text("question").notNull(),
+    position: integer("position").notNull(),
+    /** For a question asked of each goal: which one, with its name, period and figure at the time. */
+    goalId: integer("goal_id").references(() => goals.id),
+    goalName: text("goal_name"),
+    goalPeriod: text("goal_period"),
+    goalFigure: text("goal_figure"),
+    answer: text("answer").notNull(),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("review_answers_review_idx").on(t.reviewId)],
 );
 
 /** What Egor sorts his ideas into. */
@@ -2233,6 +2271,8 @@ export type TradingDay = typeof tradingDays.$inferSelect;
 export type TradingSession = typeof tradingSessions.$inferSelect;
 export type CsvTemplate = typeof csvTemplates.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
+export type ReviewQuestion = typeof reviewQuestions.$inferSelect;
+export type ReviewAnswer = typeof reviewAnswers.$inferSelect;
 export type Parcel = typeof parcels.$inferSelect;
 export type BrainItem = typeof brainItems.$inferSelect;
 export type RecordLink = typeof recordLinks.$inferSelect;

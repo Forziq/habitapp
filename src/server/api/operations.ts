@@ -10,7 +10,7 @@ import { BRAIN_KINDS, BRAIN_SOURCES, BRAIN_WORDS, CLAUDE, RECORD_TYPES, type Rec
 import { DESTINATION_LABELS, INBOX_DESTINATIONS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
 import { csvMapping, PRESETS } from "@/lib/trade-csv";
-import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, SOL_CURRENCY, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type StatLine, TRADING_SIDES } from "@/lib/trading";
+import { BIASES, DIRECTIONS, LOGGED_SOURCES, minorToDecimal, NEEDED_DETAILS, NO_TRADE_REASONS, PLAN_KINDS, PLAN_STATUS_LABELS, PLAN_STATUSES, PRICE_AFTER, RULE_RESULTS, SOL_CURRENCY, TAG_POLARITIES, TRADE_KINDS, TRADE_SOURCES, tradeName, type CoachReview, type StatGroup, type TradingStats, type StatLine, TRADING_SIDES } from "@/lib/trading";
 import { netWithoutBest, winRange, type FormSpan } from "@/lib/trading-calm";
 import { POSITION_STATUSES } from "@/lib/positions/types";
 import { VENUES } from "@/lib/solana/parser/types";
@@ -82,6 +82,7 @@ import { checkPerfume, perfumeCheck } from "@/server/services/perfume-check";
 import { getPerfumeTaste, perfumeTaste } from "@/server/services/perfume-taste";
 import * as perfumes from "@/server/services/perfumes";
 import * as reading from "@/server/services/reading";
+import * as quarters from "@/server/services/quarter-reviews";
 import * as reviews from "@/server/services/reviews";
 import type { TaskRef } from "@/server/services/task-moves";
 import { search } from "@/server/services/search";
@@ -1506,6 +1507,82 @@ function toReview({ habits: own, trading: sides, patterns }: Pick<reviews.WeekRe
   };
 }
 
+// The quarterly review: the same rule for a part that is null.
+const quarterField = z.string().regex(/^2\d{3}-Q[1-4]$/, "Use a quarter, like 2027-Q1.");
+const questionList = z.array(z.object({ id, text: z.string(), perGoal: z.boolean().describe("Asked once for each goal.") }));
+const answerList = z.array(
+  z.object({
+    questionId: id,
+    question: z.string().describe("As it was asked."),
+    goal: z.object({ id, name: z.string(), period: z.string(), figure: z.string() }).nullable().describe("As it stood then."),
+    answer: z.string(),
+  }),
+);
+const quarterFacts = z.object({
+  from: calendarDate,
+  to: calendarDate,
+  habits: z.object({ percentKept: z.number().int().nullable(), change: z.number().int().nullable().describe("Points on the time before."), best: z.array(z.string()), slipping: z.array(z.string()) }).nullable(),
+  tasksDone: z.number().int().nullable(),
+  profit: z.object({ currency: z.string(), net: z.string(), lists: z.array(z.object({ list: z.string(), net: z.string() })), otherCurrencies: z.array(z.object({ currency: z.string(), net: z.string() })) }).nullable().describe("The money entries that count as profit."),
+  trading: z.array(z.object({ side: z.enum(TRADING_SIDES), kind: z.enum(TRADE_KINDS), currency: z.string(), trades: z.number().int(), net: z.string(), rulesKept: z.number().int().describe("Trades with every rule kept."), rulesBroken: z.number().int() })).nullable(),
+  sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int() }).nullable(),
+});
+const quarterOutput = z.object({
+  quarter: z.string(),
+  from: calendarDate,
+  to: calendarDate,
+  state: z.enum(["not_started", "under_way", "done"]),
+  answers: answerList.describe("Saved so far."),
+  open: z.array(z.object({ questionId: id, question: z.string(), goal: z.object({ id, name: z.string(), period: z.string() }).nullable() })).describe("Still to ask, in order."),
+});
+
+function toAnswers(answers: quarters.AnswerItem[]): z.output<typeof answerList> {
+  const off = claudeModulesOff();
+  const may = mayShowGoal();
+  const hidden = new Set(off.length === 0 ? [] : goals.listGoals().filter((goal) => !may(goal)).map((goal) => goal.id));
+  return answers
+    .filter(({ goalId }) => goalId === null || (!off.includes("goals") && !hidden.has(goalId)))
+    .map(({ questionId, question, goalId, goalName, goalPeriod, goalFigure: figure, answer }) => ({ questionId, question, goal: goalId === null ? null : { id: goalId, name: goalName ?? "", period: goalPeriod ?? "", figure: figure ?? "" }, answer }));
+}
+
+function toQuarter({ quarter, from, to, id: reviewId, finishedAt, answers, open, goals: own }: quarters.QuarterReview): z.output<typeof quarterOutput> {
+  const shown = new Set(claudeModulesOff().includes("goals") ? [] : own.filter(mayShowGoal()).map((goal) => goal.id));
+  return {
+    quarter,
+    from,
+    to,
+    state: finishedAt ? "done" : reviewId === null ? "not_started" : "under_way",
+    answers: toAnswers(answers),
+    open: finishedAt ? [] : open.filter(({ goalId }) => goalId === null || shown.has(goalId)).map(({ questionId, question, goalId, goalName, goalPeriod }) => ({ questionId, question, goal: goalId === null ? null : { id: goalId, name: goalName!, period: goalPeriod! } })),
+  };
+}
+
+function toQuarterFacts({ from, to, habits: own, tasksDone, profit, trading: sides, sleep: slept }: quarters.QuarterFacts): z.output<typeof quarterFacts> {
+  const off = claudeModulesOff();
+  const on = <T>(module: ClaudeModule, value: T) => (off.includes(module) ? null : value);
+  const byRules = (stats: TradingStats, key: string) => stats.byRules.find((group) => group.key === key)?.trades ?? 0;
+  return {
+    from,
+    to,
+    habits: on("habits", own && { percentKept: own.percent, change: own.change, best: own.best.map(({ name }) => name), slipping: own.slipping.map(({ name }) => name) }),
+    tasksDone: on("tasks", tasksDone),
+    profit: on(
+      "money",
+      profit && {
+        currency: profit.currency,
+        net: minorToDecimal(profit.net, profit.currency),
+        lists: profit.lists.map(({ list, net }) => ({ list: list.name, net: minorToDecimal(net, profit.currency) })),
+        otherCurrencies: profit.others.map(({ currency, net }) => ({ currency, net: minorToDecimal(net, currency) })),
+      },
+    ),
+    trading: on(
+      "trading",
+      sides.length === 0 ? null : sides.map(({ side, kind, currency, stats }) => ({ side, kind, currency, trades: stats.overall.trades, net: minorToDecimal(stats.overall.net, currency), rulesKept: byRules(stats, "kept"), rulesBroken: byRules(stats, "broken") })),
+    ),
+    sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, goodNights: slept.good }),
+  };
+}
+
 export const operations: Operation[] = [
   operation({
     name: "get_today",
@@ -2623,6 +2700,63 @@ export const operations: Operation[] = [
       if (placed) requireClaudeAccess("tasks");
     },
     log: ({ review }, { tasks: placed }) => ({ action: "update", entity: "review", entityId: null, summary: `Saved the review of ${review.kind === "week" ? "the week of " : ""}${review.period}${placed?.length ? `, ${placed.length} ${placed.length === 1 ? "task" : "tasks"} planned` : ""}` }),
+  }),
+  operation({
+    name: "get_quarterly_review",
+    title: "Get a quarterly review",
+    description:
+      "Everything for Egor's quarterly review: the questions, his answers last quarter, the goals of the quarter it plans with their figures, and the facts of the quarter gone by (in January of the year too). A part is null when it's empty or switched off for Claude. You ask, he answers in the chat. One question at a time, in order; open is what's still to ask. Compare each answer with the figures and with what he said last quarter, and challenge it: say plainly when a target doesn't fit them, and ask where a number comes from. Don't flatter. Save each answer as it comes with save_quarterly_review, in his words. Change a goal only when he says so.",
+    method: "GET",
+    path: "/reviews/quarter",
+    input: z.strictObject({ quarter: quarterField.optional().describe("The quarter that's planned. Default: this one, or the next in the last two weeks before it.") }),
+    output: quarterOutput.extend({
+      questions: questionList,
+      last: z.object({ quarter: z.string(), answers: answerList }).nullable().describe("The review before this one."),
+      goals: z.array(goalOutput.pick({ id: true, name: true, period: true, value: true, target: true, percent: true, state: true, standing: true, time: true })).describe("Running or starting in the quarter."),
+      facts: z.object({ quarter: quarterFacts, year: quarterFacts.nullable() }),
+    }),
+    run: ({ quarter }) => {
+      const review = quarters.quarterReview(quarter);
+      const facts = quarters.quarterFacts(review.quarter);
+      const shown = claudeModulesOff().includes("goals") ? [] : review.goals.filter(mayShowGoal()).map(toGoal);
+      return {
+        ...toQuarter(review),
+        questions: review.questions,
+        last: review.last && { quarter: review.last.quarter, answers: toAnswers(review.last.answers) },
+        goals: shown.map(({ id: goalId, name, period, value, target, percent, state, standing, time }) => ({ id: goalId, name, period, value, target, percent, state, standing, time })),
+        facts: { quarter: toQuarterFacts(facts.quarter), year: facts.year && toQuarterFacts(facts.year) },
+      };
+    },
+  }),
+  operation({
+    name: "save_quarterly_review",
+    title: "Save answers of a quarterly review",
+    description:
+      "Save Egor's answers to his quarterly review as they come, one or several at a time, so a chat that breaks off loses nothing. An answer given again replaces the first, also in a review that's done. It's done once every question has an answer, or with done.",
+    method: "POST",
+    path: "/reviews/quarter",
+    idempotent: true,
+    input: quarters.quarterInput,
+    output: quarterOutput,
+    run: (input) => toQuarter(quarters.saveQuarter(input)),
+    guard: ({ answers }) => {
+      const about = answers.flatMap(({ goalId }) => (goalId === undefined ? [] : [goalId]));
+      if (about.length > 0) requireClaudeAccess("goals");
+      about.forEach((goalId) => requireGoalAccess(goalId));
+    },
+    log: ({ quarter, state }, { answers }) => ({ action: "update", entity: "review", entityId: null, summary: `Saved ${answers.length} ${answers.length === 1 ? "answer" : "answers"} of the review for ${quarter}${state === "done" ? ", which is done" : ""}` }),
+  }),
+  operation({
+    name: "update_review_questions",
+    title: "Change the quarterly review's questions",
+    description: "Set the questions of the quarterly review, when Egor asks to change them: the whole list in order, each with the id it has from get_quarterly_review. One that's left out isn't asked any more. Earlier reviews keep the questions they had.",
+    method: "PUT",
+    path: "/reviews/quarter/questions",
+    idempotent: true,
+    input: quarters.questionsInput,
+    output: z.object({ questions: questionList }),
+    run: (input) => ({ questions: quarters.updateQuestions(input) }),
+    log: ({ questions }) => ({ action: "update", entity: "review", entityId: null, summary: `Changed the quarterly review's questions (${questions.length})` }),
   }),
   operation({
     name: "get_body_week",

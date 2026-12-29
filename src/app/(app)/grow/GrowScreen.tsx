@@ -18,18 +18,22 @@ import { COUNTDOWNS_HREF } from "@/lib/countdowns";
 import { dayMonth, monthName, relativeDay } from "@/lib/dates";
 import { goalAmount, goalFigure, goalHref, goalStanding, goalTime, isMonthPeriod, longPeriod, periodKind, periodName, periodRange } from "@/lib/goals";
 import { addMonths } from "@/lib/money";
+import { quarterName } from "@/lib/reviews";
 import { wrappedHref } from "@/lib/wrapped";
 import type { GoalChoices, GoalView } from "@/server/services/goals";
 import type { CountdownView } from "@/server/services/countdowns";
 import type { ReviewsDue } from "@/server/services/reviews";
+import type { Waiting } from "./reviews/QuarterWaiting";
 import { GrowIcon } from "@/components/shell/icons";
 import { GoalSheet, LONG_START } from "./GoalSheet";
 import { GoalMeter, GoalRow, useGoalLocked } from "./parts";
 
 const EARLIER_SHOWN = 5;
 
+type Due = ReviewsDue & { quarter: Waiting | null };
+
 /** Grow: this month's goal big, then the year's, then what is to come and what is over. */
-export function GrowScreen({ today, goals, choices, due, aim, countdown, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: ReviewsDue; /** The one thing to change this month, from the last review. */ aim: string; /** The nearest countdown. */ countdown: CountdownView | null; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
+export function GrowScreen({ today, goals, choices, due, aim, countdown, years, add }: { today: string; goals: GoalView[]; choices: GoalChoices; due: Due; /** The one thing to change this month, from the last review. */ aim: string; /** The nearest countdown. */ countdown: CountdownView | null; /** To look back on, the latest first. */ years: string[]; /** Opens with a new goal for this period. */ add: string | null }) {
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(add);
   const [allEarlier, setAllEarlier] = useState(false);
@@ -105,8 +109,8 @@ export function GrowScreen({ today, goals, choices, due, aim, countdown, years, 
 }
 
 /** The way to the reviews: which one is waiting, and what the last one set out to change. */
-function ReviewsDoor({ due: { week, month }, aim, today }: { due: ReviewsDue; aim: string; today: string }) {
-  const waiting = [!week.saved && `${dayMonth(week.from)} to ${dayMonth(week.to)}`, !month.saved && monthName(month.month, today)].filter((one) => one !== false);
+function ReviewsDoor({ due: { week, month, quarter }, aim, today }: { due: Due; aim: string; today: string }) {
+  const waiting = [!week.saved && `${dayMonth(week.from)} to ${dayMonth(week.to)}`, !month.saved && monthName(month.month, today), quarter !== null && quarterName(quarter.quarter)].filter((one) => one !== false);
   return (
     <Section label="Reviews">
       <ListGroup label="Reviews">
@@ -114,7 +118,7 @@ function ReviewsDoor({ due: { week, month }, aim, today }: { due: ReviewsDue; ai
           tall
           href="/grow/reviews"
           leading={<span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><CalendarCheck aria-hidden strokeWidth={1.8} className="size-5" /></span>}
-          title="Weekly and monthly"
+          title="Week, month and quarter"
           subtitle={waiting.length === 0 ? "All done" : `Waiting: ${waiting.join(", ")}`}
         />
         {aim && <ListRow title={aim} subtitle={`One thing to change in ${monthName(today.slice(0, 7), today)}`} />}

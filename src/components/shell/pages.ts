@@ -31,7 +31,7 @@ const ALSO: Record<string, string> = {
   "/brain/media?kind=watch": "films movies shows tv series",
   "/brain/media?kind=book": "reading",
   "/brain/media?kind=perfume": "fragrances scents cologne cabinet",
-  "/grow/reviews": "weekly monthly",
+  "/grow/reviews": "weekly monthly quarterly",
   "/grow/wrapped": "year",
   "/settings/appearance": "theme dark accent colour",
   "/settings/data": "export backup",

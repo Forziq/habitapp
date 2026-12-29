@@ -55,6 +55,8 @@ import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
 import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
+import { quarterOf } from "@/lib/reviews";
+import { listQuarters, quarterReview, waitingQuarter } from "@/server/services/quarter-reviews";
 import { changeFor, listReviews, monthReview, reviewsDue, weekReview } from "@/server/services/reviews";
 import { storedNews } from "@/server/services/news";
 import { categoryItems } from "@/server/services/money-categories";
@@ -192,12 +194,12 @@ export type BodyViewData = Awaited<ReturnType<typeof getBodyView>>;
 /** Every goal, what a new one can be filled from, and which review is waiting. */
 export async function getGoalsView() {
   const { today } = await getAppContext();
-  return { today, goals: listGoals(), choices: goalChoices(), due: reviewsDue(), aim: changeFor(today.slice(0, 7)), countdown: listCountdowns(today).filter((one) => one.state !== "past").sort((a, b) => a.daysLeft - b.daysLeft)[0] ?? null, years: wrappedYears() };
+  return { today, goals: listGoals(), choices: goalChoices(), due: { ...reviewsDue(), quarter: waitingQuarter() }, aim: changeFor(today.slice(0, 7)), countdown: listCountdowns(today).filter((one) => one.state !== "past").sort((a, b) => a.daysLeft - b.daysLeft)[0] ?? null, years: wrappedYears() };
 }
 
 export async function getReviewsView() {
   const { settings: s, today } = await getAppContext();
-  return { today, due: reviewsDue(), reviewDay: s.reviewDay, reviews: listReviews() };
+  return { today, due: { ...reviewsDue(), quarter: waitingQuarter() }, reviewDay: s.reviewDay, reviews: listReviews(), quarters: listQuarters() };
 }
 
 /** null: there is no such week or month, or it hasn't come yet. */
@@ -209,6 +211,13 @@ export async function getWeekReview(date: string) {
 export async function getMonthReview(month: string) {
   await requireUser();
   return orNull(() => ({ ...monthReview(month), tradingLocked: tradingLock().locked }));
+}
+
+/** null: there is no such quarter, or it has no review and isn't the one to do. */
+export async function getQuarterReview(quarter: string) {
+  await requireUser();
+  const review = orNull(() => quarterReview(quarter));
+  return review && (review.id !== null || quarter >= quarterOf(review.today)) ? review : null;
 }
 
 /** A year or a month, or the latest year. null: there is no such one, or it hasn't come yet. */

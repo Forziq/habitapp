@@ -1,6 +1,6 @@
 // The weekly and monthly reviews (§11): everything other parts of the app logged, over one week or month, and what
 // Egor saved with it. Figures are worked out each time; only the plan and the one thing to change are kept.
-import { and, asc, between, desc, eq } from "drizzle-orm";
+import { and, asc, between, desc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { healthDays, reviews, type Review } from "@/db/schema";
@@ -51,7 +51,7 @@ const toSaved = ({ id: reviewId, kind, period, change, plan, updatedAt }: Review
 
 /** By any day in it, so a week saved before the first day of the week was changed is still found. */
 function savedRow(kind: ReviewKind, period: string): Review | undefined {
-  const same = kind === "month" ? eq(reviews.period, period) : between(reviews.period, period, addDays(period, WEEK - 1));
+  const same = kind !== "week" ? eq(reviews.period, period) : between(reviews.period, period, addDays(period, WEEK - 1));
   return getDb().select().from(reviews).where(and(eq(reviews.kind, kind), same)).orderBy(asc(reviews.period)).get();
 }
 
@@ -72,10 +72,10 @@ export function dueWeek(now = new Date()): string | null {
 // Shared between the two ------------------------------------------------------------------------
 
 type Now = { today: string; weekStart: WeekStart; dayEndHour: number };
-const nowIs = (): Now => ({ today: currentDay(), weekStart: currentWeekStart(), dayEndHour: currentDayEndHour() });
+export const nowIs = (): Now => ({ today: currentDay(), weekStart: currentWeekStart(), dayEndHour: currentDayEndHour() });
 
 /** The moments a range of days begins and ends. */
-function moments(from: string, to: string, dayEndHour: number): { start: Date; end: Date } {
+export function moments(from: string, to: string, dayEndHour: number): { start: Date; end: Date } {
   return { start: appDayRange(from, dayEndHour).start, end: appDayRange(to, dayEndHour).end };
 }
 
@@ -92,7 +92,7 @@ export type HabitsPart = Pick<HabitPeriod, "days" | "habits" | "quit"> & {
 type Range = { from: string; to: string };
 
 /** null: there were no habits yet. */
-function habitsPart(entries: HabitData[], range: Range, before: Range, now: Now): HabitsPart | null {
+export function habitsPart(entries: HabitData[], range: Range, before: Range, now: Now): HabitsPart | null {
   const { total, before: last, days, habits, quit } = habitPeriod(entries, range, before, now);
   if (habits.length + quit.length === 0) return null;
   return { ...total, change: total.percent === null || last === null ? null : total.percent - last, days, habits, quit, ...standouts(habits) };
@@ -302,6 +302,7 @@ export type ReviewNotes = { kind: ReviewKind; period: string; change: string; pa
 export function reviewNotes(reviewId: number): ReviewNotes {
   const row = getDb().select().from(reviews).where(eq(reviews.id, reviewId)).get();
   if (!row) throw notFound("Unknown review.");
+  if (row.kind === "quarter") return { kind: row.kind, period: row.period, change: "", patterns: [] };
   const { patterns } = row.kind === "week" ? weekReview(row.period) : monthReview(row.period);
   return { kind: row.kind, period: row.period, change: row.change, patterns: patterns.map(({ kind, title, detail }) => ({ kind, title, detail })) };
 }
@@ -365,21 +366,21 @@ export function saveReview(input: ReviewPlanInput): SavedReview {
 
 // The page of reviews -------------------------------------------------------------------------------
 
-export type ReviewRow = SavedReview & Range & { /** Of the habits due then. */ percent: number | null };
+export type ReviewRow = Omit<SavedReview, "kind"> & { kind: Exclude<ReviewKind, "quarter"> } & Range & { /** Of the habits due then. */ percent: number | null };
 
-/** Saved reviews, the latest first. */
-export function listReviews(kind?: ReviewKind): ReviewRow[] {
+/** Saved weeks and months, the latest first. The quarters are in quarter-reviews. */
+export function listReviews(kind?: Exclude<ReviewKind, "quarter">): ReviewRow[] {
   const now = nowIs();
   const entries = habitsWithLogs();
   return getDb()
     .select()
     .from(reviews)
-    .where(kind && eq(reviews.kind, kind))
+    .where(kind ? eq(reviews.kind, kind) : ne(reviews.kind, "quarter"))
     .orderBy(desc(reviews.period))
     .all()
     .map((row) => {
       const range = row.kind === "month" ? monthRange(row.period) : { from: row.period, to: addDays(row.period, WEEK - 1) };
-      return { ...toSaved(row), ...range, percent: habitPeriod(entries, range, range, now).total.percent };
+      return { ...toSaved(row), kind: row.kind === "month" ? ("month" as const) : ("week" as const), ...range, percent: habitPeriod(entries, range, range, now).total.percent };
     })
     .sort((a, b) => b.to.localeCompare(a.to) || a.kind.localeCompare(b.kind));
 }

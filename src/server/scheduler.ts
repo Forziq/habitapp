@@ -15,6 +15,7 @@ import { refreshDueRates } from "@/server/services/fx-rates";
 import { refreshDuePlaylist } from "@/server/services/learning";
 import { refreshDueNews } from "@/server/services/news";
 import { dueWeek } from "@/server/services/reviews";
+import { dueQuarter } from "@/server/services/quarter-reviews";
 import { tidyConnections } from "@/server/services/oauth";
 import { refreshDueDetails } from "@/server/services/media-details";
 import { queueScenes } from "@/server/services/media-scenes";
@@ -69,6 +70,7 @@ export async function runTick(now = new Date()): Promise<void> {
     tasks: openTasks,
     renewals: listSubscriptions().filter((one) => one.remind),
     weekToReview: dueWeek(now),
+    quarterToReview: dueQuarter(now),
     parcels: newsParcels(),
     backup: row ? backupCheck(row) : null,
   });

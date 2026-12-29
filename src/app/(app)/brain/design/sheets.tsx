@@ -1,12 +1,11 @@
 "use client";
 
-import { Copy } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { AskClaude } from "@/components/AskClaude";
 import { Badge } from "@/components/Badge";
 import { Field, FieldError } from "@/components/Field";
-import { IconButton } from "@/components/IconButton";
 import { ListGroup, ListRow } from "@/components/ListGroup";
+import { SayToClaude } from "@/components/SayToClaude";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { dayMonth, instantParts } from "@/lib/dates";
@@ -33,15 +32,6 @@ export function WishSheet({ open, target, name, queued, closed, onClose }: WishP
     toast("Queued for Claude");
   }
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(sentence);
-      toast("Copied");
-    } catch {
-      toast("Couldn’t copy it. Select the text instead.", { tone: "error" });
-    }
-  }
-
   return (
     <Sheet open={open} onClose={onClose} title="Design this page" intro={name} primaryAction={queued ? undefined : { label: "Ask Claude", form: WISH_FORM }}>
       <div className="flex flex-col gap-5">
@@ -56,10 +46,7 @@ export function WishSheet({ open, target, name, queued, closed, onClose }: WishP
         )}
         <section aria-label="Or in a chat" className="flex flex-col gap-1.5">
           <h3 className="text-field-label">Or say this in a chat with Claude</h3>
-          <div className="row flex items-center gap-2 rounded-field py-1.5 pr-1.5 pl-3.5">
-            <p className="min-w-0 flex-1 text-sm wrap-anywhere">{sentence}</p>
-            <IconButton label="Copy the sentence" variant="plain" onClick={copy} icon={<Copy aria-hidden strokeWidth={1.8} className="size-4.5" />} />
-          </div>
+          <SayToClaude sentence={sentence} />
         </section>
       </div>
     </Sheet>

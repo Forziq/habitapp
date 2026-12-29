@@ -4,7 +4,7 @@ import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./d
 import { countedToday, eitherOf } from "./habits";
 import { formatMoney } from "./money";
 import { parcelNews, type NewsParcel } from "./parcels";
-import { reviewHref, WEEKDAY_NAMES } from "./reviews";
+import { lookBackWords, QUARTER_WORDS, quarterName, quarterRange, reviewHref, WEEKDAY_NAMES } from "./reviews";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
 export const CATCH_UP_MS = 15 * 60_000;
@@ -17,7 +17,7 @@ export const RENEWAL_REMINDER_DAYS = 2;
 
 /**
  * About this many a day (§1.5). Essential ones (a deadline today, the streak alert,
- * the weekly review) may go over it and don't count towards it. There are no break or
+ * the weekly and quarterly review) may go over it and don't count towards it. There are no break or
  * hyperfocus nudges.
  */
 export const DAILY_SOFT_CAP = 3;
@@ -87,6 +87,8 @@ type Input = {
   renewals?: ReminderRenewal[];
   /** The first day of the week whose review is due. null: it has been done. */
   weekToReview?: string | null;
+  /** The quarter whose review is due. null: it has been done. */
+  quarterToReview?: string | null;
   parcels?: NewsParcel[];
   backup?: BackupCheck | null;
 };
@@ -117,7 +119,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, parcels = [], backup = null }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, quarterToReview = null, parcels = [], backup = null }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -176,6 +178,17 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
       body: `Your ${WEEKDAY_NAMES[settings.reviewDay]} ${settings.reviewTime} reminder. How the week went, then a day for next week's tasks.`,
       url: `${reviewHref("week", weekToReview)}/go`,
       // Once a week, at a time Egor picks: dropped by the cap it would be gone for the week.
+      essential: true,
+    });
+  }
+
+  if (settings.reviewOn && quarterToReview !== null && quarterRange(quarterToReview).from === today && isDueNow(at(settings.reviewTime), now)) {
+    out.push({
+      key: `review:${quarterToReview}`,
+      title: `Your review for ${quarterName(quarterToReview)}`,
+      body: `Your ${settings.reviewTime} reminder for the first day of a quarter. Say “${QUARTER_WORDS}” to Claude: it looks back on ${lookBackWords(quarterToReview)}.`,
+      url: reviewHref("quarter", quarterToReview),
+      // Once a quarter: dropped by the cap it would be gone for three months.
       essential: true,
     });
   }

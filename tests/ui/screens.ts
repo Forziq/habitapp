@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { longDate } from "../../src/lib/dates";
 import { addDays, dayFor, dublinInstant } from "../../src/lib/day";
-import { monthToReview, reviewHref, weekToReview } from "../../src/lib/reviews";
+import { addQuarters, monthToReview, quarterOf, reviewHref, weekToReview } from "../../src/lib/reviews";
 import { swipeRow } from "./gestures";
 
 export type ScreenEntry = {
@@ -104,6 +104,8 @@ async function showNewsWeek(page: Page) {
 /** As the demo has it: weeks from Monday, reviewed on Sunday. */
 const reviewedDay = dayFor(new Date(), 4);
 const WEEK_REVIEW = reviewHref("week", weekToReview(reviewedDay, "monday", 6));
+/** The last one that's finished: this quarter's is under way. */
+const QUARTER_REVIEW = reviewHref("quarter", addQuarters(quarterOf(reviewedDay), -1));
 const MONTH_REVIEW = reviewHref("month", monthToReview(reviewedDay));
 
 /** On to the review's step with this name, or its last one. */
@@ -545,6 +547,10 @@ export const screens: ScreenEntry[] = [
   { id: "review-month", path: MONTH_REVIEW, signedIn: true },
   { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
   { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  { id: "review-quarter", path: QUARTER_REVIEW, signedIn: true },
+  { id: "review-quarter-correct", path: QUARTER_REVIEW, signedIn: true, open: (page) => openDialog(page, "Correct your answer", () => page.getByRole("button", { name: /^Correct/ }).first().click()) },
+  { id: "review-quarter-waiting", path: reviewHref("quarter", quarterOf(reviewedDay)), signedIn: true },
+  { id: "review-quarter-questions", path: QUARTER_REVIEW, signedIn: true, open: (page) => openDialog(page, "Questions", async () => { await page.getByRole("button", { name: "More" }).filter({ visible: true }).click(); await page.getByRole("menuitem", { name: "Edit questions" }).click(); }) },
   ...wrappedScreens,
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },
@@ -1160,6 +1166,10 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "review-month", path: MONTH_REVIEW, signedIn: true },
   { id: "review-month-go", path: `${MONTH_REVIEW}/go`, signedIn: true },
   { id: "review-month-change", path: `${MONTH_REVIEW}/go`, signedIn: true, open: (page) => reviewStep(page) },
+  { id: "review-quarter", path: QUARTER_REVIEW, signedIn: true },
+  { id: "review-quarter-correct", path: QUARTER_REVIEW, signedIn: true, open: (page) => openDialog(page, "Correct your answer", () => page.getByRole("button", { name: /^Correct/ }).first().click()) },
+  { id: "review-quarter-waiting", path: reviewHref("quarter", quarterOf(reviewedDay)), signedIn: true },
+  { id: "review-quarter-questions", path: QUARTER_REVIEW, signedIn: true, open: (page) => openDialog(page, "Questions", async () => { await page.getByRole("button", { name: "More" }).filter({ visible: true }).click(); await page.getByRole("menuitem", { name: "Edit questions" }).click(); }) },
   ...wrappedScreens,
   { id: "goal", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 25 evenings") },
   { id: "goal-year", path: "/grow", signedIn: true, open: (page) => openGoal(page, "Read on 300 evenings") },

@@ -8,7 +8,7 @@ import type { ClaudeModule } from "@/lib/claude-access";
 import { dayMonth, monthName } from "@/lib/dates";
 import { MEDIA_KIND_NAMES, mediaHref, type MediaKind } from "@/lib/media";
 import { personHref } from "@/lib/people";
-import { reviewHref } from "@/lib/reviews";
+import { quarterName, reviewHref, type ReviewKind } from "@/lib/reviews";
 import { periodName } from "@/lib/goals";
 import { tradeName } from "@/lib/trading";
 import { currentDay } from "./settings";
@@ -36,9 +36,12 @@ const which = (wanted: Wanted, id: AnySQLiteColumn, ...words: AnySQLiteColumn[])
   "ids" in wanted ? inArray(id, wanted.ids) : or(...words.map((column) => sql`instr(lower(${column}), lower(${wanted.text})) > 0`));
 const most = (wanted: Wanted) => ("ids" in wanted ? -1 : wanted.limit);
 
-function reviewTitle(kind: "week" | "month", period: string): string {
+function reviewTitle(kind: ReviewKind, period: string): string {
+  if (kind === "quarter") return `Review for ${quarterName(period)}`;
   return kind === "month" ? `Review of ${monthName(period, currentDay())}` : `Review of the week from ${dayMonth(period)}`;
 }
+
+const REVIEW_DETAIL: Record<ReviewKind, string> = { week: "Weekly review", month: "Monthly review", quarter: "Quarterly review" };
 
 const READERS: Record<RecordType, Reader> = {
   brain: (wanted) =>
@@ -98,7 +101,7 @@ const READERS: Record<RecordType, Reader> = {
       .map(({ id, day, ...plan }) => ({ id, title: `${tradeName(plan, "Planned trade")}, ${dayMonth(day)}`, detail: "Planned trade", href: `/track/trading/plan/${id}` })),
   review: (wanted) => {
     const rows = getDb().select({ id: reviews.id, kind: reviews.kind, period: reviews.period }).from(reviews).where("ids" in wanted ? inArray(reviews.id, wanted.ids) : undefined).orderBy(desc(reviews.period)).all();
-    const all = rows.map(({ id, kind, period }) => ({ id, title: reviewTitle(kind, period), detail: kind === "week" ? "Weekly review" : "Monthly review", href: reviewHref(kind, period) }));
+    const all = rows.map(({ id, kind, period }) => ({ id, title: reviewTitle(kind, period), detail: REVIEW_DETAIL[kind], href: reviewHref(kind, period) }));
     return "ids" in wanted ? all : all.filter(({ title }) => title.toLowerCase().includes(wanted.text.toLowerCase())).slice(0, wanted.limit);
   },
   person: (wanted) =>
