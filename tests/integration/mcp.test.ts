@@ -30,7 +30,9 @@ describe("tools", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(operations.map((o) => o.name).sort());
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(by.get_today.annotations?.readOnlyHint).toBe(true);
-    expect(by.delete_task.annotations).toMatchObject({ destructiveHint: true, readOnlyHint: false });
+    expect(by.delete_task.annotations).toMatchObject({ destructiveHint: true });
+    // Left out, the protocol takes it for false.
+    expect(by.delete_task.annotations?.readOnlyHint).toBeUndefined();
     expect(by.add_task.annotations?.destructiveHint).toBe(false);
     for (const tool of tools) {
       expect(tool.description, tool.name).toBeTruthy();

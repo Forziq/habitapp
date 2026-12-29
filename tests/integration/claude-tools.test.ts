@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, brainItems, settings, users } from "@/db/schema";
+import { AI_JOB_TYPES } from "@/lib/ai-queue";
+import { enqueueJob, resultSchema } from "@/server/services/ai-queue";
 import * as brain from "@/server/services/brain";
 import * as money from "@/server/services/money";
 import * as people from "@/server/services/people";
 import { setClaudeAccess } from "@/server/services/settings";
+import * as tasks from "@/server/services/tasks";
+import { HARBOUR } from "../unit/firms";
 import { freshDb, mcpClient, newToken } from "./helpers";
 
 /** The whole tool list is read into every chat. */
@@ -33,6 +37,58 @@ describe("the tools Claude has", () => {
   it("fit in a chat", async () => {
     const { tools } = await client.listTools();
     expect(JSON.stringify(tools).length).toBeLessThan(LIST_LIMIT);
+  });
+
+  it("explain a field once: a tool that changes something points to the one that adds it", async () => {
+    const { tools } = await client.listTools();
+    const by = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+    expect(by.update_task.description).toContain("explained in add_task");
+    const dueTime = (name: string) => (by[name].inputSchema.properties as Record<string, { description?: string; type: string[] }>).dueTime;
+    expect(dueTime("add_task")).toMatchObject({ type: ["string", "null"], description: expect.any(String) });
+    expect(dueTime("update_task")).toMatchObject({ type: ["string", "null"] });
+    expect(dueTime("update_task").description).toBeUndefined();
+  });
+
+  it("have settings that say what they take", async () => {
+    const { settings: now, takes } = await call("get_settings");
+    expect(Object.keys(takes).sort()).toEqual(Object.keys(now).sort());
+    expect((await call("update_settings", { weekStart: "sunday" })).settings.weekStart).toBe("sunday");
+    expect((await call("update_settings", { weekStart: "friday" })).error).toContain("weekStart");
+    expect((await call("update_settings", { nope: 1 })).error).toContain("nope");
+  });
+
+  it("set up a practice account and change its rules, with the shape at hand", async () => {
+    // Asked for with nothing in it: every mistake at once, and how it should look.
+    const { error } = await call("setup_practice_account", { rules: {} });
+    expect(error).toContain("rules.stages");
+    expect(error).toContain("rules.firm");
+    const shape = JSON.parse(error.slice(error.indexOf("{")));
+    expect(shape.properties.stages.items.properties.maxLoss.required).toEqual(["limit"]);
+    expect(await call("setup_practice_account", { rules: { ...HARBOUR, day: {} } })).toMatchObject({ saved: false, account: null, review: { missing: [expect.stringContaining("day start"), expect.any(String)] } });
+    // Some apps send an object as text.
+    const { account } = await call("setup_practice_account", { rules: JSON.stringify(HARBOUR), commit: true });
+    const listed = await call("list_practice_attempts", { id: account.accountId });
+    expect(listed.rulesShape).toEqual(shape);
+    expect(listed.rules).toMatchObject({ name: "Harbour 50K", size: 50_000 });
+    const [evaluation, funded] = HARBOUR.stages;
+    const changed = await call("update_practice_rules", { id: account.accountId, rules: { ...listed.rules, stages: [{ ...evaluation, target: { money: 2500 } }, funded] }, commit: true });
+    expect(changed.saved).toBe(true);
+    expect((await call("list_practice_attempts", { id: account.accountId })).rules.stages[0].target).toEqual({ money: 2500 });
+  });
+
+  it("complete a job with its result, or with the fields beside it as before", async () => {
+    const split = tasks.createTask({ title: "Move house" });
+    const detail = await call("get_ai_job", { id: enqueueJob("split_task", split.id).id });
+    expect(detail.resultShape).toMatchObject({ type: "object", required: ["subtasks"], properties: { subtasks: { type: "array" } } });
+    expect(detail.instructions).toContain("resultShape");
+    expect((await call("complete_ai_job", { id: detail.job.id, result: { subtasks: [] } })).error).toMatch(/subtasks.*[^]*get_ai_job/);
+    expect((await call("complete_ai_job", { id: detail.job.id, result: { subtasks: ["Pack"] } })).task.subtasks).toMatchObject([{ title: "Pack" }]);
+    const again = enqueueJob("split_task", split.id).id;
+    expect((await call("complete_ai_job", { id: again, summary: "Two steps", subtasks: ["Van", "Keys"] })).job).toMatchObject({ status: "done", result: "Two steps" });
+    const text = enqueueJob("split_task", split.id).id;
+    expect((await call("complete_ai_job", { id: text, result: JSON.stringify({ subtasks: ["Post"] }) })).task.subtasks).toHaveLength(4);
+    // Every type but the design has a shape.
+    expect(AI_JOB_TYPES.filter((type) => resultSchema(type) === null)).toEqual(["design_page"]);
   });
 
   it("correct one money entry and leave the rest of it alone", async () => {
@@ -81,7 +137,7 @@ describe("the tools Claude has", () => {
   });
 
   it("go by the switches in Settings", async () => {
-    for (const module of ["money", "tasks", "people", "brain"] as const) setClaudeAccess(userId, module, false);
+    for (const area of ["money", "tasks", "people", "brain"] as const) setClaudeAccess(userId, area, false);
     for (const [name, input] of [["update_money_entry", { id: 1, amount: 1 }], ["list_subscriptions", {}], ["save_subscription", { id: 1, ended: true }], ["add_task_list", { name: "x" }], ["update_person", { id: 1, name: "x" }], ["update_brain_item", { id: 1, text: "x" }]] as const) {
       expect((await call(name, input)).error).toContain("switched off");
     }

@@ -8,6 +8,10 @@ import { listPerfumes, versionsToAdd, type PerfumeView } from "./perfumes";
 /** More counted notes than this on either side say little. */
 const NOTES_EACH_WAY = 20;
 
+/** How Egor wants a perfume suggested. */
+export const HOW_TO_SUGGEST =
+  "Parfum, extrait, eau de parfum and anything called Intense; lighter ones only if he asks or nothing stronger exists. Right beside each one, name its Essence Vault version when there is one: the Intense one first, with its number, and the usual one only if there is no Intense (find_perfume with the name and “Essence Vault” finds them). Give the reason for each from his own ratings and notes. Never suggest what he owns, nor anything he wouldn't buy again. Add one to To try only when he says so.";
+
 const list = z.string().optional();
 const score = z.object({ stars: z.number(), in: z.number().int().describe("How many rated perfumes it is in.") });
 export const perfumeTaste = z.object({

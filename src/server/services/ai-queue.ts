@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { aiJobs, inboxItems, tasks, tradePlans, trades, tradingDays, type AiJob } from "@/db/schema";
-import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
+import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, RESULT_HOW, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
 import { BRAIN_WORDS, CLAUDE, type BrainKind, type DraftSource, type RecordRef } from "@/lib/brain";
 import { DESTINATION_LABELS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
@@ -124,6 +124,37 @@ export const completeInput = z.object({
   entries: z.array(shotEntry).max(MAX_SHOT_ENTRIES).optional().describe("read_money: the payments that aren't written down yet. [] when there are none. All of them are saved, or none if one is wrong."),
 });
 export type CompleteInput = z.input<typeof completeInput>;
+
+const REVIEW = { wentWrong: true, didWell: true, nextTime: true, headline: false, couldntRead: false } as const;
+/** What each type's result has. true: it can't do without. */
+const RESULT_FIELDS: Record<AiJobType, Partial<Record<Exclude<keyof typeof completeInput.shape, "id" | "summary">, boolean>>> = {
+  split_task: { subtasks: true },
+  sort_inbox: { destination: true, task: false, personId: false, brainKind: false },
+  review_trade: { ...REVIEW, tradeFields: false, planFields: false },
+  review_plan: { ...REVIEW, planFields: false },
+  review_day: REVIEW,
+  read_money: { entries: true },
+  draft_lesson: { lesson: true },
+  expand_idea: { expansion: true },
+  find_connections: { links: true },
+  describe_perfume: { perfume: true },
+  draw_scenes: { scenes: true },
+  design_page: {},
+};
+
+/** The shape of a type's result. null: there is only a summary. */
+export function resultSchema(type: AiJobType): z.ZodObject | null {
+  const fields = Object.entries(RESULT_FIELDS[type]) as [keyof typeof completeInput.shape, boolean][];
+  if (fields.length === 0) return null;
+  return z.object(
+    Object.fromEntries(
+      fields.map(([name, needed]) => {
+        const field = completeInput.shape[name];
+        return [name, needed && field instanceof z.ZodOptional ? field.unwrap().describe(field.description ?? "") : field];
+      }),
+    ),
+  );
+}
 
 function toView({ createdAt, claimedAt, doneAt, ...rest }: AiJob): AiJobView {
   return {
@@ -317,7 +348,7 @@ export function getJob(jobId: number): JobDetail {
   const own = row.type === "expand_idea" || row.type === "find_connections" ? brainForJob(row.targetId) : null;
   return {
     job: toView(row),
-    instructions: INSTRUCTIONS[row.type],
+    instructions: resultSchema(row.type) ? `${INSTRUCTIONS[row.type]} ${RESULT_HOW}` : INSTRUCTIONS[row.type],
     task: row.targetTable === "tasks" ? requireTaskItem(row.targetId) : null,
     item: row.targetTable === "inbox_items" ? getInboxItem(row.targetId) : null,
     lists: row.type === "sort_inbox" ? listLists() : null,

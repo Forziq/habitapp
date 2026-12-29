@@ -82,7 +82,7 @@ export const instant = (what: string) =>
 export const daySide = z
   .enum(TRADING_SIDES)
   .default("futures_forex")
-  .describe("Which half of the journal: futures_forex or solana. Each has its own session plan and wrap-up for a day. Default: futures_forex.");
+  .describe("Which side of the journal. Default: futures_forex.");
 
 export const name = z.string().trim().min(1).max(NAME_MAX);
 export const commentText = z.string().trim().min(1).max(TEXT_MAX);

@@ -64,6 +64,9 @@ export const INSTRUCTIONS: Record<AiJobType, string> = {
     "Design this page of Media (design.name) the way design.wish says. Call get_page_design first, with design.collectionId or design.tab: it has the standard every page follows, his taste, what is on the page, and the design it has now. Then save yours with save_page_design, which puts it live and says what is wrong if it can't. When the wish is about something that broke, mend that and leave the rest. Once it's saved, call complete_ai_job with only a summary.",
 };
 
+/** Goes with every job that has a result. */
+export const RESULT_HOW = "What you give complete_ai_job goes together in its result: resultShape says which fields there are and how each is written.";
+
 export const TYPE_LABELS: Record<AiJobType, string> = {
   split_task: "Split a task",
   sort_inbox: "Sort the inbox",

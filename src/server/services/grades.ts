@@ -193,8 +193,8 @@ export function setAssessments({ module: asked, assessments: list, addTasks, dro
       const row = known ? change(requireAssessment(known.id), values) : tx.insert(assessments).values({ ...values, module: owner.key, updatedAt: new Date() }).returning().get();
       if (addTasks && row.dueDate !== null) makeTask(row);
     }
-    const module = getGrades(owner.key);
-    return { module, total, kept: kept.map((one) => one.name), withoutTask: module.assessments.filter((one) => one.dueDate !== null && one.mark === null && one.taskId === null).map((one) => one.name) };
+    const after = getGrades(owner.key);
+    return { module: after, total, kept: kept.map((one) => one.name), withoutTask: after.assessments.filter((one) => one.dueDate !== null && one.mark === null && one.taskId === null).map((one) => one.name) };
   });
 }
 
