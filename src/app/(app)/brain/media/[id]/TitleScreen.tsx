@@ -14,6 +14,7 @@ import { fullDate } from "@/lib/dates";
 import { MEDIA_KIND_NAMES, MEDIA_STATUSES, MEDIA_WORDS, mediaSource, timeText } from "@/lib/media";
 import type { getMediaItem } from "@/server/queries";
 import type { MediaView } from "@/server/services/media-items";
+import { useBackground } from "../../Background";
 import { MediaSheet } from "../../MediaSheet";
 import { Cover, startedText } from "../../parts";
 import { StandsInNote, wayBack } from "../../StandsIn";
@@ -32,13 +33,14 @@ function lengthOf({ seasons, episodes, minutes }: MediaView): string {
 }
 
 /** One film, show or game in its poster's colours: what it is, where he is with it and, once it's done, what he made of it. */
-export function TitleScreen({ today, item, look, collections, from }: NonNullable<Awaited<ReturnType<typeof getMediaItem>>>) {
+export function TitleScreen({ today, item, look, background: drawn, collections, from }: NonNullable<Awaited<ReturnType<typeof getMediaItem>>>) {
   const back = wayBack({ from }, `/brain/media?kind=${item.kind}`);
   const { status, move, remove, finishing, setFinishing } = useTitle(item, back.href);
   const heading = useRef<HTMLHeadingElement>(null);
   const [editing, setEditing] = useState(false);
   const editKey = useOpenKey(editing);
   const finishKey = useOpenKey(finishing);
+  const background = useBackground(item, drawn);
   useDetailsComing(item.detailsState === "waiting");
   const words = MEDIA_WORDS[item.kind];
   const source = mediaSource(item.externalId);
@@ -47,7 +49,7 @@ export function TitleScreen({ today, item, look, collections, from }: NonNullabl
   const actions = (
     <>
       <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
-      <Menu label="More actions" items={[{ label: "Delete", icon: Trash2, tone: "danger", onSelect: remove }]} />
+      <Menu label="More actions" items={[...background.items, { label: "Delete", icon: Trash2, tone: "danger", onSelect: remove }]} />
     </>
   );
 
@@ -81,6 +83,7 @@ export function TitleScreen({ today, item, look, collections, from }: NonNullabl
       </header>
       {item.detailsState === "unsure" && <WhichOne items={[item]} />}
       <MediaSheet key={`edit-${editKey}`} open={editing} item={item} onClose={() => setEditing(false)} />
+      {background.sheet}
       <FinishSheet key={`finish-${finishKey}`} open={finishing} item={item} onClose={() => setFinishing(false)} />
     </div>
   );

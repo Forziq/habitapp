@@ -1,6 +1,6 @@
 "use client";
 
-import { Dices, Layers, Plus, Tag } from "lucide-react";
+import { Dices, Layers, Plus, SwatchBook, Tag } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
@@ -68,7 +68,7 @@ type Props = Awaited<ReturnType<typeof getMediaView>>;
 type Adding = "title" | CollectionStyle;
 
 /** Media: what he's at or what's next big, then the shelves. A collection is one card on them, and its titles don't stand beside it. */
-export function MediaScreen({ today, items, collections: all, waiting }: Props) {
+export function MediaScreen({ today, items, collections: all, waiting, newBackgrounds }: Props) {
   const { ask } = useReading();
   const { shown, themeId, asked, open } = useShelf();
   const [adding, setAdding] = useState<Adding | null>(null);
@@ -169,6 +169,11 @@ export function MediaScreen({ today, items, collections: all, waiting }: Props) 
             </Section>
           )}
         </div>
+      )}
+      {newBackgrounds > 0 && (
+        <ListGroup label="From Claude">
+          <ListRow href="/brain/media/backgrounds" leading={<SwatchBook aria-hidden strokeWidth={1.8} className="size-5 text-ink-2" />} title={<><span className="mono">{newBackgrounds}</span> new {newBackgrounds === 1 ? "background" : "backgrounds"}</>} subtitle="Added by Claude. Keep them, or try again" />
+        </ListGroup>
       )}
       {!empty && (
         <Section label="Shelves" title={theme ? theme.name : shown ? `Your ${MANY[shown]}` : "Your shelves"} aside={theme && <Link href={collectionHref(theme.id)} className="-my-3 flex min-h-11 items-center rounded-lg font-medium text-accent hover:underline">Open the theme</Link>}>

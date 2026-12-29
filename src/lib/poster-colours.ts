@@ -2,7 +2,7 @@
 import { accentShades, contrast } from "./accent";
 import { pixelLab, strength, toHex, toLab, tone, type Lab } from "./oklab";
 import { ACCENT_STRENGTH, leadAccent } from "./page-colours";
-import { isGround, READS, STOPS, type Ground } from "./poster-ground";
+import { isGround, READS, skyOf, type Ground } from "./poster-ground";
 
 const NEAR_BLACK = 0.22;
 const NEAR_WHITE = 0.95;
@@ -66,8 +66,7 @@ export function posterPage(colours: readonly string[] | null, ground: Ground | n
   if (!isGround(ground)) return null;
   const { light, dark, onLight, onDark, words } = accentOn(ground, colours?.find((colour) => HEX.test(colour)), ownAccent);
   const [top, bottom] = [ground.colours[0], ground.colours.at(-1)!];
-  const stops = ground.colours.map((colour, i) => `${colour} ${STOPS[i]}%`).join(",");
   // Twice the :root, so it wins over the one in the layout whichever comes first.
-  const css = `:root:root{--ground:${top};--page-top:${top};--page-foot:${bottom};--page-sky:linear-gradient(in oklab,${stops});--accent-light:${light};--accent-dark:${dark};--on-accent-light:${onLight};--on-accent-dark:${onDark};--accent-words:${words}}`;
+  const css = `:root:root{--ground:${top};--page-top:${top};--page-foot:${bottom};--page-sky:${skyOf(ground)};--accent-light:${light};--accent-dark:${dark};--on-accent-light:${onLight};--on-accent-dark:${onDark};--accent-words:${words}}`;
   return { css, ground };
 }

@@ -16,11 +16,12 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
-import { MEDIA_STATUSES, MEDIA_WORDS } from "@/lib/media";
+import { MEDIA_STATUSES, MEDIA_WORDS, type Background } from "@/lib/media";
 import { deleteReading, restoreReading } from "@/server/actions/books";
 import type { StandsIn } from "@/server/queries";
 import type { TitleLook } from "@/server/services/media-scenes";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
+import { useBackground } from "../../Background";
 import { MediaSheet } from "../../MediaSheet";
 import { Cover } from "../../parts";
 import { StandsInNote, wayBack } from "../../StandsIn";
@@ -35,10 +36,10 @@ const LONG_ENTRY = 420;
 const WORDS = MEDIA_WORDS.book.status;
 const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
-type Props = { today: string; book: BookDetail; look: TitleLook | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
+type Props = { today: string; book: BookDetail; look: TitleLook | null; background: Background | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
-export function BookScreen({ today, book, look, possible, collections, from }: Props) {
+export function BookScreen({ today, book, look, background: drawn, possible, collections, from }: Props) {
   const toast = useToast();
   const { ask } = useReading();
   const back = wayBack({ from }, "/brain/media?kind=book");
@@ -49,6 +50,7 @@ export function BookScreen({ today, book, look, possible, collections, from }: P
   const [allShown, setAllShown] = useState(false);
   const editKey = useOpenKey(editing);
   const finishKey = useOpenKey(finishing);
+  const background = useBackground(book, drawn);
   const done = status === "done";
   const { habits, tasks } = book.sources;
 
@@ -72,7 +74,7 @@ export function BookScreen({ today, book, look, possible, collections, from }: P
         actions={
           <>
             <IconButton label="Edit" onClick={() => setEditing(true)} icon={<Pencil aria-hidden strokeWidth={1.8} className="size-4.5" />} />
-            <Menu label="More actions" items={[{ label: "Delete", icon: Trash2, tone: "danger", onSelect: remove }]} />
+            <Menu label="More actions" items={[...background.items, { label: "Delete", icon: Trash2, tone: "danger", onSelect: remove }]} />
           </>
         }
       />
@@ -136,6 +138,7 @@ export function BookScreen({ today, book, look, possible, collections, from }: P
         </div>
       </div>
       <MediaSheet key={`edit-${editKey}`} open={editing} item={book} onClose={() => setEditing(false)} />
+      {background.sheet}
       <FinishSheet key={`finish-${finishKey}`} open={finishing} item={book} onClose={() => setFinishing(false)} />
       <LinkSheet open={linking} bookId={book.id} possible={possible} onClose={() => setLinking(false)} />
     </div>

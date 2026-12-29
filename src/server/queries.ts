@@ -45,7 +45,7 @@ import { tabOf, type ReadingPrompt } from "@/lib/media";
 import { mediaShelf, openBooks } from "@/server/services/books";
 import { getCollection, listCollections } from "@/server/services/collections";
 import { listMedia } from "@/server/services/media-items";
-import { titleLook } from "@/server/services/media-scenes";
+import { newScenes, scenesQueued, titleBackground, titleLook } from "@/server/services/media-scenes";
 import { listPerfumes } from "@/server/services/perfumes";
 import { larp } from "@/lib/perfume-larp";
 import { LARP_COOKIE } from "@/lib/perfumes";
@@ -406,7 +406,7 @@ export async function getMediaView() {
   const { today } = await getAppContext();
   // The titles are in items: a collection only says where each one stands in it.
   const collections = listCollections().map(({ items, ...collection }) => ({ ...collection, places: items.map(({ id, section, tag, note }) => ({ id, section, tag, note })) }));
-  return { today, items: mediaShelf(), collections, waiting: waitingReading(today) };
+  return { today, items: mediaShelf(), collections, waiting: waitingReading(today), newBackgrounds: newScenes().length };
 }
 
 /** One theme or collection, and the titles that could still go in it. */
@@ -496,16 +496,29 @@ export const getTitleLook = cache(async (mediaId: number) => {
   return orNull(() => titleLook(mediaId, accent));
 });
 
+/** What Claude has drawn and he hasn't answered yet, and how many are still to come in the next batch. */
+export async function getNewBackgrounds() {
+  await requireUser();
+  const { accent } = await getAppearance();
+  const titles = new Map(listMedia().map((item) => [item.id, item]));
+  const items = newScenes().flatMap(({ id }) => {
+    const [item, look] = [titles.get(id), titleLook(id, accent)];
+    return item && look ? [{ item, ground: look.ground, scene: look.scene }] : [];
+  });
+  return { items, queued: scenesQueued() };
+}
+export type NewBackground = Awaited<ReturnType<typeof getNewBackgrounds>>["items"][number];
+
 export async function getMediaItem(mediaId: number, from: number | null) {
   const { today } = await getAppContext();
   const item = listMedia().find(({ id }) => id === mediaId);
-  return item ? { today, item, look: await getTitleLook(mediaId), ...standsIn(mediaId, from) } : null;
+  return item ? { today, item, look: await getTitleLook(mediaId), background: titleBackground(mediaId), ...standsIn(mediaId, from) } : null;
 }
 
 export async function getBookView(bookId: number, from: number | null) {
   const { today } = await getAppContext();
   const book = orNull(() => getBook(bookId));
-  return book && { today, book, look: await getTitleLook(bookId), possible: possibleSources(), ...standsIn(bookId, from) };
+  return book && { today, book, look: await getTitleLook(bookId), background: titleBackground(bookId), possible: possibleSources(), ...standsIn(bookId, from) };
 }
 
 export async function getGradesView() {

@@ -3,8 +3,12 @@ import { isDesktop } from "@/lib/motion";
 import type { Rect, Room } from "@/lib/scene-pieces";
 
 const PRESSED = "a, button, input, select, textarea, label, [role=button], [role=slider]";
+/** What the pieces hang round. On New backgrounds a page is shown small (SmallPage). */
+export const POSTER = "[data-poster=big], [data-scene-small] [data-poster]";
+const TITLE = "h1, [data-scene-title]";
+export const isSmall = (page: HTMLElement) => "sceneSmall" in page.dataset;
 /** The title may have small pieces on it, the poster has its own rules, and what's drawn here is no obstacle to itself. */
-const SKIPPED = "h1, dialog, style, script, [data-poster=big], [data-backdrop], .page-leaving";
+const SKIPPED = `${TITLE}, dialog, style, script, ${POSTER}, [data-backdrop], .page-leaving`;
 const SCREENS = 1.5;
 
 /** The page's top left corner, sidebar included: everything is measured from there. */
@@ -13,7 +17,10 @@ export type Origin = { x: number; y: number };
 export function measure(page: HTMLElement, sky: HTMLElement): { room: Room; origin: Origin } {
   const lies = sky.getBoundingClientRect();
   const origin = { x: lies.left, y: lies.top };
-  const rect = ({ left, top, right, bottom }: DOMRect, from = origin): Rect => ({ l: left - from.x, t: top - from.y, r: right - from.x, b: bottom - from.y });
+  // A small one is laid out like a phone's page and shrunk, and the pieces hang on it as it was laid out.
+  const small = isSmall(page);
+  const scale = small && sky.offsetWidth > 0 ? lies.width / sky.offsetWidth : 1;
+  const rect = ({ left, top, right, bottom }: DOMRect, from = origin): Rect => ({ l: (left - from.x) / scale, t: (top - from.y) / scale, r: (right - from.x) / scale, b: (bottom - from.y) / scale });
   const words = (node: Node, from = origin): Rect[] => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -42,17 +49,18 @@ export function measure(page: HTMLElement, sky: HTMLElement): { room: Room; orig
   };
   visit(page, origin);
 
-  const poster = page.querySelector<HTMLElement>("[data-poster=big]");
-  const heading = page.querySelector("h1");
+  const poster = page.querySelector<HTMLElement>(POSTER);
+  const heading = page.querySelector(TITLE);
   const lines = heading ? words(heading) : [];
-  const screens = window.innerHeight * SCREENS;
+  const [width, height] = [lies.width / scale, lies.height / scale];
+  const screens = small ? height : window.innerHeight * SCREENS;
   return {
     origin,
     room: {
-      width: lies.width,
-      height: Math.min(lies.height, screens),
-      goesOn: lies.height > screens + 1,
-      wide: isDesktop(),
+      width,
+      height: Math.min(height, screens),
+      goesOn: height > screens + 1,
+      wide: !small && isDesktop(),
       poster: poster && rect(poster.getBoundingClientRect()),
       title: lines.length > 0 ? { l: Math.min(...lines.map(({ l }) => l)), t: Math.min(...lines.map(({ t }) => t)), r: Math.max(...lines.map(({ r }) => r)), b: Math.max(...lines.map(({ b }) => b)) } : null,
       quiet: [...quiet, ...said],

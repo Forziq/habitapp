@@ -141,6 +141,70 @@ test("rain falls and embers rise behind the poster, and with Reduce Motion every
   await expect(page.locator("[data-ground]")).toBeAttached();
 });
 
+test("he asks for a background, sends it back with a line, and keeps the next one", async ({ page }) => {
+  const id = Number(film.split("/").at(-1));
+  const api = async (method: "get" | "post", path: string, data?: object) => {
+    const response = await page.request[method](`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` }, data });
+    expect(response.status(), await response.text()).toBe(200);
+    return response.json();
+  };
+  /** What Claude does with the job: the same for every title that is in it. */
+  const draw = async (what: string) => {
+    const { groups } = await api("get", "/ai-queue");
+    const { jobs } = groups.find(({ type }: { type: string }) => type === "draw_scenes");
+    const { scenes } = await api("get", `/ai-queue/${jobs[0].id}`);
+    await api("post", `/ai-queue/${jobs[0].id}/complete`, { scenes: scenes.titles.map((title: { id: number }) => ({ id: title.id, scene: { light: "top", details: [{ what, shape: "snow", colours: ["#000000", "#ffffff"], amount: 0.5, size: 0.5, move: "fall" }] } })) });
+    return scenes.titles.find((title: { id: number }) => title.id === id);
+  };
+  const menu = () => page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
+
+  await page.goto(film);
+  await menu();
+  await page.getByRole("menuitem", { name: "Draw its background" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Queued for Claude" })).toBeVisible();
+  await menu();
+  await expect(page.getByRole("menuitem", { name: /background/ })).toHaveCount(0);
+
+  await draw("snow");
+  await page.goto("/brain/media");
+  await page.getByRole("link", { name: /new backgrounds?/ }).click();
+  await page.waitForURL("/brain/media/backgrounds");
+  const card = page.getByRole("group", { name: "Arrival", exact: true });
+  await expect(card.getByText("Snow", { exact: true })).toBeVisible();
+  await expect(card.locator(".scene-front")).toHaveAttribute("data-drawn", "");
+  // All six are on the screen together, so each may move only a little.
+  expect(await card.locator("canvas").evaluateAll((all) => all.filter((one) => one.getAnimations().length > 0).length)).toBeLessThanOrEqual(14);
+  await card.getByRole("button", { name: "Try again" }).click();
+  const sheet = page.getByRole("dialog", { name: "Try again" });
+  await sheet.getByLabel("What should change?").fill("Rain, not snow");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(card).toHaveCount(0);
+  // The others, if there are any, need an answer before the next ones come.
+  const keep = page.getByRole("button", { name: "Keep" });
+  while ((await keep.count()) > 0) {
+    const left = await keep.count();
+    await keep.first().click();
+    await expect(keep).toHaveCount(left - 1);
+  }
+  await expect(page.getByText("All looked at")).toBeVisible();
+
+  expect(await draw("rain")).toMatchObject({ note: "Rain, not snow", scene: { details: [{ what: "snow" }] } });
+  await page.goto(film);
+  await menu();
+  await page.getByRole("menuitem", { name: "Its background" }).click();
+  await page.getByRole("dialog", { name: "Its background" }).getByRole("button", { name: "Just the gradient" }).click();
+  await expect(page.locator(".scene-front")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".scene-front")).toHaveAttribute("data-drawn", "");
+  await page.goto("/brain/media/backgrounds");
+  await card.getByRole("button", { name: "Keep" }).click();
+  await expect(card).toHaveCount(0);
+  await page.goto(film);
+  await menu();
+  await page.getByRole("menuitem", { name: "Its background" }).click();
+  await expect(page.getByRole("dialog", { name: "Its background" }).getByRole("button", { name: "Keep" })).toHaveCount(0);
+});
+
 test.afterAll(async ({ request }) => {
   // The other specs add the same film.
   await request.post("/api/v1/media/delete", { headers: { Authorization: `Bearer ${token}` }, data: { ids: [Number(film.split("/").at(-1))] } });

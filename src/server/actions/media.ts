@@ -6,6 +6,7 @@ import { dropPicture, savePicture } from "@/server/media-covers";
 import { findMedia as lookUp, type FoundMedia } from "@/server/media-lookup";
 import { chooseTitle as choose, refreshDueDetails, titleChoices, type TitleChoice } from "@/server/services/media-details";
 import * as media from "@/server/services/media-items";
+import { answerScene, askForScene, bringSceneBack, type SceneAnswer } from "@/server/services/media-scenes";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
 
 const lookup = z.object({ kind: z.enum(MEDIA_KINDS), query: z.string().trim().min(2).max(200) });
@@ -52,6 +53,20 @@ export async function findChoices(mediaId: number): Promise<ActionResult<TitleCh
 /** null: none of them. */
 export async function chooseTitle(mediaId: number, externalId: string | null): Promise<ActionResult> {
   return runService(() => choose(mediaId, externalId));
+}
+
+/** Keep, try again or just the gradient. */
+export async function answerBackground(mediaId: number, answer: SceneAnswer): Promise<ActionResult> {
+  return runService(() => answerScene(mediaId, answer));
+}
+
+/** Undo for “just the gradient”. */
+export async function bringBackground(mediaId: number, state: "drawn" | "kept"): Promise<ActionResult> {
+  return runService(() => bringSceneBack(mediaId, state));
+}
+
+export async function askForBackground(mediaId: number): Promise<ActionResult> {
+  return runService(() => askForScene(mediaId));
 }
 
 export async function deleteMedia(mediaId: number): Promise<ActionResult> {

@@ -38,7 +38,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - Ideas, lessons and memories, linked to trades, tasks, people or anything else. Ideas have categories of your own. One lesson comes back on Today every so often
 - People: facts, birthdays and gift ideas, found by any word, a typo or a group's other names
 - Films, shows, books and games, with a reading log that asks what you read when you tick the habit
-- Collections with a watch order, what's next and the hours left, and themes that fill themselves by genre. Posters and running times come by themselves, and a title's page takes its poster's colours
+- Collections with a watch order, what's next and the hours left, and themes that fill themselves by genre. Posters and running times come by themselves, and a title's page takes its poster's colours, with what floats in the poster drawn round it by Claude
 - Perfumes: a cabinet of drawn bottles in the real ones' colours, and a page for each that takes its colours from its notes and says in plain words what it smells like. A quick check shows how well one you don't have fits your taste, from your own stars
 
 ### Grow

@@ -185,6 +185,11 @@ async function openScene(page: Page) {
   await page.locator(".scene-front[data-drawn]").waitFor({ state: "attached" });
 }
 
+/** New backgrounds, once all of them are drawn: one of the six has none. */
+async function drawnSmall(page: Page) {
+  await expect(page.locator(".scene-front[data-drawn]")).toHaveCount(5);
+}
+
 /** A theme's or a collection's own page. */
 async function openCollection(page: Page, name: string) {
   await page.getByRole("link", { name: name === "Comfort" ? "Open the theme" : new RegExp(`^${name}`) }).filter({ visible: true }).first().click();
@@ -481,6 +486,9 @@ export const screens: ScreenEntry[] = [
   { id: "film-scene", path: "/brain/media", signedIn: true, open: openScene },
   { id: "film-scene-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await openDialog(page, "Edit film", () => page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).click()); } },
   { id: "film-scene-menu", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); } },
+  { id: "film-scene-background", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); await openDialog(page, "Its background", click(page, "menuitem", "Its background")); } },
+  { id: "backgrounds", path: "/brain/media/backgrounds", signedIn: true, open: drawnSmall },
+  { id: "backgrounds-again", path: "/brain/media/backgrounds", signedIn: true, open: (page) => openDialog(page, "Try again", () => page.getByRole("button", { name: "Try again" }).first().click()) },
   { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },
@@ -1089,6 +1097,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "film-scene", path: "/brain/media", signedIn: true, open: openScene },
   { id: "film-scene-edit", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await openDialog(page, "Edit film", () => page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).click()); } },
   { id: "film-scene-menu", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); } },
+  { id: "film-scene-background", path: "/brain/media", signedIn: true, open: async (page) => { await openScene(page); await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click(); await openDialog(page, "Its background", click(page, "menuitem", "Its background")); } },
+  { id: "backgrounds", path: "/brain/media/backgrounds", signedIn: true, open: drawnSmall },
+  { id: "backgrounds-again", path: "/brain/media/backgrounds", signedIn: true, open: (page) => openDialog(page, "Try again", () => page.getByRole("button", { name: "Try again" }).first().click()) },
   { id: "film-unsure", path: "/brain/media?kind=film&status=backlog", signedIn: true, open: (page) => openTitle(page, "Echo") },
   { id: "books", path: "/brain/media?kind=book", signedIn: true },
   { id: "films", path: "/brain/media?kind=film", signedIn: true },

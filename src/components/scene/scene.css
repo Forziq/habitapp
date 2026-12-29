@@ -7,3 +7,9 @@
 .scene-shade { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 [data-poster]:has(> .scene-shade) { position: relative; }
 :is(.scene-back, .scene-front, .scene-shade) canvas { display: block; position: absolute; }
+
+/* A title's page as a small picture: laid out as on a phone, then shrunk. */
+.small-page { --small: 0.33; position: relative; display: block; overflow: hidden; width: calc(402px * var(--small)); height: calc(640px * var(--small)); }
+.small-page > div { position: absolute; left: 0; top: 0; isolation: isolate; width: 402px; height: 640px; transform: scale(var(--small)); transform-origin: 0 0; }
+.small-page .scene-front { left: 0; width: 100%; }
+@media (min-width: 1024px) { .small-page { --small: 0.5; } }

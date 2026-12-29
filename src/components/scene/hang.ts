@@ -4,10 +4,10 @@ import type { Ground } from "@/lib/poster-ground";
 import type { SceneRecipe } from "@/lib/scene";
 import { behind, fitHaze, hazeColour, inFront, inTheWay, seeded, SOFT, STRAY, sway, type Field, type Piece, type Rect } from "@/lib/scene-pieces";
 import { isCurved, lookOf, paint, paintBackdrop, shadow, shadowOffset, sheet, soften, throwsShadow, type Look, type Sheet } from "./paint";
-import { measure } from "./room";
+import { isSmall, measure, POSTER } from "./room";
 
 /** The most that moves at once. Pieces beyond that hang still. */
-const MOVING = { phone: 50, desktop: 75 };
+const MOVING = { phone: 50, desktop: 75, /** Six of these are on the screen together. */ small: 14 };
 const FADE_MS = 700;
 /** After a change of the page: until it has settled. */
 const SETTLE_MS = 160;
@@ -24,11 +24,14 @@ const breathe = () => new Promise<void>((done) => setTimeout(done));
 
 /** Hangs a scene and looks after it. Returns what to call when the page goes. */
 export function hangScene({ back, front, page }: Places, scene: SceneRecipe, ground: Ground): () => void {
-  const poster = page.querySelector<HTMLElement>("[data-poster=big]");
+  const poster = page.querySelector<HTMLElement>(POSTER);
   const shade = document.createElement("span");
   shade.className = "scene-shade";
   shade.ariaHidden = "true";
   const look = lookOf(scene, ground);
+  const small = isSmall(page);
+  /** A page shown small needs fewer pixels. */
+  const sharp = small ? 0.5 : 1;
   let round = 0;
   let groups: Group[] = [];
   let drawn: { width: number; poster: string } | null = null;
@@ -69,7 +72,7 @@ export function hangScene({ back, front, page }: Places, scene: SceneRecipe, gro
     // Nothing shows until all of it is there.
     for (const place of [back, front, shade]) place.style.opacity = "0";
     if (poster && room.poster) poster.append(shade);
-    let left = motionLevel() === "full" ? (wide ? MOVING.desktop : MOVING.phone) : 0;
+    let left = motionLevel() === "full" ? (small ? MOVING.small : wide ? MOVING.desktop : MOVING.phone) : 0;
     const animate = (canvases: HTMLCanvasElement[], frames: Keyframe[], options: KeyframeAnimationOptions, sightedBy: Element) => {
       if (left < canvases.length || frames.length === 0) return;
       left -= canvases.length;
@@ -87,13 +90,13 @@ export function hangScene({ back, front, page }: Places, scene: SceneRecipe, gro
     haze.style.background = fitHaze(scene.haze, room, ground).map(({ strength, x, y, w, h, ...patch }) => `radial-gradient(${w * 100}% ${h * 100}% at ${x * 100}% ${y * 100}%, color-mix(in srgb, ${hazeColour(patch as SceneRecipe["haze"][number])} ${strength * 100}%, transparent), transparent)`).join(", ");
     back.append(haze);
     if (scene.backdrop.length > 0) {
-      const far = sheet({ l: 0, t: 0, r: width, b: height }, 1);
+      const far = sheet({ l: 0, t: 0, r: width, b: height }, sharp);
       scene.backdrop.forEach((shape) => paintBackdrop(far.pen, shape, width, height));
       back.append(far.canvas);
     }
 
     for (const field of behind(scene, room, ground)) {
-      const canvas = drawField(field, look, scene.details.length);
+      const canvas = drawField(field, look, scene.details.length, sharp);
       const holder = document.createElement("div");
       holder.className = "scene-field";
       const mask = maskOf(scene.details[field.detail].where, field.step !== null, room.goesOn, room.poster, width);
@@ -112,7 +115,7 @@ export function hangScene({ back, front, page }: Places, scene: SceneRecipe, gro
     const shadowsOf = (pieces: Piece[], { pen }: Sheet) => pieces.filter((one) => throwsShadow(look, one)).forEach((one) => shadow(pen, onPoster(one), shadowOffset(look, one), isCurved(look, one)));
 
     // Small ones float in flocks, and each takes its shadows along.
-    const fine = Math.min(2, window.devicePixelRatio || 1);
+    const fine = Math.min(2, window.devicePixelRatio || 1) * sharp;
     for (const { detail, pieces } of flocks) {
       if (pieces.length === 0) continue;
       const above = sheet({ l: 0, t: 0, r: width, b: height }, fine);
@@ -145,7 +148,7 @@ export function hangScene({ back, front, page }: Places, scene: SceneRecipe, gro
     }
 
     // The close and the large ones each float and turn by themselves.
-    for (const [list, soft, blur, stray, turn, sharpness] of [[close, SOFT.close, BLUR.close, STRAY.close, 9, 0.5], [large, SOFT.large, BLUR.large, STRAY.large, 16, Math.min(1.5, fine)]] as const) {
+    for (const [list, soft, blur, stray, turn, sharpness] of [[close, SOFT.close, BLUR.close, STRAY.close, 9, 0.5 * sharp], [large, SOFT.large, BLUR.large, STRAY.large, 16, Math.min(1.5, fine)]] as const) {
       for (const one of list) {
         const above = sheet(around(one, soft + MARGIN), sharpness);
         paint(above.pen, one, look);
@@ -241,10 +244,10 @@ function maskOf(where: SceneRecipe["details"][number]["where"], goesBy: boolean,
 /** Many of the far ones look alike, so they're stamped from a few soft drawings. */
 const STAMPS = 10;
 
-function drawField({ box, pieces, far, step }: Field, look: Look, details: number): HTMLCanvasElement {
+function drawField({ box, pieces, far, step }: Field, look: Look, details: number, share: number): HTMLCanvasElement {
   // Several fields share the memory one would take.
   const sharp = (far ? 1 : step ? 1.5 : 2) / Math.sqrt(details);
-  const field = sheet(box, Math.min(sharp, window.devicePixelRatio || 1));
+  const field = sheet(box, Math.min(sharp, window.devicePixelRatio || 1) * share);
   if (!far) pieces.forEach((one) => paint(field.pen, one, look));
   else {
     const byColour = Map.groupBy(pieces, ({ colour }) => colour);

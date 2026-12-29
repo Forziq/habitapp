@@ -810,6 +810,29 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
   const byTitle = (title: string) => getDb().select().from(mediaItems).where(eq(mediaItems.title, title)).get()!.id;
   createCollection({ name: "Comfort", style: "theme", mediaIds: ["Spirited Away", "The Grand Budapest Hotel", "The Keeper’s Oath", "Portal 2"].map(byTitle) });
 
+  // Six that Claude has drawn and he hasn't looked at yet. The public demo has no queue of its own.
+  const { queueScenes } = await import("../src/server/services/media-scenes");
+  const { completeJob, getJob, listQueue } = await import("../src/server/services/ai-queue");
+  queueScenes();
+  const batch = listQueue().groups.find(({ type }) => type === "draw_scenes")?.jobs[0];
+  if (batch) {
+    const kinds = [
+      { light: "top-left", details: [{ what: "dust", shape: "dust", amount: 0.3, size: 0.4, move: "sway" }] },
+      { light: "top", details: [{ what: "snow", shape: "snow", amount: 0.7, size: 0.7, lean: 80, spread: 20, move: "fall" }] },
+      { light: "right", details: [{ what: "ash", shape: "flake", rim: true, amount: 0.9, size: 0.9, lean: -40, spread: 25, move: "blow" }] },
+      { light: "bottom", details: [{ what: "embers", shape: "ember", amount: 0.4, size: 0.6, move: "rise" }] },
+      { light: "top-right", details: [{ what: "petals", shape: "petal", rim: true, amount: 0.5, size: 0.6, lean: 40, spread: 90, move: "fall" }] },
+      null,
+    ];
+    const scenes = getJob(batch.id).scenes!.titles.map(({ id, page }, i) => {
+      // Dark things on a pale page and pale ones on a dark one, so all of them can be seen.
+      const colours = page!.side === "dark" ? ["#e8eef0", "#b9c6cc"] : ["#4a4238", "#6b6152"];
+      const kind = kinds[i % kinds.length];
+      return { id, scene: kind && { ...kind, details: kind.details.map((detail) => ({ ...detail, colours })) } };
+    });
+    completeJob({ id: batch.id, scenes });
+  }
+
   // Two that share a name, so he's asked which it is. Everything else counts as looked up, or it would be on the first start.
   const unsure = addMedia({ kind: "film", title: "Echo", year: 2019 }).id;
   getDb().update(mediaItems).set({ detailsState: "done" }).run();

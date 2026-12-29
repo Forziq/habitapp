@@ -100,6 +100,9 @@ export function groundOf(bands: readonly string[]): Ground {
   return dark.most <= light.most ? { colours: dark.colours, side: "dark" } : { colours: light.colours, side: "light" };
 }
 
+/** As CSS, from top to bottom. */
+export const skyOf = ({ colours }: Ground): string => `linear-gradient(in oklab,${colours.map((colour, i) => `${colour} ${STOPS[i]}%`).join(",")})`;
+
 const HEX = /^#[0-9a-f]{6}$/;
 export const isGround = (ground: Ground | null): ground is Ground => ground !== null && ground.colours.length === BANDS && ground.colours.every((colour) => HEX.test(colour));
 
