@@ -45,7 +45,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 ### Grow
 - Goals for a month, a year or several years. They fill themselves from habits, tasks, trades, money or workouts, or from steps of your own, and a big goal can hold smaller ones
 - Countdowns to the second, on Today and as an iPhone Home Screen widget
-- Weekly and monthly reviews from what you logged, with patterns found by plain rules
+- Weekly and monthly reviews from what you logged, with patterns found by plain rules, and a quarterly one that Claude asks in a chat
 - Wrapped: a year or a month as a few full-screen cards
 
 ### Around it
@@ -88,9 +88,10 @@ The look, its rules and where they live in the code: [docs/design.md](docs/desig
 
 ## How the MCP server works
 
-The server is at `/mcp` (Streamable HTTP, stateless). Every operation is defined once in `src/server/api/operations.ts`: a name, a description, a Zod schema for what goes in and comes out, and the service it calls. That one list becomes the 157 MCP tools, the REST routes and the OpenAPI document, so they can't drift apart.
+The server is at `/mcp` (Streamable HTTP, stateless). Every operation is defined once in `src/server/api/operations.ts`: a name, a description, a Zod schema for what goes in and comes out, and the service it calls. That one list becomes the 176 MCP tools, the REST routes and the OpenAPI document, so they can't drift apart.
 
 - **Access:** a token is read-only, or read and write. Read-only tokens don't see the tools that write. Each module (habits, money, people and so on) has its own switch in Settings, and a tool of a module that's off says so.
+- **A short list:** every tool's schema goes into each chat, so the list stays under 150,000 characters (a test counts it). A long input, like a prop firm's rules, is explained by the tool that reads it.
 - **Search first:** tools that look for something return one short line per result. Claude then asks for the one record it needs.
 - **Nothing runs by itself:** pressing "Ask Claude" puts a job in a queue. Claude picks it up when you ask it to (`list_ai_queue`, `get_ai_job`, `complete_ai_job`). What it writes is stored apart from your own words and labelled.
 - **Nothing is lost:** tools can't delete anything for good, and each change is listed in Settings → Activity.
