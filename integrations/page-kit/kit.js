@@ -360,7 +360,12 @@
     return width >= 40 && height >= 12 && right > 0 && left < innerWidth && element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   };
   const everything = (root = document) => [...root.querySelectorAll("*")].flatMap((element) => [element, ...(element.shadowRoot ? everything(element.shadowRoot) : [])]);
-  const nameOf = (element) => (element.getAttribute("aria-label") || element.textContent.trim().replace(/\s+/g, " ") || element.localName).slice(0, 40);
+  /** Where to find it in the design. Never its words: Claude reads this, and a running time isn't the app's to pass on. */
+  const nameOf = (element) => {
+    const host = element.getRootNode().host;
+    if (host) return `${host.localName}::part(${element.getAttribute("part")?.split(" ")[0] ?? element.localName})`;
+    return element.localName + (element.id ? `#${element.id}` : element.classList.length > 0 ? `.${element.classList[0]}` : "");
+  };
 
   /** Whether every part can be seen and pressed on this screen. Something may still be fading in, so it looks twice before it says no. */
   function look(time) {
@@ -387,7 +392,7 @@
       const { width, height } = (element.classList.contains("tick") ? element.firstElementChild : element).getBoundingClientRect();
       return width > 0 && (width < 43.5 || height < 43.5);
     });
-    if (small.length > 0) faults.push(`${small.length === 1 ? "One thing" : `${small.length} things`} to press ${small.length === 1 ? "is" : "are"} smaller than 44 px (${screen}): ${small.slice(0, 3).map(nameOf).join(", ")}.`);
+    if (small.length > 0) faults.push(`${small.length === 1 ? "One thing" : `${small.length} things`} to press ${small.length === 1 ? "is" : "are"} smaller than 44 px (${screen}): ${[...new Set(small.map(nameOf))].slice(0, 3).join(", ")}.`);
     const button = document.querySelector("lo-next, lo-pick")?.shadowRoot.querySelector(".button");
     if (button) {
       const { left, top, width, height } = button.getBoundingClientRect();

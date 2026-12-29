@@ -281,10 +281,14 @@ describe("themes and collections for Claude", () => {
       await call(client, "get_weekly_review"),
       await call(client, "get_wrapped"),
       await call(client, "save_title_scene", { id: film.id, scene: { light: "top" } }),
+      await call(client, "get_page_design", { collectionId: collection }),
+      await call(client, "get_page_design", { tab: "watch" }),
+      await call(client, "get_page_design", { collectionId: theme }),
     ];
     const said = JSON.stringify(answers);
     for (const secret of ["11600", "7001", "7002", "1999-09-09", "Horror", "\"xx\"", "/api/media/", "00000000-0000", "11111111-1111", "abcdef", "329865", "tmdb"]) expect(said, secret).not.toContain(secret);
     expect(answers[1].item).toMatchObject({ title: "Arrival", minutes: null, hasPoster: true, collections: [collection] });
+    expect(answers.slice(-3).map(({ titles, moreTitles }) => [titles.map(({ title, minutes }: { title: string; minutes: number | null }) => [title, minutes]), moreTitles])).toEqual([[[["Arrival", null]], false], [[["Arrival", null]], false], [[], true]]);
     // What he or Claude said may go out.
     expect((await call(client, "get_media", { id: book.id })).book.minutes).toBe(900);
     // The one exception (Egor, 28 Dec): to draw a title's background Claude sees its poster and the colours taken from it.

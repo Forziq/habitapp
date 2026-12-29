@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { mediaPageVersions } from "@/db/schema";
+import { activityLog, mediaPageVersions } from "@/db/schema";
 import { NEEDS, type PageKind } from "@/lib/page-design";
 import { designDocument, designPolicy } from "@/server/page-document";
 import { cancelJob, completeJob, getJob, listQueue } from "@/server/services/ai-queue";
 import { createCollection, deleteCollection, restoreCollection } from "@/server/services/collections";
 import { addMedia } from "@/server/services/media-items";
 import { designHtml, forgetCheck, listTaste, pageDesign, pageIdOf, pageToDesign, reportDesign, restoreTaste, saveDesign, saveTaste, useDesign as putDesign, wishForDesign } from "@/server/services/media-pages";
-import { freshDb } from "./helpers";
+import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 const LOOK = `<meta name="look-dark" content="#0b0d14 #f3f1ea #ff8fbf #14060d">`;
 const page = (kind: PageKind, inside = "") => `${LOOK}${NEEDS[kind].map((name) => `<${name}></${name}>`).join("")}${inside}`;
@@ -120,6 +120,47 @@ describe("Design this page", () => {
     expect(pageDesign(target)).toMatchObject({ queued: false, inUse: { broken: null } });
     expect(() => wishForDesign({ collectionId: 99 }, "neon")).toThrow(/Unknown/);
     expect(() => wishForDesign(target, "  ")).toThrow(/feel like/);
+  });
+});
+
+describe("Claude's tools", () => {
+  it("make a page, change one colour in it, go back, and keep a line of taste for the next one", async () => {
+    const target = tides();
+    const client = await mcpClient(newToken("write"));
+    const call = async (name: string, args: object = {}) => {
+      const result = await client.callTool({ name, arguments: args as Record<string, unknown> });
+      const text = (result.content as { text: string }[])[0].text;
+      return result.isError ? text : JSON.parse(text);
+    };
+    wishForDesign(target, "neon");
+    const [{ jobs: [job] }] = (await call("list_ai_queue")).groups;
+    const { design, instructions } = await call("get_ai_job", { id: job.id });
+    expect(design).toEqual({ ...target, tab: null, name: "Tides", wish: "neon" });
+    expect(instructions).toContain("get_page_design");
+    const asked = await call("get_page_design", target);
+    expect(asked).toMatchObject({ standard: 1, name: "Tides", kind: "collection", wish: "neon", jobId: job.id, design: null, lastCheck: null, moreTitles: false, titles: [{ title: "Tide One", year: 2020 }] });
+    expect(asked.howTo).toContain("ALWAYS THERE");
+    expect(await call("save_page_design", { ...target, standard: 1, html: "<p>hello</p>", line: "x" })).toMatch(/Not saved\. <lo-next> is missing.*named colours are missing/);
+    const first = await call("save_page_design", { ...target, standard: asked.standard, html: page("collection"), line: "Neon" });
+    expect(first).toMatchObject({ name: "Tides", page: asked.page });
+    await call("complete_ai_job", { id: job.id, summary: "Neon." });
+    await call("save_page_design", { ...target, standard: 1, edits: [{ old: "#ff8fbf", new: "#8fffbf" }], line: "Green instead of pink" });
+    expect((await call("get_page_design", target)).design).toMatchObject({ line: "Green instead of pink", html: expect.stringContaining("#8fffbf") });
+    await call("save_page_design", { ...target, standard: 1, restore: first.version });
+    expect(await call("get_page_design", target)).toMatchObject({ design: { version: first.version }, earlier: [{ line: "Green instead of pink" }], jobId: null });
+    await call("save_page_taste", { add: ["Always make the posters bigger"] });
+    expect((await call("get_page_design", { tab: "book" })).taste).toEqual([{ id: 1, line: "Always make the posters bigger" }]);
+    expect(getDb().select().from(activityLog).all().map(({ summary }) => summary)).toEqual(["Designed the page “Tides”: Neon", "Did “design_page”: Neon.", "Designed the page “Tides”: Green instead of pink", "Went back to an earlier design of “Tides”", "Changed his taste in pages: “Always make the posters bigger”"]);
+  });
+
+  it("work over REST too, and only read with a reading token", async () => {
+    const target = tides();
+    const [writer, reader] = [newToken("write"), newToken("read")];
+    const saved = await rest("POST", "/media/page-design", { token: writer, body: { ...target, standard: 1, html: page("collection"), line: "First" } });
+    expect(saved.status).toBe(200);
+    expect((await rest("GET", `/media/page-design?collectionId=${target.collectionId}`, { token: reader })).status).toBe(200);
+    expect((await rest("GET", "/media/page-design", { token: reader })).status).toBe(400);
+    expect((await rest("POST", "/media/page-taste", { token: reader, body: { add: ["x"] } })).status).toBe(403);
   });
 });
 

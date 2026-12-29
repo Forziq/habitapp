@@ -32,11 +32,11 @@ export function toTarget({ collectionId, tab }: { collectionId?: number; tab?: M
   return collectionId !== undefined ? { collectionId } : { tab: tab! };
 }
 
-type About = { kind: PageKind; name: string; href: string };
+type About = { kind: PageKind; name: string; line: string; href: string };
 function aboutPage(target: DesignTarget): About {
-  if ("tab" in target) return { kind: target.tab, name: TAB_NAMES[target.tab], href: `/brain/media?kind=${target.tab}` };
-  const { style, name } = getCollection(target.collectionId);
-  return { kind: style, name, href: collectionHref(target.collectionId) };
+  if ("tab" in target) return { kind: target.tab, name: TAB_NAMES[target.tab], line: "", href: `/brain/media?kind=${target.tab}` };
+  const { style, name, line } = getCollection(target.collectionId);
+  return { kind: style, name, line, href: collectionHref(target.collectionId) };
 }
 
 const where = (target: DesignTarget) => ("tab" in target ? eq(mediaPages.tab, target.tab) : eq(mediaPages.collectionId, target.collectionId));
@@ -214,14 +214,14 @@ export const designedSince = (pageId: number, since: Date): boolean => (requireP
 
 /** A page for Claude to design. Which of its titles may be named is up to the caller (operations.ts). */
 export function pageToDesign(target: DesignTarget) {
-  const { kind, name, href } = aboutPage(target);
+  const { kind, name, line, href } = aboutPage(target);
   const page = findPage(target);
   const version = page?.versionId ? requireVersion(page.id, page.versionId) : null;
   return {
     standard: DESIGN_STANDARD,
     howTo: DESIGN_GUIDE,
     taste: listTaste(),
-    kind, name,
+    kind, name, line,
     page: new URL(href, env.appUrl).href,
     needs: [...NEEDS[kind]],
     design: version && { version: version.id, line: version.line, html: version.html },

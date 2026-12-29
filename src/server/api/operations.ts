@@ -40,6 +40,7 @@ import * as practice from "@/server/services/practice";
 import * as books from "@/server/services/books";
 import * as collections from "@/server/services/collections";
 import { bringPoster } from "@/server/services/media-details";
+import * as pages from "@/server/services/media-pages";
 import * as scenes from "@/server/services/media-scenes";
 import * as media from "@/server/services/media-items";
 import { habitHistory } from "@/server/services/habit-stats";
@@ -69,7 +70,7 @@ import { HABIT_TYPES, SCHEDULES, streakText } from "@/lib/habits";
 import { HEALTH_METRICS } from "@/lib/health";
 import { PATTERN_KINDS, REVIEW_KINDS } from "@/lib/reviews";
 import { COLLECTION_STYLES, COLLECTION_TAGS } from "@/lib/collections";
-import { MEDIA_KINDS, MEDIA_STATUSES, SCENE_STATES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
+import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_TABS, SCENE_STATES, WAITING_DAYS, type MediaKind, type ReadingPrompt } from "@/lib/media";
 import { FACTS, perfumeLook, SHAPE_NAMES } from "@/lib/perfumes";
 import { sceneRecipe } from "@/lib/scene";
 import * as lists from "@/server/services/lists";
@@ -349,10 +350,10 @@ function toCollection(view: collections.CollectionView): z.input<typeof collecti
   const items = byHand(view);
   return { id: collectionId, name, style, line, pinned, fillsItself: genre !== null, titles: items.length, seen: items.filter(({ status }) => status === "done").length };
 }
-const toOneCollection = (view: collections.CollectionView): z.input<typeof oneCollection> => ({
-  collection: toCollection(view),
-  items: byHand(view).map(({ id: mediaId, kind, title, year, status, minutes, minutesFrom, section, tag, note }) => ({ id: mediaId, kind, title, year, status, minutes: minutesFrom === "tmdb" ? null : minutes, section, tag, note })),
-});
+const toPlaced = ({ id: mediaId, kind, title, year, status, minutes, minutesFrom, section, tag, note }: collections.PlacedTitle): z.input<typeof oneCollection>["items"][number] => ({ id: mediaId, kind, title, year, status, minutes: minutesFrom === "tmdb" ? null : minutes, section, tag, note });
+const toOneCollection = (view: collections.CollectionView): z.input<typeof oneCollection> => ({ collection: toCollection(view), items: byHand(view).map(toPlaced) });
+
+const tasteOutput = z.object({ taste: z.array(z.object({ id, line: z.string() })) });
 
 const personOutput = z.object({
   id,
@@ -2818,6 +2819,64 @@ export const operations: Operation[] = [
     module: "brain",
   }),
   operation({
+    name: "get_page_design",
+    title: "Get a page to design",
+    description: "Everything needed to design one of Media's pages, a collection, a theme or a tab, or to change its design: the standard every page follows (howTo), Egor's taste, its titles, the design in use and what was wrong with it. Read it before save_page_design.",
+    method: "GET",
+    path: "/media/page-design",
+    input: pages.designTarget,
+    output: z.object({
+      standard: z.number().int().describe("Send it along with save_page_design."),
+      howTo: z.string(),
+      taste: tasteOutput.shape.taste.describe("What he wants of every page."),
+      kind: z.enum([...COLLECTION_STYLES, ...MEDIA_TABS]),
+      name: z.string(),
+      line: z.string(),
+      page: z.string().describe("Where he sees it."),
+      needs: z.array(z.string()).describe("The parts it must have."),
+      wish: z.string().describe("What he asked for in the app, if that is waiting."),
+      jobId: id.nullable().describe("The job of that wish: close it with complete_ai_job once the design is saved."),
+      design: z.object({ version: id, line: z.string(), html: z.string() }).nullable().describe("The one in use. Null: the app's own page."),
+      earlier: z.array(z.object({ version: id, line: z.string(), savedAt: z.string() })).describe("Others that can be restored, newest first."),
+      lastCheck: z.object({ broken: z.string().nullable().describe("Why he sees the app's own page instead."), faults: z.array(z.string()), at: z.string() }).nullable().describe("How the design in use did on his screen."),
+      titles: oneCollection.shape.items.describe("What stands on it. Posters, wide pictures and running times are only on the page itself."),
+      moreTitles: z.boolean().describe("The page also has titles that aren't listed here."),
+    }),
+    run: ({ collectionId, tab }) => {
+      const { titles, ...page } = pages.pageToDesign(pages.toTarget({ collectionId, tab }));
+      const mine = titles.filter((one) => !("addedBy" in one) || one.addedBy === "hand");
+      return { ...page, titles: mine.map((one) => toPlaced({ section: "", tag: "essential", note: "", ...one })), moreTitles: mine.length < titles.length };
+    },
+    module: "brain",
+  }),
+  operation({
+    name: "save_page_design",
+    title: "Design a page",
+    description: "Put a design live on a collection's, theme's or tab's page: a whole page as html, edits to the one in use, or an earlier version with restore. Call get_page_design first: it has the standard, and the number to send. A page that breaks the standard is refused with the reasons, and nothing changes.",
+    method: "POST",
+    path: "/media/page-design",
+    input: pages.saveDesignInput,
+    output: z.object({ version: id, name: z.string(), page: z.string().describe("Where he sees it."), next: z.string() }),
+    run: (input) => {
+      const { version, name, page } = pages.saveDesign(input);
+      return { version, name, page, next: "It's live. Ask him to open it: the app checks it on his screen then, and get_page_design has what it found under lastCheck. He can go back in the page's own menu." };
+    },
+    log: ({ name }, { restore, line }) => ({ action: "update", entity: "media", entityId: null, summary: restore === undefined ? `Designed the page “${name}”: ${line}` : `Went back to an earlier design of “${name}”` }),
+    module: "brain",
+  }),
+  operation({
+    name: "save_page_taste",
+    title: "Remember his taste in pages",
+    description: "Add, change or remove a line of what Egor wants of every designed page, e.g. “Always make the posters bigger”. Only what he has said himself and means for all of them. The lines and their ids are in get_page_design.",
+    method: "POST",
+    path: "/media/page-taste",
+    input: pages.tasteInput,
+    output: tasteOutput,
+    run: (input) => ({ taste: pages.saveTaste(input) }),
+    log: (_, { add = [], change = [], remove = [] }) => ({ action: "update", entity: "media", entityId: null, summary: `Changed his taste in pages: ${[...add.map((line) => `“${line}”`), ...change.map(({ line }) => `“${line}”`), ...(remove.length > 0 ? [`${remove.length} removed`] : [])].join(", ")}` }),
+    module: "brain",
+  }),
+  operation({
     name: "list_perfumes",
     title: "List perfumes",
     description: "Egor's perfumes by shelf, without their notes. To suggest one, read get_perfume_taste instead: it has everything in one answer.",
@@ -3234,7 +3293,7 @@ export const operations: Operation[] = [
     name: "get_ai_job",
     title: "Get an AI job",
     description:
-      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, something from Brain, a perfume, or posters to draw backgrounds for). Screenshots, photos and posters come as images. Reading a queued job marks it claimed.",
+      "One queued job with instructions and its target in full (the task, the inbox note and the lists it could go to, the trade, planned trade or trading day to review, the money screenshot to read, with what is written down already, the trade or review to draft a lesson from, something from Brain, a perfume, posters to draw backgrounds for, or a page to design). Screenshots, photos and posters come as images. Reading a queued job marks it claimed.",
     method: "GET",
     path: "/ai-queue/{id}",
     input: byId,
@@ -3254,6 +3313,7 @@ export const operations: Operation[] = [
       brain: brainForJob.nullable().describe("expand_idea and find_connections."),
       perfume: perfumeForJob.nullable().describe("describe_perfume."),
       scenes: z.object({ howTo: z.string(), titles: z.array(sceneToDraw) }).nullable().describe("draw_scenes."),
+      design: z.object({ collectionId: id.nullable(), tab: z.enum(MEDIA_TABS).nullable(), name: z.string(), wish: z.string() }).nullable().describe("design_page."),
       candidates: z.array(brainCandidate).describe("find_connections: what it's most likely to belong with."),
     }),
     run: ({ id: jobId }) => aiQueue.getJob(jobId),
@@ -3264,7 +3324,7 @@ export const operations: Operation[] = [
     name: "complete_ai_job",
     title: "Complete an AI job",
     description:
-      "Write the result of a job and close it. split_task: subtasks. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. draw_scenes: scenes. Add a one-line summary for Egor if useful.",
+      "Write the result of a job and close it. split_task: subtasks. sort_inbox: destination, with task fields when it becomes a task personId when it is about a person and brainKind when it goes to Brain. draft_lesson: lesson. expand_idea: expansion. find_connections: links. review_trade, review_plan and review_day: wentWrong, didWell, nextTime and headline (the review in one line), plus tradeFields and planFields for empty fields a screenshot clearly shows (skipped lists the ones left alone because Egor filled them in) and couldntRead. read_money: entries, after which the screenshot is deleted for good. describe_perfume: perfume. draw_scenes: scenes. design_page: only a summary, once save_page_design has saved it. Add a one-line summary for Egor if useful.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
     input: aiQueue.completeInput.strict(),
