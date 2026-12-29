@@ -99,7 +99,7 @@ describe("what a page is sent", () => {
 describe("what a page may say", () => {
   it("is a short list, and nothing beside it", () => {
     const fine = (message: unknown) => pageMessage.safeParse(message).success;
-    expect([{ type: "ready" }, { type: "move", id: 3, status: "done" }, { type: "stars", id: 3, stars: 4.5 }, { type: "stars", id: 3, stars: null }, { type: "open", id: 3, box: { x: 0, y: -40.5, width: 100, height: 150 }, scrolled: 0 }, { type: "open", id: 3, box: null, scrolled: 12 }].every(fine)).toBe(true);
+    expect([{ type: "ready" }, { type: "hidden" }, { type: "move", id: 3, status: "done" }, { type: "stars", id: 3, stars: 4.5 }, { type: "stars", id: 3, stars: null }, { type: "open", id: 3, box: { x: 0, y: -40.5, width: 100, height: 150 }, scrolled: 0 }, { type: "open", id: 3, box: null, scrolled: 12 }].every(fine)).toBe(true);
     for (const message of [null, "ready", { type: "delete", id: 3 }, { type: "move", id: 3, status: "gone" }, { type: "move", id: "3", status: "done" }, { type: "move", id: 3, status: "done", title: "x" }, { type: "stars", id: 3, stars: 9 }, { type: "open", id: 3, href: "https://example.org" }, { type: "error", message: "x".repeat(301) }]) expect(fine(message), JSON.stringify(message)).toBe(false);
   });
 });

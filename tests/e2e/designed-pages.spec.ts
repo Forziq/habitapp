@@ -7,9 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { NEEDS, type PageKind } from "../../src/lib/page-design";
 import { addToMedia } from "./helpers";
 
-// Pages Claude designed, in their locked frame. The app is used on an iPhone, so these run in Safari's engine too.
+// Pages Claude designed, in their locked frame. The app is used on an iPhone and in Safari on a Mac, so these run in
+// Safari's engine too, at both sizes. The database is shared, so what each project adds has the project's name in it.
 test.describe.configure({ mode: "serial" });
-test.use({ viewport: { width: 402, height: 874 } });
+const isDesk = () => test.info().project.name === "safari";
+test.use({ viewport: async ({ viewport }, give) => give(isDesk() ? viewport : { width: 402, height: 874 }) });
 
 const LOOKS = `<meta name="look-light" content="#eef2ef #12201b #0b5c3b #ffffff"><meta name="look-dark" content="#0c1512 #e9f1ec #6fdba8 #06120c">`;
 const design = (inside = "", kind: PageKind = "collection") => `${LOOKS}<h1>By Claude</h1>${NEEDS[kind].map((name) => `<${name}></${name}>`).join("")}${inside}`;
@@ -20,12 +22,12 @@ let films: { id: number; title: string }[] = [];
 let stranger = 0;
 
 /** Straight into the database: Safari's engine keeps no Secure cookie on http, so nobody can sign in there. */
-function letIn(browserName: string): string {
+function letIn(project: string): string {
   const db = new Database("./test-results/e2e.db");
   const [session, api] = [0, 1].map(() => randomBytes(32).toString("base64url"));
   const hash = (raw: string) => createHash("sha256").update(raw).digest("hex");
   db.prepare("INSERT INTO sessions (id, user_id, expires_at) SELECT ?, id, ? FROM users LIMIT 1").run(hash(session), Date.now() + 3_600_000);
-  db.prepare("INSERT INTO api_tokens (name, token_hash, scope) VALUES (?, ?, 'write')").run(`Designs ${browserName}`, hash(`habit_${api}`));
+  db.prepare("INSERT INTO api_tokens (name, token_hash, scope) VALUES (?, ?, 'write')").run(`Designs ${project}`, hash(`habit_${api}`));
   db.close();
   token = `habit_${api}`;
   return session;
@@ -51,14 +53,15 @@ const menu = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-test.beforeAll(({ browserName }) => {
-  session = letIn(browserName);
+test.beforeAll(() => {
+  session = letIn(test.info().project.name);
 });
 test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "habit_session", value: session, url: baseURL! }]);
 });
 
-test("a design shows the posters, marks one as watched, and opens a title and comes back", async ({ page, browserName }) => {
+test("a design shows the posters, marks one as watched, and opens a title and comes back", async ({ page }) => {
+  const project = test.info().project.name;
   // Added by hand, its details are looked up at once, and its poster comes with them.
   const has = async () => (await api(page, "get", "/media?kind=film")).films.some(({ title, hasPoster }: { title: string; hasPoster: boolean }) => title === "First Tide" && hasPoster);
   if (!(await has())) {
@@ -70,7 +73,7 @@ test("a design shows the posters, marks one as watched, and opens a title and co
     await page.waitForURL(/\/brain\/media\/\d+$/);
     await expect.poll(has).toBe(true);
   }
-  const saved = await api(page, "post", "/collections", { name: `Tides ${Date.now()}`, style: "collection", items: [{ title: "First Tide", kind: "film" }, ...["Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"].map((one) => ({ title: `${one} tide in ${browserName}`, kind: "film", year: 2020 }))] });
+  const saved = await api(page, "post", "/collections", { name: `Tides ${Date.now()}`, style: "collection", items: [{ title: "First Tide", kind: "film" }, ...["Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"].map((one) => ({ title: `${one} tide in ${project}`, kind: "film", year: 2020 }))] });
   collection = saved.collection.id;
   films = saved.items;
   // The first one was seen already in the other browser's turn.
@@ -83,8 +86,8 @@ test("a design shows the posters, marks one as watched, and opens a title and co
   await expect(next).toContainText("Watch next");
   await expect(next).toContainText("First Tide");
   await expect(frame(page).locator("lo-progress")).toContainText("0 of 8");
-  // The end of the page stays clear of the tab bar.
-  expect(await inside(page).evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))).toBeGreaterThan(90);
+  // The end of the page stays clear of the tab bar, which a Mac hasn't got.
+  expect(await inside(page).evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))).toBeGreaterThan(isDesk() ? 0 : 90);
   // Its poster comes from the app, under a signed link.
   await expect.poll(() => next.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(100);
 
@@ -92,7 +95,7 @@ test("a design shows the posters, marks one as watched, and opens a title and co
   await page.getByRole("dialog", { name: "How was it?" }).getByRole("button", { name: "Not now" }).click();
   await expect(next).toContainText("Second tide");
   await expect(frame(page).locator("lo-progress")).toContainText("1 of 8");
-  await frame(page).getByRole("button", { name: `Third tide in ${browserName}: watched` }).click();
+  await frame(page).getByRole("button", { name: `Third tide in ${project}: watched` }).click();
   await expect(frame(page).locator("lo-progress")).toContainText("2 of 8");
 
   // Down the page, into a title, and back to where he was.
@@ -207,7 +210,7 @@ test("a design can't press for him, and his own press counts", async ({ page }) 
   // Reading the page from a test counts as a press, and lasts five seconds, so nothing is read until it has gone.
   await page.waitForTimeout(8500);
   expect((await statuses())[4]).toBe("backlog");
-  await page.mouse.click(200, 300);
+  await page.mouse.click(isDesk() ? 700 : 200, 300);
   await expect.poll(async () => (await statuses())[5]).toBe("done");
   expect((await statuses())[4]).toBe("backlog");
   await api(page, "patch", `/media/${films[5].id}`, { status: "backlog" });
@@ -215,6 +218,8 @@ test("a design can't press for him, and his own press counts", async ({ page }) 
 
 const BROKEN: [what: string, inside: string, found: RegExp][] = [
   ["throws before it's ready", "<script>LO.on((data) => data.nothing.here)</script>", /^A script error: /],
+  ["stops in its own script", "<script>/* fine */</script><script>nothing.here()</script>", /^A script error: (.*nothing|.*script 2 of the design)/],
+  ["isn't written right", "<script>const = ;</script>", /^A script error: (.*token|.*script 1 of the design)/],
   ["hides what's next", "<style>lo-next { display: none; }</style>", /^<lo-next> can't be seen/],
   ["leaves its page", `<script>setTimeout(() => { location.href = ["", "login"].join("/"); }, 600)</script>`, /leave its own page/],
   ["never gets ready", "<script>MessagePort.prototype.postMessage = () => {}</script>", /longer than four seconds/],
@@ -230,6 +235,42 @@ for (const [what, broken, found] of BROKEN) {
     expect((await lastCheck(page)).broken).toMatch(found);
   });
 }
+
+// Safari gives no details of an error in a frame without an origin, whoever's script it was.
+test("an extension that throws doesn't cost him the page, and Claude hears of it", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "webkit", "Chrome keeps an extension's errors away from the page.");
+  // As it was found in Safari on his Mac, also in an empty frame: errors without details, and a rejection with its words.
+  await context.addInitScript(() => {
+    const waiting = new MutationObserver(() => {
+      if (!("LO" in window)) return;
+      waiting.disconnect();
+      const error = new ReferenceError("Can't find variable: browser");
+      error.stack = "@webkit-masked-url://hidden/:1:5147\n@webkit-masked-url://hidden/:1:5958\nglobal code@webkit-masked-url://hidden/:1:5962";
+      void Promise.reject(error);
+      void localStorage.length;
+    });
+    waiting.observe(document, { childList: true, subtree: true });
+  });
+  await save(page, { html: design("<p>Still here</p>"), line: "With an extension" });
+  await open(page);
+  await expect(frame(page).getByText("Still here")).toBeVisible();
+  await expect.poll(() => lastCheck(page)).toMatchObject({ broken: null, faults: [expect.stringMatching(/browser extension/)] });
+});
+
+test("a drawing that stops is a fault with its words", async ({ page }) => {
+  await save(page, { html: design(`<script>LO.loop(document.querySelector("h1"), () => gone())</script>`), line: "Draws" });
+  await open(page);
+  await expect.poll(() => lastCheck(page)).toMatchObject({ broken: null, faults: [expect.stringMatching(/^A script error: .*gone/)] });
+});
+
+test("the browser's own remark about a size observer isn't a fault", async ({ page }) => {
+  await save(page, { line: "Sizes", html: design(`<div id="box">Sizes</div><script>
+    let times = 0;
+    new ResizeObserver(() => { if (times++ < 5) document.querySelector("#box").style.height = 40 + times * 10 + "px"; }).observe(document.querySelector("#box"));
+  </script>`) });
+  await open(page);
+  await expect.poll(() => lastCheck(page)).toMatchObject({ broken: null, faults: [] });
+});
 
 test("he asks to have it mended, tries again, and goes back a design", async ({ page }) => {
   await save(page, { html: design("<script>LO.on(() => gone())</script>"), line: "Broken again" });
@@ -267,6 +308,8 @@ test("he asks to have it mended, tries again, and goes back a design", async ({ 
 });
 
 test("a design made by the first standard goes on working", async ({ page }) => {
+  // Nothing is drawn out of sight, so the window has to be high enough for its canvas.
+  if (isDesk()) await page.setViewportSize({ width: 1280, height: 1000 });
   await save(page, { html: readFileSync("tests/fixtures/designs/version-1.html", "utf8"), line: "Version 1" });
   await open(page);
   const next = frame(page).locator("lo-next");
@@ -283,8 +326,9 @@ test("a design made by the first standard goes on working", async ({ page }) => 
   await expect.poll(() => lastCheck(page)).toMatchObject({ broken: null, faults: [] });
 });
 
-test("Design this page goes to the queue, and a line of taste can be taken away", async ({ page, browserName }) => {
-  await api(page, "post", "/media/page-taste", { add: [`Bigger posters in ${browserName}`] });
+test("Design this page goes to the queue, and a line of taste can be taken away", async ({ page }) => {
+  const project = test.info().project.name;
+  await api(page, "post", "/media/page-taste", { add: [`Bigger posters in ${project}`] });
   await page.goto("/brain/media?kind=game");
   const { item } = await api(page, "post", "/media", { title: `Tide pools ${Date.now()}`, kind: "game" });
   await page.reload();
@@ -296,7 +340,7 @@ test("Design this page goes to the queue, and a line of taste can be taken away"
   await expect(sheet).toBeHidden();
   const asked = await api(page, "get", "/media/page-design?tab=game");
   expect(asked).toMatchObject({ kind: "game", wish: "An arcade by the sea", jobId: expect.any(Number) });
-  expect(asked.taste.map(({ line }: { line: string }) => line)).toContain(`Bigger posters in ${browserName}`);
+  expect(asked.taste.map(({ line }: { line: string }) => line)).toContain(`Bigger posters in ${project}`);
 
   // Claude does the job: a tab is a page like the others, and without a filter it's the designed one.
   await api(page, "post", "/media/page-design", { tab: "game", standard: asked.standard, html: design("", "game"), line: "Arcade" });
@@ -307,9 +351,9 @@ test("Design this page goes to the queue, and a line of taste can be taken away"
   await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
   await api(page, "post", "/media/page-taste", { add: ["Kept"] });
   await page.goto("/settings/appearance");
-  await page.getByRole("button", { name: `Delete “Bigger posters in ${browserName}”` }).click();
-  await expect(page.getByText(`Bigger posters in ${browserName}`)).toBeHidden();
-  await expect.poll(async () => (await api(page, "get", "/media/page-design?tab=game")).taste.map(({ line }: { line: string }) => line)).not.toContain(`Bigger posters in ${browserName}`);
+  await page.getByRole("button", { name: `Delete “Bigger posters in ${project}”` }).click();
+  await expect(page.getByText(`Bigger posters in ${project}`)).toBeHidden();
+  await expect.poll(async () => (await api(page, "get", "/media/page-design?tab=game")).taste.map(({ line }: { line: string }) => line)).not.toContain(`Bigger posters in ${project}`);
   await page.goto("/brain/media?kind=game");
   await menu(page, "Use the standard page");
   await expect(page.locator("iframe")).toHaveCount(0);

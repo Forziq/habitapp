@@ -16,6 +16,8 @@ const parts = [...new Set(Object.values(NEEDS).flat())];
 export const pageMessage = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("ready") }),
   z.strictObject({ type: z.literal("error"), message: words }),
+  /** An error of a browser extension's, or one the browser gives no details of. */
+  z.strictObject({ type: z.literal("hidden") }),
   z.strictObject({ type: z.literal("check"), missing: z.array(z.enum(parts)).max(parts.length), faults: z.array(words).max(12) }),
   z.strictObject({ type: z.literal("move"), id, status: z.enum(MEDIA_STATUSES) }),
   z.strictObject({ type: z.literal("stars"), id, stars: z.number().min(0.5).max(5).multipleOf(0.5).nullable() }),

@@ -12,6 +12,7 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     // The frame round a page Claude designed is locked by rules that each browser keeps in its own way.
     { name: "webkit", testMatch: "designed-pages.spec.ts", use: { ...devices["iPhone 16"] } },
+    { name: "safari", testMatch: "designed-pages.spec.ts", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: [{
     command: "npx tsx tests/fake-solana.ts 3103",

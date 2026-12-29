@@ -190,4 +190,13 @@ describe("the page in its frame", () => {
     for (const rule of ["connect-src 'none'", "form-action 'none'", "base-uri 'none'", "img-src https://example.org data:", "frame-ancestors https://example.org"]) expect(policy.split("; ")).toContain(rule);
     expect(policy).not.toContain("same-origin");
   });
+
+  it("numbers the design's own scripts, and leaves what they say alone", async () => {
+    const said = `const text = "<script>"; // <!-- <script> -->`;
+    const made = await designDocument({ html: `${page("collection")}<!-- <script>old()</script> --><style>/* <script> */</style><script>${said}</script><SCRIPT type="module">two()</SCRIPT>`, kind: "collection" }, "dark", false);
+    const design = made.slice(made.indexOf("<lo-next>"));
+    expect(design).toContain(`<!-- <script>old()</script> --><style>/* <script> */</style>`);
+    expect(design).toContain(`<script data-own="1">${said}</script><SCRIPT data-own="2" type="module">two()</SCRIPT>`);
+    expect(made.match(/ data-own="/g)).toHaveLength(2);
+  });
 });

@@ -93,7 +93,7 @@ LO.open(id, element) opens a title; element is the poster it flies from. LO.move
 Your signature may be pressed: use real <button>s or <a href="#…">s. If one has an aria-label, the words that can be seen on it have to be in there too.
 
 CHECKING
-The server refuses a page that breaks these rules and says why. When Egor opens it, the app looks at his real screen: can every part be seen, does anything stick out, is anything smaller than 44 px, is there a script error. lastCheck has what it found. A page with a script error or a missing part isn't shown, so guard your script against empty data.
+The server refuses a page that breaks these rules and says why. When Egor opens it, the app looks at his real screen: can every part be seen, does anything stick out, is anything smaller than 44 px, is there a script error. lastCheck has what it found. A page with a script error or a missing part isn't shown, so guard your script against empty data. He also uses Safari, which gives no details of an error in this frame, except from what runs in LO.on, LO.loop or a promise: do your work in there, and lastCheck can say what went wrong. An error without details that may be a browser extension's is only noted.
 If you can render HTML yourself, look at it first at 402 and 1280 px, with LO and the parts missing it will only show your own drawing.
 
 AFTER SAVING

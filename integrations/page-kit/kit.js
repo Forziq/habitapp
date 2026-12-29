@@ -19,11 +19,33 @@
 
   const say = (message) => (port ? port.postMessage(message) : unsent.push(message));
   const fail = (error) => say({ type: "error", message: String(error?.message ?? error).slice(0, 300) });
-  addEventListener("error", (event) => {
+  /** Safari gives an extension's scripts an address of their own, "webkit-masked-url". Not when the page's own code is in the stack too. */
+  const fromExtension = (stack) => /webkit-masked-url:|-extension:\/\//.test(stack ?? "") && !stack.includes(location.pathname);
+  addEventListener("error", ({ message, error }) => {
     // The browser's own remark about a size observer isn't a mistake.
-    if (event.message && !/ResizeObserver/.test(event.message)) fail(event.message);
+    if (!message || resized || /ResizeObserver/.test(message)) return;
+    if (fromExtension(error?.stack)) return say({ type: "hidden" });
+    if (!/^Script error\.?$/.test(message)) return fail(message);
+    // Safari gives no details of any error in a frame without an origin: the design's and a browser extension's look the
+    // same. While one of the design's own scripts runs it is known to be the design's (page-document.ts numbers them).
+    const own = document.currentScript?.dataset.own;
+    if (own) fail(`script ${own} of the design stopped, and the browser gives no details.`);
+    else say({ type: "hidden" });
   });
-  addEventListener("unhandledrejection", (event) => fail(event.reason));
+  // Safari hides the words of that remark too. It comes straight after the observers were called, in the same turn.
+  let resized = false;
+  window.ResizeObserver = class extends ResizeObserver {
+    constructor(change) {
+      super((...news) => {
+        resized = false;
+        change.call(this, ...news);
+        resized = true;
+        setTimeout(() => (resized = false));
+      });
+    }
+  };
+  // These keep their words in Safari, an extension's too.
+  addEventListener("unhandledrejection", ({ reason }) => (fromExtension(reason?.stack) ? say({ type: "hidden" }) : fail(reason)));
 
   addEventListener("message", (event) => {
     if (event.source !== app || app === window) return;
@@ -304,7 +326,11 @@
       const step = (time) => {
         frame = 0;
         if (!seen) return;
-        draw(time);
+        try {
+          draw(time);
+        } catch (error) {
+          return fail(error);
+        }
         if (!page.hasAttribute("data-calm")) frame = requestAnimationFrame(step);
       };
       const start = () => void (seen && !frame && (frame = requestAnimationFrame(step)));

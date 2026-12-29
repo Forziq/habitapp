@@ -39,10 +39,16 @@ export function designPolicy(): Record<string, string> {
 /** Fonts that are slow to come mustn't hold up the page: it's drawn in the fallback until they're there. */
 const fontsLater = (html: string) => html.replace(/<link\b[^>]*\brel\s*=\s*["']?stylesheet["']?[^>]*>/gi, (tag) => tag.replace(/\s(?:media|onload)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/\s*\/?>$/, ` media="print" onload="this.media='all'">`));
 
+/** Numbers the design's scripts, so the kit can tell its errors from an extension's. Comments, and what a script or a style says, are left alone. */
+function numbered(html: string): string {
+  let count = 0;
+  return html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (block, name?: string) => (name?.toLowerCase() === "script" ? block.replace(/^<script/i, `$& data-own="${++count}"`) : block));
+}
+
 export async function designDocument({ html, kind }: { html: string; kind: PageKind }, wanted: Look, calm: boolean): Promise<string> {
   const { script, style } = await readKit();
   const looks = rightLooks(html);
   const start = `<!doctype html><html lang="en-GB" data-look="${lookFor(looks, wanted)}"${calm ? " data-calm" : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`;
   // The design's own <html> and <head> tags add to these when the browser reads them.
-  return `${start}<style>${style}${lookCss(looks)}</style><script data-needs="${NEEDS[kind].join(" ")}">${script}</script>${fontsLater(html.replace(/<!doctype[^>]*>/i, ""))}`;
+  return `${start}<style>${style}${lookCss(looks)}</style><script data-needs="${NEEDS[kind].join(" ")}">${script}</script>${numbered(fontsLater(html.replace(/<!doctype[^>]*>/i, "")))}`;
 }

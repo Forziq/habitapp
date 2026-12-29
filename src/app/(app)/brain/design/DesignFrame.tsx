@@ -13,9 +13,10 @@ const READY_MS = 4000;
 const LINKS_MS = 8 * 60_000;
 const ASK_AGAIN_MS = 60_000;
 const ERRORS_KEPT = 5;
+const HIDDEN = "An error from a browser extension, or one the browser gives no details of. It’s probably not the design’s, so only look for it if something doesn’t work.";
 
 /** What he pressed on the page, for a title or collection that is really on it. */
-export type Pressed = Exclude<PageMessage, { type: "ready" | "error" | "check" | "links" }>;
+export type Pressed = Exclude<PageMessage, { type: "ready" | "error" | "hidden" | "check" | "links" }>;
 export type Room = { top: number; bottom: number };
 
 type Props = {
@@ -72,6 +73,13 @@ export function DesignFrame({ name, design, page, room, cameFrom, onPress, onBro
     router.refresh();
   });
 
+  const keep = useEffectEvent((error: string) => {
+    const { errors, checked } = found.current;
+    if (errors.length === ERRORS_KEPT || errors.includes(error)) return;
+    errors.push(error);
+    if (checked) report(null);
+  });
+
   const hear = useEffectEvent((raw: unknown) => {
     const { success, data: message } = pageMessage.safeParse(raw);
     if (!success || state.current === "broken") return;
@@ -81,9 +89,10 @@ export function DesignFrame({ name, design, page, room, cameFrom, onPress, onBro
         return setReady(true);
       case "error":
         if (state.current === "loading") return fail(`A script error: ${message.message}`);
-        if (found.current.errors.length === ERRORS_KEPT || found.current.errors.some((one) => one.endsWith(message.message))) return;
-        found.current.errors.push(`A script error: ${message.message}`);
-        return found.current.checked ? report(null) : undefined;
+        return keep(`A script error: ${message.message}`);
+      case "hidden":
+        // Not a reason to take the page away: a design that really broke has a part missing, or never gets ready.
+        return keep(HIDDEN);
       case "check":
         if (message.missing.length > 0) return fail(`${message.missing.map((part) => `<${part}>`).join(", ")} can't be seen at ${window.innerWidth} px.`);
         found.current = { ...found.current, faults: message.faults, checked: true };
