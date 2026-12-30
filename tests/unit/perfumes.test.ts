@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { pressStar, starFill } from "@/lib/media";
-import { isKin, isVault, nameKey, nextSaid, perfumeLook, perfumeTitle } from "@/lib/perfumes";
+import { isKin, isVault, nameKey, nextSaid, perfumeLook, perfumeTitle, suitsWhen, whenWords } from "@/lib/perfumes";
+
+describe("a season and a time of day", () => {
+  it("fit by his taps: only a season is for all day, only a time for all year", () => {
+    const fits = (...ticks: string[]) => [suitsWhen(ticks, "Winter", null), suitsWhen(ticks, null, "Evening"), suitsWhen(ticks, "Winter", "Evening")];
+    expect(fits("Winter", "Evening")).toEqual([true, true, true]);
+    expect(fits("Winter")).toEqual([true, true, true]);
+    expect(fits("Evening", "Gym")).toEqual([true, true, true]);
+    expect(fits("Winter", "Day")).toEqual([true, false, false]);
+    expect(fits("Summer", "Evening")).toEqual([false, true, false]);
+    // Nobody has said when: only there when nothing is asked.
+    expect(fits("Date")).toEqual([false, false, false]);
+    expect(suitsWhen([], null, null)).toBe(true);
+    expect([whenWords("Winter", "Evening"), whenWords("Summer", null), whenWords(null, "Day")]).toEqual(["winter evenings", "summer", "days"]);
+  });
+});
 
 describe("half stars", () => {
   it("go whole, half, none", () => {

@@ -30,12 +30,10 @@ export function PerfumeCabinet({ perfumes, larping }: { perfumes: PerfumeView[];
     <div className="flex flex-col gap-6">
       <CabinetHeader larping={larping} />
       <Shelves
-        total={perfumes.length}
         shelves={shelves.map(({ shelf, label, perfumes: list }) => ({
           shelf,
           label,
-          count: list.length,
-          bottles: <ul className="shelf-row">{list.map((perfume) => <OnShelf key={perfume.id} perfume={perfume} all={perfumes} />)}</ul>,
+          bottles: list.map((perfume) => ({ id: perfume.id, ticks: [...perfume.wear, ...perfume.wearByClaude], bottle: <OnShelf key={perfume.id} perfume={perfume} all={perfumes} /> })),
         }))}
       />
       {said && (

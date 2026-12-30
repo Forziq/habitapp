@@ -17,7 +17,20 @@ export const PHASE_LABELS: Record<Phase, { name: string; when: string }> = {
 export const FEELS = ["Too sweet", "Too strong", "Faded fast", "Lasts well", "Smells cheap", "Got compliments"] as const;
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"] as const;
 export const OCCASIONS = ["Everyday", "Uni", "Date", "Late night", "Gym", "Special occasion"] as const;
-export const WEARS = [...SEASONS, "Day", "Evening", ...OCCASIONS] as const;
+export type Season = (typeof SEASONS)[number];
+export const TIMES = ["Day", "Evening"] as const;
+export type TimeOfDay = (typeof TIMES)[number];
+export const WEARS = [...SEASONS, ...TIMES, ...OCCASIONS] as const;
+
+/** Whether its taps fit a season, a time of day or both. With only seasons tapped it's for all day, with only a time for all year, with neither nobody has said. */
+export function suitsWhen(ticks: string[], season: Season | null, time: TimeOfDay | null): boolean {
+  const seasons = SEASONS.filter((name) => ticks.includes(name));
+  const times = TIMES.filter((name) => ticks.includes(name));
+  if (seasons.length + times.length === 0) return season === null && time === null;
+  return (season === null || seasons.length === 0 || seasons.includes(season)) && (time === null || times.length === 0 || times.includes(time));
+}
+/** "winter evenings", "winter", "evenings". */
+export const whenWords = (season: Season | null, time: TimeOfDay | null): string => [season?.toLowerCase(), time && (time === "Day" ? "days" : "evenings")].filter(Boolean).join(" ");
 /** This blames the bottle, not the smell. */
 export const CHEAP: (typeof FEELS)[number] = "Smells cheap";
 /** Taps of his own have a name of this length at most. */

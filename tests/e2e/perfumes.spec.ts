@@ -236,3 +236,37 @@ test("one can be checked against his taste without saving it, then put on To try
   await page.waitForURL(/\/brain\/perfumes\/\d+$/);
   await expect(page.getByRole("region", { name: "In plain words" })).toContainText("damp earth and old wood");
 });
+
+test("the cabinet is narrowed to a season and a time of day, and remembers it", async ({ page }) => {
+  const token = await createToken(page, "Seasons", "Read and write");
+  const headers = { Authorization: `Bearer ${token}` };
+  const ids: number[] = [];
+  for (const [name, wear] of [["Frost Night", ["Winter", "Evening"]], ["Beach Noon", ["Summer", "Day"]], ["All Year Suit", ["Evening"]]] as const) {
+    const { perfume } = await (await page.request.post("/api/v1/perfumes", { headers, data: { name, house: "Example House", shelf: "own", rating: 4, wear } })).json();
+    ids.push(perfume.id);
+  }
+  await page.goto(CABINET);
+  const bottle = (name: string) => page.getByRole("region", { name: "Your perfumes" }).getByRole("link", { name: new RegExp(name) });
+  const season = page.getByRole("group", { name: "Season" });
+  const time = page.getByRole("group", { name: "Time of day" });
+  await season.getByRole("button", { name: "Winter" }).click();
+  await expect(bottle("Beach Noon")).toHaveCount(0);
+  await expect(bottle("Frost Night")).toBeVisible();
+  await expect(bottle("All Year Suit")).toBeVisible();
+  await time.getByRole("button", { name: "Day" }).click();
+  await expect(bottle("Frost Night")).toHaveCount(0);
+  await time.getByRole("button", { name: "Evening" }).click();
+  await expect(page).toHaveURL(/season=Winter&time=Evening/);
+
+  // Back from a bottle it's still narrowed, and a second press takes it off.
+  await bottle("Frost Night").click();
+  await page.waitForURL(/\/brain\/perfumes\/\d+$/);
+  await page.goBack();
+  await expect(season.getByRole("button", { name: "Winter" })).toHaveAttribute("aria-pressed", "true");
+  await expect(bottle("Beach Noon")).toHaveCount(0);
+  await season.getByRole("button", { name: "Winter" }).click();
+  await time.getByRole("button", { name: "Evening" }).click();
+  await expect(bottle("Beach Noon")).toBeVisible();
+  for (const id of ids) await page.request.delete(`/api/v1/perfumes/${id}`, { headers });
+  await revokeInUi(page, "Seasons");
+});

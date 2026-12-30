@@ -1,5 +1,5 @@
 // What his bottles leave open: the times and occasions he owns nothing good for.
-import { SEASONS, type Shelf } from "./perfumes";
+import { SEASONS, suitsWhen, whenWords, type Season, type Shelf, type TimeOfDay } from "./perfumes";
 
 type Worn = { title: string; shelf: Shelf; rating: number | null; wear: string[]; wearByClaude: string[] };
 /** badly: what he owns for it and rates under three stars, or not at all. toTry: what waits on To try and would do. */
@@ -7,19 +7,13 @@ export type Gap = { when: string; badly: string[]; toTry: string[] };
 
 /** From this many stars a bottle is good enough for what he wears it for. */
 const GOOD = 3;
-type Time = "Day" | "Evening";
 type When = { when: string; suits: (ticks: string[]) => boolean };
 
 const one = (when: string): When => ({ when, suits: (ticks) => ticks.includes(when) });
-/** With only a season ticked it's for all day, and with only Day or Evening for all year. */
-const inSeason = (season: (typeof SEASONS)[number], time: Time): When => ({
-  when: `${season} ${time === "Day" ? "days" : "evenings"}`,
-  suits: (ticks) => {
-    const seasons = SEASONS.filter((name) => ticks.includes(name));
-    const times = (["Day", "Evening"] as const).filter((name) => ticks.includes(name));
-    return seasons.length + times.length > 0 && (seasons.length === 0 || seasons.includes(season)) && (times.length === 0 || times.includes(time));
-  },
-});
+const inSeason = (season: Season, time: TimeOfDay): When => {
+  const words = whenWords(season, time);
+  return { when: words.charAt(0).toUpperCase() + words.slice(1), suits: (ticks) => suitsWhen(ticks, season, time) };
+};
 
 /** What comes up most often first. His own taps aren't here: having made one up doesn't mean he misses a bottle for it. */
 const WHENS: When[] = [one("Everyday"), one("Uni"), ...SEASONS.map((season) => inSeason(season, "Day")), ...SEASONS.map((season) => inSeason(season, "Evening")), one("Date"), one("Late night"), one("Gym"), one("Special occasion")];
