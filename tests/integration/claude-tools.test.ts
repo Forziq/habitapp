@@ -76,7 +76,7 @@ describe("the tools Claude has", () => {
     expect((await call("list_practice_attempts", { id: account.accountId })).rules.stages[0].target).toEqual({ money: 2500 });
   });
 
-  it("complete a job with its result, or with the fields beside it as before", async () => {
+  it("complete a job with its result, and say so when the fields come beside it", async () => {
     const split = tasks.createTask({ title: "Move house" });
     const detail = await call("get_ai_job", { id: enqueueJob("split_task", split.id).id });
     expect(detail.resultShape).toMatchObject({ type: "object", required: ["subtasks"], properties: { subtasks: { type: "array" } } });
@@ -84,7 +84,8 @@ describe("the tools Claude has", () => {
     expect((await call("complete_ai_job", { id: detail.job.id, result: { subtasks: [] } })).error).toMatch(/subtasks.*[^]*get_ai_job/);
     expect((await call("complete_ai_job", { id: detail.job.id, result: { subtasks: ["Pack"] } })).task.subtasks).toMatchObject([{ title: "Pack" }]);
     const again = enqueueJob("split_task", split.id).id;
-    expect((await call("complete_ai_job", { id: again, summary: "Two steps", subtasks: ["Van", "Keys"] })).job).toMatchObject({ status: "done", result: "Two steps" });
+    expect((await call("complete_ai_job", { id: again, subtasks: ["Van"] })).error).toMatch(/subtasks[^]*belongs in result/);
+    expect((await call("complete_ai_job", { id: again, summary: "Two steps", result: { subtasks: ["Van", "Keys"] } })).job).toMatchObject({ status: "done", result: "Two steps" });
     const text = enqueueJob("split_task", split.id).id;
     expect((await call("complete_ai_job", { id: text, result: JSON.stringify({ subtasks: ["Post"] }) })).task.subtasks).toHaveLength(4);
     // Every type but the design has a shape.

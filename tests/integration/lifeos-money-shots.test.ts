@@ -156,7 +156,7 @@ describe("over MCP and REST", () => {
     const id = jobs()[0].id;
     const read = (await client.callTool({ name: "get_ai_job", arguments: { id } })) as { content: { type: string }[] };
     expect(read.content.map((part) => part.type)).toEqual(["text", "image"]);
-    const done = await client.callTool({ name: "complete_ai_job", arguments: { id, entries: [lunch] } });
+    const done = await client.callTool({ name: "complete_ai_job", arguments: { id, result: { entries: [lunch] } } });
     expect(done.isError).toBeFalsy();
     expect(entries()).toMatchObject([{ amountMinor: 850, readBy: "Claude" }]);
     expect(getDb().select().from(activityLog).all().at(-1)).toMatchObject({ action: "complete", summary: "Did “read_money”: Added 1 entry." });
@@ -171,6 +171,6 @@ describe("over MCP and REST", () => {
     expect((await client.callTool({ name: "get_ai_job", arguments: { id } })).isError).toBe(true);
     const token = newToken("write");
     expect((await rest("GET", `/ai-queue/${id}`, { token })).body.shot).toMatchObject({ addedOn: TODAY, usualList: "Personal" });
-    expect((await rest("POST", `/ai-queue/${id}/complete`, { token, body: { entries: [lunch] } })).status).toBe(200);
+    expect((await rest("POST", `/ai-queue/${id}/complete`, { token, body: { result: { entries: [lunch] } } })).status).toBe(200);
   });
 });

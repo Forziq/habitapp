@@ -267,7 +267,7 @@ describe("Claude and REST", () => {
     const job = enqueueJob("sort_inbox", addCapture("Likes coffee").id);
     setClaudeAccess(owner.id, "people", false);
     const client = await mcpClient(newToken("write"));
-    for (const [name, args] of [["people_directory", {}], ["sort_inbox_item", { id: note.id, destination: "person", personId: id }], ["complete_ai_job", { id: job.id, destination: "person", personId: id }]] as const) {
+    for (const [name, args] of [["people_directory", {}], ["sort_inbox_item", { id: note.id, destination: "person", personId: id }], ["complete_ai_job", { id: job.id, result: { destination: "person", personId: id } }]] as const) {
       expect(await client.callTool({ name, arguments: args })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("People is switched off") }] });
     }
     expect(await client.callTool({ name: "sort_inbox_item", arguments: { id: note.id, destination: "brain" } })).not.toMatchObject({ isError: true });

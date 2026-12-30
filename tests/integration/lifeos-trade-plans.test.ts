@@ -437,11 +437,11 @@ describe("fields Claude fills in from a screenshot", () => {
     createPlan({ status: "skipped" }, [image()]);
     const client = await mcpClient(newToken("write"));
     for (const planFields of [{ belief: "It looked good." }, { cancelIf: "x" }, { comment: "x" }]) {
-      const result = await client.callTool({ name: "complete_ai_job", arguments: { id: jobOf("review_plan"), ...parts, planFields } });
+      const result = await client.callTool({ name: "complete_ai_job", arguments: { id: jobOf("review_plan"), result: { ...parts, planFields } } });
       expect(result.isError).toBe(true);
     }
     for (const tradeFields of [{ emotions: ["Calm"] }, { comment: "x" }, { lesson: "x" }]) {
-      const result = await client.callTool({ name: "complete_ai_job", arguments: { id: jobOf("review_trade"), ...parts, tradeFields } });
+      const result = await client.callTool({ name: "complete_ai_job", arguments: { id: jobOf("review_trade"), result: { ...parts, tradeFields } } });
       expect(result.isError).toBe(true);
     }
     expect(openPlans()).toEqual([]);
@@ -562,7 +562,7 @@ describe("over MCP and REST", () => {
     const client = await mcpClient(newToken("write"));
     const result = await client.callTool({
       name: "complete_ai_job",
-      arguments: { id: jobOf("review_trade"), ...parts, tradeFields: { entryAt: "2026-12-21 14:30", pnl: "125.50" } },
+      arguments: { id: jobOf("review_trade"), result: { ...parts, tradeFields: { entryAt: "2026-12-21 14:30", pnl: "125.50" } } },
     });
     expect(result.isError).toBeFalsy();
     expect(getTrade(id)).toMatchObject({ entryTime: "14:30", pnl: "125.50" });

@@ -156,7 +156,7 @@ it("goes through MCP from the queue to the page", async () => {
     return { error: result.isError, text: (result.content as { text: string }[])[0].text };
   };
   expect(JSON.parse((await call("get_ai_job", { id: jobId })).text).perfume.blank).toContain("look");
-  const done = await call("complete_ai_job", { id: jobId, perfume: { shape: "facet", look: LOOK, facts: { year: 1992 }, sources: { year: "mugler.com" } } });
+  const done = await call("complete_ai_job", { id: jobId, result: { perfume: { shape: "facet", look: LOOK, facts: { year: 1992 }, sources: { year: "mugler.com" } } } });
   expect(done.error).toBeFalsy();
   expect(getPerfume(id)).toMatchObject({ year: 1992, shape: "facet" });
 });

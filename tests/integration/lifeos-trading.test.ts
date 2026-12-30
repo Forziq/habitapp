@@ -468,7 +468,7 @@ describe("review_trade and Claude's tools", () => {
     expect(empty.isError).toBe(true);
     await client.callTool({
       name: "complete_ai_job",
-      arguments: { id: jobId, ...parts },
+      arguments: { id: jobId, result: parts },
     });
     expect(getTrade(trade.id)).toMatchObject({
       comments: [{ body: "Felt rushed." }],

@@ -153,7 +153,7 @@ test("he asks for a background, sends it back with a line, and keeps the next on
     const { groups } = await api("get", "/ai-queue");
     const { jobs } = groups.find(({ type }: { type: string }) => type === "draw_scenes");
     const { scenes } = await api("get", `/ai-queue/${jobs[0].id}`);
-    await api("post", `/ai-queue/${jobs[0].id}/complete`, { scenes: scenes.titles.map((title: { id: number }) => ({ id: title.id, scene: { light: "top", details: [{ what, shape: "snow", colours: ["#000000", "#ffffff"], amount: 0.5, size: 0.5, move: "fall" }] } })) });
+    await api("post", `/ai-queue/${jobs[0].id}/complete`, { result: { scenes: scenes.titles.map((title: { id: number }) => ({ id: title.id, scene: { light: "top", details: [{ what, shape: "snow", colours: ["#000000", "#ffffff"], amount: 0.5, size: 0.5, move: "fall" }] } })) } });
     return scenes.titles.find((title: { id: number }) => title.id === id);
   };
   const menu = () => page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();

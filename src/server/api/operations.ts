@@ -1273,13 +1273,8 @@ function unpacked(value: unknown): unknown {
 }
 const isFields = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The fields in `result` as if they had been sent beside it. */
-function withResult(raw: unknown): unknown {
-  if (!isFields(raw) || raw.result === undefined) return raw;
-  const { result, ...rest } = raw;
-  const fields = unpacked(result);
-  return isFields(fields) ? { ...fields, ...rest } : raw;
-}
+/** A result that came as text is read as the object it says. */
+const withResult = (raw: unknown): unknown => (isFields(raw) && raw.result !== undefined ? { ...raw, result: unpacked(raw.result) } : raw);
 
 const withRules = (raw: unknown): unknown => (isFields(raw) ? { ...raw, rules: unpacked(raw.rules) } : raw);
 const listedRules = z.looseObject({}).describe("The whole set of rules, in their own shape.");
@@ -3591,17 +3586,17 @@ export const operations: Operation[] = [
       "Write the result of a job and close it. result is an object in the shape get_ai_job gave with the job (resultShape). design_page has none: only a summary, once save_page_design has saved it. After read_money the screenshot is deleted for good. skipped lists fields that were left alone because Egor had filled them in.",
     method: "POST",
     path: "/ai-queue/{id}/complete",
-    input: aiQueue.completeInput.extend({ result: z.unknown().optional().describe("The fields below that belong to the job's type, together: get_ai_job has their shape in resultShape.") }).strict(),
+    input: aiQueue.completeInput.pick({ id: true, summary: true }).extend({ result: aiQueue.completeInput.omit({ id: true, summary: true }).strict().optional().describe("The fields that belong to the job's type: get_ai_job has their shape in resultShape.") }).strict(),
     listed: aiQueue.completeInput.pick({ id: true, summary: true }).extend({ result: z.looseObject({}).optional().describe("As resultShape in get_ai_job says.") }),
     prepare: withResult,
     help: () => "What belongs in result is in resultShape: see get_ai_job.",
     output: z.object({ job: aiJobOutput, task: taskOutput.nullable(), item: inboxItemOutput.nullable(), trade: tradeOutput.nullable(), plan: planOutput.nullable(), day: dayOutput.nullable(), shot: moneyShotOutput.nullable(), brain: brainForJob.nullable(), perfume: perfumeForJob.nullable(), skipped: z.array(z.string()) }),
-    run: (input) => aiQueue.completeParsedJob(input),
+    run: ({ id: jobId, summary, result }) => aiQueue.completeParsedJob({ id: jobId, summary, ...result }),
     log: ({ job }) => ({ action: "complete", entity: "ai_job", entityId: job.id, summary: `Did “${job.type}”: ${job.result ?? ""}`.trim() }),
     module: jobModule,
-    guard: ({ destination }) => {
-      if (destination === "person") requireClaudeAccess("people");
-      if (destination === "brain") requireClaudeAccess("brain");
+    guard: ({ result }) => {
+      if (result?.destination === "person") requireClaudeAccess("people");
+      if (result?.destination === "brain") requireClaudeAccess("brain");
     },
   }),
   operation({

@@ -31,7 +31,7 @@ async function doJob(page: Page, token: string, type: string, result: object) {
   const headers = { authorization: `Bearer ${token}` };
   const queue = await (await page.request.get("/api/v1/ai-queue", { headers })).json();
   const { id } = queue.groups.find((group: { type: string }) => group.type === type).jobs.at(-1);
-  const done = await page.request.post(`/api/v1/ai-queue/${id}/complete`, { headers, data: result });
+  const done = await page.request.post(`/api/v1/ai-queue/${id}/complete`, { headers, data: { result } });
   expect(done.ok()).toBe(true);
 }
 

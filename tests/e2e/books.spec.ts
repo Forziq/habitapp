@@ -87,7 +87,7 @@ test("a habit about a book asks what was read, and keeps it with the book", asyn
   const next = page.getByRole("dialog", { name: "What’s the next book?" });
   await expect(next).toContainText("For 1 chapter a day");
   await expect(next.getByRole("button", { name: "Pause 1 chapter a day" })).toBeVisible();
-  await next.getByRole("button", { name: "Not now" }).click();
+  await next.getByRole("button", { name: "Close" }).click();
   await expect(next).toBeHidden();
   await expect(page.getByRole("button", { name: "Next book for 1 chapter a day" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Small steps add up" })).toBeVisible();

@@ -123,7 +123,7 @@ test("one nobody knows waits for Claude, whose changes wait for him, and a missi
   const complete = async (perfume: object) => {
     const { groups } = await (await page.request.get("/api/v1/ai-queue", { headers })).json();
     const job = groups.flatMap((group: { jobs: { id: number; targetId: number }[]; type: string }) => (group.type === "describe_perfume" ? group.jobs : [])).find((one: { targetId: number }) => one.targetId === id);
-    const done = await page.request.post(`/api/v1/ai-queue/${job.id}/complete`, { headers, data: { perfume } });
+    const done = await page.request.post(`/api/v1/ai-queue/${job.id}/complete`, { headers, data: { result: { perfume } } });
     expect(done.status()).toBe(200);
   };
   const star = { shape: "facet", look: LOOK, missingShape: { name: "star-shaped", description: "A five-pointed star." } };

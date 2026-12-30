@@ -207,7 +207,7 @@ describe("through MCP", () => {
     const job = enqueueJob("split_task", task.id);
     const detail = JSON.parse(text(await client.callTool({ name: "get_ai_job", arguments: { id: job.id } })));
     expect(detail.task.splitQueued).toBe(true);
-    const done = await client.callTool({ name: "complete_ai_job", arguments: { id: job.id, subtasks: ["List topics", "Past paper 1"] } });
+    const done = await client.callTool({ name: "complete_ai_job", arguments: { id: job.id, result: { subtasks: ["List topics", "Past paper 1"] } } });
     expect(JSON.parse(text(done)).task.subtasks).toHaveLength(2);
 
     await client.callTool({ name: "sort_inbox_item", arguments: { id: captured.item.id, destination: "brain" } });
