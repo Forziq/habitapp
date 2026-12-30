@@ -78,3 +78,13 @@ export function KnownNotes({ perfume, all }: Props) {
   );
 }
 KnownNotes.has = (perfume: PerfumeView, all: PerfumeView[]) => knownNotes(perfume, all).length > 0;
+
+/** Whether his taste goes by these stars or by another version's. Only said when there are two, or the bottle was the trouble. */
+export function GoesBy({ perfume: { goesBy }, all }: Props) {
+  const other = all.find(({ id }) => id === goesBy.other);
+  if (goesBy.cheap) return <p className="text-small text-ink-2">You said it smells cheap, so it doesn’t count towards your taste</p>;
+  if (!other) return null;
+  const name = <Link data-inline-link href={perfumeHref(other.id)} className="font-medium text-ink underline underline-offset-2">{other.title}{other.house && ` by ${other.house}`}</Link>;
+  const stars = other.rating !== null && <> (<span className="mono">{other.rating}</span>)</>;
+  return <p className="text-small text-balance text-ink-2">{goesBy.counts ? <>Your taste goes by this one, not {name}{stars}</> : <>Your taste goes by {name}{stars}, not this one</>}</p>;
+}

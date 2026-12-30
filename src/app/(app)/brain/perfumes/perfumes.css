@@ -83,13 +83,13 @@
   .scent-name[data-long] { font-size: clamp(2.25rem, 3.2vw, 3.25rem); line-height: 1; }
   .skin { height: 250px; }
   .skin-note { width: 44px; height: 44px; padding: 7px; }
-  /* Six columns, so two to six cards always fill their rows. */
+  /* Six columns, so two to seven cards always fill their rows. */
   .scent-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px; }
   .scent-cards > * { grid-column: span 3; }
-  .scent-cards:is([data-count="1"], [data-count="3"], [data-count="5"]) > :last-child { grid-column: 1 / -1; }
+  .scent-cards:is([data-count="1"], [data-count="3"], [data-count="5"], [data-count="7"]) > :last-child { grid-column: 1 / -1; }
 }
 @media (min-width: 1280px) {
   .scent-cards > *, .scent-cards[data-count="3"] > :last-child { grid-column: span 2; }
-  .scent-cards:is([data-count="2"], [data-count="4"]) > *, .scent-cards[data-count="5"] > :nth-child(n + 4) { grid-column: span 3; }
+  .scent-cards:is([data-count="2"], [data-count="4"]) > *, .scent-cards:is([data-count="5"], [data-count="7"]) > :nth-child(n + 4) { grid-column: span 3; }
 }
 @media (prefers-reduced-motion: reduce) { .bottle-slosh, .scent-plants, .scent-bottle { animation: none !important; } }

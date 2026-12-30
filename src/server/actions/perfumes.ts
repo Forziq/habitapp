@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { PERFUME_SHELF } from "@/lib/ai-queue";
 import { LARP_COOKIE, VAULT, type Said, type Shelf } from "@/lib/perfumes";
 import { env } from "@/server/env";
 import { findPerfumes as lookUp } from "@/server/perfume-lookup";
@@ -79,6 +80,15 @@ export async function askClaude(perfumeId: number): Promise<ActionResult> {
 
 export async function cancelClaude(perfumeId: number): Promise<ActionResult> {
   return runService(() => aiQueue.cancelJob("describe_perfume", perfumeId));
+}
+
+/** For all his bottles at once: Claude compares them. */
+export async function askWhenToWear(): Promise<ActionResult> {
+  return runService(() => aiQueue.enqueueJob("wear_perfumes", PERFUME_SHELF));
+}
+
+export async function cancelWhenToWear(): Promise<ActionResult> {
+  return runService(() => aiQueue.cancelJob("wear_perfumes", PERFUME_SHELF));
 }
 
 export async function answerChanges(perfumeId: number, changeId: number | "all", replace: boolean): Promise<ActionResult> {

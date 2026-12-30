@@ -16,8 +16,10 @@ import type { PerfumePatch, PerfumeView } from "@/server/services/perfumes";
 
 const FORM_ID = "perfume-form";
 
+export type Original = { id: number; label: string };
+
 /** What is rare: changing the details by hand, and deleting it. */
-export function PerfumeMenu({ perfume }: { perfume: PerfumeView }) {
+export function PerfumeMenu({ perfume, originals }: { perfume: PerfumeView; originals: Original[] }) {
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -36,14 +38,14 @@ export function PerfumeMenu({ perfume }: { perfume: PerfumeView }) {
   return (
     <>
       <Menu label="More actions" items={[{ label: "Edit", icon: Pencil, onSelect: () => setEditing(true) }, { label: "Delete", icon: Trash2, tone: "danger", onSelect: remove }]} />
-      <EditSheet key={editKey} open={editing} perfume={perfume} onClose={() => setEditing(false)} />
+      <EditSheet key={editKey} open={editing} perfume={perfume} originals={originals} onClose={() => setEditing(false)} />
     </>
   );
 }
 
 const listed = (text: string) => text.split(",").map((name) => name.trim()).filter(Boolean);
 
-function EditSheet({ open, perfume, onClose }: { open: boolean; perfume: PerfumeView; onClose: () => void }) {
+function EditSheet({ open, perfume, originals, onClose }: { open: boolean; perfume: PerfumeView; originals: Original[]; onClose: () => void }) {
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const written = (phase: Phase) => perfume.notes[phase].map((note) => note.name).join(", ");
@@ -58,6 +60,7 @@ function EditSheet({ open, perfume, onClose }: { open: boolean; perfume: Perfume
     for (const field of ["name", "house", "strength", "take"] as const) if (text(field) !== perfume[field]) patch[field] = text(field);
     if (year !== String(perfume.year ?? "")) patch.year = year === "" ? null : Number(year);
     if (perfume.vault && text("number") !== (perfume.number ?? "")) patch.number = text("number") || null;
+    if (perfume.vault && text("original") !== String(perfume.originalId ?? "")) patch.originalId = Number(text("original")) || null;
     for (const phase of PHASES) if (text(phase) !== written(phase)) patch[phase] = listed(text(phase));
     if (Object.keys(patch).length === 0) return onClose();
     setSaving(true);
@@ -79,6 +82,12 @@ function EditSheet({ open, perfume, onClose }: { open: boolean; perfume: Perfume
           <Field id="perfume-year" name="year" label="Came out" type="number" inputMode="numeric" min={1700} max={2200} figure autoComplete="off" defaultValue={perfume.year ?? ""} />
         </div>
         {perfume.vault && <Field id="perfume-number" name="number" label="Essence Vault’s number" inputMode="numeric" pattern="\d{1,4}" maxLength={4} figure autoComplete="off" defaultValue={perfume.number ?? ""} />}
+        {perfume.vault && (
+          <Field as="select" id="perfume-original" name="original" label="Inspired by" defaultValue={perfume.originalId ?? ""}>
+            <option value="">Not on your shelves</option>
+            {originals.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </Field>
+        )}
         {PHASES.map((phase) => <Field key={phase} id={`perfume-${phase}`} name={phase} label={`${PHASE_LABELS[phase].name} notes`} autoComplete="off" placeholder="Bergamot, Lavender" defaultValue={written(phase)} />)}
         {error && <FieldError>{error}</FieldError>}
       </form>

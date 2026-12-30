@@ -17,7 +17,7 @@ import { Bottle } from "../Bottle";
 import { Meanings } from "../InWords";
 import { NoteTile } from "../parts";
 import { MissingShape, Suggestions } from "./Suggestions";
-import { PerfumeMenu } from "./PerfumeMenu";
+import { PerfumeMenu, type Original } from "./PerfumeMenu";
 import { ScentLook } from "./ScentLook";
 import { Skin } from "./Skin";
 import { useSave } from "./useSave";
@@ -26,7 +26,7 @@ const BACK = { href: "/brain/media?kind=perfume", label: "Perfumes" };
 const LONG_NAME = 14;
 
 /** One perfume in its own colours: what it is, what he makes of it, its bottle and its notes, and how they unfold on skin. */
-export function PerfumeScreen({ perfume, beside, words, children }: { perfume: PerfumeView; beside: BottleData | null; words: InWords | null; children: ReactNode }) {
+export function PerfumeScreen({ perfume, beside, words, originals, goesBy, children }: { perfume: PerfumeView; beside: BottleData | null; words: InWords | null; /** What an Essence Vault one may be inspired by. */ originals: Original[]; /** Which version his taste goes by, when it matters. */ goesBy: ReactNode; children: ReactNode }) {
   const { id, title, house, strength, year, notes, look, take, vault } = perfume;
   const save = useSave();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -39,7 +39,7 @@ export function PerfumeScreen({ perfume, beside, words, children }: { perfume: P
   const known = PHASES.some((one) => notes[one].length > 0);
   const hasBottle = look !== null || vault;
   const strengthSaid = strengthInWords(strength);
-  const menu = <PerfumeMenu perfume={perfume} />;
+  const menu = <PerfumeMenu perfume={perfume} originals={originals} />;
 
   function move(next: Shelf) {
     if (next === shelf) return;
@@ -71,6 +71,7 @@ export function PerfumeScreen({ perfume, beside, words, children }: { perfume: P
                 <span aria-hidden className="mono ml-3 text-[1.625rem]">{rating ?? "–"}</span>
               </RatingField>
             )}
+            {goesBy}
             {take && <p className="text-xl text-balance wrap-anywhere desk:text-2xl">{take}</p>}
             <SegmentedControl name="perfume-place" legend="Shelf" hideLegend className="w-full desk:max-w-107" options={SHELVES.map((value) => ({ value, label: SHELF_LABELS[value] }))} value={shelf} onChange={move} />
           </div>
@@ -96,7 +97,7 @@ export function PerfumeScreen({ perfume, beside, words, children }: { perfume: P
             <h2 className="text-lg font-semibold tracking-tight">In plain words</h2>
             <p className="wrap-anywhere">{perfume.plain || words.story}</p>
             {perfume.plain && <Badge tone="good">Added by Claude</Badge>}
-            <p className="text-sm text-ink-2">{words.suits}{strengthSaid && <> {strength} is {strengthSaid}.</>}</p>
+            {strengthSaid && <p className="text-sm text-ink-2">{strength} is {strengthSaid}.</p>}
           </div>
           <Meanings meanings={words.meanings} className="content-start" />
         </section>

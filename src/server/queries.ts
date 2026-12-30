@@ -48,6 +48,7 @@ import { listMedia } from "@/server/services/media-items";
 import { listTaste, pageArt, pageDesign, type PageDesign } from "@/server/services/media-pages";
 import { newScenes, scenesQueued, titleBackground, titleLook } from "@/server/services/media-scenes";
 import { listPerfumes } from "@/server/services/perfumes";
+import { wearQueue } from "@/server/services/perfume-wear";
 import { larp } from "@/lib/perfume-larp";
 import { LARP_COOKIE } from "@/lib/perfumes";
 import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
@@ -449,7 +450,7 @@ export async function getPerfumes() {
 export async function getPerfumeView(perfumeId: number) {
   const all = await getPerfumes();
   const perfume = all.find(({ id }) => id === perfumeId);
-  return perfume ? { perfume, all } : null;
+  return perfume ? { perfume, all, wear: wearQueue() } : null;
 }
 
 /** Brain's first page: the lesson of the day, what was suggested, and how much is on each shelf. */

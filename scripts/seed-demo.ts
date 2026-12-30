@@ -895,11 +895,13 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
 /** Made-up perfumes by made-up houses: a pale one, a dark one, a red one and one nobody knows, on all four shelves. */
 async function seedPerfumes() {
   const { addPerfume, sayNote } = await import("../src/server/services/perfumes");
+  const { adviseWear, wearAnswers, wearJob } = await import("../src/server/services/perfume-wear");
+  const { cancelJob } = await import("../src/server/services/ai-queue");
   const { queueIfNeeded, describePerfume, perfumeDescription } = await import("../src/server/services/perfume-describe");
   type Seeded = Parameters<typeof addPerfume>[0] & { look?: object; shape?: string; likes?: Record<string, 1 | -1> };
   const own: Seeded[] = [
     { name: "Harbour", house: "Tide & Co", strength: "Eau de parfum", year: 2018, shelf: "own", rating: 4.5, take: "The one people ask about.", top: ["Bergamot"], heart: ["Sichuan Pepper", "Lavender", "Star Anise", "Nutmeg"], base: ["Ambroxan", "Vanilla"], feel: ["Lasts well", "Got compliments"], wear: ["Autumn", "Evening"], likes: { Ambroxan: 1, Vanilla: 1 }, shape: "column", look: { glass: ["#0c1c3f", "#8a5a58"], see: 0.1, liquid: "#26345c", cap: ["#070d1f", "#3a4c7c"], label: { fill: null, ink: "#dfe6f5" } } },
-    { name: "Souk", house: "Dune Works", strength: "Eau de parfum", year: 2022, shelf: "own", rating: 4, take: "Christmas in a bottle.", top: ["Cinnamon", "Nutmeg", "Bergamot"], heart: ["Date", "Praline", "Tuberose"], base: ["Vanilla", "Tonka Bean", "Amberwood", "Myrrh", "Benzoin"], feel: ["Lasts well"], wear: ["Winter", "Evening"], likes: { Cinnamon: 1 }, shape: "cut", look: { glass: ["#f3e3cf", "#e2b27a"], see: 0.8, liquid: "#c9671b", cap: ["#cfa877", "#fff2de"], label: { fill: "#c9973f", ink: "#4a2a0c" } } },
+    { name: "Souk", house: "Dune Works", strength: "Eau de parfum", year: 2022, shelf: "own", rating: 4, take: "Christmas in a bottle.", top: ["Cinnamon", "Nutmeg", "Bergamot"], heart: ["Date", "Praline", "Tuberose"], base: ["Vanilla", "Tonka Bean", "Amberwood", "Myrrh", "Benzoin"], feel: ["Lasts well"], wear: ["Winter", "Evening", "Christmas"], likes: { Cinnamon: 1 }, shape: "cut", look: { glass: ["#f3e3cf", "#e2b27a"], see: 0.8, liquid: "#c9671b", cap: ["#cfa877", "#fff2de"], label: { fill: "#c9973f", ink: "#4a2a0c" } } },
     { name: "Cedar Room", house: "Example House", strength: "Eau de parfum", year: 2007, shelf: "tried", rating: 4.5, take: "Quiet, dark and expensive.", top: ["Cardamom", "Pink Pepper"], heart: ["Oud", "Vetiver"], base: ["Amber", "Rosewood", "Patchouli", "Tonka Bean", "Vanilla"], likes: { Oud: 1 }, shape: "stopper", look: { glass: ["#2f2a26", "#4a4038"], see: 0.15, liquid: "#3b2d23", cap: ["#2a2521", "#6d6258"], label: { fill: "#26221f", ink: "#cfc6bb" } } },
     { name: "Red Orchard", house: "Example House", strength: "Eau de parfum", year: 2018, shelf: "tried", rating: 2.5, take: "Lovely for ten minutes, then syrup.", top: ["Black Cherry", "Almond", "Cherry Liqueur"], heart: ["Sour Cherry", "Plum", "Rose", "Jasmine"], base: ["Vanilla", "Tonka Bean", "Cinnamon", "Clove", "Cedar", "Patchouli"], feel: ["Too sweet"], wear: ["Winter"], likes: { "Cherry Liqueur": -1, Almond: -1 }, shape: "stopper", look: { glass: ["#f3c9cd", "#f7d9dc"], see: 0.95, liquid: "#6d0713", cap: ["#e8a3aa", "#fbe3e5"], label: { fill: "#fdf1f2", ink: "#5a0a14" } } },
     { name: "Crystal Avenue Number Nine", house: "Maison Example", strength: "Extrait de parfum", year: 2017, shelf: "tried", rating: 2, take: "Burnt sugar. Everyone wears it.", top: ["Saffron", "Almond"], heart: ["Jasmine", "Cedar"], base: ["Ambergris", "Woody Notes", "Musk", "Ambroxan"], feel: ["Too sweet", "Too strong"], likes: { Saffron: -1 }, shape: "facet", look: { glass: ["#a80f16", "#c81f22"], see: 0.35, liquid: "#8e0a10", cap: ["#bf9c56", "#f6e6b4"], label: { fill: "#e9cf8d", ink: "#5b2c12" } } },
@@ -927,6 +929,15 @@ async function seedPerfumes() {
   // One that Claude would change, and one whose bottle can't be drawn yet.
   describe(ids.get("Cedar Room")!, { shape: "slab", look: { glass: ["#3a2f28", "#5a4a3e"], see: 0.2, liquid: "#4a3324", cap: ["#1c1815", "#5c5148"], label: { fill: "#e9e2d6", ink: "#2a2018" } }, facts: { year: 2008, perfumer: "A. Perfumer" }, sources: { year: "example.com", perfumer: "example.com" } });
   describe(ids.get("Crystal Avenue Number Nine")!, { shape: "facet", missingShape: { name: "star-shaped", description: "A five-pointed star standing on two of its points." } });
+  // When to wear them, with ideas of Claude's and one tick it isn't sure about.
+  const said: Record<string, { advice: string; when: string[]; question?: { tick: string; text: string } }> = {
+    Harbour: { advice: "Your safe choice when you’re going out and it’s cool. Two sprays, three if you’ll be outside. Take Souk instead when it’s freezing.", when: ["Date", "Late night", "Winter"] },
+    Souk: { advice: "For the coldest nights and Christmas dinners. One spray: it fills a room. Too sweet for a lecture hall.", when: ["Special occasion"] },
+    "Harbour Intense, No. 197": { advice: "The same smell as Harbour, so keep it for days you don’t want to use up the real one.", when: ["Uni", "Everyday"], question: { tick: "Autumn", text: "You wear Harbour in autumn already. Is this one for the days in between, or would spring suit it better?" } },
+  };
+  const usual = { advice: "Light and easy, for warm days and lectures. It would fill the gap you have for the daytime.", when: ["Everyday", "Uni", "Summer", "Day"] };
+  adviseWear(wearAnswers.parse(wearJob().perfumes.filter(({ hasNotes }) => hasNotes).map(({ id, title }) => ({ id, ...(said[title] ?? usual) }))));
+  cancelJob("wear_perfumes", 1);
 }
 
 /** A picture in a task's notes. */

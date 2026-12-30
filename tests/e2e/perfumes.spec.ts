@@ -163,6 +163,57 @@ test("one nobody knows waits for Claude, whose changes wait for him, and a missi
   await expect(page.getByRole("link", { name: /^corner shop oud/ })).toBeVisible();
 });
 
+test("his own taps are offered everywhere, Claude says when to wear one, and his taste goes by the version he likes", async ({ page }) => {
+  const token = await createToken(page, "Wear", "Read and write");
+  const headers = { Authorization: `Bearer ${token}` };
+  const put = async (data: object) => (await (await page.request.post("/api/v1/perfumes", { headers, data })).json()).perfume.id as number;
+  const original = await put({ name: "Smoke Vanille", house: "Example House", shelf: "tried", rating: 3.5, top: ["Tobacco"], base: ["Vanilla"] });
+  const copy = await put({ name: "Smoke and Vanilla", house: "The Essence Vault", strength: "Parfum", shelf: "own", rating: 1.5, top: ["Tobacco"], base: ["Vanilla"] });
+
+  // Told apart by name until he says which original it is.
+  await page.goto(`/brain/perfumes/${copy}`);
+  await expect(page.getByText(/^Your taste goes by/)).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await page.getByLabel("Inspired by").selectOption({ label: "Smoke Vanille, Example House" });
+  await page.getByRole("button", { name: "Save" }).filter({ visible: true }).click();
+  await expect(page.getByText(/^Your taste goes by Smoke Vanille by Example House/)).toBeVisible();
+
+  // A tap of his own, ticked as soon as it's there.
+  const when = page.getByRole("group", { name: "When you’d wear it" });
+  await when.getByRole("button", { name: "Your own for when you’d wear it" }).click();
+  await when.getByRole("textbox", { name: "Your own for when you’d wear it" }).fill("boat trips");
+  await when.getByRole("textbox").press("Enter");
+  await expect(when.getByRole("button", { name: "Boat trips" })).toHaveAttribute("aria-pressed", "true");
+  const card = page.getByRole("region", { name: "When to wear it" });
+  await expect(card).toContainText("Queued for Claude");
+  await page.goto(`/brain/perfumes/${original}`);
+  await expect(page.getByText(/^Your taste goes by this one, not Smoke and Vanilla by The Essence Vault/)).toBeVisible();
+  await expect(when.getByRole("button", { name: "Boat trips" })).toHaveAttribute("aria-pressed", "false");
+
+  // Claude does the job.
+  const { groups } = await (await page.request.get("/api/v1/ai-queue", { headers })).json();
+  const jobId = groups.find(({ type }: { type: string }) => type === "wear_perfumes").jobs[0].id;
+  const { wear } = await (await page.request.get(`/api/v1/ai-queue/${jobId}`, { headers })).json();
+  const answers = wear.perfumes.map(({ id }: { id: number }) => ({ id, advice: "Cold evenings. Two sprays.", when: ["Winter", "Gym"], ...(id === copy && { question: { tick: "Boat trips", text: "Isn’t it too heavy for the sea?" } }) }));
+  expect((await page.request.post(`/api/v1/ai-queue/${jobId}/complete`, { headers, data: { result: { wear: answers } } })).status()).toBe(200);
+  await page.goto(`/brain/perfumes/${copy}`);
+  await expect(card).toContainText("Cold evenings. Two sprays.");
+  await expect(card.getByRole("group", { name: "Claude asks about Boat trips" })).toContainText("Settle it with Claude in a chat");
+
+  // One press keeps Claude's, and a second takes it off for good.
+  await when.getByRole("button", { name: "Winter (Claude’s idea)" }).click();
+  await expect(when.getByRole("button", { name: "Winter", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await when.getByRole("button", { name: "Winter", exact: true }).click();
+  await expect(when.getByRole("button", { name: "Winter", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => {
+    const { perfume } = await (await page.request.get(`/api/v1/perfumes/${copy}`, { headers })).json();
+    return [perfume.wear, perfume.wearByClaude];
+  }).toEqual([["Boat trips"], ["Gym"]]);
+  for (const id of [original, copy]) await page.request.delete(`/api/v1/perfumes/${id}`, { headers });
+  await revokeInUi(page, "Wear");
+});
+
 test("one can be checked against his taste without saving it, then put on To try", async ({ page }) => {
   const token = await createToken(page, "Rate", "Read and write");
   const headers = { Authorization: `Bearer ${token}` };
