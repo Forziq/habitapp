@@ -43,7 +43,7 @@ const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, wakeClass, wakeDefault, weekPrompt, alarm, health, trading, prop, money, goal } = props;
+  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, weekPrompt, alarm, health, trading, prop, money, goal } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -157,7 +157,7 @@ export function Cockpit(props: TodayViewData) {
         nextClass={nextClass}
         assignments={assignments}
         onOpenTask={setEditingId}
-        wake={<WakeCard wake={wake} wakeDefault={wakeDefault} wakeClass={wakeClass} today={today} />}
+        wake={<WakeCard wake={wake} today={today} />}
       />
     ),
     goal: goal && <GoalLine goal={goal} today={today} />,

@@ -223,7 +223,7 @@ function today(fields: Record<string, unknown> = {}) {
   };
 }
 
-const wake = { status: 200, body: { next: { date: "2026-12-21", time: "07:00", wake: "07:00" } } };
+const wake = { status: 200, body: { next: { date: "2026-12-21", time: "07:00" } } };
 
 describe("Scriptable widget", () => {
   it("shows a ring per habit, the next two tasks and the next class on the medium widget", async () => {
@@ -287,7 +287,7 @@ describe("Scriptable widget", () => {
   it("leaves the wake-up time out when it can't be read or isn't set", async () => {
     const missing = await run({ family: "small", responses: { "/today": today() } });
     expect(texts(missing.widget!)).toEqual(["Today", "1/3", "Pay rent · overdue"]);
-    const unset = await run({ responses: { "/today": today(), "/sleep/wake-times": { status: 200, body: { next: { date: "2026-12-21", time: null, wake: null } } } } });
+    const unset = await run({ responses: { "/today": today(), "/sleep/wake-times": { status: 200, body: { next: { date: "2026-12-21", time: null } } } } });
     expect(texts(unset.widget!)).toContain("1 of 3 habits");
   });
 

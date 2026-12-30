@@ -171,6 +171,11 @@ export function nextClass(date: string): ClassOnDay | null {
   return classesBetween(addDays(date, 1), addDays(date, NEXT_CLASS_DAYS)).find((one) => one.status !== "cancelled") ?? null;
 }
 
+/** When a day's first class starts, HH:MM. */
+export function firstClassOn(date: string): string | null {
+  return classesBetween(date, date).find((one) => one.status !== "cancelled")?.start ?? null;
+}
+
 /** The classes for the calendar feed, each with when it last changed. */
 export function classesForFeed(from: string, to: string): (ClassOnDay & { updatedAt: Date })[] {
   const changed = new Map(getDb().select({ id: classSeries.id, at: classSeries.updatedAt }).from(classSeries).all().map((row) => [row.id, row.at]));

@@ -14,7 +14,7 @@ import { practiceToday } from "./practice";
 import { cockpitCountdowns } from "./countdowns";
 import { cockpitParcels } from "./parcels";
 import { propToday } from "./prop-firms";
-import { lastNightAlarm, sleepSettings, wakeTimeFor, wakeWeek, weekPrompt } from "./sleep";
+import { lastNightAlarm, nextMorning, sleepSettings, wakeTimeFor, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
 import { topCandidates, topThree } from "./top-tasks";
 import { tradingToday } from "./trading";
@@ -58,7 +58,6 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
   const inTop = new Set(top.tasks.map((task) => task.id));
   const trading = tradingToday();
   const alarm = lastNightAlarm();
-  const wake = wakeWeek().next;
   const health = healthOn(today);
   return {
     day: dayPlan(today, habits, classes, events, settings, alarm?.alarmDate === today ? alarm.alarmTime : wakeTimeFor(today), trading.active && closedOn(today, "futures_forex") === null),
@@ -75,10 +74,7 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     lesson: lessonOfTheDay(today),
     allDay: events.filter((event) => !isTimed(event)),
     toSort: inboxCount(),
-    wake,
-    /** The first class of the next morning to wake up on. */
-    wakeClass: classesBetween(wake.date, wake.date).find((one) => one.status !== "cancelled")?.start ?? null,
-    wakeDefault: sleepSettings().wakeDefault,
+    wake: nextMorning(),
     weekPrompt: weekPrompt(),
     alarm,
     health: health && { steps: health.steps, sleepMinutes: health.sleepMinutes, workouts: health.workouts, mindfulMinutes: health.mindfulMinutes },

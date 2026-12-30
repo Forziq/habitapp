@@ -9,7 +9,7 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { longDate, relativeDay, shortDate } from "@/lib/dates";
 import { answerWeekPrompt, setWakeTime } from "@/server/actions/sleep";
-import type { WakeDay, WeekPrompt } from "@/server/services/sleep";
+import type { NextWake, WeekPrompt } from "@/server/services/sleep";
 import { Section } from "@/components/Section";
 
 /** Minutes around the time it is now, offered as one tap each. */
@@ -23,11 +23,8 @@ function shifted(time: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-type WakeProps = { wake: WakeDay; wakeDefault: string | null; /** The day's first class. */ wakeClass: string | null };
-
 /** The next wake-up. Tapping it changes that morning only. */
-export function WakeCard({ today, className = "", ...props }: WakeProps & { today: string; className?: string }) {
-  const { wake } = props;
+export function WakeCard({ wake, today, className = "" }: { wake: NextWake; today: string; className?: string }) {
   const [editing, setEditing] = useState(false);
   const day = relativeDay(wake.date, today);
   return (
@@ -37,34 +34,34 @@ export function WakeCard({ today, className = "", ...props }: WakeProps & { toda
           <AlarmClock aria-hidden strokeWidth={1.8} className="size-[15px]" />
           Wake-up
         </span>
-        <span className="mono text-[1.75rem] font-medium leading-8.5 desk:text-[1.875rem] desk:leading-9">{wake.wake ?? "--:--"}</span>
+        {wake.time ? <span className="mono text-[1.75rem] font-medium leading-8.5 desk:text-[1.875rem] desk:leading-9">{wake.time}</span> : <span className="text-lg font-medium leading-8.5 desk:leading-9">No time set</span>}
         <span className="text-xs text-ink-3">
           {day}
-          {wake.wake && wake.time === null && " · default"} · <span className="font-medium text-accent">{wake.wake ? "change" : "set"}</span>
+          {wake.time === null && wake.firstClass && <>, class <span className="mono">{wake.firstClass}</span></>} · <span className="font-medium text-accent">{wake.time ? "change" : "set"}</span>
         </span>
       </button>
-      <WakeSheet {...props} day={day} open={editing} onClose={() => setEditing(false)} />
+      <WakeSheet wake={wake} day={day} open={editing} onClose={() => setEditing(false)} />
     </>
   );
 }
 
-export function WakeSheet({ wake, wakeDefault, wakeClass, day, open, onClose }: WakeProps & { day: string; open: boolean; onClose: () => void }) {
+export function WakeSheet({ wake, day, open, onClose }: { wake: NextWake; day: string; open: boolean; onClose: () => void }) {
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title={`Wake-up ${day.toLowerCase()}`}
       heading={day === "Tomorrow" ? "Tomorrow’s wake-up" : `Wake-up ${day.toLowerCase()}`}
-      intro={[longDate(wake.date), wakeClass && `class at ${wakeClass}`].filter(Boolean).join(" · ")}
+      intro={[longDate(wake.date), wake.firstClass && `class at ${wake.firstClass}`].filter(Boolean).join(" · ")}
     >
-      {open && <WakeForm wake={wake} wakeDefault={wakeDefault} onDone={onClose} />}
+      {open && <WakeForm wake={wake} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function WakeForm({ wake, wakeDefault, onDone }: Omit<WakeProps, "wakeClass"> & { onDone: () => void }) {
+function WakeForm({ wake, onDone }: { wake: NextWake; onDone: () => void }) {
   const toast = useToast();
-  const [time, setTime] = useState(wake.wake ?? "");
+  const [time, setTime] = useState(wake.time ?? "");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
 
@@ -74,7 +71,7 @@ function WakeForm({ wake, wakeDefault, onDone }: Omit<WakeProps, "wakeClass"> & 
       if (!result.ok) return setError(result.error);
       onDone();
       pressField();
-      toast(value ? `Wake-up ${shortDate(wake.date)}: ${value}` : `${shortDate(wake.date)} uses the default again`);
+      toast(value ? `Wake-up ${shortDate(wake.date)}: ${value}` : `${shortDate(wake.date)} has no time now`);
     });
   }
 
@@ -88,8 +85,8 @@ function WakeForm({ wake, wakeDefault, onDone }: Omit<WakeProps, "wakeClass"> & 
     >
       <div role="group" aria-label="Wake-up time" className="grid grid-cols-4 gap-2">
         {STEPS.map((step) => {
-          const option = shifted(wake.wake ?? USUAL, step);
-          const current = option === wake.wake;
+          const option = shifted(wake.time ?? USUAL, step);
+          const current = option === wake.time;
           return (
             <button
               key={step}
@@ -109,9 +106,9 @@ function WakeForm({ wake, wakeDefault, onDone }: Omit<WakeProps, "wakeClass"> & 
         <Button type="submit" disabled={pending}>Save</Button>
       </div>
       <p className="text-small text-ink-2">Only this morning changes. The rest of the week is under Track, Sleep.</p>
-      {wake.time !== null && wakeDefault && (
+      {wake.time !== null && (
         <Button variant="quiet" disabled={pending} onClick={() => save(null)} className="w-full">
-          Use the default ({wakeDefault})
+          Clear the time
         </Button>
       )}
     </form>
@@ -137,7 +134,7 @@ export function WeekPromptCard({ prompt, today }: { prompt: WeekPrompt; today: s
     <Section label="Wake-up times this week" node="none">
       <div className="glass flex flex-col gap-4 rounded-[20px] p-5 desk:rounded-3xl desk:p-6">
         <p className="text-sm text-ink-2">
-          When do you want to be up? {prompt.defaultWake ? `Leave a day empty to use ${prompt.defaultWake}.` : "Leave a day empty if you don’t know yet."}
+          When do you want to be up? On a day left empty, Bedtime offers 7h 30m or 9h from when you tap it.
         </p>
         <ul className="grid grid-cols-2 gap-x-3 gap-y-3 desk:grid-cols-[repeat(auto-fit,minmax(110px,1fr))]">
           {prompt.days.map(({ date }) => (

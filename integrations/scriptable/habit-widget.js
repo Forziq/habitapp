@@ -101,7 +101,7 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 async function wakeLine(token) {
   try {
     const { next } = await getJson("/sleep/wake-times", token);
-    return next && next.wake ? `Wake ${next.wake}` : null;
+    return next && next.time ? `Wake ${next.time}` : null;
   } catch {
     return null;
   }

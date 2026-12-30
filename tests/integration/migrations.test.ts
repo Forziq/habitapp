@@ -925,3 +925,25 @@ describe("0066_perfume_wear", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0067_sleep_choices", () => {
+  it("keeps the last alarm of each night and every other setting", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0067").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x'); INSERT INTO settings (user_id, sleep_wake_default, sleep_fall_asleep_min) VALUES (1, '09:00', 20)");
+    const add = db.prepare("INSERT INTO alarm_logs (set_at, alarm_at, cycles) VALUES (?, ?, 5)");
+    const at = (iso: string) => Date.parse(`${iso}:00Z`);
+    // Twice on one night, on both sides of midnight and after 04:00, then once the evening after.
+    for (const [set, alarm] of [["2026-12-24T23:50", "2026-12-25T07:36"], ["2026-12-25T01:16", "2026-12-25T07:36"], ["2026-12-25T04:20", "2026-12-25T09:06"], ["2026-12-25T23:30", "2026-12-26T07:00"]]) add.run(at(set), at(alarm));
+    const before = db.prepare("SELECT * FROM settings").get() as Record<string, unknown>;
+    delete before.sleep_wake_default;
+    delete before.sleep_allowance_min;
+
+    apply(db, files.find((file) => file.startsWith("0067"))!);
+
+    expect(db.prepare("SELECT set_at FROM alarm_logs ORDER BY set_at").raw().all()).toEqual([[at("2026-12-25T04:20")], [at("2026-12-25T23:30")]]);
+    expect(db.prepare("SELECT * FROM settings").get()).toEqual(before);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

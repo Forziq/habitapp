@@ -3,25 +3,25 @@ import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { alarmLogs, settings, wakeTimes } from "@/db/schema";
-import { longDate } from "@/lib/dates";
-import { addDays, daysBetween, dublinParts, startOfWeek } from "@/lib/day";
-import { CYCLE_MINUTES, SLEEP_DEFAULTS, bedtime, nextAt, nextWake, type Bedtime } from "@/lib/sleep";
+import { addDays, dayFor, daysBetween, dublinParts, startOfWeek } from "@/lib/day";
+import { CYCLE_MINUTES, SLEEP_DEFAULTS, bedtime, nextAt, nextWake, type AlarmChoice } from "@/lib/sleep";
 import { invalid, parseInput, ServiceError } from "./errors";
-import { currentClock } from "./settings";
+import { firstClassOn } from "./classes";
+import { currentClock, currentDayEndHour } from "./settings";
 import { calendarDate, timeOfDay } from "./validation";
 
-export type SleepSettings = { wakeDefault: string | null; fallAsleepMin: number; allowanceMin: number };
+export type SleepSettings = { fallAsleepMin: number };
 
-/** A morning: its own time (null: none set) and the time that counts (own, else the default). */
-export type WakeDay = { date: string; time: string | null; wake: string | null };
+/** A morning and its time. null: none set. */
+export type WakeDay = { date: string; time: string | null };
+/** The next morning to wake up on, with that day's first class. */
+export type NextWake = WakeDay & { firstClass: string | null };
 
 export type WakeWeek = {
   /** Monday. Wake-up weeks always start on Monday, like term weeks. */
   weekStart: string;
   days: WakeDay[];
-  defaultWake: string | null;
-  /** The next morning to wake up on. */
-  next: WakeDay;
+  next: NextWake;
 };
 
 export type AlarmItem = {
@@ -36,7 +36,7 @@ export type AlarmItem = {
 
 export const wakeEntry = z.strictObject({
   date: calendarDate,
-  time: timeOfDay.nullable().describe("HH:MM in Dublin time, or null to clear it so the default applies."),
+  time: timeOfDay.nullable().describe("HH:MM in Dublin time, or null to clear it."),
 });
 
 export const wakeTimesInput = z.strictObject({
@@ -44,18 +44,16 @@ export const wakeTimesInput = z.strictObject({
 });
 
 export const alarmInput = z.strictObject({
-  time: timeOfDay.optional().describe("The time the alarm was set for, HH:MM. Left out: the bedtime worked out now."),
-  cycles: z.number().int().min(0).max(16).optional().describe("Sleep cycles, as get_bedtime gave them. Worked out if left out."),
+  time: timeOfDay.optional().describe("The time the alarm was set for, HH:MM. Left out: get_bedtime's first choice now."),
+  cycles: z.number().int().min(0).max(16).optional().describe("Worked out if left out."),
 });
 
 const MINUTE = 60_000;
+/** How long choosing an alarm may take before it counts as a cycle less. */
+const PICKING_MINUTES = 20;
 
 export function sleepSettings(): SleepSettings {
-  const row = getDb()
-    .select({ wakeDefault: settings.sleepWakeDefault, fallAsleepMin: settings.sleepFallAsleepMin, allowanceMin: settings.sleepAllowanceMin })
-    .from(settings)
-    .get();
-  return row ?? { wakeDefault: SLEEP_DEFAULTS.wake, fallAsleepMin: SLEEP_DEFAULTS.fallAsleepMin, allowanceMin: SLEEP_DEFAULTS.allowanceMin };
+  return getDb().select({ fallAsleepMin: settings.sleepFallAsleepMin }).from(settings).get() ?? { fallAsleepMin: SLEEP_DEFAULTS.fallAsleepMin };
 }
 
 function ownTimes(dates: string[]): Map<string, string> {
@@ -64,17 +62,14 @@ function ownTimes(dates: string[]): Map<string, string> {
   return new Map(rows.map((row) => [row.date, row.time]));
 }
 
-function wakeDays(dates: string[], wakeDefault: string | null): WakeDay[] {
+function wakeDays(dates: string[]): WakeDay[] {
   const own = ownTimes(dates);
-  return dates.map((date) => {
-    const time = own.get(date) ?? null;
-    return { date, time, wake: time ?? wakeDefault };
-  });
+  return dates.map((date) => ({ date, time: own.get(date) ?? null }));
 }
 
-/** The time that counts for a morning: its own, else the default (null if there's neither). */
+/** The wake-up time set for a morning, if there is one. */
 export function wakeTimeFor(date: string): string | null {
-  return wakeDays([date], sleepSettings().wakeDefault)[0].wake;
+  return wakeDays([date])[0].time;
 }
 
 function weekOf(start: string): string[] {
@@ -84,18 +79,13 @@ function weekOf(start: string): string[] {
 /** The week's mornings (the current week, or the one a date is in) and the next wake-up. */
 export function wakeWeek(date?: string, now = new Date()): WakeWeek {
   const weekStart = startOfWeek(date ? parseInput(calendarDate, date) : currentClock(now).day, "monday");
-  const { wakeDefault } = sleepSettings();
-  const next = nextWakeDate(now);
-  return { weekStart, days: wakeDays(weekOf(weekStart), wakeDefault), defaultWake: wakeDefault, next: wakeDays([next], wakeDefault)[0] };
-}
-
-function dayEndHourOf(): number {
-  return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? 4;
+  return { weekStart, days: wakeDays(weekOf(weekStart)), next: nextMorning(now) };
 }
 
 /** The next morning to wake up on, whether or not it has a time. */
-export function nextWakeDate(now = new Date()): string {
-  return nextWake(now, dayEndHourOf(), wakeTimeFor).date;
+export function nextMorning(now = new Date()): NextWake {
+  const next = nextWake(now, currentDayEndHour(), wakeTimeFor);
+  return { ...next, firstClass: firstClassOn(next.date) };
 }
 
 /** Sets or clears mornings' own times. The last entry for a date wins. */
@@ -109,20 +99,42 @@ export function setWakeTimes(input: z.input<typeof wakeTimesInput>): WakeDay[] {
       else tx.insert(wakeTimes).values({ date, time }).onConflictDoUpdate({ target: wakeTimes.date, set: { time } }).run();
     }
   });
-  return wakeDays([...latest.keys()].sort(), sleepSettings().wakeDefault);
+  return wakeDays([...latest.keys()].sort());
 }
 
-export type BedtimeResult = Omit<Bedtime, "alarmAt"> & { alarmAt: string; usesDefault: boolean };
+export type BedtimeResult = {
+  wakeDate: string;
+  wakeTime: string | null;
+  firstClass: string | null;
+  choices: Pick<AlarmChoice, "time" | "cycles" | "length" | "words" | "afterClass">[];
+  prompt: string;
+  /** The first choice, as the bedtime Shortcut read it before there were two. null while it's too early. */
+  alarmAt: string | null;
+  alarmDate: string | null;
+  alarmTime: string | null;
+  cycles: number | null;
+  sleepMinutes: number | null;
+  sentence: string;
+};
 
-/** When to set the alarm if Egor went to sleep now. Throws a conflict when the next morning has no time. */
+/** The two alarms to choose from if Egor went to bed now. */
 export function getBedtime(now = new Date()): BedtimeResult {
-  const { fallAsleepMin, allowanceMin } = sleepSettings();
-  const next = nextWake(now, dayEndHourOf(), wakeTimeFor);
-  if (next.time === null) {
-    throw new ServiceError("conflict", `No wake-up time for ${longDate(next.date)}. Set one first.`);
-  }
-  const result = bedtime({ now, wakeDate: next.date, wakeTime: next.time, fallAsleepMin, allowanceMin });
-  return { ...result, alarmAt: result.alarmAt.toISOString(), usesDefault: !ownTimes([next.date]).has(next.date) };
+  const { date: wakeDate, time: wakeTime, firstClass } = nextMorning(now);
+  const { choices, prompt } = bedtime({ now, wakeDate, wakeTime, firstClass, ...sleepSettings() });
+  const first = choices.at(0);
+  return {
+    wakeDate,
+    wakeTime,
+    firstClass,
+    choices: choices.map(({ time, cycles, length, words, afterClass }) => ({ time, cycles, length, words, afterClass })),
+    prompt,
+    alarmAt: first?.at.toISOString() ?? null,
+    alarmDate: first?.date ?? null,
+    alarmTime: first?.time ?? null,
+    cycles: first?.cycles ?? null,
+    sleepMinutes: first?.sleepMinutes ?? null,
+    sentence: first ? `Alarm ${first.time} · ${first.cycles === 0 ? "under one cycle" : `${first.cycles} ${first.cycles === 1 ? "cycle" : "cycles"}`} · ${first.length}` : prompt,
+  };
 }
 
 function alarmItem(row: typeof alarmLogs.$inferSelect): AlarmItem {
@@ -137,23 +149,36 @@ function alarmItem(row: typeof alarmLogs.$inferSelect): AlarmItem {
   };
 }
 
-/** Records that the alarm was set: for the time given, or for the bedtime worked out now. */
+/** The night an instant belongs to: from noon to noon, by the date it began on. */
+const nightOf = (instant: Date) => dayFor(instant, 12);
+
+/** Records that the alarm was set: for the time given, or for the first choice now. A night has one: the last. */
 export function logAlarm(input: z.input<typeof alarmInput> = {}, now = new Date()): AlarmItem {
   const { time, cycles } = parseInput(alarmInput, input);
   let alarmAt: Date;
   let count: number;
   if (time === undefined) {
-    const result = getBedtime(now);
-    alarmAt = new Date(result.alarmAt);
-    count = cycles ?? result.cycles;
+    const { alarmAt: first, cycles: planned, prompt } = getBedtime(now);
+    if (first === null || planned === null) throw new ServiceError("conflict", prompt);
+    alarmAt = new Date(first);
+    count = cycles ?? planned;
   } else {
     alarmAt = nextAt(now, time);
-    const sleepStart = Math.floor(now.getTime() / MINUTE) * MINUTE + sleepSettings().fallAsleepMin * MINUTE;
-    count = cycles ?? Math.max(0, Math.floor((alarmAt.getTime() - sleepStart) / (CYCLE_MINUTES * MINUTE)));
+    const asleep = (alarmAt.getTime() - now.getTime()) / MINUTE - sleepSettings().fallAsleepMin;
+    // Picking one takes a while: the alarm is still for the cycles it was offered with.
+    count = cycles ?? Math.max(0, Math.floor((asleep + PICKING_MINUTES) / CYCLE_MINUTES));
   }
   if (alarmAt.getTime() - now.getTime() > 24 * 60 * MINUTE) throw invalid("That alarm is more than a day away.");
-  const row = getDb().insert(alarmLogs).values({ setAt: now, alarmAt, cycles: count }).returning().get();
-  return alarmItem(row);
+  return getDb().transaction((tx) => {
+    const tonight = tx
+      .select()
+      .from(alarmLogs)
+      .where(gte(alarmLogs.setAt, new Date(now.getTime() - 25 * 60 * MINUTE)))
+      .all()
+      .filter((row) => nightOf(row.setAt) === nightOf(now));
+    if (tonight.length > 0) tx.delete(alarmLogs).where(inArray(alarmLogs.id, tonight.map((row) => row.id))).run();
+    return alarmItem(tx.insert(alarmLogs).values({ setAt: now, alarmAt, cycles: count }).returning().get());
+  });
 }
 
 /** The last alarms set, newest first. */
@@ -174,9 +199,8 @@ export function lastNightAlarm(now = new Date()): AlarmItem | null {
 
 export type WeekPrompt = {
   weekStart: string;
-  /** Today to Sunday, each prefilled: its own time, else last week's for that weekday, else null (the default). */
-  days: { date: string; time: string | null }[];
-  defaultWake: string | null;
+  /** Today to Sunday, each prefilled: its own time, else last week's for that weekday, else null. */
+  days: WakeDay[];
 };
 
 /**
@@ -195,7 +219,6 @@ export function weekPrompt(now = new Date()): WeekPrompt | null {
   return {
     weekStart,
     days: dates.map((date) => ({ date, time: own.get(date) ?? before.get(addDays(date, -7)) ?? null })),
-    defaultWake: sleepSettings().wakeDefault,
   };
 }
 

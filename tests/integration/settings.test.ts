@@ -46,9 +46,7 @@ describe("settings through the API", () => {
       newsFilter: DEFAULT_NEWS_FILTER,
       positionSizing: DEFAULT_POSITION_SIZING,
       ...DEFAULT_CALM_SETTINGS,
-      sleepWakeDefault: "09:00",
       sleepFallAsleepMin: 15,
-      sleepAllowanceMin: 10,
     });
   });
 

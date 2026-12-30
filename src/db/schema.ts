@@ -133,10 +133,7 @@ export const settings = sqliteTable("settings", {
   streakAlertTime: text("streak_alert_time").notNull().default("22:30"),
   /** Modules whose tools Claude may not use. Everything is on by default. */
   claudeModulesOff: text("claude_modules_off", { mode: "json" }).$type<ClaudeModule[]>().notNull().default([]),
-  /** Wake-up time for days without their own. null: no default, so the bedtime Shortcut asks. */
-  sleepWakeDefault: text("sleep_wake_default").default("09:00"),
   sleepFallAsleepMin: integer("sleep_fall_asleep_min").notNull().default(15),
-  sleepAllowanceMin: integer("sleep_allowance_min").notNull().default(10),
   /** Monday of the last week whose wake-up prompt was answered or put off on Today. */
   sleepWeekAsked: text("sleep_week_asked"),
   /** One push a week that opens the weekly review. */
@@ -999,13 +996,13 @@ export const aiJobs = sqliteTable(
   ],
 );
 
-/** A wake-up time set for one morning. Mornings without one use the default in settings. */
+/** A wake-up time set for one morning. */
 export const wakeTimes = sqliteTable("wake_times", {
   date: text("date").primaryKey(),
   time: text("time").notNull(),
 });
 
-/** Each time the bedtime Shortcut set an alarm, for the morning view. */
+/** The alarm the bedtime Shortcut set, one a night: a later one replaces it. */
 export const alarmLogs = sqliteTable(
   "alarm_logs",
   {

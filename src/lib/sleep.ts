@@ -5,35 +5,47 @@ export const CYCLE_MINUTES = 90;
 /** What a good night is worked out for. */
 export const GOOD_NIGHT_CYCLES = 5;
 
-export const SLEEP_DEFAULTS = { wake: "09:00", fallAsleepMin: 15, allowanceMin: 10 } as const;
+export const SLEEP_DEFAULTS = { fallAsleepMin: 15 } as const;
 
-/** Limits for the two settings, in minutes. */
+/** Limits for the setting, in minutes. */
 export const FALL_ASLEEP_RANGE = { min: 0, max: 120 } as const;
-export const ALLOWANCE_RANGE = { min: 0, max: 60 } as const;
+
+/** More whole cycles than this, and it's too early to set the alarm. */
+const MOST_CYCLES = 7;
+/** On a day without a wake-up time, alarms are worked out from 19:00 until 07:00. */
+const NIGHT = { from: 19, to: 7 } as const;
 
 export type BedtimeInput = {
   now: Date;
-  /** The morning to wake up on, and when (Dublin). */
+  /** The morning to wake up on, and when (Dublin). null: no time set. */
   wakeDate: string;
-  wakeTime: string;
+  wakeTime: string | null;
+  /** That day's first class, HH:MM. */
+  firstClass: string | null;
   fallAsleepMin: number;
-  allowanceMin: number;
+};
+
+export type AlarmChoice = {
+  at: Date;
+  date: string;
+  /** HH:MM */
+  time: string;
+  /** Whole cycles slept; 0 when it's the wake-up time itself and not even one fits. */
+  cycles: number;
+  sleepMinutes: number;
+  /** "7h 30m" */
+  length: string;
+  /** For a list to pick from, always with the time first: "09:15 · 7h 30m, 15 min after 09:00". */
+  words: string;
+  /** It goes off once that day's first class has started. */
+  afterClass: boolean;
 };
 
 export type Bedtime = {
-  wakeDate: string;
-  wakeTime: string;
-  alarmAt: Date;
-  alarmDate: string;
-  alarmTime: string;
-  /** Whole cycles slept; 0 when not even one fits. */
-  cycles: number;
-  sleepMinutes: number;
-  /** false: less than one cycle fits, so the alarm is the wake-up time itself. */
-  fits: boolean;
-  note: string | null;
-  /** For Shortcuts: "Alarm 07:04 · 5 cycles · 7h 30m". */
-  sentence: string;
+  /** Two alarms, the earlier first. None while it's too early to set one. */
+  choices: AlarmChoice[];
+  /** What to ask with the choices, or why there are none. */
+  prompt: string;
 };
 
 const MINUTE = 60_000;
@@ -51,43 +63,65 @@ function wallTime(instant: Date): { date: string; time: string } {
   return { date, time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
 }
 
+/** How far one time is after another: "15 min", "1h 10m". */
+const gap = (minutes: number) => (minutes < 60 ? `${minutes} min` : formatSleep(minutes));
+
 /**
- * Sleep starts once the fall-asleep time has passed. The alarm goes off after the most whole cycles
- * that end no later than the target plus the allowance. Real minutes are counted, so a night with a
- * clock change is an hour shorter or longer on the wall clock.
+ * Two alarms to choose from. Sleep starts once the fall-asleep time has passed. With a wake-up time: the
+ * last whole cycle that ends by it and the next one. Without: five cycles and six. Real minutes are
+ * counted, so a night with a clock change is an hour shorter or longer on the wall clock.
  */
-export function bedtime({ now, wakeDate, wakeTime, fallAsleepMin, allowanceMin }: BedtimeInput): Bedtime {
-  const minute = Math.floor(now.getTime() / MINUTE) * MINUTE;
-  const sleepStart = minute + fallAsleepMin * MINUTE;
-  const target = dublinInstant(wakeDate, wakeTime).getTime();
-  const cycles = Math.max(0, Math.floor((target + allowanceMin * MINUTE - sleepStart) / (CYCLE_MINUTES * MINUTE)));
-  const fits = cycles > 0;
-  const alarmAt = new Date(fits ? sleepStart + cycles * CYCLE_MINUTES * MINUTE : target);
-  const sleepMinutes = fits ? cycles * CYCLE_MINUTES : Math.max(0, Math.round((target - sleepStart) / MINUTE));
-  const alarm = wallTime(alarmAt);
-  const count = fits ? `${cycles} ${cycles === 1 ? "cycle" : "cycles"}` : "under one cycle";
-  return {
-    wakeDate,
-    wakeTime,
-    alarmAt,
-    alarmDate: alarm.date,
-    alarmTime: alarm.time,
-    cycles,
-    sleepMinutes,
-    fits,
-    note: fits ? null : "Not enough time for a full 90-minute cycle, so the alarm is your wake-up time.",
-    sentence: `Alarm ${alarm.time} · ${count} · ${formatSleep(sleepMinutes)}`,
+export function bedtime({ now, wakeDate, wakeTime, firstClass, fallAsleepMin }: BedtimeInput): Bedtime {
+  const sleepStart = Math.floor(now.getTime() / MINUTE) * MINUTE + fallAsleepMin * MINUTE;
+  const cycle = CYCLE_MINUTES * MINUTE;
+  const target = wakeTime === null ? null : dublinInstant(wakeDate, wakeTime).getTime();
+  const classAt = firstClass === null ? null : dublinInstant(wakeDate, firstClass).getTime();
+
+  const fitting = target === null ? null : Math.max(0, Math.floor((target - sleepStart) / cycle));
+  const { hour } = dublinParts(now);
+  const early = fitting === null ? hour >= NIGHT.to && hour < NIGHT.from : fitting > MOST_CYCLES;
+  if (early) return { choices: [], prompt: tooEarly(wakeTime, firstClass, target ?? classAt, fallAsleepMin) };
+
+  const choice = (at: number, cycles: number): AlarmChoice => {
+    const instant = new Date(at);
+    const { date, time } = wallTime(instant);
+    const sleepMinutes = Math.max(0, Math.round((at - sleepStart) / MINUTE));
+    const length = formatSleep(sleepMinutes);
+    const afterClass = classAt !== null && at >= classAt;
+    const late = target !== null && at > target && `${gap(Math.round((at - target) / MINUTE))} after ${wakeTime}`;
+    const words = [`${time} · ${length}`, late, afterClass && `after your ${firstClass} class starts`].filter(Boolean).join(", ");
+    return { at: instant, date, time, cycles, sleepMinutes, length, words, afterClass };
   };
+  const after = (cycles: number) => choice(sleepStart + cycles * cycle, cycles);
+
+  const first = fitting ?? GOOD_NIGHT_CYCLES;
+  return {
+    choices: [first === 0 ? choice(target!, 0) : after(first), after(first + 1)],
+    prompt: wakeTime ? `Up by ${wakeTime}. Which alarm?` : firstClass ? `First class ${firstClass}. Which alarm?` : "Which alarm?",
+  };
+}
+
+/** Too early to set an alarm: when to go to bed instead, if there's anything to work back from. */
+function tooEarly(wakeTime: string | null, firstClass: string | null, target: number | null, fallAsleepMin: number): string {
+  const start = "Too early to set an alarm.";
+  // Working back from a class in the afternoon would say to go to bed at dawn.
+  if (target === null || (wakeTime === null && firstClass! >= "12:00")) return `${start} There’s no wake-up time for that morning, so tap again when you go to bed.`;
+  const good = GOOD_NIGHT_CYCLES * CYCLE_MINUTES;
+  const { time } = wallTime(new Date(target - (good + fallAsleepMin) * MINUTE));
+  return `${start} Be in bed by ${time} for ${formatSleep(good)} before ${wakeTime ?? `your ${firstClass} class`}.`;
 }
 
 /**
  * The next wake-up: the app day's own morning while its time is still to come (an early night
- * after 04:00), otherwise the morning after. time is null when that day has no time and no default.
+ * after 04:00), or while it's still night and it has none. Otherwise the morning after. time is null
+ * when none is set.
  */
 export function nextWake(now: Date, dayEndHour: number, timeFor: (date: string) => string | null): { date: string; time: string | null } {
   const day = dayFor(now, dayEndHour);
   const own = timeFor(day);
   if (own && dublinInstant(day, own).getTime() > now.getTime()) return { date: day, time: own };
+  const { date, hour } = dublinParts(now);
+  if (!own && date === day && hour < NIGHT.to) return { date: day, time: null };
   const next = addDays(day, 1);
   return { date: next, time: timeFor(next) };
 }

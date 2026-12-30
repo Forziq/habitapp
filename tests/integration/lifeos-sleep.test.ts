@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { activityLog, alarmLogs, settings, users } from "@/db/schema";
+import { createClass } from "@/server/services/classes";
 import { setClaudeAccess, updateSettings } from "@/server/services/settings";
 import { answerWeekPrompt, getBedtime, lastNightAlarm, logAlarm, recentAlarms, setWakeTimes, wakeTimeFor, wakeWeek, weekPrompt } from "@/server/services/sleep";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
@@ -22,12 +23,12 @@ afterEach(() => vi.useRealTimers());
 const text = (result: unknown) => (result as { content: { text: string }[] }).content[0].text;
 
 describe("wake-up times", () => {
-  it("uses the 09:00 default until a morning has its own", () => {
-    expect(wakeTimeFor("2026-12-22")).toBe("09:00");
+  it("has none until one is set", () => {
+    expect(wakeTimeFor("2026-12-22")).toBeNull();
     setWakeTimes({ times: [{ date: "2026-12-22", time: "07:00" }] });
     expect(wakeTimeFor("2026-12-22")).toBe("07:00");
     setWakeTimes({ times: [{ date: "2026-12-22", time: null }] });
-    expect(wakeTimeFor("2026-12-22")).toBe("09:00");
+    expect(wakeTimeFor("2026-12-22")).toBeNull();
   });
 
   it("gives a Monday-to-Sunday week and the next morning", () => {
@@ -35,9 +36,9 @@ describe("wake-up times", () => {
     const week = wakeWeek();
     expect(week.weekStart).toBe("2026-12-21");
     expect(week.days).toHaveLength(7);
-    expect(week.days[1]).toEqual({ date: "2026-12-22", time: "07:00", wake: "07:00" });
-    expect(week.days[2]).toEqual({ date: "2026-12-23", time: null, wake: "09:00" });
-    expect(week.next).toEqual({ date: "2026-12-22", time: "07:00", wake: "07:00" });
+    expect(week.days[1]).toEqual({ date: "2026-12-22", time: "07:00" });
+    expect(week.days[2]).toEqual({ date: "2026-12-23", time: null });
+    expect(week.next).toEqual({ date: "2026-12-22", time: "07:00", firstClass: null });
     expect(wakeWeek("2026-12-30").weekStart).toBe("2026-12-28");
   });
 
@@ -46,21 +47,46 @@ describe("wake-up times", () => {
   });
 });
 
+const classAt = (start: string) => createClass({ title: "Databases", weekday: "tuesday", start, end: "13:00", validFrom: "2026-12-01" });
+
 describe("bedtime", () => {
-  it("works out the alarm for the next morning", () => {
+  it("offers two alarms for the next morning, and the first one on its own as before", () => {
     setWakeTimes({ times: [{ date: "2026-12-22", time: "07:00" }] });
-    expect(getBedtime()).toMatchObject({ wakeDate: "2026-12-22", alarmTime: "07:00", cycles: 5, usesDefault: false, sentence: "Alarm 07:00 · 5 cycles · 7h 30m" });
+    expect(getBedtime()).toEqual({
+      wakeDate: "2026-12-22",
+      wakeTime: "07:00",
+      firstClass: null,
+      choices: [
+        { time: "07:00", cycles: 5, length: "7h 30m", words: "07:00 · 7h 30m", afterClass: false },
+        { time: "08:30", cycles: 6, length: "9h", words: "08:30 · 9h, 1h 30m after 07:00", afterClass: false },
+      ],
+      prompt: "Up by 07:00. Which alarm?",
+      alarmAt: "2026-12-22T07:00:00.000Z",
+      alarmDate: "2026-12-22",
+      alarmTime: "07:00",
+      cycles: 5,
+      sleepMinutes: 450,
+      sentence: "Alarm 07:00 · 5 cycles · 7h 30m",
+    });
   });
 
-  it("follows the settings", () => {
-    updateSettings(ownerId, { sleepFallAsleepMin: 30, sleepAllowanceMin: 0, sleepWakeDefault: "07:15" });
-    // 23:45 start; 5 cycles = 07:15.
-    expect(getBedtime()).toMatchObject({ alarmTime: "07:15", cycles: 5, usesDefault: true });
+  it("goes by the time to fall asleep", () => {
+    updateSettings(ownerId, { sleepFallAsleepMin: 30 });
+    expect(getBedtime().choices.map((choice) => choice.time)).toEqual(["07:15", "08:45"]);
   });
 
-  it("is a conflict when the morning has no time and there's no default", () => {
-    updateSettings(ownerId, { sleepWakeDefault: null });
-    expect(() => getBedtime()).toThrow("No wake-up time for Tuesday 22 December. Set one first.");
+  it("knows the morning's first class", () => {
+    classAt("08:00");
+    expect(getBedtime()).toMatchObject({ wakeTime: null, firstClass: "08:00", prompt: "First class 08:00. Which alarm?" });
+    expect(getBedtime().choices.map((choice) => choice.afterClass)).toEqual([false, true]);
+  });
+
+  it("has no alarm at midday, and says so", () => {
+    at("2026-12-21T12:00:00Z");
+    setWakeTimes({ times: [{ date: "2026-12-22", time: "09:00" }] });
+    const bed = getBedtime();
+    expect(bed).toMatchObject({ choices: [], alarmTime: null, cycles: null, sentence: "Too early to set an alarm. Be in bed by 01:15 for 7h 30m before 09:00." });
+    expect(() => logAlarm()).toThrow("Too early to set an alarm.");
   });
 });
 
@@ -79,6 +105,20 @@ describe("the alarm log", () => {
     expect(logAlarm({ time: "07:04", cycles: 5 })).toMatchObject({ alarmAt: "2026-12-22T07:04:00.000Z", cycles: 5 });
     // Worked out: 23:30 start, 07:30 is 8h on: 5 whole cycles.
     expect(logAlarm({ time: "07:30" }).cycles).toBe(5);
+    // Picked at 23:15, set and logged a few minutes later: still five.
+    at("2026-12-21T23:19:00Z");
+    expect(logAlarm({ time: "07:00" }).cycles).toBe(5);
+  });
+
+  it("keeps one a night: a later one replaces it, also after midnight", () => {
+    logAlarm({ time: "07:00" });
+    at("2026-12-22T04:10:00Z");
+    logAlarm({ time: "08:30" });
+    expect(recentAlarms().map((alarm) => alarm.alarmTime)).toEqual(["08:30"]);
+    // The next evening is another night, even in the same day of the app.
+    at("2026-12-22T22:30:00Z");
+    logAlarm({ time: "06:15" });
+    expect(recentAlarms().map((alarm) => alarm.alarmTime)).toEqual(["06:15", "08:30"]);
   });
 
   it("keeps the last seven, newest first", () => {
@@ -130,38 +170,32 @@ describe("REST", () => {
     const token = newToken("read");
     const plain = await rest("GET", "/sleep/bedtime", { token, headers: { accept: "text/plain" } });
     expect(plain.status).toBe(200);
-    expect(plain.body).toBe("Alarm 08:30 · 6 cycles · 9h");
+    expect(plain.body).toBe("Alarm 07:00 · 5 cycles · 7h 30m");
     const json = await rest("GET", "/sleep/bedtime", { token });
-    expect(json.body).toMatchObject({ wakeDate: "2026-12-22", wakeTime: "09:00", alarmTime: "08:30", usesDefault: true });
+    expect(json.body).toMatchObject({ wakeDate: "2026-12-22", wakeTime: null, alarmTime: "07:00" });
+    expect(json.body.choices).toHaveLength(2);
   });
 
-  it("answers 409 with a clear message, then works once the time is posted", async () => {
-    updateSettings(ownerId, { sleepWakeDefault: null });
+  it("sets the next morning's time and logs the alarm that was picked", async () => {
     const token = newToken("write");
-    const missing = await rest("GET", "/sleep/bedtime", { token });
-    expect(missing.status).toBe(409);
-    expect(missing.body.error.message).toBe("No wake-up time for Tuesday 22 December. Set one first.");
-    const asText = await rest("GET", "/sleep/bedtime", { token, headers: { accept: "text/plain" } });
-    expect(asText).toMatchObject({ status: 409, body: "No wake-up time for Tuesday 22 December. Set one first." });
-
-    // Without a date it's for the next morning, the one the bedtime asked about.
-    const posted = await rest("POST", "/sleep/wake-time", { token, body: { time: "07:00" } });
-    expect(posted.body.day).toEqual({ date: "2026-12-22", time: "07:00", wake: "07:00" });
+    // Without a date it's for the next morning.
+    const posted = await rest("POST", "/sleep/wake-time", { token, body: { time: "08:00" } });
+    expect(posted.body.day).toEqual({ date: "2026-12-22", time: "08:00" });
     const bed = await rest("GET", "/sleep/bedtime", { token });
-    expect(bed.body.alarmTime).toBe("07:00");
-    const logged = await rest("POST", "/sleep/alarm-set", { token, body: { time: bed.body.alarmTime, cycles: bed.body.cycles } });
-    expect(logged.body.alarm).toMatchObject({ alarmTime: "07:00", cycles: 5 });
+    expect(bed.body.choices.map((choice: { words: string }) => choice.words)).toEqual(["07:00 · 7h 30m", "08:30 · 9h, 30 min after 08:00"]);
+    const logged = await rest("POST", "/sleep/alarm-set", { token, body: { time: bed.body.choices[1].time } });
+    expect(logged.body.alarm).toMatchObject({ alarmTime: "08:30", cycles: 6 });
     expect(getDb().select().from(alarmLogs).all()).toHaveLength(1);
     expect(getDb().select().from(activityLog).all().map((a) => a.summary)).toEqual([
-      "Set the wake-up time for 2026-12-22 to 07:00",
-      "Alarm set for 07:00 (5 cycles)",
+      "Set the wake-up time for 2026-12-22 to 08:00",
+      "Alarm set for 08:30 (6 cycles)",
     ]);
   });
 
   it("logs the alarm with an empty body", async () => {
     const token = newToken("write");
     const logged = await rest("POST", "/sleep/alarm-set", { token });
-    expect(logged.body.alarm).toMatchObject({ alarmTime: "08:30", cycles: 6 });
+    expect(logged.body.alarm).toMatchObject({ alarmTime: "07:00", cycles: 5 });
   });
 });
 
@@ -170,9 +204,9 @@ describe("MCP", () => {
     const client = await mcpClient(newToken("write"));
     await client.callTool({ name: "set_wake_times", arguments: { times: [{ date: "2026-12-22", time: "07:00" }, { date: "2026-12-23", time: "08:00" }] } });
     const week = JSON.parse(text(await client.callTool({ name: "get_wake_times", arguments: {} })));
-    expect(week.days.slice(1, 3).map((d: { wake: string }) => d.wake)).toEqual(["07:00", "08:00"]);
+    expect(week.days.slice(1, 3).map((d: { time: string }) => d.time)).toEqual(["07:00", "08:00"]);
     const bed = JSON.parse(text(await client.callTool({ name: "get_bedtime", arguments: {} })));
-    expect(bed.alarmTime).toBe("07:00");
+    expect(bed.choices.map((choice: { time: string }) => choice.time)).toEqual(["07:00", "08:30"]);
   });
 
   it("is refused when Claude's access to Sleep is off", async () => {

@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { settings, users, type Settings } from "@/db/schema";
 import { ACCENT_SLOTS, DEFAULT_ACCENT } from "@/lib/accent";
 import { CLAUDE_MODULES, accessOffMessage, type ClaudeModule } from "@/lib/claude-access";
-import { ALLOWANCE_RANGE, FALL_ASLEEP_RANGE } from "@/lib/sleep";
+import { FALL_ASLEEP_RANGE } from "@/lib/sleep";
 import { TRADING_MODES, TRADING_SIDES, type TradingMode } from "@/lib/trading";
 import { newsFilter, type NewsFilter } from "@/lib/news";
 import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/lib/position-size";
@@ -50,21 +50,12 @@ export const settingsFields = z.object({
   newsFilter: newsFilter.describe("Which events the news on the Trading tab shows: expected impact, types, currencies, and the view it opens on. Sending it replaces all four."),
   positionSizing: positionSizing.describe("What the position size calculator starts from. Sending it replaces all of it."),
   ...calmFields,
-  sleepWakeDefault: timeOfDay
-    .nullable()
-    .describe("Wake-up time for mornings without their own, HH:MM. null: no default, so the bedtime Shortcut asks for one."),
   sleepFallAsleepMin: z
     .number()
     .int()
     .min(FALL_ASLEEP_RANGE.min)
     .max(FALL_ASLEEP_RANGE.max)
     .describe("Minutes it takes to fall asleep, added before the first sleep cycle."),
-  sleepAllowanceMin: z
-    .number()
-    .int()
-    .min(ALLOWANCE_RANGE.min)
-    .max(ALLOWANCE_RANGE.max)
-    .describe("Minutes the alarm may go past the wake-up time to end on a whole cycle."),
 });
 export const settingsInput = settingsFields.partial();
 

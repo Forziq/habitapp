@@ -67,7 +67,7 @@ import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
-import { recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
+import { nextMorning, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { listTemplates } from "@/server/services/templates";
@@ -178,9 +178,7 @@ export type TodayViewData = Awaited<ReturnType<typeof getTodayView>>;
 /** The Sleep tab: this week's wake-up times, the settings and the last alarms. */
 export async function getSleepView() {
   const { today } = await getAppContext();
-  const week = wakeWeek();
-  const wakeClass = classesBetween(week.next.date, week.next.date).find((one) => one.status !== "cancelled")?.start ?? null;
-  return { today, week, wakeClass, settings: sleepSettings(), alarms: recentAlarms(7) };
+  return { today, week: wakeWeek(), settings: sleepSettings(), alarms: recentAlarms(7) };
 }
 
 /** A week of sleep, steps and workouts next to the one before. A week that hasn't come yet shows this one. */
@@ -668,7 +666,7 @@ export async function getTrackView() {
     tasks: { due: dueToday.length, overdue: overdue.length },
     classNow: classes.find((one) => momentOf(one, today, clock) === "now") ?? null,
     nextClass: classes.find((one) => momentOf(one, today, clock) === "later") ?? nextClass(today),
-    wake: wakeWeek().next,
+    wake: nextMorning(),
     trading: tradingToday(),
     tradingSide: s.tradingSide,
     grades: averageOf(listGrades()),

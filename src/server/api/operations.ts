@@ -490,24 +490,29 @@ const manyTasks = z.object({ tasks: z.array(taskOutput) });
 const oneSettings = z.object({ settings: settingsFields });
 const byId = z.strictObject({ id });
 
-const wakeDayOutput = z.object({
-  date: calendarDate,
-  time: z.string().nullable().describe("This morning's own time, or null when none is set."),
-  wake: z.string().nullable().describe("The time that counts: its own, else the default. null when there's neither."),
+const wakeDayOutput = z.object({ date: calendarDate, time: z.string().nullable().describe("null: none set.") });
+
+const alarmChoice = z.object({
+  time: z.string().describe("HH:MM: set the alarm for this."),
+  cycles: z.number().int().describe("Whole 90-minute cycles; 0 when not even one fits."),
+  length: z.string().describe('"7h 30m"'),
+  words: z.string().describe('"09:15 · 7h 30m, 15 min after 09:00"'),
+  afterClass: z.boolean().describe("It goes off after that day's first class starts."),
 });
 
 const bedtimeOutput = z.object({
   wakeDate: calendarDate.describe("The morning it's for."),
-  wakeTime: z.string().describe("The wake-up target, HH:MM."),
-  usesDefault: z.boolean().describe("That morning has no time of its own, so the default was used."),
-  alarmAt: z.string().describe("ISO 8601."),
-  alarmDate: calendarDate,
-  alarmTime: z.string().describe("HH:MM in Dublin time: set the alarm for this."),
-  cycles: z.number().int().describe("Whole 90-minute cycles; 0 when not even one fits."),
-  sleepMinutes: z.number().int(),
-  fits: z.boolean().describe("false: less than one cycle fits, so the alarm is the wake-up time itself."),
-  note: z.string().nullable(),
-  sentence: z.string().describe('For Shortcuts: "Alarm 07:04 · 5 cycles · 7h 30m".'),
+  wakeTime: z.string().nullable().describe("null: none set."),
+  firstClass: z.string().nullable(),
+  choices: z.array(alarmChoice).describe("Two, the earlier first. Empty while it's too early: prompt says when to go to bed."),
+  prompt: z.string(),
+  // The first choice on its own, for the Shortcut from before there were two.
+  alarmAt: z.string().nullable(),
+  alarmDate: calendarDate.nullable(),
+  alarmTime: z.string().nullable().describe("The first choice, like the rest from alarmAt on."),
+  cycles: z.number().int().nullable(),
+  sleepMinutes: z.number().int().nullable(),
+  sentence: z.string(),
 });
 
 const alarmOutput = z.object({ id, setAt: z.string(), alarmAt: z.string(), alarmDate: calendarDate, alarmTime: z.string(), cycles: z.number().int() });
@@ -3636,15 +3641,14 @@ export const operations: Operation[] = [
     name: "get_wake_times",
     title: "Get wake-up times",
     description:
-      "A week of wake-up times, Monday to Sunday (this week unless date names another), the default for mornings without their own, and the next morning to wake up on. Sleep settings (fall-asleep minutes, allowance) are in get_settings.",
+      "A week of wake-up times, Monday to Sunday (this week unless date names another), and the next morning to wake up on. Many mornings have none: the bedtime Shortcut then works from when he goes to bed.",
     method: "GET",
     path: "/sleep/wake-times",
     input: z.strictObject({ date: calendarDate.optional().describe("Any day of the week wanted.") }),
     output: z.object({
       weekStart: calendarDate,
       days: z.array(wakeDayOutput),
-      defaultWake: z.string().nullable(),
-      next: wakeDayOutput.describe("The next morning to wake up on."),
+      next: wakeDayOutput.extend({ firstClass: z.string().nullable() }),
     }),
     run: ({ date }) => sleep.wakeWeek(date),
     module: "sleep",
@@ -3652,20 +3656,20 @@ export const operations: Operation[] = [
   operation({
     name: "set_wake_times",
     title: "Set wake-up times",
-    description: "Set the wake-up time of one or more mornings, or clear one (time null) so the default applies. Only the dates given change.",
+    description: "Set the wake-up time of one or more mornings, or clear one (time null). Only the dates given change.",
     method: "PUT",
     path: "/sleep/wake-times",
     idempotent: true,
     input: sleep.wakeTimesInput,
     output: z.object({ days: z.array(wakeDayOutput) }),
     run: (input) => ({ days: sleep.setWakeTimes(input) }),
-    log: ({ days }) => ({ action: "set", entity: "sleep", entityId: null, summary: `Set wake-up times: ${days.map((d) => `${d.date} ${d.time ?? "default"}`).join(", ")}` }),
+    log: ({ days }) => ({ action: "set", entity: "sleep", entityId: null, summary: `Set wake-up times: ${days.map((d) => `${d.date} ${d.time ?? "none"}`).join(", ")}` }),
     module: "sleep",
   }),
   operation({
     name: "set_wake_time",
     title: "Set a wake-up time",
-    description: "Set one morning's wake-up time, as the bedtime Shortcut does when get_bedtime says there's none.",
+    description: "Set one morning's wake-up time.",
     method: "POST",
     path: "/sleep/wake-time",
     idempotent: true,
@@ -3674,7 +3678,7 @@ export const operations: Operation[] = [
       time: timeOfDay.describe("HH:MM in Dublin time."),
     }),
     output: z.object({ day: wakeDayOutput }),
-    run: ({ date, time }) => ({ day: sleep.setWakeTimes({ times: [{ date: date ?? sleep.nextWakeDate(), time }] })[0] }),
+    run: ({ date, time }) => ({ day: sleep.setWakeTimes({ times: [{ date: date ?? sleep.nextMorning().date, time }] })[0] }),
     log: ({ day }) => ({ action: "set", entity: "sleep", entityId: null, summary: `Set the wake-up time for ${day.date} to ${day.time}` }),
     module: "sleep",
   }),
@@ -3682,7 +3686,7 @@ export const operations: Operation[] = [
     name: "get_bedtime",
     title: "Get bedtime",
     description:
-      "When to set the alarm if Egor fell asleep now: after the fall-asleep minutes, the most whole 90-minute cycles that end by the next wake-up time plus the allowance. With Accept: text/plain the REST route sends only the sentence. Fails (409) when the next morning has no time and there's no default: set one with set_wake_time.",
+      "The two alarms Egor can choose from if he went to bed now: the last whole 90-minute cycle that ends by his wake-up time and the next one after it, or 5 and 6 cycles on a morning without a time.",
     method: "GET",
     path: "/sleep/bedtime",
     input: z.strictObject({}),
@@ -3694,7 +3698,7 @@ export const operations: Operation[] = [
   operation({
     name: "log_alarm",
     title: "Log the alarm",
-    description: "Record that the alarm was set, for the morning view. The bedtime Shortcut calls it after creating the alarm.",
+    description: "Record the alarm that was set. A night has one: logging again replaces it.",
     method: "POST",
     path: "/sleep/alarm-set",
     input: sleep.alarmInput,
