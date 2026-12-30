@@ -64,6 +64,8 @@ button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: poi
 /* A time in a small box sits in its middle, in Safari and in Chrome. */
 input.text-center::-webkit-date-and-time-value { text-align: center; }
 input.text-center::-webkit-datetime-edit { display: flex; justify-content: center; }
+/* Safari fills an empty time box with 12:30, as if it were set. */
+input[type="time"][data-empty]:not(:focus)::-webkit-datetime-edit { opacity: 0; }
 
 /* Amounts are typed; the spinner arrows only take up room. */
 input[type="number"] { appearance: textfield; }

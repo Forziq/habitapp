@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Pause } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { startTransition, useState, type FormEvent } from "react";
 import { Button } from "@/components/Button";
 import { Field, FieldError } from "@/components/Field";
@@ -18,7 +18,7 @@ const NEW_FORM = "next-book-form";
 
 type Props = { open: boolean; today: string; bookId: number; habits: HabitSummary[]; next: BookRef[]; onClose: () => void };
 
-/** A habit was about a book that is read now: what it's about next, or a pause until he knows. */
+/** A habit was about a book that is read now: what it's about next, or a pause until he knows. Habits about the same book mostly share a streak, so pausing one is enough. */
 export function NextBookSheet({ open, today, bookId, habits, next, onClose }: Props) {
   const toast = useToast();
   const [title, setTitle] = useState("");
@@ -47,8 +47,13 @@ export function NextBookSheet({ open, today, bookId, habits, next, onClose }: Pr
 
   return (
     <>
-      <Sheet open={open && !pausing} onClose={onClose} title="What’s the next book?" intro={`For ${names}`} secondaryAction={{ label: "Not now", onClick: onClose }}>
+      <Sheet open={open && !pausing} onClose={onClose} title="What’s the next book?" intro={`For ${names}`} secondaryAction={habits.length > 0 ? { label: `Pause ${habits[0].name}`, onClick: () => setPausing(true), disabled: saving } : undefined}>
         <div className="flex flex-col gap-5">
+          <form id={NEW_FORM} onSubmit={add} className="flex items-end gap-2">
+            <Field id="next-book" label="A new one" maxLength={200} autoComplete="off" placeholder="Its title" value={title} onChange={(event) => setTitle(event.target.value)} className="min-w-0 flex-1" />
+            <Button type="submit" disabled={saving || title.trim() === ""}>{saving ? "Saving…" : "Add"}</Button>
+          </form>
+          {error && <FieldError>{error}</FieldError>}
           {next.length > 0 && (
             <ListGroup label="Your books">
               {next.map((book) => (
@@ -56,13 +61,6 @@ export function NextBookSheet({ open, today, bookId, habits, next, onClose }: Pr
               ))}
             </ListGroup>
           )}
-          <form id={NEW_FORM} onSubmit={add} className="flex items-end gap-2">
-            <Field id="next-book" label="A new one" maxLength={200} autoComplete="off" placeholder="Its title" value={title} onChange={(event) => setTitle(event.target.value)} className="min-w-0 flex-1" />
-            <Button type="submit" disabled={saving || title.trim() === ""}>{saving ? "Saving…" : "Add"}</Button>
-          </form>
-          {error && <FieldError>{error}</FieldError>}
-          {/* Habits about the same book mostly share a streak, so one of them stands for both. */}
-          {habits.length > 0 && <Button variant="quiet" onClick={() => setPausing(true)} className="w-full"><Pause aria-hidden strokeWidth={1.8} className="size-4.5" /><span className="min-w-0 truncate">Pause {habits[0].name}</span></Button>}
         </div>
       </Sheet>
       {habits.length > 0 && <PauseSheet key={pauseKey} habit={habits[0]} today={today} open={open && pausing} onClose={() => { setPausing(false); onClose(); }} />}

@@ -41,7 +41,7 @@ export function Field({ id, label, className = "", figure, strong, error, ...con
       ) : control.as === "textarea" ? (
         <textarea id={id} {...omitAs(control)} {...invalid} className={`${fieldClass} h-auto resize-none py-3`} />
       ) : (
-        <input id={id} {...omitAs(control)} {...invalid} className={`${fieldClass} ${face} appearance-none`} />
+        <input id={id} data-empty={control.type === "time" && control.value === "" ? "" : undefined} {...omitAs(control)} {...invalid} className={`${fieldClass} ${face} appearance-none`} />
       )}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </div>

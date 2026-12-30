@@ -53,7 +53,7 @@ export function ShelfScreen({ kind, items, waiting, categories, sort, children }
             <Button onClick={() => setAdding(true)}><Plus aria-hidden strokeWidth={2} className="size-4.5" />{add}</Button>
           </EmptyState>
         ) : (
-          <div className="scroll-quiet flex min-h-0 flex-col gap-6 desk:-m-1 desk:overflow-y-auto desk:p-1">
+          <div className="scroll-quiet flex min-h-0 flex-col gap-6 *:shrink-0 desk:-m-1 desk:overflow-y-auto desk:p-1">
             <ToLookAt waiting={waiting} />
             {items.length > 0 && kind === "idea" && <Ideas items={items} categories={categories} sort={sort} openId={openId} />}
             {items.length > 0 && kind !== "idea" && (

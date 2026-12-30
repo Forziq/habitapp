@@ -69,7 +69,7 @@ export function SleepView({ today, week, settings, alarms }: Props) {
                 </>
               ) : (
                 <>
-                  <p className="my-1 text-[2.25rem] font-medium leading-tight desk:text-[3rem]">No time set</p>
+                  <p className="my-1 text-[1.75rem] font-medium leading-tight desk:text-[2.75rem]">No time set</p>
                   <p className="text-small text-ink-2">{next.firstClass ? <>First class <span className="mono">{next.firstClass}</span></> : "Bedtime works it out when you tap it"}</p>
                 </>
               )}
@@ -89,7 +89,7 @@ export function SleepView({ today, week, settings, alarms }: Props) {
                     ) : (
                       <Badge tone="dashed">Not set</Badge>
                     )}
-                    <input type="time" aria-label={`Wake-up time, ${shortDate(day.date)}`} value={day.time ?? ""} onChange={(e) => e.target.value && changeDay(day.date, e.target.value)} className={timeClass} />
+                    <input type="time" aria-label={`Wake-up time, ${shortDate(day.date)}`} value={day.time ?? ""} data-empty={day.time === null ? "" : undefined} onChange={(e) => e.target.value && changeDay(day.date, e.target.value)} className={timeClass} />
                   </li>
                 ))}
               </ul>
