@@ -67,6 +67,7 @@ import { waitingShots } from "@/server/services/money-shots";
 import { publicSettings, settingsFor } from "@/server/services/settings";
 import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
+import { healthOn } from "@/server/services/health";
 import { nextMorning, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
 import { listSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
@@ -670,7 +671,7 @@ export async function getTrackView() {
     trading: tradingToday(),
     tradingSide: s.tradingSide,
     grades: averageOf(listGrades()),
-    body: bodyWeek().summary,
+    body: { ...bodyWeek().summary, stepsToday: healthOn(today)?.steps ?? null },
     money: { active: moneyInUse(), month: moneyMonth(today.slice(0, 7)).total },
   };
 }

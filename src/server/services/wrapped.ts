@@ -47,7 +47,7 @@ export type Wrapped = Range & {
   media: MediaStats;
   lessons: LessonsWritten | null;
   /** Nights as long as they should be. null: no night was logged. */
-  sleep: { good: number; nights: number; target: number } | null;
+  sleep: { good: number; nights: number; /** Of those, worked out from the alarm. */ estimated: number; target: number } | null;
 };
 
 /** The months of a period that have begun. */
@@ -130,7 +130,7 @@ export function getWrapped(asked?: string): Wrapped {
     money: money && { currency: money.currency, total: money.total, others: money.others, lists: money.lists },
     media: mediaStats(from, to),
     lessons: lessonsWritten(from, to),
-    sleep: sleep && { good: sleep.good, nights: sleep.nights.length, target: sleep.target },
+    sleep: sleep && { good: sleep.good, nights: sleep.nights.length, estimated: sleep.estimated, target: sleep.target },
   };
   const cards = wrappedCards(period, {
     total: (habits?.ticks ?? 0) + found.tasksDone > 0,

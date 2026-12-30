@@ -8,7 +8,7 @@ import { dayMonth, monthName, shortDate } from "@/lib/dates";
 import { goalHref, goalShort, goalStanding, isMonthPeriod, periodName } from "@/lib/goals";
 import { MEDIA_KINDS, MEDIA_WORDS, mediaHref } from "@/lib/media";
 import { formatMoney } from "@/lib/money";
-import { formatSleep } from "@/lib/sleep";
+import { estimateWords, formatSleep } from "@/lib/sleep";
 import { formatPnl, KIND_LABELS } from "@/lib/trading";
 import type { WrappedCard } from "@/lib/wrapped";
 import { AFTER_WRAP_UP } from "@/lib/trading-calm";
@@ -212,7 +212,7 @@ const CARDS: Record<WrappedCard, (found: Viewed<Wrapped>) => Omit<DeckCard, "key
     const rings = [
       habits?.percent != null && { name: "Habits", part: habits.percent / 100, figure: `${habits.percent}%`, note: "kept" },
       goals.of > 0 && { name: "Goals", part: goals.done / goals.of, figure: `${goals.done}/${goals.of}`, note: "reached" },
-      sleep && { name: "Nights", part: sleep.good / sleep.nights, figure: `${Math.round((sleep.good / sleep.nights) * 100)}%`, note: `of ${formatSleep(sleep.target)} or more` },
+      sleep && { name: "Nights", part: sleep.good / sleep.nights, figure: `${Math.round((sleep.good / sleep.nights) * 100)}%`, note: [`of ${formatSleep(sleep.target)} or more`, estimateWords(sleep.estimated, sleep.nights)].filter(Boolean).join(", ") },
       rules && { name: "Trading rules", part: rules.kept / rules.marked, figure: `${Math.round((rules.kept / rules.marked) * 100)}%`, note: "of trades kept them" },
     ].filter((ring) => !!ring);
     return {

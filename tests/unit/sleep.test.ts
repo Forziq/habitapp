@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bedtime, formatSleep, nextWake, type BedtimeInput } from "@/lib/sleep";
+import { bedtime, estimatedSleep, estimateWords, formatSleep, nextWake, type BedtimeInput } from "@/lib/sleep";
 
 // Winter: Dublin is on UTC. Summer: UTC+1.
 const winter = (time: string, date = "2026-12-21") => new Date(`${date}T${time}:00Z`);
@@ -134,6 +134,24 @@ describe("nextWake", () => {
 
   it("gives the date with no time when nothing is set", () => {
     expect(nextWake(winter("23:00", "2026-12-22"), 4, lookup)).toEqual({ date: "2026-12-23", time: null });
+  });
+});
+
+describe("estimated sleep", () => {
+  it("runs from falling asleep to the alarm, to five minutes", () => {
+    expect(estimatedSleep(winter("01:25"), winter("09:15"), 20)).toBe(450);
+    // Set a minute or two after it was worked out.
+    expect(estimatedSleep(winter("01:27"), winter("09:15"), 20)).toBe(450);
+    expect(estimatedSleep(winter("08:50"), winter("09:00"), 20)).toBe(0);
+  });
+
+  it("counts real time over a clock change", () => {
+    // 23:00 GMT to 07:45 IST is 7h 45m.
+    expect(estimatedSleep(new Date("2027-03-27T23:00:00Z"), new Date("2027-03-28T06:45:00Z"), 15)).toBe(450);
+  });
+
+  it("always says what is an estimate", () => {
+    expect([estimateWords(0, 5), estimateWords(2, 5), estimateWords(5, 5)]).toEqual([null, "partly an estimate", "estimate"]);
   });
 });
 

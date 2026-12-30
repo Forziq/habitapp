@@ -6,7 +6,7 @@ import { weekdayName } from "@/lib/dates";
 import { streakText } from "@/lib/habits";
 import { MEDIA_KINDS, MEDIA_WORDS, mediaHref } from "@/lib/media";
 import { formatMoney } from "@/lib/money";
-import { formatSleep } from "@/lib/sleep";
+import { estimateWords, formatSleep } from "@/lib/sleep";
 import type { HabitsPart, MonthReview, TradingPart, Viewed, WeekReview } from "@/server/services/reviews";
 import Link from "next/link";
 import { Cover, Rating } from "../../brain/parts";
@@ -181,7 +181,7 @@ function moneySection({ money }: Viewed<MonthReview>): ReviewSection | null {
 
 function sleepSection({ sleep, to }: Viewed<MonthReview>): ReviewSection | null {
   if (!sleep) return null;
-  return { name: "Sleep", finding: `${formatSleep(sleep.average)} of sleep a night`, body: <SleepChart sleep={sleep} days={Number(to.slice(8))} /> };
+  return { name: "Sleep", finding: [`${formatSleep(sleep.average)} of sleep a night`, estimateWords(sleep.estimated, sleep.nights.length)].filter(Boolean).join(", "), body: <SleepChart sleep={sleep} days={Number(to.slice(8))} /> };
 }
 
 function goalsSection(review: Viewed<MonthReview>): ReviewSection | null {

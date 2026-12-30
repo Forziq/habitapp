@@ -1,10 +1,10 @@
 // Sleep (§5): a wake-up time per morning, the bedtime alarm and its log.
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, between, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { alarmLogs, settings, wakeTimes } from "@/db/schema";
-import { addDays, dayFor, daysBetween, dublinParts, startOfWeek } from "@/lib/day";
-import { CYCLE_MINUTES, SLEEP_DEFAULTS, bedtime, nextAt, nextWake, type AlarmChoice } from "@/lib/sleep";
+import { alarmLogs, healthDays, settings, wakeTimes } from "@/db/schema";
+import { addDays, dayFor, daysBetween, dublinInstant, dublinParts, startOfWeek } from "@/lib/day";
+import { CYCLE_MINUTES, SLEEP_DEFAULTS, bedtime, estimatedSleep, nextAt, nextWake, type AlarmChoice } from "@/lib/sleep";
 import { invalid, parseInput, ServiceError } from "./errors";
 import { firstClassOn } from "./classes";
 import { currentClock, currentDayEndHour } from "./settings";
@@ -195,6 +195,43 @@ export function lastNightAlarm(now = new Date()): AlarmItem | null {
     .orderBy(desc(alarmLogs.setAt), desc(alarmLogs.id))
     .get();
   return row ? alarmItem(row) : null;
+}
+
+export type Night = {
+  /** The morning it ended on. */
+  date: string;
+  minutes: number;
+  /** Worked out from the alarm, because Apple Health sent nothing. */
+  estimate: boolean;
+};
+
+/** The nights that ended between two dates, in order: from Apple Health, else estimated from an alarm that has gone off. */
+export function nightsBetween(from: string, to: string, now = new Date()): Night[] {
+  const nights = new Map<string, Night>();
+  const { fallAsleepMin } = sleepSettings();
+  const rang = getDb()
+    .select()
+    .from(alarmLogs)
+    .where(and(gte(alarmLogs.alarmAt, dublinInstant(from, "00:00")), lte(alarmLogs.alarmAt, now)))
+    .orderBy(asc(alarmLogs.setAt))
+    .all();
+  for (const { setAt, alarmAt } of rang) {
+    const { date } = dublinParts(alarmAt);
+    const minutes = estimatedSleep(setAt, alarmAt, fallAsleepMin);
+    if (date <= to && minutes > 0) nights.set(date, { date, minutes, estimate: true });
+  }
+  const sent = getDb()
+    .select({ date: healthDays.date, minutes: healthDays.sleepMinutes })
+    .from(healthDays)
+    .where(and(between(healthDays.date, from, to), isNotNull(healthDays.sleepMinutes)))
+    .all();
+  for (const { date, minutes } of sent) nights.set(date, { date, minutes: minutes!, estimate: false });
+  return [...nights.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Whether an alarm was ever logged, so there are nights to estimate. */
+export function alarmsInUse(): boolean {
+  return !!getDb().select({ id: alarmLogs.id }).from(alarmLogs).limit(1).get();
 }
 
 export type WeekPrompt = {

@@ -231,9 +231,9 @@ export function SleepChart({ sleep, days }: { sleep: NonNullable<MonthReview["sl
   const chart = {
     lines: [
       { points: [[1, sleep.target / 60], [days, sleep.target / 60]] as [number, number][], dashed: true },
-      { points: sleep.nights.map(({ date, minutes }): [number, number] => [day(date), minutes / 60]), tips: sleep.nights.slice(1).map(({ date, minutes }) => `${dayMonth(date)}: ${formatSleep(minutes)}`) },
+      { points: sleep.nights.map(({ date, minutes }): [number, number] => [day(date), minutes / 60]), tips: sleep.nights.slice(1).map(({ date, minutes, estimate }) => `${dayMonth(date)}: ${formatSleep(minutes)}${estimate ? ", estimate" : ""}`) },
     ],
-    label: `Sleep by night: ${formatSleep(sleep.average)} on average, ${sleep.good} of ${counted(sleep.nights.length, "night")} of ${formatSleep(sleep.target)} or more`,
+    label: `Sleep by night: ${formatSleep(sleep.average)} on average, ${sleep.good} of ${counted(sleep.nights.length, "night")} of ${formatSleep(sleep.target)} or more${sleep.estimated > 0 ? `, ${sleep.estimated} of them an estimate` : ""}`,
     from: "1",
     to: String(days),
     format: (hours: number) => `${hours}h`,
@@ -243,6 +243,7 @@ export function SleepChart({ sleep, days }: { sleep: NonNullable<MonthReview["sl
       <LineChart {...chart} width={330} height={170} className="desk:hidden" />
       <LineChart {...chart} width={520} height={210} className="max-desk:hidden" />
       <p className="text-small mt-1.5 text-ink-2"><span className="mono">{sleep.good}</span> of <span className="mono">{sleep.nights.length}</span> nights reached {formatSleep(sleep.target)}, the dashed line</p>
+      {sleep.estimated > 0 && <p className="text-small text-ink-2">{sleep.estimated === sleep.nights.length ? "All of them are" : <><span className="mono">{sleep.estimated}</span> {sleep.estimated === 1 ? "is" : "are"}</>} an estimate, from your alarm</p>}
     </div>
   );
 }

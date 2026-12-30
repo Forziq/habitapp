@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
-import { CYCLE_MINUTES } from "@/lib/sleep";
 import type { ClassOnDay } from "@/server/services/classes";
-import type { AlarmItem } from "@/server/services/sleep";
+import type { AlarmItem, Night } from "@/server/services/sleep";
 import { Section } from "@/components/Section";
 
 type Props = {
   alarm: AlarmItem | null;
-  /** From Apple Health, once the phone has sent it. */
-  sleepMinutes: number | null;
+  night: Night | null;
   classes: ClassOnDay[];
 };
 
@@ -23,17 +21,14 @@ function sleepFigure(minutes: number): ReactNode {
 }
 
 /** Before noon: how the night was, when the alarm was set for and today's classes. */
-export function Morning({ alarm, sleepMinutes, classes }: Props) {
-  // Without Health, the alarm says how long the night was meant to be.
-  const planned = alarm && alarm.cycles > 0 ? alarm.cycles * CYCLE_MINUTES : null;
-  const slept = sleepMinutes ?? planned;
+export function Morning({ alarm, night, classes }: Props) {
   return (
     <Section label="This morning">
       <div className="glass flex flex-1 flex-col justify-center gap-4 rounded-[20px] p-5 desk:rounded-3xl desk:p-7">
-        {slept !== null && (
+        {night && (
           <p>
-            <span className="mono block text-[2.75rem] font-medium leading-12 desk:text-[3.25rem] desk:leading-14">{sleepFigure(slept)}</span>
-            <span className="text-small text-ink-2">{sleepMinutes !== null ? "asleep last night, from Apple Health" : "of sleep, going by your alarm"}</span>
+            <span className="mono block text-[2.75rem] font-medium leading-12 desk:text-[3.25rem] desk:leading-14">{sleepFigure(night.minutes)}</span>
+            <span className="text-small text-ink-2">{night.estimate ? "asleep last night, estimate from your alarm" : "asleep last night, from Apple Health"}</span>
           </p>
         )}
         <dl className="flex flex-col gap-2 border-t border-line pt-4 text-[0.9375rem] first:border-t-0 first:pt-0 desk:grid desk:grid-cols-[auto_1fr] desk:gap-x-6">

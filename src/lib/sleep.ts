@@ -63,6 +63,21 @@ function wallTime(instant: Date): { date: string; time: string } {
   return { date, time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
 }
 
+/** Nobody falls asleep to the minute, so an estimate doesn't pretend to. */
+const ESTIMATE_STEP = 5;
+
+/** About how long he slept, going by when he set the alarm and when it went off. */
+export function estimatedSleep(setAt: Date, alarmAt: Date, fallAsleepMin: number): number {
+  const minutes = (alarmAt.getTime() - setAt.getTime()) / MINUTE - fallAsleepMin;
+  return Math.max(0, Math.round(minutes / ESTIMATE_STEP) * ESTIMATE_STEP);
+}
+
+/** What to say beside a figure over several nights. null: Apple Health sent them all. */
+export function estimateWords(estimated: number, nights: number): string | null {
+  if (estimated === 0) return null;
+  return estimated === nights ? "estimate" : "partly an estimate";
+}
+
 /** How far one time is after another: "15 min", "1h 10m". */
 const gap = (minutes: number) => (minutes < 60 ? `${minutes} min` : formatSleep(minutes));
 

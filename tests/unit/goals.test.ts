@@ -104,12 +104,12 @@ describe("words", () => {
 });
 
 describe("a week of Body", () => {
-  const day = (date: string, more: Partial<BodyDay> = {}): BodyDay => ({ date, sleepMinutes: null, steps: null, workout: false, ...more });
+  const day = (date: string, more: Partial<BodyDay> = {}): BodyDay => ({ date, sleepMinutes: null, sleepEstimated: false, steps: null, workout: false, ...more });
 
   it("averages what there is and leaves today's steps out", () => {
     const days = [day("2026-12-21", { sleepMinutes: 420, steps: 8000, workout: true }), day("2026-12-22", { steps: 6001 }), day("2026-12-23", { sleepMinutes: 481, steps: 300, workout: true })];
-    expect(bodySummary(days, "2026-12-23")).toEqual({ sleep: 451, steps: 7001, workouts: 2 });
-    expect(bodySummary([day("2026-12-21")], "2026-12-23")).toEqual({ sleep: null, steps: null, workouts: 0 });
+    expect(bodySummary(days, "2026-12-23")).toEqual({ sleep: 451, estimated: 0, nights: 2, steps: 7001, workouts: 2 });
+    expect(bodySummary([day("2026-12-21")], "2026-12-23")).toEqual({ sleep: null, estimated: 0, nights: 0, steps: null, workouts: 0 });
   });
 });
 

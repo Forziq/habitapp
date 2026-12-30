@@ -1,4 +1,4 @@
-// Body (§11): sleep and steps as Apple Health sent them, and workouts from Health or from the habit linked to them.
+// Body (§11): sleep and steps as Apple Health sent them, sleep it didn't send estimated from the alarm, and workouts from Health or from the habit linked to them.
 import { between } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { healthDays } from "@/db/schema";
@@ -8,6 +8,7 @@ import { isDone } from "@/lib/habits";
 import { invalid, parseInput } from "./errors";
 import { habitsWithLogs, type HabitData } from "./habits";
 import { currentDay, currentWeekStart } from "./settings";
+import { alarmsInUse, nightsBetween } from "./sleep";
 import { calendarDate } from "./validation";
 
 const forWorkouts = ({ row }: HabitData) => row.healthMetric === "workouts" && row.type !== "quit";
@@ -31,9 +32,10 @@ export function workoutDays(from: string, to: string): string[] {
 function bodyDays(from: string, to: string): BodyDay[] {
   const health = new Map(inRange(from, to).map((day) => [day.date, day]));
   const workouts = new Set(workoutDays(from, to));
+  const nights = new Map(nightsBetween(from, to).map((night) => [night.date, night]));
   const days: BodyDay[] = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    days.push({ date, sleepMinutes: health.get(date)?.sleepMinutes ?? null, steps: health.get(date)?.steps ?? null, workout: workouts.has(date) });
+    days.push({ date, sleepMinutes: nights.get(date)?.minutes ?? null, sleepEstimated: nights.get(date)?.estimate ?? false, steps: health.get(date)?.steps ?? null, workout: workouts.has(date) });
   }
   return days;
 }
@@ -55,5 +57,5 @@ export function bodyWeek(date?: string): BodyWeek {
 
 /** Whether there is anything to show at all. */
 export function bodyInUse(): boolean {
-  return !!getDb().select({ date: healthDays.date }).from(healthDays).limit(1).get() || workoutHabits().length > 0;
+  return !!getDb().select({ date: healthDays.date }).from(healthDays).limit(1).get() || alarmsInUse() || workoutHabits().length > 0;
 }

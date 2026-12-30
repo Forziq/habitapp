@@ -43,7 +43,7 @@ const COLUMN = "flex min-w-0 flex-col gap-5 empty:hidden desk:gap-6";
 
 /** Today: the Top 3 and the habits big, everything else small. The same page in another order before noon. */
 export function Cockpit(props: TodayViewData) {
-  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, weekPrompt, alarm, health, trading, prop, money, goal } = props;
+  const { today, now, dayEndHour, anyHabits, linkable, streakAlert, lists, modules, tradingLists, day, top, candidates, moreDue, assignments, classes, nextClass, birthdays, countdowns, parcels, allDay, lesson, toSort, wake, weekPrompt, alarm, night, health, trading, prop, money, goal } = props;
   const toast = useToast();
   const { ask } = useReading();
   const capture = useCapture();
@@ -107,7 +107,7 @@ export function Cockpit(props: TodayViewData) {
 
   const isLater = (time: string) => axisMinutes(clock.time, dayEndHour) >= axisMinutes(time, dayEndHour);
   const morning = !clock.pastMidnight && clock.time < NOON;
-  const hasMorning = morning && (alarm !== null || classes.length > 0 || health?.sleepMinutes != null);
+  const hasMorning = morning && (alarm !== null || classes.length > 0 || night !== null);
 
   const doneKeys = new Map<string, boolean>([...habits.list.map((h) => [`habit-${h.id}`, h.doneToday] as const), ...tasks.map((t) => [`task-${t.id}`, t.completed] as const)]);
   const plan = yourDay({
@@ -124,7 +124,7 @@ export function Cockpit(props: TodayViewData) {
     near: near.length > 0 && <Countdowns countdowns={near} today={today} now={minute} />,
     parcels: parcels.length > 0 && <ParcelsToday parcels={parcels} today={today} />,
     count: others.length > 0 && <Countdowns countdowns={others} today={today} now={minute} />,
-    morning: hasMorning && <Morning alarm={alarm} sleepMinutes={health?.sleepMinutes ?? null} classes={classes} />,
+    morning: hasMorning && <Morning alarm={alarm} night={night} classes={classes} />,
     day: <DayStrip day={plan} clock={clock} dayEndHour={dayEndHour} />,
     top: <TopThree tasks={ordered} chosen={top.chosen} today={today} moreDue={moreDue} halo={topHalo} onToggle={toggleTask} onOpen={(task) => setEditingId(task.id)} onEdit={() => setChoosing(true)} />,
     habits: (

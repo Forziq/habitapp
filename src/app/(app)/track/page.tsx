@@ -9,7 +9,7 @@ import { placeHref, TRACK_PLACES, type PlaceName } from "@/components/shell/plac
 import { longDate, relativeDay } from "@/lib/dates";
 import { formatPercent } from "@/lib/grades";
 import { formatMoney, splitCents } from "@/lib/money";
-import { formatSleep } from "@/lib/sleep";
+import { estimateWords, formatSleep } from "@/lib/sleep";
 import { getTrackView } from "@/server/queries";
 
 type Fact = {
@@ -41,7 +41,7 @@ export default async function TrackPage() {
         : { line: "No classes coming up", figure: "–", words: "none coming up" },
     grades: grades ? { line: <>{time(formatPercent(grades.average))} on average</>, figure: formatPercent(grades.average), words: "on average" } : { line: "Marks, and what the exam needs", figure: "–", words: "no marks yet" },
     sleep: wake.time ? { line: <>Up at {time(wake.time)} {wakeDay}</>, figure: wake.time, words: `up ${wakeDay}` } : { line: `No wake-up set for ${wakeDay}`, figure: "–", words: `not set for ${wakeDay}` },
-    body: body.sleep !== null ? { line: <>{time(formatSleep(body.sleep))} of sleep a night this week</>, figure: formatSleep(body.sleep), words: "of sleep a night" } : { line: "Sleep, steps and workouts", figure: "–", words: "sleep, steps, workouts" },
+    body: bodyFact(body) ?? { line: "Sleep, steps and workouts", figure: "–", words: "sleep, steps, workouts" },
     trading: trading.closed && trading.active && logged === 0 ? { line: trading.closed.why === "holiday" ? `Market closed, ${trading.closed.name}` : "Market closed today", figure: "–", words: "market closed" } : journal ? { line: `${logged} ${logged === 1 ? "trade" : "trades"} today`, figure: String(logged), words: `${logged === 1 ? "trade" : "trades"} today` } : { line: "Futures, forex and Solana", figure: "–", words: "futures, forex and Solana" },
     money: money.active ? { line: <>{time(spent)} spent this month</>, figure: splitCents(spent)[0], words: "spent this month" } : { line: "Spending, income and subscriptions", figure: "–", words: "spending and income" },
     parcels: parcels.count === 0 ? { line: "Nothing on its way", figure: "–", words: "nothing on its way" } : { line: `${parcels.count} on the way${parcels.next ? `, next ${parcels.next}` : ""}`, figure: String(parcels.count), words: `on the way${parcels.next ? `, next ${parcels.next}` : ""}` },
@@ -94,6 +94,18 @@ export default async function TrackPage() {
       </div>
     </div>
   );
+}
+
+/** Sleep a night, else steps. null: neither has come in this week. */
+function bodyFact({ sleep, estimated, nights, steps, stepsToday }: Awaited<ReturnType<typeof getTrackView>>["body"]): Fact | null {
+  if (sleep !== null) {
+    const estimate = estimateWords(estimated, nights);
+    return { line: <><span className="mono">{formatSleep(sleep)}</span> of sleep a night this week{estimate && `, ${estimate}`}</>, figure: formatSleep(sleep), words: ["of sleep a night", estimate].filter(Boolean).join(", ") };
+  }
+  const [walked, words] = steps !== null ? [steps, "steps a day this week"] : [stepsToday, "steps today"];
+  if (walked === null) return null;
+  const figure = walked.toLocaleString("en-GB");
+  return { line: <><span className="mono">{figure}</span> {words}</>, figure, words };
 }
 
 function Tile({ Icon }: { Icon: LucideIcon }) {

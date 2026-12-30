@@ -102,10 +102,11 @@ describe("patterns in words", () => {
   });
 
   it("compares short nights with the rest once there are enough of both", () => {
-    const night = (sleepMinutes: number | null, done: number) => ({ sleepMinutes, done, due: 4 });
+    const night = (sleepMinutes: number | null, done: number, estimated = false) => ({ sleepMinutes, done, due: 4, estimated });
     const short = Array.from({ length: 4 }, () => night(330, 1));
     const long = Array.from({ length: 4 }, () => night(450, 4));
     expect(sleepPattern([...short, ...long, night(null, 0)])).toMatchObject({ kind: "short_nights", detail: "25% after under 6 hours, 100% after the rest" });
+    expect(sleepPattern([...short, night(330, 1, true), ...long])).toMatchObject({ detail: "25% after under about 6 hours, 100% after the rest" });
     expect(sleepPattern([...short.slice(1), ...long])).toBeNull();
     expect(sleepPattern([...short, ...long.map((one) => ({ ...one, done: 1 }))])).toBeNull();
   });

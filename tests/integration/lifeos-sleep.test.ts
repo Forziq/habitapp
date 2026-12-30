@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
-import { activityLog, alarmLogs, settings, users } from "@/db/schema";
+import { activityLog, alarmLogs, healthDays, settings, users } from "@/db/schema";
+import { bodyInUse, bodyWeek } from "@/server/services/body";
 import { createClass } from "@/server/services/classes";
+import { syncHealth } from "@/server/services/health";
+import { monthReview } from "@/server/services/reviews";
 import { setClaudeAccess, updateSettings } from "@/server/services/settings";
-import { answerWeekPrompt, getBedtime, lastNightAlarm, logAlarm, recentAlarms, setWakeTimes, wakeTimeFor, wakeWeek, weekPrompt } from "@/server/services/sleep";
+import { answerWeekPrompt, getBedtime, lastNightAlarm, logAlarm, nightsBetween, recentAlarms, setWakeTimes, wakeTimeFor, wakeWeek, weekPrompt } from "@/server/services/sleep";
+import { getWrapped } from "@/server/services/wrapped";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
 // Mon 21 Dec 2026, 23:15 in Dublin (GMT).
@@ -129,6 +133,40 @@ describe("the alarm log", () => {
     const recent = recentAlarms();
     expect(recent).toHaveLength(7);
     expect(recent[0].setAt).toBe("2026-12-18T23:00:00.000Z");
+  });
+});
+
+describe("sleep as an estimate", () => {
+  const night = (set: string, time: string) => {
+    at(set);
+    logAlarm({ time });
+  };
+
+  it("goes from the alarm once it has gone off, and Apple Health wins", () => {
+    night("2026-12-21T01:25:00Z", "09:10");
+    night("2026-12-21T23:16:00Z", "07:00");
+    at("2026-12-22T06:59:00Z");
+    expect(nightsBetween("2026-12-21", "2026-12-27")).toEqual([{ date: "2026-12-21", minutes: 450, estimate: true }]);
+    at("2026-12-22T07:00:00Z");
+    expect(nightsBetween("2026-12-21", "2026-12-27")).toHaveLength(2);
+    syncHealth({ date: "2026-12-21", sleepMinutes: 401 });
+    expect(nightsBetween("2026-12-21", "2026-12-27")).toEqual([
+      { date: "2026-12-21", minutes: 401, estimate: false },
+      { date: "2026-12-22", minutes: 450, estimate: true },
+    ]);
+  });
+
+  it("is marked in Body, Today, the monthly review, Wrapped and Claude's tools, and never written to Health's days", async () => {
+    night("2026-12-21T01:25:00Z", "09:10");
+    at("2026-12-21T10:00:00Z");
+    expect(bodyInUse()).toBe(true);
+    expect(bodyWeek().days[0]).toMatchObject({ date: "2026-12-21", sleepMinutes: 450, sleepEstimated: true });
+    expect(bodyWeek().summary).toMatchObject({ sleep: 450, estimated: 1, nights: 1 });
+    expect(monthReview("2026-12").sleep).toMatchObject({ average: 450, good: 1, estimated: 1 });
+    expect(getWrapped("2026-12").sleep).toMatchObject({ nights: 1, estimated: 1 });
+    const token = newToken("read");
+    expect((await rest("GET", "/body/week", { token })).body.days[0]).toMatchObject({ sleepMinutes: 450, sleepEstimated: true });
+    expect(getDb().select().from(healthDays).all()).toEqual([]);
   });
 });
 

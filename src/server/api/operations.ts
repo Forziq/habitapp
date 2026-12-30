@@ -1495,10 +1495,11 @@ const GOAL_STEPS = 30;
 
 const bodySummaryOutput = z.object({
   sleepMinutes: z.number().int().nullable().describe("Average a night."),
+  estimatedNights: z.number().int(),
   steps: z.number().int().nullable().describe("Average a day, over the days that are over."),
   workoutDays: z.number().int(),
 });
-const toBodySummary = ({ sleep, steps, workouts }: ReturnType<typeof bodyWeek>["summary"]) => ({ sleepMinutes: sleep, steps, workoutDays: workouts });
+const toBodySummary = ({ sleep, estimated, steps, workouts }: ReturnType<typeof bodyWeek>["summary"]) => ({ sleepMinutes: sleep, estimatedNights: estimated, steps, workoutDays: workouts });
 
 // Reviews: a part is null when there is nothing in it, or when Egor switched its module off for Claude.
 const reviewHabit = z.object({ id, name: z.string(), percent: z.number().int().nullable(), before: z.number().int().nullable().describe("The week or month before."), done: z.number().int(), due: z.number().int(), streak: z.number().int(), streakUnit: z.enum(["day", "week"]), streakSharedWith: z.array(z.string()).describe("Names of the habits that streak is shared with. The other figures are its own.") });
@@ -1572,7 +1573,7 @@ const quarterFacts = z.object({
   tasksDone: z.number().int().nullable(),
   profit: z.object({ currency: z.string(), net: z.string(), lists: z.array(z.object({ list: z.string(), net: z.string() })), otherCurrencies: z.array(z.object({ currency: z.string(), net: z.string() })) }).nullable().describe("The money entries that count as profit."),
   trading: z.array(z.object({ side: z.enum(TRADING_SIDES), kind: z.enum(TRADE_KINDS), currency: z.string(), trades: z.number().int(), net: z.string(), rulesKept: z.number().int().describe("Trades with every rule kept."), rulesBroken: z.number().int() })).nullable(),
-  sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int() }).nullable(),
+  sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), estimatedNights: z.number().int(), goodNights: z.number().int() }).nullable(),
 });
 const quarterOutput = z.object({
   quarter: z.string(),
@@ -1626,7 +1627,7 @@ function toQuarterFacts({ from, to, habits: own, tasksDone, profit, trading: sid
       "trading",
       sides.length === 0 ? null : sides.map(({ side, kind, currency, stats }) => ({ side, kind, currency, trades: stats.overall.trades, net: minorToDecimal(stats.overall.net, currency), rulesKept: byRules(stats, "kept"), rulesBroken: byRules(stats, "broken") })),
     ),
-    sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, goodNights: slept.good }),
+    sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, estimatedNights: slept.estimated, goodNights: slept.good }),
   };
 }
 
@@ -2658,7 +2659,7 @@ export const operations: Operation[] = [
         .nullable(),
       trading: reviewTrading,
       goals: z.array(goalOutput),
-      sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), goodNights: z.number().int().describe("Nights of at least goodNightMinutes."), goodNightMinutes: z.number().int() }).nullable(),
+      sleep: z.object({ averageMinutes: z.number().int(), nights: z.number().int(), estimatedNights: z.number().int().describe("Worked out from his alarm: say so."), goodNights: z.number().int().describe("Nights of at least goodNightMinutes."), goodNightMinutes: z.number().int() }).nullable(),
       media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().nullable() })), daysRead: z.number().int() }).nullable(),
       patterns: reviewPatterns,
     }),
@@ -2691,7 +2692,7 @@ export const operations: Operation[] = [
           },
         ),
         goals: off.includes("goals") ? [] : review.goals.filter(mayShowGoal()).map(toGoal),
-        sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, goodNights: slept.good, goodNightMinutes: slept.target }),
+        sleep: on("sleep", slept && { averageMinutes: slept.average, nights: slept.nights.length, estimatedNights: slept.estimated, goodNights: slept.good, goodNightMinutes: slept.target }),
         media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
       };
     },
@@ -2738,7 +2739,7 @@ export const operations: Operation[] = [
         .nullable(),
       media: z.object({ finished: z.array(z.object({ kind: z.enum(MEDIA_KINDS), title: z.string(), rating: z.number().nullable() })).describe("Best rated first."), daysRead: z.number().int() }).nullable(),
       lessons: z.object({ written: z.number().int(), held: z.object({ id, text: z.string(), stillTrue: z.number().int().describe("How often he said it still holds.") }) }).nullable(),
-      sleep: z.object({ nights: z.number().int(), goodNights: z.number().int(), goodNightMinutes: z.number().int() }).nullable(),
+      sleep: z.object({ nights: z.number().int(), estimatedNights: z.number().int(), goodNights: z.number().int(), goodNightMinutes: z.number().int() }).nullable(),
     }),
     run: ({ year, month }) => {
       if (year !== undefined && month !== undefined) throw invalid("Give a year or a month, not both.");
@@ -2769,7 +2770,7 @@ export const operations: Operation[] = [
         money: on("money", spent && { currency: spent.currency, ...inOut(spent.total, spent.currency), lists: spent.lists.map(({ list, ...sum }) => ({ list: list.name, ...inOut(sum, spent.currency) })), otherCurrencies: spent.others.map((sum) => ({ currency: sum.currency, ...inOut(sum, sum.currency) })) }),
         media: on("brain", seen.items.length + seen.daysRead === 0 ? null : { finished: seen.items.map(({ kind, title, rating }) => ({ kind, title, rating })), daysRead: seen.daysRead }),
         lessons: on("brain", lessons && { written: lessons.count, held: { id: lessons.held.id, text: lessons.held.text, stillTrue: lessons.held.stillTrueCount } }),
-        sleep: on("sleep", slept && { nights: slept.nights, goodNights: slept.good, goodNightMinutes: slept.target }),
+        sleep: on("sleep", slept && { nights: slept.nights, estimatedNights: slept.estimated, goodNights: slept.good, goodNightMinutes: slept.target }),
       };
     },
   }),
@@ -2852,14 +2853,14 @@ export const operations: Operation[] = [
   operation({
     name: "get_body_week",
     title: "Get a week of sleep, steps and workouts",
-    description: "Sleep and steps from Apple Health and the days with a workout, day by day for one week, with the averages of that week and the one before. null: nothing was sent that day.",
+    description: "Sleep, steps and the days with a workout, day by day for one week, with the averages of that week and the one before. Sleep Apple Health didn't send is an estimate from when he set his alarm: say so.",
     method: "GET",
     path: "/body/week",
     input: z.strictObject({ date: calendarDate.optional().describe("Any day of the week. Default: this week.") }),
     output: z.object({
       from: calendarDate,
       to: calendarDate,
-      days: z.array(z.object({ date: calendarDate, sleepMinutes: z.number().int().nullable().describe("The night before."), steps: z.number().int().nullable(), workout: z.boolean() })),
+      days: z.array(z.object({ date: calendarDate, sleepMinutes: z.number().int().nullable().describe("The night before."), sleepEstimated: z.boolean(), steps: z.number().int().nullable(), workout: z.boolean() })),
       summary: bodySummaryOutput,
       weekBefore: bodySummaryOutput,
     }),

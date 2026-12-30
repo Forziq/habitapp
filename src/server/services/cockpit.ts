@@ -14,7 +14,7 @@ import { practiceToday } from "./practice";
 import { cockpitCountdowns } from "./countdowns";
 import { cockpitParcels } from "./parcels";
 import { propToday } from "./prop-firms";
-import { lastNightAlarm, nextMorning, sleepSettings, wakeTimeFor, weekPrompt } from "./sleep";
+import { lastNightAlarm, nextMorning, nightsBetween, sleepSettings, wakeTimeFor, weekPrompt } from "./sleep";
 import { tasksDueBy, tasksForDay, upcomingAssignments } from "./tasks";
 import { topCandidates, topThree } from "./top-tasks";
 import { tradingToday } from "./trading";
@@ -77,6 +77,8 @@ export function getCockpit(today: string, habits: HabitCard[], settings: Setting
     wake: nextMorning(),
     weekPrompt: weekPrompt(),
     alarm,
+    /** The night that ended this morning. */
+    night: nightsBetween(today, today).at(0) ?? null,
     health: health && { steps: health.steps, sleepMinutes: health.sleepMinutes, workouts: health.workouts, mindfulMinutes: health.mindfulMinutes },
     trading,
     /** Accounts with a firm's rules, on the days they can be traded: practice in Paper mode, real ones in Live. */

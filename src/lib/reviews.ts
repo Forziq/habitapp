@@ -187,13 +187,13 @@ const NIGHTS = 4;
 const POINTS_APART = 15;
 
 /** Habits kept on days after a short night, against the other days. null: too few days, or no difference. */
-export function sleepPattern(days: { sleepMinutes: number | null; done: number; due: number }[]): Pattern | null {
+export function sleepPattern(days: { sleepMinutes: number | null; estimated?: boolean; done: number; due: number }[]): Pattern | null {
   const known = days.filter((day) => day.sleepMinutes !== null && day.due > 0);
   const kept = (some: typeof known) => Math.round((some.reduce((sum, day) => sum + day.done, 0) / some.reduce((sum, day) => sum + day.due, 0)) * 100);
   const short = known.filter((day) => day.sleepMinutes! < SHORT_NIGHT);
   const other = known.filter((day) => day.sleepMinutes! >= SHORT_NIGHT);
   if (short.length < NIGHTS || other.length < NIGHTS || kept(other) - kept(short) < POINTS_APART) return null;
-  return { kind: "short_nights", title: "Fewer habits after short nights", detail: `${kept(short)}% after under 6 hours, ${kept(other)}% after the rest`, href: "/track/sleep" };
+  return { kind: "short_nights", title: "Fewer habits after short nights", detail: `${kept(short)}% after under ${known.some((day) => day.estimated) ? "about " : ""}6 hours, ${kept(other)}% after the rest`, href: "/track/sleep" };
 }
 
 export type MoodRules = { mood: number; /** Trades with a rule marked. */ marked: number; broken: number };

@@ -3,7 +3,7 @@
 import { and, asc, between, desc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { healthDays, reviews, type Review } from "@/db/schema";
+import { reviews, type Review } from "@/db/schema";
 import { addDays, appDayRange, dayFor, startOfWeek, type WeekStart } from "@/lib/day";
 import { addMonths, formatMoney, isMonth, monthRange } from "@/lib/money";
 import {
@@ -33,6 +33,7 @@ import { mediaStats, type MediaStats } from "./media-items";
 import { moneyByList, type ListSum, type Sum } from "./money";
 import { moneyCharts, type CategoryShare } from "./money-charts";
 import { currentDay, currentDayEndHour, currentReviewDay, currentTradingMode, currentWeekStart } from "./settings";
+import { nightsBetween, type Night } from "./sleep";
 import { carriedOver, overdueAt, timesPutOff, type TaskRef } from "./task-moves";
 import { completionTimes, finishedTasks, isOpenTask, listTasks, requireTaskItem, tasksByIds, updateTask } from "./tasks";
 import { getTradingStats } from "./trading";
@@ -221,7 +222,7 @@ export type MonthReview = Range & {
   money: { currency: string; total: Sum; others: Sum[]; weeks: { from: string; expense: number; income: number }[]; lists: ListSum[]; categories: CategoryShare[] } | null;
   trading: TradingPart[];
   goals: GoalView[];
-  sleep: { average: number; /** Minutes of a good night. */ target: number; good: number; nights: { date: string; minutes: number }[] } | null;
+  sleep: { average: number; /** Minutes of a good night. */ target: number; good: number; /** Nights worked out from the alarm. */ estimated: number; nights: Night[] } | null;
   patterns: Pattern[];
 };
 
@@ -237,18 +238,18 @@ function moneyPart(month: string, now: Now): MonthReview["money"] {
 }
 
 export function sleepPart({ from, to }: Range): MonthReview["sleep"] {
-  const nights = getDb().select({ date: healthDays.date, minutes: healthDays.sleepMinutes }).from(healthDays).where(between(healthDays.date, from, to)).orderBy(asc(healthDays.date)).all().flatMap(({ date, minutes }) => (minutes === null ? [] : [{ date, minutes }]));
+  const nights = nightsBetween(from, to);
   if (nights.length === 0) return null;
   const target = GOOD_NIGHT_CYCLES * CYCLE_MINUTES;
-  return { average: Math.round(nights.reduce((sum, { minutes }) => sum + minutes, 0) / nights.length), target, good: nights.filter(({ minutes }) => minutes >= target).length, nights };
+  return { average: Math.round(nights.reduce((sum, { minutes }) => sum + minutes, 0) / nights.length), target, good: nights.filter(({ minutes }) => minutes >= target).length, estimated: nights.filter((night) => night.estimate).length, nights };
 }
 
 function monthPatterns({ month, from, to, habits, sleep, trading, money }: Omit<MonthReview, "patterns">, entries: HabitData[], start: Date, end: Date, now: Now): Pattern[] {
-  const slept = new Map(sleep?.nights.map(({ date, minutes }) => [date, minutes]));
+  const slept = new Map(sleep?.nights.map((night) => [night.date, night]));
   const money_ = money && spendingPattern(money.categories.flatMap(({ category, minor, before }) => (category ? [{ name: category.name, minor, before }] : [])), (minor) => formatMoney(minor, money.currency), month);
   return [
     ...habitPatterns(habitPatternDays(entries, to, now), { since: from, from, today: now.today }),
-    sleepPattern((habits?.days ?? []).map((day) => ({ ...day, sleepMinutes: slept.get(day.date) ?? null }))),
+    sleepPattern((habits?.days ?? []).map((day) => ({ ...day, sleepMinutes: slept.get(day.date)?.minutes ?? null, estimated: slept.get(day.date)?.estimate ?? false }))),
     moodPattern(trading.flatMap(({ stats }) => stats.moodRules)),
     money_,
     ...pushedPatterns(timesPutOff(start, end)),

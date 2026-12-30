@@ -234,7 +234,7 @@ describe("a week of Body", () => {
     const week = body.bodyWeek();
     expect(week).toMatchObject({ from: "2026-12-21", to: "2026-12-27", summary: { sleep: 420, steps: 9000, workouts: 1 }, before: { summary: { sleep: null, steps: 7000, workouts: 0 } } });
     expect(week.days).toHaveLength(7);
-    expect(week.days[1]).toEqual({ date: "2026-12-22", sleepMinutes: 450, steps: 9000, workout: true });
+    expect(week.days[1]).toEqual({ date: "2026-12-22", sleepMinutes: 450, sleepEstimated: false, steps: 9000, workout: true });
     updateSettings(userId, { weekStart: "sunday" });
     expect(body.bodyWeek("2026-12-22").from).toBe("2026-12-20");
     expect(() => body.bodyWeek("2026-12-24")).toThrow("hasn't come yet");

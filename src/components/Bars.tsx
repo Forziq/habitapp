@@ -11,6 +11,8 @@ export type Bar = {
   title?: string;
   /** Where Egor is now: the accent. */
   current?: boolean;
+  /** Worked out, not measured: drawn dashed. */
+  estimate?: boolean;
   /** Its figure stands above it. */
   labelled?: boolean;
 };
@@ -41,7 +43,7 @@ export function Bars({ bars, label, height, target, most = 1, className = "gap-2
               {bar.before !== undefined && <span style={{ height: tall(bar.before) }} className={`bar-y w-full max-w-5 origin-bottom rounded-t-[4px] ${bar.before === 0 ? "bg-track" : "border-[1.5px] border-b-0 border-ink-3"}`} />}
               <span
                 style={{ height: tall(bar.value) }}
-                className={`bar-y w-full ${bar.before === undefined ? "max-w-8" : "max-w-5"} origin-bottom rounded-t-[4px] transition-[height] duration-(--count) ease-standard ${bar.value === 0 ? "bg-track" : bar.current ? "bg-accent" : "bg-ink"}`}
+                className={`bar-y w-full ${bar.before === undefined ? "max-w-8" : "max-w-5"} origin-bottom rounded-t-[4px] transition-[height] duration-(--count) ease-standard ${bar.value === 0 ? "bg-track" : bar.estimate ? `border-[1.5px] border-b-0 border-dashed bg-row ${bar.current ? "border-accent" : "border-ink"}` : bar.current ? "bg-accent" : "bg-ink"}`}
               />
             </span>
           </span>
