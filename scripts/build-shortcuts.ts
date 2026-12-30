@@ -1,5 +1,6 @@
 // Writes the iPhone shortcuts Settings offers to public/shortcuts. Only runs on a Mac, whose `shortcuts sign`
 // makes files anyone can add. Run it again when an API route they use changes: npx tsx scripts/build-shortcuts.ts
+// ONLY=bedtime writes just that one. Signing asks Apple's servers, so a time-out only means: try again.
 // To try them against another server: ... <folder> <server's address> <token>, which fills the token in.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -198,11 +199,11 @@ function workflow(build: (to: Builder) => void): string {
 
 mkdirSync(folder, { recursive: true });
 const work = mkdtempSync(path.join(tmpdir(), "shortcuts-"));
-for (const { file, name } of IPHONE_SHORTCUTS) {
+for (const { file, name } of IPHONE_SHORTCUTS.filter((one) => !process.env.ONLY || one.file === process.env.ONLY)) {
   const unsigned = path.join(work, `${file}.shortcut`);
   writeFileSync(unsigned, workflow(BUILD[file]));
   execFileSync("plutil", ["-convert", "binary1", unsigned]);
-  execFileSync("shortcuts", ["sign", "--mode", "anyone", "--input", unsigned, "--output", path.join(folder, `${file}.shortcut`)], { stdio: ["ignore", "ignore", "ignore"] });
+  execFileSync("shortcuts", ["sign", "--mode", "anyone", "--input", unsigned, "--output", path.join(folder, `${file}.shortcut`)], { stdio: ["ignore", "ignore", "inherit"] });
   console.log(`${name}: ${path.join(folder, `${file}.shortcut`)}`);
 }
 rmSync(work, { recursive: true });
