@@ -31,6 +31,12 @@ test("the week's wake-up times, the next morning and the Sleep page", async ({ p
   await expect(sheet).toBeHidden();
   await expect(next).toContainText("06:45");
 
+  // Without a time it says so, and never makes one up.
+  await next.click();
+  await sheet.getByRole("button", { name: "Clear the time" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(next).toContainText("No time set");
+
   // Sleep, under Track: the week and the settings.
   await page.goto("/track/sleep");
   await expect(page.getByRole("heading", { name: "Sleep", level: 1 })).toBeVisible();

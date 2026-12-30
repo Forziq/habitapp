@@ -42,7 +42,7 @@ function pathTo(month: string | null, list: number | null): string {
 
 /** One month of money: what went against last month, on what, and on which days. The chips narrow all of it to one list. */
 export function MoneyScreen(props: MoneyView) {
-  const { today, month, previous, lists, chosen, usualList, renewsSoon, entries, currency, categories, choices, months, shots, profit } = props;
+  const { today, month, previous, lists, chosen, usualList, renewsSoon, suggested, entries, currency, categories, choices, months, shots, profit } = props;
   const router = useRouter();
   const [sheet, setSheet] = useState<{ entry?: EntryItem } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -82,6 +82,11 @@ export function MoneyScreen(props: MoneyView) {
         </div>
         <div className="contents desk:flex desk:min-w-0 desk:flex-col desk:gap-6">
           <Days {...props} onOpen={open} onMonth={(next) => router.push(pathTo(next === today.slice(0, 7) ? null : next, chosen?.id ?? null), { scroll: false })} />
+          {suggested > 0 && (
+            <ListGroup label="Suggested subscriptions" className="max-desk:order-4">
+              <ListRow href={`${PATH}/subscriptions`} leading={<Tile><Repeat aria-hidden strokeWidth={1.8} className="size-5" /></Tile>} title={`${suggested} ${suggested === 1 ? "payment looks" : "payments look"} like a subscription`} />
+            </ListGroup>
+          )}
           {renewsSoon.length > 0 && (
             <Section label="Renews soon" className="max-desk:order-4">
               <ListGroup label="Renews soon">

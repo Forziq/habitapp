@@ -15,7 +15,7 @@ import { addPerson } from "@/server/services/people";
 import { saveReview } from "@/server/services/reviews";
 import { search } from "@/server/services/search";
 import { setClaudeAccess } from "@/server/services/settings";
-import { createTask, deleteTask, listTasks } from "@/server/services/tasks";
+import { completeTask, createTask, deleteTask, listTasks, reopenTask } from "@/server/services/tasks";
 import { createTrade } from "@/server/services/trading";
 import { freshDb, mcpClient, newToken, rest } from "./helpers";
 
@@ -58,6 +58,37 @@ describe("ideas, lessons and memories", () => {
     expect(() => addBrainItem({ kind: "idea", text: "  " })).toThrow("Write something");
     expect(() => addBrainItem({ kind: "idea", text: "a".repeat(301) })).toThrow("300 characters");
     expect(() => updateBrainItem(id, {})).toThrow("Nothing to change");
+  });
+
+  it("an idea is done with its task, or by hand", async () => {
+    const id = idea("A perfumes tab");
+    const task = taskFromIdea(id);
+    expect(getBrainItem(id).done).toBe(false);
+    completeTask(task.id);
+    expect(getBrainItem(id).done).toBe(true);
+    expect([brainCounts().idea, listBrain("idea").length]).toEqual([0, 1]);
+    reopenTask(task.id);
+    expect(getBrainItem(id).done).toBe(false);
+
+    updateBrainItem(id, { done: true });
+    expect(getBrainItem(id).done).toBe(true);
+    expect(() => updateBrainItem(lesson("Wait"), { done: true })).toThrow("Only an idea can be done");
+    // Another kind of thing isn't done, nor tied to the task.
+    updateBrainItem(id, { kind: "memory" });
+    completeTask(task.id);
+    expect(getBrainItem(id).done).toBe(false);
+
+    const token = newToken("write");
+    const second = idea("A bus app");
+    expect((await rest("PATCH", `/brain/${second}`, { token, body: { done: true } })).body.item).toMatchObject({ done: true, writtenBy: null });
+  });
+
+  it("only its own task counts, not one Claude suggested or one it's linked to", () => {
+    const id = idea("A quiz night");
+    const other = createTask({ title: "Buy pens" });
+    linkRecords(brainRef(id), { type: "task", id: other.id });
+    completeTask(other.id);
+    expect(getBrainItem(id).done).toBe(false);
   });
 
   it("are found by any word in them, their kind and what they came from", () => {
@@ -261,7 +292,7 @@ describe("Claude and REST", () => {
     const client = await mcpClient(newToken("write"));
     const call = async (name: string, args: object = {}) => read(await client.callTool({ name, arguments: args as Record<string, unknown> }));
     const { item } = await call("add_brain_item", { kind: "idea", text: "A bus app", note: "With live times" });
-    expect(await call("search_brain", { queries: ["buses", "live"] })).toEqual({ items: [{ id: item.id, kind: "idea", text: "A bus app", date: "2026-12-24", score: expect.any(Number), matched: ["With live times"] }] });
+    expect(await call("search_brain", { queries: ["buses", "live"] })).toEqual({ items: [{ id: item.id, kind: "idea", text: "A bus app", date: "2026-12-24", done: false, score: expect.any(Number), matched: ["With live times"] }] });
     expect(await call("link_records", { from: { type: "brain", id: item.id }, to: { type: "task", id: task.id } })).toMatchObject({ to: { title: "Ask for the feed" } });
     expect(await call("get_brain_item", { id: item.id })).toMatchObject({ item: { note: "With live times", writtenBy: null, linked: [{ type: "task", id: task.id, suggested: false }], nextSteps: [], suggestedTasks: [] } });
     expect(getDb().select({ entity: activityLog.entity, summary: activityLog.summary }).from(activityLog).all()).toEqual([

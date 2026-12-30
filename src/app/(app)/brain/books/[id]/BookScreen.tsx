@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import { BookOpen, CircleCheck, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { startTransition, useState } from "react";
 import { Button } from "@/components/Button";
 import { CountUp } from "@/components/CountUp";
@@ -16,9 +16,10 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { fullDate, relativeDay } from "@/lib/dates";
-import { MEDIA_STATUSES, MEDIA_WORDS, type Background } from "@/lib/media";
+import { MEDIA_STATUSES, MEDIA_WORDS, type Background, type BookRef } from "@/lib/media";
 import { deleteReading, restoreReading } from "@/server/actions/books";
 import type { StandsIn } from "@/server/queries";
+import type { HabitSummary } from "@/server/services/habits";
 import type { TitleLook } from "@/server/services/media-scenes";
 import type { BookDetail, possibleSources, ReadingEntry } from "@/server/services/reading";
 import { useBackground } from "../../Background";
@@ -29,6 +30,7 @@ import { useTitle } from "../../useTitle";
 import { FinishSheet, Verdict } from "../../Verdict";
 import { useDetailsComing, WhichOne } from "../../WhichOne";
 import { LinkSheet } from "./LinkSheet";
+import { NextBookSheet } from "./NextBook";
 
 const LOG_SHOWN = 20;
 /** Longer than this, an entry folds. */
@@ -36,10 +38,10 @@ const LONG_ENTRY = 420;
 const WORDS = MEDIA_WORDS.book.status;
 const STATUS_OPTIONS = MEDIA_STATUSES.map((value) => ({ value, label: WORDS[value] }));
 
-type Props = { today: string; book: BookDetail; look: TitleLook | null; background: Background | null; possible: ReturnType<typeof possibleSources> } & StandsIn;
+type Props = { today: string; book: BookDetail; look: TitleLook | null; background: Background | null; possible: ReturnType<typeof possibleSources>; /** Habits about it. */ about: HabitSummary[]; /** Books one could be about next. */ next: BookRef[] } & StandsIn;
 
 /** One book: where he is with it, what still wants a summary, everything he wrote, and what asks about it. */
-export function BookScreen({ today, book, look, background: drawn, possible, collections, from }: Props) {
+export function BookScreen({ today, book, look, background: drawn, possible, about, next, collections, from }: Props) {
   const toast = useToast();
   const { ask } = useReading();
   const back = wayBack({ from }, "/brain/media?kind=book");
@@ -47,12 +49,16 @@ export function BookScreen({ today, book, look, background: drawn, possible, col
   useDetailsComing(book.detailsState === "waiting");
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [allShown, setAllShown] = useState(false);
   const editKey = useOpenKey(editing);
   const finishKey = useOpenKey(finishing);
+  const chooseKey = useOpenKey(choosing);
   const background = useBackground(book, drawn);
   const done = status === "done";
   const { habits, tasks } = book.sources;
+  // It's read, and a habit still goes by it.
+  const needsNext = done && about.length > 0;
 
   function removeEntry(entry: ReadingEntry) {
     startTransition(async () => {
@@ -102,6 +108,7 @@ export function BookScreen({ today, book, look, background: drawn, possible, col
             ) : (
               <Button onClick={() => ask({ book, date: today, entry: null, anyDay: true })}><Plus aria-hidden strokeWidth={2} className="size-4.5" />Add what you read</Button>
             )}
+            {needsNext && <Button variant="quiet" onClick={() => setChoosing(true)}><BookOpen aria-hidden strokeWidth={1.8} className="size-4.5" /><span className="min-w-0 truncate">Next book for {about[0].name}</span></Button>}
             <StandsInNote collections={collections} from={from} />
           </Card>
           {book.detailsState === "unsure" && <WhichOne items={[book]} />}
@@ -139,7 +146,11 @@ export function BookScreen({ today, book, look, background: drawn, possible, col
       </div>
       <MediaSheet key={`edit-${editKey}`} open={editing} item={book} onClose={() => setEditing(false)} />
       {background.sheet}
-      <FinishSheet key={`finish-${finishKey}`} open={finishing} item={book} onClose={() => setFinishing(false)} />
+      <FinishSheet key={`finish-${finishKey}`} open={finishing} item={book} onClose={() => {
+        setFinishing(false);
+        if (about.length > 0) setChoosing(true);
+      }} />
+      <NextBookSheet key={`next-${chooseKey}`} open={choosing} today={today} bookId={book.id} habits={about} next={next} onClose={() => setChoosing(false)} />
       <LinkSheet open={linking} bookId={book.id} possible={possible} onClose={() => setLinking(false)} />
     </div>
   );

@@ -180,10 +180,10 @@ describe("people", () => {
     expect(() => addLine("fact", id, " ")).toThrow("Write something");
   });
 
-  it("have birthdays that show up three days before", () => {
+  it("have birthdays that show up two weeks before", () => {
     everyone();
-    expect(comingBirthdays("2026-12-23")).toEqual([]);
-    expect(comingBirthdays("2026-12-24")).toEqual([{ id: 2, name: "Aoife Byrne", date: "2026-12-27", daysLeft: 3, turns: 21 }]);
+    expect(comingBirthdays("2026-12-12")).toEqual([]);
+    expect(comingBirthdays("2026-12-13")).toEqual([{ id: 2, name: "Aoife Byrne", date: "2026-12-27", daysLeft: 14, turns: 21 }]);
     expect(comingBirthdays("2026-12-27")).toMatchObject([{ daysLeft: 0 }]);
     expect(comingBirthdays("2026-12-28")).toEqual([]);
     expect(comingBirthdays("2026-12-24", 30).map(({ name }) => name)).toEqual(["Aoife Byrne", "Seán"]);

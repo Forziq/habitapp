@@ -185,10 +185,10 @@ async function main() {
     db.insert(topTasks).values({ date: today, taskId: taskIds.get(title)!, position }).run(),
   );
   db.insert(healthDays).values({ date: today, steps: 5140, sleepMinutes: 432, updatedAt: new Date() }).run();
-  // Two weeks before it, with a day the phone sent nothing.
+  // Two weeks before it, with a day the phone sent nothing and two nights only the alarm knows about.
   for (let daysAgo = 1; daysAgo < 15; daysAgo++) {
     if (daysAgo === 5) continue;
-    db.insert(healthDays).values({ date: ago(daysAgo), steps: 4200 + ((daysAgo * 2777) % 9000), sleepMinutes: 350 + ((daysAgo * 53) % 160), workouts: daysAgo % 3 === 1 ? 1 : 0, updatedAt: new Date() }).run();
+    db.insert(healthDays).values({ date: ago(daysAgo), steps: 4200 + ((daysAgo * 2777) % 9000), sleepMinutes: daysAgo <= 2 ? null : 350 + ((daysAgo * 53) % 160), workouts: daysAgo % 3 === 1 ? 1 : 0, updatedAt: new Date() }).run();
   }
 
   // Captured notes: three to sort (one queued for Claude), one kept as a trade note. A split waits for Claude.
@@ -453,6 +453,10 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   dismissJob(requireOpenJob("read_money", unread).id, "The amounts are cut off on the right.");
   addMoneyShot((await storeImage("money", phone)).key);
 
+  // Paid every month but not a subscription yet: suggested.
+  for (const [note, amount, day] of [["Claude", "22.14", 10], ["Cloud storage", "2.99", 12]] as const) {
+    for (const months of [0, 1, 2]) money.createEntry({ kind: "expense", amount, currency: "EUR", listId: personal.id, date: ago(day + months * 30), note, category: "subscriptions" });
+  }
   createSubscription({ name: "Phone plan", amount: "20", currency: "EUR", cadence: "monthly", nextRenewal: ahead(4), remind: true, listId: personal.id });
   createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: ahead(15), remind: true, listId: personal.id });
   createSubscription({ name: "Data feed", amount: "14.95", currency: "USD", cadence: "monthly", nextRenewal: ahead(21), remind: false, listId: trading });
@@ -684,6 +688,7 @@ async function seedBrain() {
   add(4, { kind: "lesson", text: "Phone out of the bedroom, or no sleep" });
   const buses = add(6, { kind: "idea", text: "An app that says when to leave for the bus", note: "Live times are public. It only needs one stop and one number: minutes until I have to go." });
   const alerts = add(3, { kind: "idea", text: "Set an alert, not a click" });
+  brain.updateBrainItem(add(20, { kind: "idea", text: "A tab for perfumes" }).id, { done: true });
   add(1, { kind: "idea", text: "Print the climbing photos for Aoife" });
   add(8, { kind: "idea", text: "A quiz night for the climbing club", categoryId: createIdeaCategory({ name: "Climbing", tone: "lagoon" }).id });
   brain.updateBrainItem(buses.id, { categoryId: createIdeaCategory({ name: "Apps", tone: "cobalt" }).id });
@@ -760,8 +765,13 @@ async function seedMedia(readHabit: number, ahead: (days: number) => string) {
     ["Project Hail Mary", "Andy Weir", 4, "", 48],
     ["Why We Sleep", "Matthew Walker", null, "", 80],
   ];
+  // One is read, and its habit still waits for the next: paused, so Today stays as it is.
+  const { createHabit, pauseHabit } = await import("../src/server/services/habits");
+  const busHabit = createHabit({ name: "Read on the bus" }).id;
+  pauseHabit(busHabit, ahead(6));
   for (const [title, author, rating, take, daysAgo] of read) {
     const { id } = addMedia({ kind: "book", title, creator: author, rating, take });
+    if (rating === 5) getDb().update(habits).set({ mediaId: id, mediaSince: ago(daysAgo + 14) }).where(eq(habits.id, busHabit)).run();
     updateMedia(id, { status: "done" });
     getDb().update(mediaItems).set({ startedOn: ago(daysAgo + 14), finishedOn: ago(daysAgo) }).where(eq(mediaItems.id, id)).run();
     if (rating === 5) setCover(id, await cover("#0f3d3e", "#e2dcc8"));

@@ -54,7 +54,7 @@ import { LARP_COOKIE } from "@/lib/perfumes";
 import { brainCounts, getBrainItem, lessonDraftOf, lessonOfTheDay, listBrain, waitingInBrain } from "@/server/services/brain";
 import { linksOf } from "@/server/services/links";
 import { comingBirthdays, getPerson, listGroups, listPeople } from "@/server/services/people";
-import { getBook, possibleSources, waitingReading } from "@/server/services/reading";
+import { getBook, habitsAbout, possibleSources, waitingReading } from "@/server/services/reading";
 import { ServiceError } from "@/server/services/errors";
 import { quarterOf } from "@/lib/reviews";
 import { listQuarters, quarterReview, waitingQuarter } from "@/server/services/quarter-reviews";
@@ -69,7 +69,7 @@ import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { healthOn } from "@/server/services/health";
 import { nextMorning, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
-import { listSubscriptions } from "@/server/services/subscriptions";
+import { listSubscriptions, suggestedSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { listTemplates } from "@/server/services/templates";
 import { getToday, todayHabits } from "@/server/services/today";
@@ -534,7 +534,7 @@ export async function getMediaItem(mediaId: number, from: number | null) {
 export async function getBookView(bookId: number, from: number | null) {
   const { today } = await getAppContext();
   const book = orNull(() => getBook(bookId));
-  return book && { today, book, look: await getTitleLook(bookId), background: titleBackground(bookId), possible: possibleSources(), ...standsIn(bookId, from) };
+  return book && { today, book, look: await getTitleLook(bookId), background: titleBackground(bookId), possible: possibleSources(), about: habitsAbout(bookId), next: openBooks(), ...standsIn(bookId, from) };
 }
 
 export async function getGradesView() {
@@ -600,6 +600,8 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     chosen,
     usualList: chosen && !chosen.archived ? chosen.id : usualListId(),
     renewsSoon: month === current ? subscriptions.filter((one) => one.nextRenewal <= soon) : [],
+    /** Payments that look like a subscription. */
+    suggested: month === current && !chosen ? suggestedSubscriptions().length : 0,
     /** For the calendar. */
     renewals: subscriptions.filter((one) => one.nextRenewal.startsWith(month)),
     /** Only on the whole of the current month: a list or an earlier month has its own figures. */
@@ -628,7 +630,7 @@ export async function getStatementView() {
 
 export async function getSubscriptionsView() {
   const { today } = await getAppContext();
-  return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions() };
+  return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions(), suggested: suggestedSubscriptions() };
 }
 
 /** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */

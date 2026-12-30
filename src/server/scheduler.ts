@@ -22,6 +22,7 @@ import { queueScenes } from "@/server/services/media-scenes";
 import { startDailySync } from "@/server/services/solana-sync";
 import { refreshDueParcels } from "@/server/services/parcel-tracking";
 import { newsParcels } from "@/server/services/parcels";
+import { birthdaysToPrepare } from "@/server/services/people";
 import { listSubscriptions, recordRenewals } from "@/server/services/subscriptions";
 import { reportError } from "@/server/report-error";
 
@@ -69,6 +70,7 @@ export async function runTick(now = new Date()): Promise<void> {
     habits: listHabits(today, row?.weekStart ?? "monday"),
     tasks: openTasks,
     renewals: listSubscriptions().filter((one) => one.remind),
+    birthdays: birthdaysToPrepare(today),
     weekToReview: dueWeek(now),
     quarterToReview: dueQuarter(now),
     parcels: newsParcels(),

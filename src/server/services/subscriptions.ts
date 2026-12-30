@@ -1,10 +1,12 @@
 // Subscriptions (§9): expenses that come back. On its renewal day one becomes an entry and moves on.
-import { and, asc, eq, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { moneyEntries, moneyLists, subscriptions } from "@/db/schema";
+import { moneyEntries, moneyLists, subscriptionRefusals, subscriptions } from "@/db/schema";
 import type { Tone } from "@/lib/classes";
 import { CADENCES, CURRENCIES, HOME_CURRENCY, renewalAfter, SUBSCRIPTIONS_CATEGORY, type Cadence, type Currency } from "@/lib/money";
+import { addDays } from "@/lib/day";
+import { repeatingPayments, samePayment, type Repeat } from "@/lib/repeats";
 import { invalid, notFound, parseInput } from "./errors";
 import { amount, moneyListNamed, requireMoneyList, usualListId } from "./money";
 import { currentDay } from "./settings";
@@ -107,6 +109,40 @@ export function deleteSubscription(subscriptionId: number): void {
 export function restoreSubscription(subscriptionId: number): void {
   const changed = getDb().update(subscriptions).set({ deletedAt: null }).where(eq(subscriptions.id, subscriptionId)).run();
   if (changed.changes === 0) throw notFound("Unknown subscription.");
+}
+
+/** How far back to look for payments that come back. */
+const LOOK_BACK_DAYS = 200;
+
+/** Payments that look like a subscription, aren't one yet, and weren't said not to be one. */
+export function suggestedSubscriptions(today = currentDay()): Repeat[] {
+  const db = getDb();
+  const payments = db
+    .select({ name: moneyEntries.note, amountMinor: moneyEntries.amountMinor, currency: moneyEntries.currency, date: moneyEntries.date, listId: moneyEntries.listId })
+    .from(moneyEntries)
+    .innerJoin(moneyLists, eq(moneyLists.id, moneyEntries.listId))
+    .where(and(isNull(moneyEntries.deletedAt), eq(moneyEntries.kind, "expense"), isNull(moneyEntries.subscriptionId), isNull(moneyLists.archivedAt), gte(moneyEntries.date, addDays(today, -LOOK_BACK_DAYS)), lte(moneyEntries.date, today)))
+    .all();
+  const settled = [...listSubscriptions(), ...db.select().from(subscriptionRefusals).all()];
+  return repeatingPayments(payments, today).filter((one) => !settled.some((other) => samePayment(one, other)));
+}
+
+export const refusal = z.strictObject({ name: z.string().trim().min(1).max(200), amount, currency: z.enum(CURRENCIES).default(HOME_CURRENCY) });
+
+/** "Not one": it isn't suggested again. */
+export function refuseSuggestion(input: z.input<typeof refusal>): { name: string } {
+  const { amount: amountMinor, ...given } = parseInput(refusal, input);
+  const suggested = suggestedSubscriptions().find((one) => samePayment(one, { ...given, amountMinor }));
+  if (!suggested) throw notFound("That isn't suggested any more.");
+  const { name, currency } = suggested;
+  getDb().insert(subscriptionRefusals).values({ name, amountMinor: suggested.amountMinor, currency: currency as Currency }).run();
+  return { name };
+}
+
+/** Takes back a "Not one". */
+export function unrefuseSuggestion(input: z.input<typeof refusal>): void {
+  const { amount: amountMinor, ...given } = parseInput(refusal, input);
+  for (const row of getDb().select().from(subscriptionRefusals).all()) if (samePayment(row, { ...given, amountMinor })) getDb().delete(subscriptionRefusals).where(eq(subscriptionRefusals.id, row.id)).run();
 }
 
 export const namedSubscription = z.strictObject({

@@ -68,6 +68,7 @@ export const EXPORTED = {
   moneyEntries: schema.moneyEntries,
   moneyShots: schema.moneyShots,
   subscriptions: schema.subscriptions,
+  subscriptionRefusals: schema.subscriptionRefusals,
 
   tradingAccounts: schema.tradingAccounts,
   tradingInstruments: schema.tradingInstruments,

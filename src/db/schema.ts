@@ -1847,6 +1847,15 @@ export const subscriptions = sqliteTable(
   (t) => [index("subscriptions_renewal_idx").on(t.nextRenewal)],
 );
 
+/** Payments that come back but aren't subscriptions: Egor said so, and they aren't suggested again. */
+export const subscriptionRefusals = sqliteTable("subscription_refusals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency", { enum: CURRENCIES }).notNull(),
+  createdAt: createdAt(),
+});
+
 /** The latest copy of the economic calendar's weekly export, in one row. */
 export const newsFeed = sqliteTable("news_feed", {
   id: integer("id").primaryKey(),
@@ -2093,6 +2102,9 @@ export const brainItems = sqliteTable(
     expansion: text("expansion", { mode: "json" }).$type<Expansion>(),
     /** Ideas only, and one at most. null: none. */
     categoryId: integer("category_id").references(() => ideaCategories.id),
+    /** Ideas only: the task it was made into. When that is done, so is the idea. */
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    doneAt: integer("done_at", { mode: "timestamp_ms" }),
     /** Lessons: the last day it was the one on Today, and how often Egor said it still holds. */
     lastShownOn: text("last_shown_on"),
     stillTrueOn: text("still_true_on"),

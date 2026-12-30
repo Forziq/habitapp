@@ -8,8 +8,8 @@ export const FACT_MAX = 200;
 export const PERSON_NOTES_MAX = 5000;
 export const ALIASES_MAX = 10;
 
-/** Today says a birthday is coming this many days before. */
-export const BIRTHDAY_NOTICE_DAYS = 3;
+/** Today says a birthday is coming this many days before, and one notification does: time enough to find something. */
+export const BIRTHDAY_NOTICE_DAYS = 14;
 /** The People page looks further ahead. */
 export const COMING_UP_DAYS = 30;
 

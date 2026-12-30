@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Plus, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { BRAIN_ICONS } from "@/components/brain-icons";
@@ -80,17 +80,22 @@ function sorted(items: BrainRow[], sort: IdeaSort): BrainRow[] {
   return sort === "az" ? items.toSorted((a, b) => a.text.localeCompare(b.text, "en-IE", { sensitivity: "base" })) : items;
 }
 
-/** The ideas, narrowed to one category by the chips and in the order he picked. */
-function Ideas({ items, categories, sort: saved, openId }: { items: BrainRow[]; categories: CategoryView[]; sort: IdeaSort; openId: number | null }) {
+/** The ideas, narrowed to one category by the chips and in the order he picked. The done ones are folded away at the foot. */
+function Ideas({ items: all, categories, sort: saved, openId }: { items: BrainRow[]; categories: CategoryView[]; sort: IdeaSort; openId: number | null }) {
   const toast = useToast();
   const asked = useSearchParams()?.get("category") ?? null;
   const [sort, showSort] = useOptimistic(saved);
   const [editing, setEditing] = useState(false);
   const editKey = useOpenKey(editing);
+  const items = all.filter((item) => !item.done);
+  // The one that is open is never hidden.
+  const [showDone, setShowDone] = useState(() => all.some((item) => item.done && item.id === openId));
   const chosen = chosenIn(categories, asked);
   const without = items.filter((item) => item.category === null);
   const none = asked === WITHOUT && categories.length > 0 && without.length > 0;
-  const shown = sorted(none ? without : chosen === null ? items : items.filter((item) => item.category?.id === chosen), sort);
+  const inPlace = (some: BrainRow[]) => sorted(some.filter((item) => (none ? item.category === null : chosen === null || item.category?.id === chosen)), sort);
+  const shown = inPlace(items);
+  const done = inPlace(all.filter((item) => item.done));
   const keep = none || chosen !== null ? `?category=${asked}` : "";
   const row = (item: BrainRow) => <NoteRow key={item.id} item={item} selected={item.id === openId} keep={keep} />;
   const here = (category: number | typeof WITHOUT | null) => (category === null ? "/brain/ideas" : `/brain/ideas?category=${category}`);
@@ -137,7 +142,18 @@ function Ideas({ items, categories, sort: saved, openId }: { items: BrainRow[]; 
       ) : shown.length > 0 ? (
         <ListGroup label="Ideas">{shown.map(row)}</ListGroup>
       ) : (
-        <p className="glass rounded-panel p-5 text-sm text-ink-2">No ideas in here yet</p>
+        <p className="glass rounded-panel p-5 text-sm text-ink-2">{done.length > 0 ? "All done in here" : "No ideas in here yet"}</p>
+      )}
+      {done.length > 0 && (
+        <section aria-labelledby="done-ideas">
+          <h2 id="done-ideas" className="on-field">
+            <button type="button" aria-expanded={showDone} onClick={() => setShowDone(!showDone)} className="eyebrow flex min-h-11 items-center gap-2.5 rounded-field text-ink-2! hover:text-ink!">
+              <ChevronRight aria-hidden strokeWidth={2} className={`size-4 text-ink transition-transform duration-base ease-standard ${showDone ? "rotate-90" : ""}`} />
+              Done <span className="mono">{done.length}</span>
+            </button>
+          </h2>
+          {showDone && <ListGroup label="Done ideas">{done.map(row)}</ListGroup>}
+        </section>
       )}
       <CategorySheet key={editKey} open={editing} onClose={() => setEditing(false)} categories={categories} adding={categories.length === 0} />
     </>

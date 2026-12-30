@@ -947,3 +947,25 @@ describe("0067_sleep_choices", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0068_small_things", () => {
+  it("ties an idea to the task it was made into, not to a suggested or removed one, and marks none as done", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0068").forEach((file) => apply(db, file));
+    db.exec(`
+      INSERT INTO lists (id, name, is_inbox) VALUES (1, 'Inbox', 1);
+      INSERT INTO tasks (id, list_id, title, completed_at) VALUES (1, 1, 'A perfumes tab', 1), (2, 1, 'Suggested', NULL), (3, 1, 'Unlinked', NULL);
+      INSERT INTO brain_items (id, kind, text, expansion, updated_at) VALUES (4, 'idea', 'A perfumes tab', '{"steps":[],"tasks":[{"title":"Suggested","state":"added","taskId":2},{"title":"No","state":"dropped","taskId":null}],"by":"claude","at":""}', 1), (5, 'idea', 'A bus app', NULL, 1), (6, 'lesson', 'Wait', NULL, 1);
+      INSERT INTO record_links (a_type, a_id, b_type, b_id, status) VALUES ('brain', 4, 'task', 1, 'kept'), ('brain', 4, 'task', 2, 'kept'), ('brain', 5, 'task', 3, 'removed'), ('brain', 6, 'task', 3, 'kept');
+    `);
+    const before = db.prepare("SELECT * FROM brain_items").all() as { id: number }[];
+
+    apply(db, files.find((file) => file.startsWith("0068"))!);
+
+    expect(db.prepare("SELECT * FROM brain_items").all()).toEqual(before.map((row) => ({ ...row, task_id: row.id === 4 ? 1 : null, done_at: null })));
+    db.exec("DELETE FROM record_links; DELETE FROM tasks");
+    expect(db.prepare("SELECT task_id FROM brain_items WHERE id = 4").get()).toEqual({ task_id: null });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

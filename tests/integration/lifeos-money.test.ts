@@ -337,6 +337,48 @@ describe("subscriptions", () => {
   });
 });
 
+describe("suggested subscriptions", () => {
+  const claude = () => {
+    for (const date of ["2026-09-20", "2026-10-20", "2026-11-20"]) add("22.14", { date, note: "Claude" });
+    for (const date of ["2026-10-05", "2026-11-05", "2026-12-05"]) add("3.99", { date, note: "Apple" });
+    for (const date of ["2026-09-18", "2026-10-18", "2026-11-18"]) add("2.99", { date, note: "Apple" });
+  };
+  const names = () => subscriptions.suggestedSubscriptions().map(({ name, amountMinor }) => `${name} ${amountMinor}`);
+
+  it("are added one by one, without adding what is there again", () => {
+    claude();
+    expect(names()).toEqual(["Claude 2214", "Apple 399", "Apple 299"]);
+    const before = getDb().select().from(moneyEntries).all().length;
+    const [first, second] = subscriptions.suggestedSubscriptions();
+    expect(first.nextRenewal).toBe("2026-12-20");
+    for (const { name, amountMinor, nextRenewal } of [first, second]) subscribe({ name, amount: amountMinor / 100, nextRenewal });
+    // The other Apple is still a question.
+    expect(names()).toEqual(["Apple 299"]);
+    expect(getDb().select().from(moneyEntries).all()).toHaveLength(before);
+    at("2026-12-20T12:00:00Z");
+    subscriptions.recordRenewals();
+    expect(money.entriesBetween({ from: "2026-12-20", to: "2026-12-20" }).map((entry) => entry.note)).toEqual(["Claude"]);
+  });
+
+  it("stay away once he says it isn't one, until he takes that back", () => {
+    claude();
+    const apple = { name: "Apple", amount: 2.99, currency: "EUR" as const };
+    subscriptions.refuseSuggestion(apple);
+    expect(names()).toEqual(["Claude 2214", "Apple 399"]);
+    expect(() => subscriptions.refuseSuggestion(apple)).toThrow("isn't suggested any more");
+    subscriptions.unrefuseSuggestion(apple);
+    expect(names()).toHaveLength(3);
+  });
+
+  it("are there for Claude", async () => {
+    claude();
+    const token = newToken("write");
+    expect((await rest("GET", "/money/subscriptions", { token })).body.suggested[0]).toEqual({ name: "Claude", amount: "€22.14", times: 3, lastPaid: "2026-11-20", nextRenewal: "2026-12-20" });
+    expect((await rest("POST", "/money/subscriptions/refuse", { token, body: { name: "claude", amount: 22.14 } })).body).toEqual({ name: "Claude" });
+    expect(names()).toEqual(["Apple 399", "Apple 299"]);
+  });
+});
+
 describe("export", () => {
   function twoMonths() {
     const list = money.createMoneyList({ name: "Side project / Țest", colour: "violet" }).id;

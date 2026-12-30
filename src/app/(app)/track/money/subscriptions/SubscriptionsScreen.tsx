@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, Plus, Repeat } from "lucide-react";
+import { BellOff, Plus, Repeat as RepeatIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -15,10 +15,11 @@ import { pressField } from "@/components/shell/press";
 import { ToneSquare } from "@/components/TonePicker";
 import { Toggle } from "@/components/Toggle";
 import { useToast } from "@/components/Toast";
-import { fullDate, relativeDay } from "@/lib/dates";
+import { dayMonth, fullDate, relativeDay } from "@/lib/dates";
 import { CADENCES, CADENCE_LABELS, CURRENCIES, formatMoney, HOME_CURRENCY, mainCurrency, monthlyMinor, type Cadence, type Currency } from "@/lib/money";
+import type { Repeat } from "@/lib/repeats";
 import { minorToDecimal, parseMoney } from "@/lib/trading";
-import { createSubscription, deleteSubscription, restoreSubscription, updateSubscription } from "@/server/actions/money";
+import { createSubscription, deleteSubscription, refuseSuggestion, restoreSubscription, unrefuseSuggestion, updateSubscription } from "@/server/actions/money";
 import type { MoneyListItem } from "@/server/services/money";
 import type { SubscriptionItem } from "@/server/services/subscriptions";
 import { AmountField, BigAmount, ListPicker } from "../shared";
@@ -26,12 +27,12 @@ import { AmountField, BigAmount, ListPicker } from "../shared";
 const FORM_ID = "subscription-form";
 const CADENCE_SHORT: Record<Cadence, string> = { weekly: "Week", monthly: "Month", quarterly: "3 months", yearly: "Year" };
 
-type Props = { today: string; lists: MoneyListItem[]; usualList: number; subscriptions: SubscriptionItem[] };
+type Props = { today: string; lists: MoneyListItem[]; usualList: number; subscriptions: SubscriptionItem[]; suggested: Repeat[] };
 
 /** What comes back by itself, and what it all comes to in a month. */
-export function SubscriptionsScreen({ today, lists, usualList, subscriptions }: Props) {
+export function SubscriptionsScreen({ today, lists, usualList, subscriptions, suggested }: Props) {
   const toast = useToast();
-  const [sheet, setSheet] = useState<{ item?: SubscriptionItem } | null>(null);
+  const [sheet, setSheet] = useState<{ item?: SubscriptionItem; from?: Repeat } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const monthly = CURRENCIES.map((currency) => ({
@@ -57,6 +58,23 @@ export function SubscriptionsScreen({ today, lists, usualList, subscriptions }: 
     });
   }
 
+  async function refuse(one: Repeat) {
+    const payment = { name: one.name, amount: one.amountMinor / 100, currency: one.currency as Currency };
+    const result = await refuseSuggestion(payment);
+    if (!result.ok) return toast(result.error, { tone: "error" });
+    toast(`${one.name} won’t be suggested again`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const back = await unrefuseSuggestion(payment);
+          if (!back.ok) toast(back.error, { tone: "error" });
+        },
+      },
+    });
+  }
+
+  const found = suggested.length > 0 && <Found suggested={suggested} onAdd={(from) => setSheet({ from })} onRefuse={(one) => void refuse(one)} />;
+
   const add = (
     <Button onClick={() => setSheet({})}>
       <Plus aria-hidden strokeWidth={2.4} className="size-4.5" />Add a subscription
@@ -67,7 +85,10 @@ export function SubscriptionsScreen({ today, lists, usualList, subscriptions }: 
     <div className="flex flex-col gap-6 desk:max-w-180">
       <PageHeader title="Subscriptions" back={{ href: "/track/money", label: "Money" }} />
       {subscriptions.length === 0 ? (
-        <EmptyState icon={Repeat} title="No subscriptions yet" message="Each one adds itself on the day it renews.">{add}</EmptyState>
+        <>
+          {found}
+          <EmptyState icon={RepeatIcon} title="No subscriptions yet" message="Each one adds itself on the day it renews.">{add}</EmptyState>
+        </>
       ) : (
         <>
           <Card as="section" hero aria-label="In an average month" className="flex flex-col gap-4 p-5 desk:flex-row desk:items-end desk:justify-between desk:p-8">
@@ -78,6 +99,7 @@ export function SubscriptionsScreen({ today, lists, usualList, subscriptions }: 
             </div>
             {add}
           </Card>
+          {found}
           <Section label="Next to renew">
             <ListGroup label="Subscriptions">
               {subscriptions.map((one) => (
@@ -112,21 +134,48 @@ export function SubscriptionsScreen({ today, lists, usualList, subscriptions }: 
         primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}
         secondaryAction={sheet?.item && { label: "Delete", onClick: () => void remove(sheet.item!.id), disabled: saving }}
       >
-        {sheet && <SubscriptionForm item={sheet.item} today={today} lists={lists} usualList={usualList} setSaving={setSaving} onDone={() => setSheet(null)} />}
+        {sheet && <SubscriptionForm item={sheet.item} from={sheet.from} today={today} lists={lists} usualList={usualList} setSaving={setSaving} onDone={() => setSheet(null)} />}
       </Sheet>
     </div>
   );
 }
 
-type FormProps = { item?: SubscriptionItem; today: string; lists: MoneyListItem[]; usualList: number; setSaving: (saving: boolean) => void; onDone: () => void };
+/** Payments that come back every month. He says which are subscriptions: adding one opens it filled in. */
+function Found({ suggested, onAdd, onRefuse }: { suggested: Repeat[]; onAdd: (one: Repeat) => void; onRefuse: (one: Repeat) => void }) {
+  return (
+    <Section label="Is this a subscription?" title={suggested.length === 1 ? "Is this a subscription?" : "Are these subscriptions?"}>
+      <ul className="glass divide-y divide-line rounded-panel px-4">
+        {suggested.map((one) => {
+          const name = `${one.name}, ${formatMoney(one.amountMinor, one.currency)}`;
+          return (
+            <li key={`${name} ${one.date}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{one.name}</span>
+                <span className="text-small block text-ink-2">{one.times} months in a row, last <span className="mono">{dayMonth(one.date)}</span></span>
+              </span>
+              <span className="figure-sm whitespace-nowrap">{formatMoney(one.amountMinor, one.currency)}</span>
+              <span className="flex gap-2 max-desk:w-full">
+                <Button variant="quiet" size="small" aria-label={`Add ${name}`} onClick={() => onAdd(one)} className="max-desk:flex-1">Add</Button>
+                <Button variant="quiet" size="small" aria-label={`${name}: not one`} onClick={() => onRefuse(one)} className="max-desk:flex-1">Not one</Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
 
-function SubscriptionForm({ item, today, lists, usualList, setSaving, onDone }: FormProps) {
-  const [name, setName] = useState(item?.name ?? "");
-  const [amount, setAmount] = useState(item ? minorToDecimal(item.amountMinor, item.currency) : "");
-  const [currency, setCurrency] = useState<Currency>(item?.currency ?? HOME_CURRENCY);
+type FormProps = { item?: SubscriptionItem; /** What to fill a new one in with. */ from?: Repeat; today: string; lists: MoneyListItem[]; usualList: number; setSaving: (saving: boolean) => void; onDone: () => void };
+
+function SubscriptionForm({ item, from, today, lists, usualList, setSaving, onDone }: FormProps) {
+  const filled = item ?? from;
+  const [name, setName] = useState(filled?.name ?? "");
+  const [amount, setAmount] = useState(filled ? minorToDecimal(filled.amountMinor, filled.currency) : "");
+  const [currency, setCurrency] = useState<Currency>((filled?.currency as Currency | undefined) ?? HOME_CURRENCY);
   const [cadence, setCadence] = useState<Cadence>(item?.cadence ?? "monthly");
-  const [nextRenewal, setNextRenewal] = useState(item?.nextRenewal ?? "");
-  const [listId, setListId] = useState(item?.listId ?? usualList);
+  const [nextRenewal, setNextRenewal] = useState(filled?.nextRenewal ?? "");
+  const [listId, setListId] = useState(filled?.listId ?? usualList);
   const [remind, setRemind] = useState(item?.remind ?? true);
   const [error, setError] = useState<string>();
 

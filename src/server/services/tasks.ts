@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { inboxItems, lists, subtasks, taskImages, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
+import { brainItems, inboxItems, lists, subtasks, taskImages, taskSeries, tasks, type Task, type TaskSeries } from "@/db/schema";
 import { addDays, daysBetween } from "@/lib/day";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
@@ -520,6 +520,8 @@ export function completeTask(taskId: number): { task: TaskItem; next: TaskItem |
     const now = new Date();
     tx.update(tasks).set({ completedAt: now, updatedAt: now }).where(eq(tasks.id, taskId)).run();
     dismissOpenJobs("tasks", taskId, "The task was completed.");
+    // An idea is done with the task it was made into.
+    tx.update(brainItems).set({ doneAt: now }).where(and(eq(brainItems.taskId, taskId), isNull(brainItems.doneAt))).run();
     const next = addNextInSeries(task);
     return { task: getTask(taskId), next };
   });
@@ -532,6 +534,7 @@ export function reopenTask(taskId: number): TaskItem {
     if (!task.completedAt) return getTask(taskId);
     const now = new Date();
     tx.update(tasks).set({ completedAt: null, updatedAt: now }).where(eq(tasks.id, taskId)).run();
+    tx.update(brainItems).set({ doneAt: null }).where(eq(brainItems.taskId, taskId)).run();
     if (task.seriesId !== null) {
       const later = laterInSeries(task);
       if (later.length === 1 && !later[0].completedAt) {

@@ -83,6 +83,18 @@ test("an idea is linked to something else and becomes a task", async ({ page }) 
   await expect(linked(page).getByRole("link", { name: /A postcard app/ })).toBeVisible();
 });
 
+test("an idea that is done folds away, and comes back", async ({ page }) => {
+  await add(page, "ideas", "Paint the shed");
+  await button(page, "Mark as done").click();
+  await expect(page.getByRole("region", { name: "Idea", exact: true })).toContainText("Done");
+  await page.goto("/brain/ideas");
+  await expect(page.getByRole("link", { name: /Paint the shed/ })).toHaveCount(0);
+  await button(page, /^Done \d+$/).click();
+  await page.getByRole("list", { name: "Done ideas" }).getByRole("link", { name: /Paint the shed/ }).click();
+  await button(page, "Not done after all").click();
+  await expect(button(page, "Mark as done")).toBeVisible();
+});
+
 test("Claude expands an idea and suggests a link: nothing is added until it's accepted", async ({ page }) => {
   const token = await createToken(page, "Brain e2e", "Read and write");
   await add(page, "memories", "The ferry to Holyhead");

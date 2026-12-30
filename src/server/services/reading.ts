@@ -8,7 +8,8 @@ import { isDone } from "@/lib/habits";
 import { excerpt, POSITION_MAX, SUMMARY_MAX, WAITING_DAYS, type ReadingPrompt } from "@/lib/media";
 import { bookItem, isLiveBook, listBooks, requireBook, startReading, type BookItem } from "./books";
 import { invalid, notFound, parseInput } from "./errors";
-import { listHabits, logRow, setHabitLog, stopTimer, type HabitSummary } from "./habits";
+import { listHabits, logRow, setHabitLog, stopTimer, updateHabit, type HabitSummary } from "./habits";
+import { addMedia } from "./media-items";
 import { currentDay, currentDayEndHour } from "./settings";
 import { completeTask, listTasks, type TaskItem } from "./tasks";
 import { calendarDate, id } from "./validation";
@@ -238,6 +239,18 @@ export type BookDetail = BookItem & {
 const habitSource = ({ id: habitId, name, emoji }: HabitSummary) => ({ id: habitId, name, emoji });
 const taskSource = ({ id: taskId, title, listId, recurrence }: TaskItem) => ({ id: taskId, title, listId, repeats: recurrence !== null });
 
+/** The habits that ask about a book, also when it's read. */
+export const habitsAbout = (bookId: number): HabitSummary[] => listHabits().filter((habit) => !habit.archived && habit.book?.id === bookId);
+
+/** Once a book is read: the habits about it go on with another one, from his books or new. */
+export function linkNextBook(bookId: number, choice: { bookId: number } | { title: string }): BookItem {
+  return getDb().transaction(() => {
+    const next = "title" in choice ? addMedia({ kind: "book", title: choice.title }).id : choice.bookId;
+    for (const habit of habitsAbout(bookId)) updateHabit(habit.id, { bookId: next });
+    return bookItem(next);
+  });
+}
+
 export function getBook(bookId: number): BookDetail {
   const book = bookItem(bookId);
   const linked = getDb().select({ id: tasks.id }).from(tasks).where(and(eq(tasks.mediaId, bookId), isNull(tasks.completedAt), isNull(tasks.deletedAt))).all();
@@ -247,7 +260,7 @@ export function getBook(bookId: number): BookDetail {
     log: entries(eq(readingLogs.mediaId, bookId)),
     waiting: waitingReading().filter((prompt) => prompt.book.id === bookId),
     sources: {
-      habits: listHabits().filter((habit) => !habit.archived && habit.book?.id === bookId).map(habitSource),
+      habits: habitsAbout(bookId).map(habitSource),
       tasks: open.size === 0 ? [] : listTasks({ limit: 1000 }).filter((task) => open.has(task.id)).map(taskSource),
     },
   };

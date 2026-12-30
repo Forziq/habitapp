@@ -84,6 +84,12 @@ test("a habit about a book asks what was read, and keeps it with the book", asyn
   await finish.getByLabel("One line about it").fill("Small steps add up");
   await finish.getByRole("button", { name: "Save" }).click();
   await expect(finish).toBeHidden();
+  const next = page.getByRole("dialog", { name: "What’s the next book?" });
+  await expect(next).toContainText("For 1 chapter a day");
+  await expect(next.getByRole("button", { name: "Pause 1 chapter a day" })).toBeVisible();
+  await next.getByRole("button", { name: "Not now" }).click();
+  await expect(next).toBeHidden();
+  await expect(page.getByRole("button", { name: "Next book for 1 chapter a day" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Small steps add up" })).toBeVisible();
   await expect(page.getByRole("button", { name: "4 of 5" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: /1 chapter a day/ }).click();

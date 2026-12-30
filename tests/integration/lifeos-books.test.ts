@@ -4,7 +4,7 @@ import { activityLog, settings, users } from "@/db/schema";
 import { listBooks, openBooks } from "@/server/services/books";
 import { createHabit, deleteHabit, getHabit, setHabitLog, skipDay, startTimer, updateHabit } from "@/server/services/habits";
 import { addMedia, deleteMedia, restoreMedia, updateMedia } from "@/server/services/media-items";
-import { deleteReading, finishTask, getBook, logHabit, logReading, readingLog, restoreReading, stopHabitTimer, updateReading, waitingReading } from "@/server/services/reading";
+import { deleteReading, finishTask, getBook, habitsAbout, linkNextBook, logHabit, logReading, readingLog, restoreReading, stopHabitTimer, updateReading, waitingReading } from "@/server/services/reading";
 import { search } from "@/server/services/search";
 import { setClaudeAccess } from "@/server/services/settings";
 import { createTask, listTasks, reopenTask, updateTask } from "@/server/services/tasks";
@@ -38,6 +38,23 @@ describe("books", () => {
     expect(updateMedia(book.id, { take: "" })).toMatchObject({ finishedOn: "2026-12-20", rating: 4 });
     expect(updateMedia(book.id, { status: "in_progress" })).toMatchObject({ startedOn: TODAY, finishedOn: null });
     expect(updateMedia(book.id, { status: "backlog" })).toMatchObject({ startedOn: null, finishedOn: null });
+  });
+
+  it("hands its habits on to the next book once it's read", () => {
+    const book = newBook();
+    const habit = chapterHabit(book.id);
+    updateMedia(book.id, { status: "done" });
+    expect(habitsAbout(book.id).map((one) => one.id)).toEqual([habit.id]);
+    const next = newBook("Deep Work");
+    linkNextBook(book.id, { bookId: next.id });
+    expect(getHabit(habit.id, TODAY).book?.title).toBe("Deep Work");
+    expect(habitsAbout(book.id)).toEqual([]);
+    updateMedia(next.id, { status: "done" });
+    const dune = linkNextBook(next.id, { title: "Dune" });
+    expect(dune).toMatchObject({ title: "Dune", status: "backlog" });
+    expect(getHabit(habit.id, TODAY).book?.title).toBe("Dune");
+    // One that's read can't be next.
+    expect(() => linkNextBook(dune.id, { bookId: book.id })).toThrow("still reading");
   });
 
   it("refuses the same book twice, but not one of the same name by someone else", () => {

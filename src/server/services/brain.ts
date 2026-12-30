@@ -32,7 +32,7 @@ export const recordRef = z.strictObject({ type: z.enum(RECORD_TYPES), id });
 
 const fields = z.object({ kind: brainKind, text: brainText, note: brainNote });
 export const brainCreate = fields.partial({ note: true }).extend({ source: brainSource.nullable().optional(), categoryId: id.nullable().optional() }).strict();
-const brainUpdate = fields.partial().extend({ categoryId: id.nullable().optional() }).strict();
+const brainUpdate = fields.partial().extend({ categoryId: id.nullable().optional(), done: z.boolean().optional() }).strict();
 export type BrainInput = z.input<typeof brainCreate>;
 export type BrainPatch = z.input<typeof brainUpdate>;
 
@@ -47,7 +47,7 @@ export const MOST_LINKS = 10;
 export const suggestedLinks = z.array(recordRef.extend({ reason: z.string().trim().min(1).max(LINK_REASON_MAX) })).max(MOST_LINKS);
 
 /** One row of a shelf. */
-export type BrainRow = { id: number; kind: BrainKind; text: string; /** The day it was added. */ date: string; note: string; writtenBy: Writer | null; /** Ideas only. null: none. */ category: CategoryView | null };
+export type BrainRow = { id: number; kind: BrainKind; text: string; /** The day it was added. */ date: string; note: string; writtenBy: Writer | null; /** Ideas only. null: none. */ category: CategoryView | null; /** Ideas only. */ done: boolean };
 /** Where something Claude was asked for stands. */
 export type AskState = { queued: boolean; stopped: StoppedReview | null };
 export type BrainView = BrainRow & {
@@ -67,7 +67,7 @@ export type BrainResult = BrainRow & Omit<FoundItem, "id">;
 const isLive = isNull(brainItems.deletedAt);
 const isKept = and(isLive, eq(brainItems.draft, false));
 
-const toRow = ({ id, kind, text, note, createdAt, writtenBy }: BrainItem, categories?: Map<number, CategoryView>): BrainRow => ({ id, kind, text, note, date: dayFor(createdAt, currentDayEndHour()), writtenBy, category: categories?.get(id) ?? null });
+const toRow = ({ id, kind, text, note, createdAt, writtenBy, doneAt }: BrainItem, categories?: Map<number, CategoryView>): BrainRow => ({ id, kind, text, note, date: dayFor(createdAt, currentDayEndHour()), writtenBy, category: categories?.get(id) ?? null, done: doneAt !== null });
 /** Only an idea can have one, and it has to be there. */
 function checkCategory(kind: BrainKind, categoryId: number | null | undefined): void {
   if (categoryId == null) return;
@@ -114,8 +114,9 @@ export function listBrain(kind: BrainKind): BrainRow[] {
   return getDb().select().from(brainItems).where(and(isKept, eq(brainItems.kind, kind))).orderBy(desc(brainItems.createdAt), desc(brainItems.id)).all().map((row) => toRow(row, categories));
 }
 
+/** What each shelf holds. Ideas that are done don't count any more. */
 export function brainCounts(): Record<BrainKind, number> {
-  const counts = new Map(getDb().select({ kind: brainItems.kind, n: sql<number>`count(*)` }).from(brainItems).where(isKept).groupBy(brainItems.kind).all().map(({ kind, n }) => [kind, n]));
+  const counts = new Map(getDb().select({ kind: brainItems.kind, n: sql<number>`count(*)` }).from(brainItems).where(and(isKept, isNull(brainItems.doneAt))).groupBy(brainItems.kind).all().map(({ kind, n }) => [kind, n]));
   return { idea: counts.get("idea") ?? 0, lesson: counts.get("lesson") ?? 0, memory: counts.get("memory") ?? 0 };
 }
 
@@ -157,14 +158,16 @@ export const addFromCapture = (inboxItemId: number, note: string, kind: BrainKin
 
 /** Changes the given fields. A sentence belongs to whoever rewrote it last: null is Egor. Claude leaves drafts to their job. */
 export function updateBrainItem(itemId: number, patch: BrainPatch, writtenBy: Writer | null = null): BrainView {
-  const changes = parseInput(brainUpdate, patch);
-  if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
+  const { done, ...changes } = parseInput(brainUpdate, patch);
+  if (done === undefined && Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   return getDb().transaction((tx) => {
     const before = writtenBy ? requireKept(itemId) : requireItem(itemId);
     const kind = changes.kind ?? before.kind;
     checkCategory(kind, changes.categoryId);
+    if (done && kind !== "idea") throw invalid("Only an idea can be done.");
+    const doneAt = kind !== "idea" || done === false ? null : done ? (before.doneAt ?? new Date()) : before.doneAt;
     const rewritten = changes.text !== undefined && changes.text !== before.text;
-    tx.update(brainItems).set({ ...changes, ...(kind !== "idea" && { categoryId: null }), ...(rewritten && { writtenBy }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
+    tx.update(brainItems).set({ ...changes, doneAt, ...(kind !== "idea" && { categoryId: null, taskId: null }), ...(rewritten && { writtenBy }), updatedAt: new Date() }).where(eq(brainItems.id, itemId)).run();
     if (changes.kind && changes.kind !== "idea") dismissOpenJobs("brain_items", itemId, "It isn't an idea any more.", "expand_idea");
     reindex(itemId, before);
     return getBrainItem(itemId);
@@ -321,13 +324,14 @@ export function decideTask(itemId: number, index: number, add: boolean): TaskIte
   });
 }
 
-/** "Make it a task" on an idea: the idea stays, with the task linked to it. */
+/** "Make it a task" on an idea: the idea stays, with the task linked to it, and is done when the task is. */
 export function taskFromIdea(itemId: number): TaskItem {
   const { text, note } = requireKept(itemId);
   return getDb().transaction(() => {
     const long = text.length > MAX_TITLE;
     const task = createTask({ title: long ? `${text.slice(0, MAX_TITLE - 1).trimEnd()}…` : text, notes: [long && text, note].filter(Boolean).join("\n\n").slice(0, MAX_NOTES) });
     linkRecords({ type: "brain", id: itemId }, { type: "task", id: task.id });
+    getDb().update(brainItems).set({ taskId: task.id, doneAt: null }).where(eq(brainItems.id, itemId)).run();
     return task;
   });
 }

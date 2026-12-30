@@ -10,6 +10,11 @@ export async function linkHabit(habitId: number, bookId: number | null): Promise
   return runService(() => updateHabit(habitId, { bookId }));
 }
 
+/** What the habits about a finished book are about next. */
+export async function linkNextBook(bookId: number, choice: { bookId: number } | { title: string }): Promise<ActionResult> {
+  return runService(() => reading.linkNextBook(bookId, choice));
+}
+
 export async function linkTask(taskId: number, bookId: number | null): Promise<ActionResult> {
   return runService(() => updateTask(taskId, { bookId }));
 }

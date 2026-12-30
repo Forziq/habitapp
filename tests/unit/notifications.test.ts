@@ -187,6 +187,23 @@ describe("habits that share a streak", () => {
   });
 });
 
+describe("a birthday", () => {
+  const birthday = { id: 3, name: "Aoife", date: "2026-12-25", daysLeft: 14, turns: 21, gifts: ["Lilies", "A map of Howth"] };
+  const at = (now: string, birthdays = [birthday]) => dueNotifications({ now: new Date(now), settings, habits: [], tasks: [], birthdays }).filter((n) => n.key.startsWith("birthday"));
+
+  it("is said once, 14 days before, with the reason and what he thought of", () => {
+    expect(at("2026-12-11T09:00:00Z")).toEqual([
+      { key: "birthday:3:2026-12-25", title: "Aoife’s birthday is in 14 days", body: "Turning 21 on Fri 25 Dec, so there’s time for a present. You thought of Lilies, A map of Howth.", url: "/brain/people/3", essential: true },
+    ]);
+    expect(at("2026-12-11T09:20:00Z")).toEqual([]);
+    expect(at("2026-12-11T09:00:00Z", [{ ...birthday, daysLeft: 13 }])).toEqual([]);
+  });
+
+  it("works without a year or any ideas", () => {
+    expect(at("2026-12-11T09:00:00Z", [{ ...birthday, turns: null as unknown as number, gifts: [] }])[0].body).toBe("It’s on Fri 25 Dec, so there’s time for a present. No gift ideas saved yet.");
+  });
+});
+
 describe("the daily soft cap", () => {
   const note = (key: string, essential = false): DueNotification => ({ key, title: key, body: "", url: "/", essential });
 

@@ -280,6 +280,14 @@ export function birthdayPeople(): { id: number; name: string; birthday: string; 
     .map(({ birthday, ...person }) => ({ ...person, birthday: birthday! }));
 }
 
+/** The birthdays coming up with the gift ideas that haven't been given, for the notification. */
+export function birthdaysToPrepare(today: string): (ComingBirthday & { gifts: string[] })[] {
+  const coming = comingBirthdays(today);
+  if (coming.length === 0) return [];
+  const ideas = getDb().select({ personId: giftIdeas.personId, text: giftIdeas.text }).from(giftIdeas).where(and(isNull(giftIdeas.deletedAt), isNull(giftIdeas.givenOn))).orderBy(asc(giftIdeas.id)).all();
+  return coming.map((one) => ({ ...one, gifts: ideas.filter((idea) => idea.personId === one.id).map((idea) => idea.text) }));
+}
+
 /** Birthdays from today to that many days ahead, the nearest first. */
 export function comingBirthdays(today: string, days = BIRTHDAY_NOTICE_DAYS): ComingBirthday[] {
   return listPeople()

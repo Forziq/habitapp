@@ -1,6 +1,6 @@
 "use client";
 
-import { ListPlus, Pencil, Trash2 } from "lucide-react";
+import { Check, ListPlus, Pencil, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useState } from "react";
 import { AskClaude } from "@/components/AskClaude";
@@ -17,7 +17,7 @@ import { useToast } from "@/components/Toast";
 import { useOpenKey } from "@/components/useSheetDialog";
 import { addedBy, BRAIN_WORDS, type Expansion } from "@/lib/brain";
 import { dayMonth, fullDate } from "@/lib/dates";
-import { askAbout, cancelAsk, decideTask, deleteBrainItem, keepDraft, restoreBrainItem, taskFromIdea } from "@/server/actions/brain";
+import { askAbout, cancelAsk, decideTask, deleteBrainItem, keepDraft, restoreBrainItem, taskFromIdea, updateBrainItem } from "@/server/actions/brain";
 import type { AskState, BrainView } from "@/server/services/brain";
 import { KeepOrNot, LinkedPanel, useChange } from "../../Linked";
 import { StillTrue } from "../../Notes";
@@ -89,7 +89,7 @@ export function NoteScreen({ today, item, categories }: { today: string; item: B
         <div className="flex min-w-0 flex-col gap-6">
           <Card as="section" hero aria-label={one} className={`flex flex-col gap-5 p-5 desk:p-7 ${draft ? "border-[1.5px]! border-dashed! border-ink-3!" : ""}`}>
             <div className="flex flex-col gap-2">
-              {writtenBy && <span><Badge tone="good">{addedBy(writtenBy)}</Badge></span>}
+              {(writtenBy || item.done) && <span className="flex flex-wrap gap-2">{item.done && <Badge tone="good">Done</Badge>}{writtenBy && <Badge tone="good">{addedBy(writtenBy)}</Badge>}</span>}
               <p className={`text-pretty wrap-anywhere ${text.length <= SHORT ? "text-[1.625rem] font-semibold leading-8 tracking-[-0.02em]" : "text-title"}`}>{text}</p>
               <p className="text-sm text-ink-2 wrap-anywhere">{[from, when, item.category?.name].filter(Boolean).join(" · ")}</p>
             </div>
@@ -108,7 +108,14 @@ export function NoteScreen({ today, item, categories }: { today: string; item: B
             ) : kind === "lesson" ? (
               <span><StillTrue id={id} stillTrue={item.stillTrue} primary /></span>
             ) : (
-              kind === "idea" && <span><Button working={making} onClick={makeTask}><ListPlus aria-hidden strokeWidth={1.8} className="size-4.5" />{making ? "Saving…" : "Make it a task"}</Button></span>
+              kind === "idea" && (item.done ? (
+                <span><Button variant="quiet" onClick={() => change(() => updateBrainItem(id, { done: false }))}>Not done after all</Button></span>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button working={making} onClick={makeTask}><ListPlus aria-hidden strokeWidth={1.8} className="size-4.5" />{making ? "Saving…" : "Make it a task"}</Button>
+                  <Button variant="quiet" onClick={() => change(() => updateBrainItem(id, { done: true }), pressField)}><Check aria-hidden strokeWidth={2.4} className="size-4.5" />Mark as done</Button>
+                </div>
+              ))
             )}
           </Card>
           {note && <NoteText note={note} />}

@@ -3,6 +3,7 @@ import { instantParts, shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
 import { countedToday, eitherOf } from "./habits";
 import { formatMoney } from "./money";
+import { BIRTHDAY_NOTICE_DAYS, personHref } from "./people";
 import { parcelNews, type NewsParcel } from "./parcels";
 import { lookBackWords, QUARTER_WORDS, quarterName, quarterRange, reviewHref, WEEKDAY_NAMES } from "./reviews";
 
@@ -68,6 +69,9 @@ export type ReminderTask = {
 /** Subscriptions Egor wants a reminder for. */
 export type ReminderRenewal = { name: string; amountMinor: number; currency: string; nextRenewal: string };
 
+/** A birthday that is coming, with what he thought of giving. */
+export type ReminderBirthday = { id: number; name: string; date: string; daysLeft: number; turns: number | null; gifts: string[] };
+
 export type DueNotification = {
   /** Dedupe key for notification_log. */
   key: string;
@@ -85,6 +89,7 @@ type Input = {
   habits: ReminderHabit[];
   tasks: ReminderTask[];
   renewals?: ReminderRenewal[];
+  birthdays?: ReminderBirthday[];
   /** The first day of the week whose review is due. null: it has been done. */
   weekToReview?: string | null;
   /** The quarter whose review is due. null: it has been done. */
@@ -119,7 +124,7 @@ function listNames(names: string[], max = 4): string {
  * notification_log, so a reminder fires once even though it stays "due" for
  * CATCH_UP_MS.
  */
-export function dueNotifications({ now, settings, habits, tasks, renewals = [], weekToReview = null, quarterToReview = null, parcels = [], backup = null }: Input): DueNotification[] {
+export function dueNotifications({ now, settings, habits, tasks, renewals = [], birthdays = [], weekToReview = null, quarterToReview = null, parcels = [], backup = null }: Input): DueNotification[] {
   const today = dayFor(now, settings.dayEndHour);
   const at = (time: string) => appDayInstant(today, time, settings.dayEndHour);
   const scheduled = habits.filter((h) => h.dueToday);
@@ -221,6 +226,20 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
       url: "/track/money/subscriptions",
       essential: false,
     });
+  }
+
+  if (isDueNow(at(ALL_DAY_REMINDER_TIME), now)) {
+    for (const { id, name, date, turns, gifts } of birthdays.filter((one) => one.daysLeft === BIRTHDAY_NOTICE_DAYS)) {
+      const ideas = gifts.length > 0 ? `You thought of ${listNames(gifts)}.` : "No gift ideas saved yet.";
+      out.push({
+        key: `birthday:${id}:${date}`,
+        title: `${name}’s birthday is in ${BIRTHDAY_NOTICE_DAYS} days`,
+        body: `${turns === null ? "It’s" : `Turning ${turns}`} on ${shortDate(date)}, so there’s time for a present. ${ideas}`,
+        url: personHref(id),
+        // Once a year: dropped by the cap it would be gone until the next one.
+        essential: true,
+      });
+    }
   }
 
   if (settings.parcelsOn) out.push(...parcels.map((parcel) => parcelNews(parcel, now)).filter((news) => news !== null));

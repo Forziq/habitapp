@@ -61,7 +61,7 @@ import { importStatement, previewStatement, removeEntryRange, unknownCategories 
 import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
-import { listSubscriptions, namedSubscription, saveSubscription, type SubscriptionItem } from "@/server/services/subscriptions";
+import { listSubscriptions, namedSubscription, refusal, refuseSuggestion, saveSubscription, suggestedSubscriptions, type SubscriptionItem } from "@/server/services/subscriptions";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
 import { bandOf, formatPercent, WHOLE } from "@/lib/grades";
@@ -1074,6 +1074,7 @@ const oneBrainItem = z.object({
     date: calendarDate.describe("The day it was added."),
     writtenBy: z.string().nullable().describe("null: Egor. Otherwise claude, or the name of another model."),
     category: z.string().nullable().describe("Ideas only: one of his categories."),
+    done: z.boolean(),
     draft: z.boolean().describe("A suggested lesson he hasn't kept yet."),
     source: z.object({ type: z.enum(BRAIN_SOURCES), title: z.string() }).nullable(),
     linked: z.array(linkedRecord),
@@ -1092,7 +1093,7 @@ function requireRecordAccess(type: RecordType | undefined): void {
 const toLinked = ({ record: { type, id: recordId, title, detail }, suggested, reason }: LinkView): z.output<typeof linkedRecord> => ({ type, id: recordId, title, detail, suggested, reason });
 
 /** Records of a module that is off for Claude are left out, and so is what something came from there. */
-function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, source, links, expansion, category }: brain.BrainView): z.output<typeof oneBrainItem>["item"] {
+function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, source, links, expansion, category, done }: brain.BrainView): z.output<typeof oneBrainItem>["item"] {
   const off = claudeModulesOff();
   const hidden = (type: RecordType) => {
     const owner = RECORD_MODULES[type];
@@ -1106,6 +1107,7 @@ function toBrainItem({ id: itemId, kind, text, note, date, writtenBy, draft, sou
     date,
     writtenBy,
     category: category?.name ?? null,
+    done,
     draft,
     source: links.some((link) => link.id === null && hidden(link.record.type)) ? null : source,
     linked: links.filter((link) => !hidden(link.record.type)).map(toLinked),
@@ -2935,7 +2937,7 @@ export const operations: Operation[] = [
   operation({
     name: "update_media",
     title: "Update a film, show, book or game",
-    description: "Change a title's details, its status, its rating or his one line about it. Fields left out stay as they are. A book marked done stops being asked about.",
+    description: "Change a title's details, its status, its rating or his one line about it. Fields left out stay as they are. A book marked done stops being asked about: if a habit is about it, ask which book is next (update_habit bookId), or pause_habit.",
     method: "PATCH",
     path: "/media/{id}",
     idempotent: true,
@@ -3351,9 +3353,9 @@ export const operations: Operation[] = [
     method: "POST",
     path: "/brain/search",
     input: z.strictObject({ queries: people.searchQueries }),
-    output: z.object({ items: z.array(z.object({ id, kind: z.enum(BRAIN_KINDS), text: z.string(), date: calendarDate, score: z.number().int(), matched: z.array(z.string()).describe("Lines of the note, or what it came from.") })) }),
+    output: z.object({ items: z.array(z.object({ id, kind: z.enum(BRAIN_KINDS), text: z.string(), date: calendarDate, done: z.boolean(), score: z.number().int(), matched: z.array(z.string()).describe("Lines of the note, or what it came from.") })) }),
     run: ({ queries }) => ({
-      items: brain.searchBrain(queries).map(({ id: itemId, kind, text, date, score, matches }) => ({ id: itemId, kind, text, date, score, matched: matches.filter(({ field }) => field === "note" || field === "source").map((match) => oneLineOf(match.text)) })),
+      items: brain.searchBrain(queries).map(({ id: itemId, kind, text, date, done, score, matches }) => ({ id: itemId, kind, text, date, done, score, matched: matches.filter(({ field }) => field === "note" || field === "source").map((match) => oneLineOf(match.text)) })),
     }),
     module: "brain",
   }),
@@ -3384,11 +3386,11 @@ export const operations: Operation[] = [
   operation({
     name: "update_brain_item",
     title: "Change an idea, a lesson or a memory",
-    description: "Change the sentence (text) or the note of something in Brain, when Egor asks. A sentence you rewrite is labelled as added by Claude, until he changes it himself.",
+    description: "Change the sentence (text) or the note of something in Brain, or say an idea is done, when Egor asks. A sentence you rewrite is labelled as added by Claude, until he changes it himself.",
     method: "PATCH",
     path: "/brain/{id}",
     idempotent: true,
-    input: z.strictObject({ id, text: brain.brainText.optional(), note: brain.brainNote.optional() }),
+    input: z.strictObject({ id, text: brain.brainText.optional(), note: brain.brainNote.optional(), done: z.boolean().optional().describe("Ideas only. An idea made into a task is done with it.") }),
     output: oneBrainItem,
     run: ({ id: itemId, ...patch }) => ({ item: toBrainItem(brain.updateBrainItem(itemId, defined(patch), CLAUDE)) }),
     log: ({ item }) => ({ action: "update", entity: "brain", entityId: item.id, summary: `Changed ${withArticle(BRAIN_WORDS[item.kind].one)} in Brain` }),
@@ -3403,7 +3405,7 @@ export const operations: Operation[] = [
     input: z.strictObject({}),
     output: z.object({ categories: z.array(z.object({ name: z.string(), ideas: z.number().int() })), without: z.number().int().describe("Ideas in none.") }),
     run: () => {
-      const ideas = brain.listBrain("idea");
+      const ideas = brain.listBrain("idea").filter((idea) => !idea.done);
       const inOne = (categoryId: number | undefined) => ideas.filter((idea) => idea.category?.id === categoryId).length;
       return { categories: listIdeaCategories().map(({ id: categoryId, name }) => ({ name, ideas: inOne(categoryId) })), without: inOne(undefined) };
     },
@@ -4404,12 +4406,30 @@ export const operations: Operation[] = [
   operation({
     name: "list_subscriptions",
     title: "List subscriptions",
-    description: "Every subscription that renews by itself, the soonest first.",
+    description: "Every subscription that renews by itself, the soonest first, and payments that came back monthly and may be one. Ask him before adding those.",
     method: "GET",
     path: "/money/subscriptions",
     input: z.strictObject({}),
-    output: z.object({ subscriptions: z.array(subscriptionOutput) }),
-    run: () => ({ subscriptions: listSubscriptions().map(toSubscription) }),
+    output: z.object({
+      subscriptions: z.array(subscriptionOutput),
+      suggested: z.array(z.object({ name: z.string(), amount: z.string(), times: z.number().int(), lastPaid: calendarDate, nextRenewal: calendarDate })),
+    }),
+    run: () => ({
+      subscriptions: listSubscriptions().map(toSubscription),
+      suggested: suggestedSubscriptions().map(({ name, amountMinor, currency, times, date, nextRenewal }) => ({ name, amount: formatMoney(amountMinor, currency), times, lastPaid: date, nextRenewal })),
+    }),
+    module: "money",
+  }),
+  operation({
+    name: "refuse_subscription",
+    title: "Not a subscription",
+    description: "Stop suggesting a payment from list_subscriptions, because Egor says it isn't one.",
+    method: "POST",
+    path: "/money/subscriptions/refuse",
+    input: refusal,
+    output: z.object({ name: z.string() }),
+    run: ({ amount: minor, ...input }) => refuseSuggestion({ ...input, amount: minor / 100 }),
+    log: ({ name }) => ({ action: "update", entity: "money", entityId: null, summary: `Said ${name} isn't a subscription` }),
     module: "money",
   }),
   operation({

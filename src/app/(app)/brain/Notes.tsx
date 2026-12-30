@@ -83,7 +83,7 @@ export function NoteRow({ item, selected, named, keep = "" }: { /** What the add
       leading={named && <span className="grid size-10 place-items-center rounded-field bg-row text-ink-2"><Icon aria-hidden strokeWidth={1.8} className="size-5" /></span>}
       title={<span className="line-clamp-3">{item.text}</span>}
       subtitle={named ? BRAIN_WORDS[item.kind].one : item.date && (item.category ? <span className="flex min-w-0 items-center gap-1.5">{dayMonth(item.date)} · <ToneSquare tone={item.category.tone} className="size-2" /><span className="truncate">{item.category.name}</span></span> : dayMonth(item.date))}
-      after={item.writtenBy && <Badge tone="good">{addedBy(item.writtenBy)}</Badge>}
+      after={item.done ? <Badge tone="good">Done</Badge> : item.writtenBy && <Badge tone="good">{addedBy(item.writtenBy)}</Badge>}
     />
   );
 }

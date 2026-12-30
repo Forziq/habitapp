@@ -1,5 +1,6 @@
 "use server";
 
+import type { Currency } from "@/lib/money";
 import { uploadUrl } from "@/server/media-links";
 import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
@@ -52,6 +53,14 @@ export async function createSubscription(input: subscriptions.SubscriptionInput)
 
 export async function updateSubscription(subscriptionId: number, input: subscriptions.SubscriptionInput): Promise<ActionResult> {
   return runService(() => subscriptions.updateSubscription(subscriptionId, input));
+}
+
+export async function refuseSuggestion(input: { name: string; amount: number; currency: Currency }): Promise<ActionResult> {
+  return runService(() => subscriptions.refuseSuggestion(input));
+}
+
+export async function unrefuseSuggestion(input: { name: string; amount: number; currency: Currency }): Promise<ActionResult> {
+  return runService(() => subscriptions.unrefuseSuggestion(input));
 }
 
 export async function deleteSubscription(subscriptionId: number): Promise<ActionResult> {
