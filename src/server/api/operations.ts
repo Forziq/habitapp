@@ -81,6 +81,7 @@ import { findPerfumes } from "@/server/perfume-lookup";
 import { inPlainWords } from "@/lib/perfume-words";
 import { addByHand, fetchPerfume, foundPerfume, saveFetched } from "@/server/services/perfume-add";
 import { checkPerfume, perfumeCheck } from "@/server/services/perfume-check";
+import { wearForJob } from "@/server/services/perfume-wear";
 import { getPerfumeTaste, HOW_TO_SUGGEST, perfumeTaste } from "@/server/services/perfume-taste";
 import * as perfumes from "@/server/services/perfumes";
 import * as reading from "@/server/services/reading";
@@ -1002,6 +1003,10 @@ const perfumeOutput = z.object({
   buyAgain: z.boolean().nullable(),
   feel: z.array(z.string()),
   wear: z.array(z.string()),
+  wearByClaude: z.array(z.string()).describe("When Claude would wear it. He hasn't made these his."),
+  wearAdvice: z.string().describe("Claude's words on when to wear it."),
+  wearQuestion: z.object({ tick: z.string(), text: z.string() }).nullable().describe("A tick Claude doubts, to settle with him in the chat."),
+  countsForTaste: z.boolean().describe("false: his taste goes by another version of it, or he says it smells cheap."),
   notes: z.object({ top: notesOutput, heart: notesOutput, base: notesOutput }),
   shape: z.enum(SHAPE_NAMES).nullable(),
   look: perfumeLook.nullable(),
@@ -1012,8 +1017,8 @@ const perfumeOutput = z.object({
 const onePerfume = z.object({ perfume: perfumeOutput });
 const toRow = ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued }: perfumes.PerfumeView): z.output<typeof perfumeRow> => ({ id: perfumeId, title, name, house, strength, year, shelf, rating, take, intense, number, originalId, queued });
 const toPerfume = (view: perfumes.PerfumeView): z.output<typeof onePerfume> => {
-  const { perfumer, family, buyAgain, feel, wear, notes, shape, look, plain, vaultFound, changes } = view;
-  return { perfume: { ...toRow(view), perfumer, family, buyAgain, feel, wear, notes, shape, look, inWords: plain || (inPlainWords(notes)?.story ?? ""), vaultFound, changes: changes.map(({ field, before, after, source }) => ({ field, before, after, source })) } };
+  const { perfumer, family, buyAgain, feel, wear, wearByClaude, wearAdvice, wearQuestion, goesBy, notes, shape, look, plain, vaultFound, changes } = view;
+  return { perfume: { ...toRow(view), perfumer, family, buyAgain, feel, wear, wearByClaude, wearAdvice, wearQuestion, countsForTaste: goesBy.counts, notes, shape, look, inWords: plain || (inPlainWords(notes)?.story ?? ""), vaultFound, changes: changes.map(({ field, before, after, source }) => ({ field, before, after, source })) } };
 };
 const perfumeLog = (action: "create" | "update" | "delete", verb: string) => ({ perfume }: z.output<typeof onePerfume>): LogEntry => ({ action, entity: "perfume", entityId: perfume.id, summary: `${verb} the perfume “${perfume.title}”` });
 
@@ -3108,7 +3113,7 @@ export const operations: Operation[] = [
     name: "get_perfume_taste",
     title: "Get his taste in perfume",
     description:
-      "Everything needed to suggest a perfume to Egor, in one answer: all of his with stars, line, notes, liked and disliked notes, taps, whether he'd buy it again and Essence Vault's versions, then his stars counted by note and by kind of smell. howToSuggest says how he wants suggestions: follow it.",
+      "Everything needed to suggest a perfume to Egor, in one answer: all of his with stars, line, notes, liked and disliked notes, taps, whether he'd buy it again and Essence Vault's versions, his stars counted by note and by kind of smell, then what he owns nothing good for (missing). howToSuggest says how he wants suggestions: follow it.",
     method: "GET",
     path: "/perfumes/taste",
     input: z.strictObject({}),
@@ -3558,6 +3563,7 @@ export const operations: Operation[] = [
       lessons: z.array(z.string()).describe("draft_lesson: the lessons he took from the same record already."),
       brain: brainForJob.nullable().describe("expand_idea and find_connections."),
       perfume: perfumeForJob.nullable().describe("describe_perfume."),
+      wear: wearForJob.nullable().describe("wear_perfumes."),
       scenes: z.object({ howTo: z.string(), titles: z.array(sceneToDraw) }).nullable().describe("draw_scenes."),
       design: z.object({ collectionId: id.nullable(), tab: z.enum(MEDIA_TABS).nullable(), name: z.string(), wish: z.string() }).nullable().describe("design_page."),
       candidates: z.array(brainCandidate).describe("find_connections: what it's most likely to belong with."),

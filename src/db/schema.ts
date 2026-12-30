@@ -64,7 +64,7 @@ import { MEDIA_KINDS, MEDIA_STATUSES, MEDIA_TABS, DETAIL_STATES, MINUTES_FROM, S
 import type { DesignCheck } from "@/lib/page-design";
 import type { Ground } from "@/lib/poster-ground";
 import type { SceneRecipe } from "@/lib/scene";
-import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type Feel, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type Wear } from "@/lib/perfumes";
+import { FACTS, PHASES, SHAPE_NAMES, SHELVES, type FactsBy, type OriginalBottle, type PerfumeLook, type Said, type VaultFound, type WearQuestion } from "@/lib/perfumes";
 import type { Recurrence } from "@/lib/recurrence";
 
 const createdAt = () =>
@@ -353,8 +353,17 @@ export const perfumes = sqliteTable(
     take: text("take").notNull().default(""),
     /** Only asked about one he had. */
     buyAgain: integer("buy_again", { mode: "boolean" }),
-    feel: text("feel", { mode: "json" }).$type<Feel[]>().notNull().default([]),
-    wear: text("wear", { mode: "json" }).$type<Wear[]>().notNull().default([]),
+    feel: text("feel", { mode: "json" }).$type<string[]>().notNull().default([]),
+    wear: text("wear", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** When Claude would wear it, until he makes them his. */
+    wearByClaude: text("wear_by_claude", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** What he took off, so Claude never puts it back. */
+    wearRefused: text("wear_refused", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** Claude's words on when to wear it best. */
+    wearAdvice: text("wear_advice").notNull().default(""),
+    wearQuestion: text("wear_question", { mode: "json" }).$type<WearQuestion>(),
+    /** Ticks Claude asked about and he kept, so they aren't asked about again. */
+    wearSettled: text("wear_settled", { mode: "json" }).$type<string[]>().notNull().default([]),
     shape: text("shape", { enum: SHAPE_NAMES }),
     look: text("look", { mode: "json" }).$type<PerfumeLook>(),
     /** What it smells like in simple words, by Claude. Without it the app works one out from the notes. */

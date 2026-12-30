@@ -249,6 +249,11 @@ describe("larp mode", () => {
     expect(JSON.stringify([first, second])).not.toMatch(/vault"?:true|Essence|197/);
   });
 
+  it("says nothing of a copy under the stars or in Claude's advice, and leaves what counts alone", () => {
+    const shown = larp([{ ...copy, goesBy: { counts: false, other: 1, cheap: false }, wearAdvice: "Your Essence Vault one, for lectures.", wearQuestion: { tick: "Uni", text: "This copy?" } }]);
+    expect(shown[0]).toMatchObject({ goesBy: { counts: false, other: null }, wearAdvice: "", wearQuestion: null });
+  });
+
   it("goes by what Claude found when the original isn't there, and by the name alone until then", () => {
     const alone = { ...copy, originalId: null };
     expect(larp([{ ...alone, originalBottle: { shape: "orb" as const, look, house: "Dior", strength: "Eau de parfum" } }])[0]).toMatchObject({ title: "Sauvage", house: "Dior", strength: "Eau de parfum", shape: "orb" });

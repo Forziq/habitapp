@@ -128,13 +128,14 @@ describe("what Claude reads to suggest", () => {
     const original = addPerfume({ ...SAUVAGE, shelf: "owned", rating: 4.5, buyAgain: false, take: "Loud", feel: ["Lasts well"] });
     sayNote(original.id, "Vanilla", 1);
     addPerfume({ ...VAULT, intense: true, shelf: "own", rating: 4, top: ["Bergamot"], base: ["Vanilla"] });
+    addPerfume({ name: "Cologne", house: "Mugler", rating: 4, top: ["Bergamot"] });
     addPerfume({ name: "Aventus", house: "Creed", shelf: "try", rating: 1, top: ["Bergamot"] });
     const { perfumes, notes, families } = getPerfumeTaste();
     expect(perfumes.find(({ name }) => name === "Sauvage")).toEqual({
       id: original.id, name: "Sauvage", house: "Dior", strength: "Eau de parfum", shelf: "owned", stars: 4.5, line: "Loud", top: "Bergamot", heart: "Lavender, Nutmeg", base: "Ambroxan, Vanilla",
-      liked: "Vanilla", feel: ["Lasts well"], buyAgain: false, vault: [{ name: "Sauvage Intense, No. 197", intense: true, has: "own" }],
+      liked: "Vanilla", feel: ["Lasts well"], buyAgain: false, vault: [{ name: "Sauvage Intense, No. 197", intense: true, has: "own", likedLess: true }],
     });
-    expect(perfumes.find(({ name }) => name.includes("Intense"))).toMatchObject({ inspiredBy: "Sauvage" });
+    expect(perfumes.find(({ name }) => name.includes("Intense"))).toMatchObject({ inspiredBy: "Sauvage", leftOut: "His taste goes by Sauvage by Dior." });
     // One he hasn't tried says nothing about his taste.
     expect(perfumes.find(({ name }) => name === "Aventus")!.stars).toBeUndefined();
     expect(notes.highest).toContainEqual({ note: "Bergamot", stars: 4.3, in: 2 });

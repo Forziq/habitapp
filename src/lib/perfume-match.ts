@@ -1,10 +1,10 @@
 // How well a perfume he doesn't know fits his taste, from his own stars and the notes he likes or doesn't. Counting only:
 // what he gave other perfumes with these notes, and what he gave the ones most like it.
 import { countedAs, noteLook, type NoteRef } from "./perfume-notes";
-import { allNotes, countedNotes, RATED_FOR_TASTE } from "./perfume-taste";
+import { allNotes, countedNotes, isRated, RATED_FOR_TASTE, type GoesBy } from "./perfume-taste";
 import { PHASES, type NotesByPhase, type Phase, type Shelf } from "./perfumes";
 
-export type Judged = { id: number; title: string; shelf: Shelf; rating: number | null; buyAgain: boolean | null; notes: NotesByPhase };
+export type Judged = { id: number; title: string; shelf: Shelf; rating: number | null; buyAgain: boolean | null; notes: NotesByPhase; goesBy?: GoesBy };
 type Notes = Record<Phase, readonly NoteRef[]>;
 
 export type NoteReason = { name: string; family: string | null; /** The mean of his stars for perfumes with it. Null when he only said he likes it or doesn't. */ average: number | null; said: 1 | 0 | -1 };
@@ -47,7 +47,7 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 /** Null until he has rated enough to have a taste. */
 export function matchTaste(notes: Notes, perfumes: Judged[], except?: number): Match | null {
   const rated = perfumes
-    .filter((one) => one.rating !== null && one.shelf !== "try" && one.id !== except)
+    .filter((one) => isRated(one) && one.id !== except)
     .map((one) => ({ ...one, stars: one.rating! - (one.buyAgain === false ? NOT_AGAIN : 0), counted: countedNotes(one.notes) }));
   const mine = countedNotes(notes);
   if (rated.length < RATED_FOR_TASTE || mine.length === 0) return null;
@@ -66,7 +66,7 @@ export function matchTaste(notes: Notes, perfumes: Judged[], except?: number): M
     new Set(allNotes(its).map((note) => noteLook(note).family)).forEach((family) => push(byFamily, family, stars));
   }
   // What he says about a note counts from every shelf, once a perfume.
-  for (const one of perfumes) for (const note of allNotes(one.notes) as NotesByPhase[Phase]) if (note.said !== 0) said.set(countedAs(note.name), (said.get(countedAs(note.name)) ?? 0) + note.said);
+  for (const one of perfumes) if (one.goesBy?.counts !== false) for (const note of allNotes(one.notes) as NotesByPhase[Phase]) if (note.said !== 0) said.set(countedAs(note.name), (said.get(countedAs(note.name)) ?? 0) + note.said);
 
   const judged = new Map<string, NoteReason & { pull: number; weight: number; known: boolean }>();
   for (const phase of PHASES) {

@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { aiJobs, inboxItems, tasks, tradePlans, trades, tradingDays, type AiJob } from "@/db/schema";
-import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, RESULT_HOW, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
+import { AI_JOB_TYPES, INSTRUCTIONS, OPEN_STATUSES, PERFUME_SHELF, RESULT_HOW, TARGET_OF, TYPE_LABELS, type AiJobStatus, type AiJobType } from "@/lib/ai-queue";
 import { BRAIN_WORDS, CLAUDE, type BrainKind, type DraftSource, type RecordRef } from "@/lib/brain";
 import { DESTINATION_LABELS } from "@/lib/capture";
 import { PATTERN_MODULES, type ClaudeModule } from "@/lib/claude-access";
@@ -19,6 +19,7 @@ import { practiceAround, practiceOver, type PracticeMoment } from "./practice";
 import { getMoneyShot, isWaitingShot, MAX_SHOT_ENTRIES, readMoneyShot, shotDays, shotEntry, type MoneyShotView } from "./money-shots";
 import { recordsLike, RECORD_MODULES, type RecordView } from "./records";
 import { describePerfume, isPerfumeHere, perfumeDescription, perfumeForJob, perfumeNames, type PerfumeForJob } from "./perfume-describe";
+import { adviseWear, hasWorn, wearAnswers, wearJob, wearSummary, type WearForJob } from "./perfume-wear";
 import { reviewNotes, type ReviewNotes } from "./reviews";
 import { designedSince, designForJob, isPageHere, pageNames, type DesignForJob } from "./media-pages";
 import { batchNames, drawBatch, drawnScenes, posters, scenesForJob, type ScenesForJob } from "./media-scenes";
@@ -74,6 +75,8 @@ export type JobDetail = {
   brain: BrainForJob | null;
   /** For describe_perfume. */
   perfume: PerfumeForJob | null;
+  /** For wear_perfumes. */
+  wear: WearForJob | null;
   /** For draw_scenes. */
   scenes: ScenesForJob | null;
   /** For design_page. Everything else about it is in get_page_design. */
@@ -98,7 +101,7 @@ const SUMMARY_MAX = 80;
 export const MAX_SPLIT_STEPS = 20;
 
 /** The module whose switch covers a job type, or null for jobs every module may see. */
-const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain", draw_scenes: "brain", design_page: "brain" };
+const MODULE_OF: Record<AiJobType, ClaudeModule | null> = { split_task: "tasks", sort_inbox: null, review_trade: "trading", review_plan: "trading", review_day: "trading", read_money: "money", draft_lesson: "brain", expand_idea: "brain", find_connections: "brain", describe_perfume: "brain", wear_perfumes: "brain", draw_scenes: "brain", design_page: "brain" };
 
 export const completeInput = z.object({
   id,
@@ -117,6 +120,7 @@ export const completeInput = z.object({
   expansion: brain.ideaExpansion.optional().describe("expand_idea: the next steps, and tasks Egor can add one by one."),
   links: brain.suggestedLinks.optional().describe("find_connections: what it belongs with and why. [] when nothing fits."),
   perfume: perfumeDescription.optional().describe("describe_perfume: the bottle, the facts and where each is from."),
+  wear: wearAnswers.optional().describe("wear_perfumes: one for every perfume in wear.perfumes. All of them are saved, or none if one is wrong."),
   scenes: drawnScenes.optional().describe("draw_scenes: one for every title. All of them are saved, or none if one is wrong."),
   ...coachInput.partial().shape,
   tradeFields: tradeFacts.optional().describe("review_trade: empty fields of the trade that a screenshot clearly shows. Anything Egor filled in is left alone."),
@@ -138,6 +142,7 @@ const RESULT_FIELDS: Record<AiJobType, Partial<Record<Exclude<keyof typeof compl
   expand_idea: { expansion: true },
   find_connections: { links: true },
   describe_perfume: { perfume: true },
+  wear_perfumes: { wear: true },
   draw_scenes: { scenes: true },
   design_page: {},
 };
@@ -202,6 +207,7 @@ export function enqueueJob(type: AiJobType, targetId: number): AiJobView {
   if (type === "expand_idea" && !brain.canExpand(targetId)) throw notFound("Unknown idea.");
   if (type === "find_connections" && !brain.isInBrain(targetId)) throw notFound("That isn't in Brain.");
   if (TARGET_OF[type] === "perfumes" && !isPerfumeHere(targetId)) throw notFound("Unknown perfume.");
+  if (type === "wear_perfumes" && (targetId !== PERFUME_SHELF || !hasWorn())) throw notFound("Nothing is on Own it or To try.");
   if (type === "draw_scenes" && scenesForJob(targetId).titles.length === 0) throw notFound("Nothing is left to draw in that batch.");
   if (TARGET_OF[type] === "media_pages" && !isPageHere(targetId)) throw notFound("Unknown page.");
   const existing = openJob(type, targetId);
@@ -320,7 +326,7 @@ export function listQueue(modulesOff: readonly ClaudeModule[] = []): Queue {
       .map((row) => [row.id, `${longDate(row.date)}${row.side === "solana" ? ` · ${SIDE_LABELS.solana}` : ""}`]),
   );
   const shotNames = new Map([...shotDays(rows.filter((r) => r.targetTable === "money_shots").map((r) => r.targetId))].map(([shotId, day]) => [shotId, `From ${longDate(day)}`]));
-  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames, brain_items: brain.brainNames(rows.filter((r) => r.targetTable === "brain_items").map((r) => r.targetId)), perfumes: perfumeNames(rows.filter((r) => r.targetTable === "perfumes").map((r) => r.targetId)), media_scene_batches: batchNames(rows.filter((r) => r.targetTable === "media_scene_batches").map((r) => r.targetId)), media_pages: pageNames(rows.filter((r) => r.targetTable === "media_pages").map((r) => r.targetId)) };
+  const names = { tasks: titles, inbox_items: notes, trades: tradeNames, trade_plans: planNames, trading_days: dayNames, money_shots: shotNames, brain_items: brain.brainNames(rows.filter((r) => r.targetTable === "brain_items").map((r) => r.targetId)), perfumes: perfumeNames(rows.filter((r) => r.targetTable === "perfumes").map((r) => r.targetId)), perfume_shelf: new Map(rows.some((r) => r.targetTable === "perfume_shelf") ? [[PERFUME_SHELF, wearSummary()]] : []), media_scene_batches: batchNames(rows.filter((r) => r.targetTable === "media_scene_batches").map((r) => r.targetId)), media_pages: pageNames(rows.filter((r) => r.targetTable === "media_pages").map((r) => r.targetId)) };
   const summaryOf = (row: AiJob) => oneLine(names[row.targetTable].get(row.targetId) ?? "");
   const counts = Object.fromEntries(AI_JOB_TYPES.map((type) => [type, 0])) as Record<AiJobType, number>;
   for (const row of rows) counts[row.type] += 1;
@@ -361,6 +367,7 @@ export function getJob(jobId: number): JobDetail {
     lessons: source && source.type !== "capture" ? linksOf({ type: source.type, id: source.id }).filter(({ record, suggested }) => record.type === "brain" && !suggested).map(({ record }) => record.title) : [],
     brain: own,
     perfume: row.targetTable === "perfumes" ? perfumeForJob(row.targetId) : null,
+    wear: row.type === "wear_perfumes" ? wearJob() : null,
     scenes: row.type === "draw_scenes" ? scenesForJob(row.targetId) : null,
     design: row.type === "design_page" ? designForJob(row.targetId) : null,
     candidates: own && row.type === "find_connections" ? candidatesFor(own) : [],
@@ -419,6 +426,11 @@ function finish(jobId: number, result: string): AiJobView {
   return toView(getDb().update(aiJobs).set({ status: "done", doneAt: new Date(), result }).where(eq(aiJobs.id, jobId)).returning().get());
 }
 
+/** Egor added something after Claude read it: what is done now hasn't seen that. */
+function queueAgainIfChanged({ type, targetTable, targetId, status, claimedAt }: AiJob): void {
+  if (status === "queued" && claimedAt !== null) queueJobRow(type, targetTable, targetId);
+}
+
 /** Fills the empty fields a review sent and returns the ones left alone, e.g. "tradeFields.size". */
 function fillFields(job: AiJob, { tradeFields, planFields }: Pick<z.output<typeof completeInput>, "tradeFields" | "planFields">): string[] {
   if (!tradeFields && !planFields) return [];
@@ -440,7 +452,7 @@ export function completeJob(input: CompleteInput): JobOutcome {
 }
 
 /** For callers that have parsed the input already: a review's fields hold dates and minor units by then. */
-export function completeParsedJob({ id: jobId, summary, subtasks, destination, task, personId, brainKind, lesson, expansion, links, perfume, scenes, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>): JobOutcome {
+export function completeParsedJob({ id: jobId, summary, subtasks, destination, task, personId, brainKind, lesson, expansion, links, perfume, wear, scenes, tradeFields, planFields, entries, ...parts }: z.output<typeof completeInput>): JobOutcome {
   return getDb().transaction(() => {
     const job = requireOpen(jobId);
     switch (job.type) {
@@ -479,6 +491,14 @@ export function completeParsedJob({ id: jobId, summary, subtasks, destination, t
         const did = [filled.length > 0 && `Filled in ${things(filled.length)}`, asked.length > 0 && `${things(asked.length)} to look at`].filter(Boolean).join(", ");
         return { ...NO_TARGET, job: finish(jobId, summary ?? `${did || "Nothing new"}.`), skipped: [], perfume: perfumeForJob(job.targetId) };
       }
+      case "wear_perfumes": {
+        if (!wear) throw invalid("A wear_perfumes job needs wear, one for every perfume.");
+        const { advised, asked } = adviseWear(wear);
+        const said = `Said when to wear ${advised === 1 ? "1 perfume" : `${advised} perfumes`}`;
+        const wearDone = finish(jobId, summary ?? `${said}${asked > 0 ? `, with ${asked === 1 ? "1 question" : `${asked} questions`} for you` : ""}.`);
+        queueAgainIfChanged(job);
+        return { ...NO_TARGET, job: wearDone, skipped: [] };
+      }
       case "draw_scenes": {
         if (!scenes) throw invalid("A draw_scenes job needs scenes, one for every title.");
         const drew = drawBatch(job.targetId, scenes);
@@ -505,8 +525,7 @@ export function completeParsedJob({ id: jobId, summary, subtasks, destination, t
         else if (job.type === "review_plan") setPlanCoach(job.targetId, review);
         else setDayCoach(job.targetId, review);
         const reviewJob = finish(jobId, summary ?? "Reviewed.");
-        // Egor added something after Claude read it: this review hasn't seen that.
-        if (job.status === "queued" && job.claimedAt !== null) queueJobRow(job.type, job.targetTable, job.targetId);
+        queueAgainIfChanged(job);
         return {
           ...NO_TARGET,
           job: reviewJob,

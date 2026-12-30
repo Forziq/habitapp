@@ -4,14 +4,19 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { perfumeChanges, perfumeNotes, perfumes, type Perfume } from "@/db/schema";
 import { TAKE_MAX } from "@/lib/media";
-import { FACTS, FEELS, isKin, isVault, nameKey, perfumeTitle, PHASES, SHELVES, WEARS, type Fact, type FactBy, type NotesByPhase, type Phase, type Said, type Shelf, type VaultFound } from "@/lib/perfumes";
-import { dismissOpenJobs, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
+import { PERFUME_SHELF } from "@/lib/ai-queue";
+import { goesBy, type GoesBy } from "@/lib/perfume-taste";
+import { CHIP_MAX, chipsOf, FACTS, FEELS, isKin, isVault, isWorn, nameKey, perfumeTitle, PHASES, SHELVES, WEARS, WORN_SHELVES, type Fact, type FactBy, type NotesByPhase, type Phase, type Said, type Shelf, type VaultFound } from "@/lib/perfumes";
+import { dismissOpenJobs, requeueJobRow, stoppedJobs, targetsWithOpenJob, type StoppedReview } from "./ai-queue-rows";
 import { conflict, invalid, notFound, parseInput } from "./errors";
 import { defined, stars } from "./validation";
 
 const MAX_NOTES = 25;
 const oneLine = (max: number) => z.string().max(max * 2).transform((text) => text.replace(/\s+/g, " ").trim()).refine((text) => text.length <= max, `Keep it to ${max} characters.`);
 const noteName = oneLine(60).refine((name) => name !== "", "A note needs a name.");
+const MAX_CHIPS = 30;
+/** One of the taps, or one he makes up: "gym bag" is kept as "Gym bag". */
+export const chip = oneLine(CHIP_MAX).refine((name) => name !== "", "Give it a name.").transform((name) => name.charAt(0).toUpperCase() + name.slice(1));
 const noteList = z.array(noteName).max(MAX_NOTES);
 
 /** What is known about it. No defaults, so a partial update never resets a field that was left out. */
@@ -33,12 +38,19 @@ export const perfumeOpinion = z.object({
   rating: stars.nullable().describe("0.5 to 5 in halves, or null for none."),
   take: oneLine(TAKE_MAX).describe("Egor's one line about it."),
   buyAgain: z.boolean().nullable().describe("Would he buy it again? Only for one he owned."),
-  feel: z.array(z.enum(FEELS)).max(FEELS.length),
-  wear: z.array(z.enum(WEARS)).max(WEARS.length).describe("When he'd wear it."),
+  feel: z.array(chip).max(MAX_CHIPS).describe(`How it was on him: ${FEELS.join(", ")}, or one of his own.`),
+  wear: z.array(chip).max(MAX_CHIPS).describe(`When he'd wear it: ${WEARS.join(", ")}, or one of his own.`),
 });
-const line = z.object({ intense: z.boolean().describe("True for Essence Vault's Intense line.") });
+const line = z.object({
+  intense: z.boolean().describe("True for Essence Vault's Intense line."),
+  originalId: z.number().int().positive().nullable().describe("For Essence Vault's: the perfume of his it's inspired by, when its name differs."),
+});
 const perfumeCreate = perfumeFacts.extend(perfumeOpinion.shape).extend(line.shape).partial().required({ name: true });
-const perfumeUpdate = perfumeFacts.extend(perfumeOpinion.shape).extend(line.shape).partial();
+const perfumeUpdate = perfumeFacts
+  .extend(perfumeOpinion.shape)
+  .extend(line.shape)
+  .extend({ settleTick: z.literal(true).describe("He keeps the tick wearQuestion asks about.") })
+  .partial();
 export const perfumeInput = perfumeCreate;
 export const perfumePatch = perfumeUpdate;
 export type PerfumeInput = z.input<typeof perfumeCreate>;
@@ -69,6 +81,7 @@ export type PerfumeView = Omit<Perfume, "createdAt" | "deletedAt"> & {
   closed: string | null;
   /** What Claude would change, waiting for his yes. */
   changes: ChangeView[];
+  goesBy: GoesBy;
 };
 
 function withoutDates<T extends { createdAt: Date; deletedAt: Date | null }>(row: T): Omit<T, "createdAt" | "deletedAt"> {
@@ -94,6 +107,7 @@ function toViews(rows: Perfume[]): PerfumeView[] {
   const changes = db.select().from(perfumeChanges).where(and(eq(perfumeChanges.status, "waiting"), inArray(perfumeChanges.perfumeId, ids))).orderBy(asc(perfumeChanges.id)).all();
   const queued = targetsWithOpenJob("describe_perfume", "perfumes", ids);
   const stopped = stoppedJobs("describe_perfume", "perfumes", ids);
+  const everything = db.select().from(perfumes).where(isLive).all();
   return rows.map((row) => ({
     ...withoutDates(row),
     title: perfumeTitle(row),
@@ -102,6 +116,7 @@ function toViews(rows: Perfume[]): PerfumeView[] {
     queued: queued.has(row.id),
     closed: closedBy(stopped.get(row.id)),
     changes: changes.filter(({ perfumeId }) => perfumeId === row.id).map(({ id, field, before, after, source }) => ({ id, field, before, after, source })),
+    goesBy: goesBy(row, everything),
   }));
 }
 
@@ -148,10 +163,45 @@ function linkVersions(perfumeId: number): void {
   if (isVault(mine.house)) {
     const linked = all.find(({ id }) => id === mine.originalId);
     const originals = all.filter((one) => alike(one) && !isVault(one.house));
-    link(perfumeId, (linked ?? originals.find(({ strength }) => /parfum/i.test(strength)) ?? originals.at(0))?.id ?? null);
+    // Its other line may be tied to an original with another name already.
+    const twin = all.find((one) => alike(one) && isVault(one.house) && one.originalId !== null);
+    link(perfumeId, (linked ?? originals.find(({ strength }) => /parfum/i.test(strength)) ?? originals.at(0))?.id ?? twin?.originalId ?? null);
     return;
   }
   for (const version of all) if (alike(version) && isVault(version.house) && version.originalId === null) link(version.id, perfumeId);
+}
+
+/** Ties one of Essence Vault's to an original that is called something else, or takes the tie off. */
+export function setOriginal(perfumeId: number, originalId: number | null): void {
+  const version = requirePerfume(perfumeId);
+  if (!isVault(version.house)) throw invalid("Only one of Essence Vault’s is inspired by another.");
+  if (originalId !== null && isVault(requirePerfume(originalId).house)) throw invalid("Pick the original, not another of Essence Vault’s.");
+  getDb().update(perfumes).set({ originalId }).where(eq(perfumes.id, perfumeId)).run();
+}
+
+/** The taps as they are written already: "gym" is "Gym" when he has that. */
+export function asWritten(kind: "feel" | "wear", given: string[]): string[] {
+  const known = new Map(chipsOf(getDb().select().from(perfumes).where(isLive).all())[kind].map((one) => [one.toLowerCase(), one]));
+  return [...new Map(given.map((one) => [one.toLowerCase(), known.get(one.toLowerCase()) ?? one])).values()];
+}
+
+/** His taste or his bottles changed, so Claude looks again at when to wear them. One job, however much changes before it's done. */
+function queueWear(): void {
+  const worn = getDb().select({ id: perfumes.id }).from(perfumes).where(and(isLive, inArray(perfumes.shelf, WORN_SHELVES))).get();
+  if (worn) requeueJobRow("wear_perfumes", "perfume_shelf", PERFUME_SHELF);
+  else dismissOpenJobs("perfume_shelf", PERFUME_SHELF, "No perfumes on Own it or To try.");
+}
+
+/** What follows from his new ticks: Claude's become his, and what he took off stays off. */
+function wearAfter(before: Perfume, wear: string[]): Partial<Perfume> {
+  const refused = [...new Set([...before.wearRefused, ...before.wear.filter((one) => !wear.includes(one))])].filter((one) => !wear.includes(one));
+  return {
+    wear,
+    wearRefused: refused,
+    wearByClaude: before.wearByClaude.filter((one) => !wear.includes(one) && !refused.includes(one)),
+    wearSettled: before.wearSettled.filter((one) => wear.includes(one)),
+    wearQuestion: before.wearQuestion && wear.includes(before.wearQuestion.tick) ? before.wearQuestion : null,
+  };
 }
 
 /** Who filled each fact in. An empty one belongs to nobody, so Claude may fill it. */
@@ -180,16 +230,18 @@ export function writeFacts(perfumeId: number, facts: Partial<Record<Fact, unknow
 
 /** found and details: what the look-up had. Without them everything given is Egor's own. */
 export function addPerfume(input: PerfumeInput, found?: FoundPerfume & { details: FoundDetails | null; vaultFound?: VaultFound[] }): PerfumeView {
-  const { name, house = "", strength = "", year = null, perfumer = "", family = "", number = null, top, heart, base, intense = false, ...opinion } = parseInput(perfumeCreate, input);
+  const { name, house = "", strength = "", year = null, perfumer = "", family = "", number = null, top, heart, base, intense = false, originalId, feel = [], wear = [], ...opinion } = parseInput(perfumeCreate, input);
   requireNew({ name, house, strength, intense });
   return getDb().transaction((tx) => {
     const { id } = tx
       .insert(perfumes)
-      .values({ name, intense, ...defined(opinion), source: found?.source ?? null, externalId: found?.externalId ?? null, vaultFound: found?.vaultFound ?? [] })
+      .values({ name, intense, ...defined(opinion), feel: asWritten("feel", feel), wear: asWritten("wear", wear), source: found?.source ?? null, externalId: found?.externalId ?? null, vaultFound: found?.vaultFound ?? [] })
       .returning({ id: perfumes.id })
       .get();
     const { notes, ...more }: Partial<FoundDetails> = found?.details ?? {};
     writeFacts(id, { name, house, strength: strength || more.strength || "", year: year ?? more.year ?? null, perfumer: more.perfumer ?? perfumer, family, number, top: notes?.top ?? top, heart: notes?.heart ?? heart, base: notes?.base ?? base }, { by: found ? "lookup" : "owner" });
+    if (originalId !== undefined) setOriginal(id, originalId);
+    if (isWorn(requirePerfume(id).shelf) || opinion.rating) queueWear();
     return getPerfume(id);
   });
 }
@@ -200,11 +252,20 @@ export function updatePerfume(perfumeId: number, patch: PerfumePatch): PerfumeVi
   if (Object.keys(changes).length === 0) throw invalid("Nothing to change.");
   const before = requirePerfume(perfumeId);
   if (changes.name !== undefined || changes.house !== undefined || changes.strength !== undefined || changes.intense !== undefined) requireNew({ ...before, ...changes }, perfumeId);
-  const { shelf, rating, take, buyAgain, feel, wear, intense, ...facts } = changes;
+  const { shelf, rating, take, buyAgain, feel, wear, intense, originalId, settleTick, ...facts } = changes;
+  const question = before.wearQuestion;
+  if (settleTick && !question) throw invalid("There’s no question about its ticks.");
   return getDb().transaction((tx) => {
-    const own = defined({ shelf, rating, take, buyAgain, feel, wear, intense });
+    const ticks = { ...(feel && { feel: asWritten("feel", feel) }), ...(wear && wearAfter(before, asWritten("wear", wear))) };
+    const settled = settleTick && question && { wearQuestion: null, wearSettled: [...new Set([...before.wearSettled, question.tick])] };
+    const own = { ...defined({ shelf, rating, take, buyAgain, intense }), ...ticks, ...settled };
     if (Object.keys(own).length > 0) tx.update(perfumes).set(own).where(eq(perfumes.id, perfumeId)).run();
     if (Object.keys(facts).length > 0) writeFacts(perfumeId, facts, { by: "owner" });
+    if (originalId !== undefined) setOriginal(perfumeId, originalId);
+    const after = requirePerfume(perfumeId);
+    const moved = after.shelf !== before.shelf && (isWorn(after.shelf) || isWorn(before.shelf));
+    const differs = (["rating", "originalId", "feel", "wear"] as const).some((field) => JSON.stringify(after[field]) !== JSON.stringify(before[field]));
+    if (moved || differs) queueWear();
     return getPerfume(perfumeId);
   });
 }
@@ -223,6 +284,7 @@ export function deletePerfume(perfumeId: number): PerfumeView {
   getDb().transaction((tx) => {
     tx.update(perfumes).set({ deletedAt: new Date() }).where(eq(perfumes.id, perfumeId)).run();
     dismissOpenJobs("perfumes", perfumeId, "It was deleted.");
+    if (isWorn(view.shelf)) queueWear();
   });
   return view;
 }
@@ -230,6 +292,7 @@ export function deletePerfume(perfumeId: number): PerfumeView {
 export function restorePerfume(perfumeId: number): void {
   const { changes } = getDb().update(perfumes).set({ deletedAt: null }).where(eq(perfumes.id, perfumeId)).run();
   if (changes === 0) throw notFound("Unknown perfume.");
+  if (isWorn(requirePerfume(perfumeId).shelf)) queueWear();
 }
 
 /** Essence Vault's versions the look-up found and he hasn't added, the Intense one first. */

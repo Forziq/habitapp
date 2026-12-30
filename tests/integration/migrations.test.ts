@@ -910,3 +910,18 @@ describe("0065_assessment_dates", () => {
     expect(db.prepare("SELECT task_id FROM assessments").get()).toEqual({ task_id: null });
   });
 });
+
+describe("0066_perfume_wear", () => {
+  it("keeps perfumes with their stars and ticks, and nothing by Claude yet", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0066").forEach((file) => apply(db, file));
+    db.exec(`INSERT INTO perfumes (id, name, house, shelf, rating, feel, wear) VALUES (1, 'Aventus', 'The Essence Vault', 'own', 2.5, '["Smells cheap"]', '["Summer","Day"]');`);
+    const before = db.prepare("SELECT * FROM perfumes").all() as object[];
+
+    apply(db, files.find((file) => file.startsWith("0066"))!);
+
+    expect(db.prepare("SELECT * FROM perfumes").all()).toEqual(before.map((row) => ({ ...row, wear_by_claude: "[]", wear_refused: "[]", wear_advice: "", wear_question: null, wear_settled: "[]" })));
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

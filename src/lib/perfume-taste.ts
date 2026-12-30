@@ -1,15 +1,39 @@
 // What his stars say about notes, which perfumes are close to each other, and where one sits among the rest. Counting only.
 import { countedAs, noteLook, type NoteRef, type ScentFamily } from "./perfume-notes";
-import { isKin, PHASES, type NotesByPhase, type Phase, type Shelf } from "./perfumes";
+import { CHEAP, isKin, isVault, PHASES, type NotesByPhase, type Phase, type Shelf } from "./perfumes";
 
-type Rated = { id: number; name: string; house: string; originalId: number | null; shelf: Shelf; rating: number | null; notes: NotesByPhase };
+type Rated = { id: number; name: string; house: string; originalId: number | null; shelf: Shelf; rating: number | null; notes: NotesByPhase; goesBy?: GoesBy };
 
 export const allNotes = (notes: Record<Phase, readonly NoteRef[]>): NoteRef[] => PHASES.flatMap((phase) => notes[phase]);
 /** Its notes as they are counted, once each. */
 export const countedNotes = (notes: Record<Phase, readonly NoteRef[]>): string[] => [...new Set(allNotes(notes).map(({ name }) => countedAs(name)))];
 
+/** Whether his taste goes by this one. other: the version it's rated against, when there is one. cheap: only the bottle was at fault. */
+export type GoesBy = { counts: boolean; other: number | null; cheap: boolean };
+type Version = { id: number; name: string; house: string; originalId: number | null; shelf: Shelf; rating: number | null; intense: boolean; feel: string[] };
+
+const starsOf = ({ shelf, rating }: Pick<Version, "shelf" | "rating">): number | null => (shelf === "try" ? null : rating);
+
+/**
+ * An original and Essence Vault's versions of it are one smell, so his taste goes by the one he rates highest: the original
+ * when they're level. A version whose original he hasn't rated counts too, unless he said it smells cheap.
+ */
+export function goesBy(perfume: Version, all: Version[]): GoesBy {
+  const mine = starsOf(perfume);
+  const kin = all.filter((one) => isKin(one, perfume) && starsOf(one) !== null);
+  const originalRated = !isVault(perfume.house) ? mine !== null : kin.some((one) => !isVault(one.house));
+  const isOut = (one: Version) => isVault(one.house) && !originalRated && one.feel.includes(CHEAP);
+  const best = (a: Version, b: Version) => (starsOf(b) ?? 0) - (starsOf(a) ?? 0) || Number(isVault(a.house)) - Number(isVault(b.house)) || Number(b.intense) - Number(a.intense) || a.id - b.id;
+  const rival = kin.filter((one) => !isOut(one)).sort(best).at(0);
+  if (isOut(perfume)) return { counts: false, other: rival?.id ?? null, cheap: true };
+  if (!rival) return { counts: true, other: null, cheap: false };
+  // An original without stars still says which of its notes he likes.
+  const counts = mine === null ? !isVault(perfume.house) : best(perfume, rival) < 0;
+  return { counts, other: mine === null && counts ? null : rival.id, cheap: false };
+}
+
 /** One he hasn't tried has nothing to say, even if it still has the stars from before. */
-const isRated = <T extends Rated>(perfume: T): perfume is T & { rating: number } => perfume.rating !== null && perfume.shelf !== "try";
+export const isRated = <T extends Pick<Rated, "rating" | "shelf" | "goesBy">>(perfume: T): perfume is T & { rating: number } => perfume.rating !== null && perfume.shelf !== "try" && perfume.goesBy?.counts !== false;
 
 export type NoteScore = { name: string; family: string | null; average: number; count: number };
 /** "Your taste" says nothing before this many are rated. */

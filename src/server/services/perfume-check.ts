@@ -3,7 +3,7 @@ import { z } from "zod";
 import { matchTaste, type Judged, type Match } from "@/lib/perfume-match";
 import { inPlainWords, type InWords } from "@/lib/perfume-words";
 import type { NotesByPhase } from "@/lib/perfumes";
-import { RATED_FOR_TASTE } from "@/lib/perfume-taste";
+import { isRated, RATED_FOR_TASTE } from "@/lib/perfume-taste";
 import { perfumeDetails } from "@/server/perfume-lookup";
 import { parseInput } from "./errors";
 import { foundPerfume } from "./perfume-add";
@@ -35,7 +35,7 @@ export async function checkFound(input: FoundPerfume): Promise<Checked> {
   const here = all.find((one) => isSame(one, found));
   const unsaid = (list: { name: string; family: string | null }[]) => list.map((note) => ({ ...note, said: 0 as const }));
   const notes: NotesByPhase | null = here?.notes ?? (details && { top: unsaid(details.notes.top), heart: unsaid(details.notes.heart), base: unsaid(details.notes.base) });
-  const rated = all.filter(({ rating, shelf }) => rating !== null && shelf !== "try").length;
+  const rated = all.filter(isRated).length;
   return { notes, words: notes && inPlainWords(notes), match: notes && matchTaste(notes, all satisfies Judged[], here?.id), toRate: Math.max(0, RATED_FOR_TASTE - rated), onShelf: here?.id ?? null };
 }
 

@@ -15,9 +15,27 @@ export const PHASE_LABELS: Record<Phase, { name: string; when: string }> = {
 };
 
 export const FEELS = ["Too sweet", "Too strong", "Faded fast", "Lasts well", "Smells cheap", "Got compliments"] as const;
-export const WEARS = ["Spring", "Summer", "Autumn", "Winter", "Day", "Evening"] as const;
-export type Feel = (typeof FEELS)[number];
-export type Wear = (typeof WEARS)[number];
+export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"] as const;
+export const OCCASIONS = ["Everyday", "Uni", "Date", "Late night", "Gym", "Special occasion"] as const;
+export const WEARS = [...SEASONS, "Day", "Evening", ...OCCASIONS] as const;
+/** This blames the bottle, not the smell. */
+export const CHEAP: (typeof FEELS)[number] = "Smells cheap";
+/** Taps of his own have a name of this length at most. */
+export const CHIP_MAX = 24;
+
+type Chipped = { feel: string[]; wear: string[]; wearByClaude: string[] };
+/** Every tap there is: the usual ones, then those he or Claude made up, for as long as a perfume has them. */
+export function chipsOf(perfumes: Chipped[]): { feel: string[]; wear: string[] } {
+  const all = (usual: readonly string[], used: string[]) => [...new Set([...usual, ...used])];
+  return { feel: all(FEELS, perfumes.flatMap(({ feel }) => feel)), wear: all(WEARS, perfumes.flatMap(({ wear, wearByClaude }) => [...wear, ...wearByClaude])) };
+}
+
+/** Claude says when to wear what stands on these. */
+export const WORN_SHELVES = ["own", "try"] as const satisfies readonly Shelf[];
+export const isWorn = (shelf: Shelf): boolean => (WORN_SHELVES as readonly Shelf[]).includes(shelf);
+export const ADVICE_MAX = 400;
+/** One of his ticks Claude isn't sure about. They settle it in a chat. */
+export type WearQuestion = { tick: string; text: string };
 
 /** 1: he likes the note, −1: not for him. */
 export type Said = 1 | 0 | -1;
