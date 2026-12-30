@@ -39,7 +39,9 @@ function text(parts: TemplateStringsArray, ...outputs: Output[]): Plain {
   });
   return { Value: { string, attachmentsByRange }, WFSerializationType: "WFTextTokenString" };
 }
-const whole = (output: Output): Plain => ({ Value: output, WFSerializationType: "WFTextTokenAttachment" });
+/** The one a "Repeat with each" is at. */
+const REPEAT_ITEM = { Type: "Variable", VariableName: "Repeat Item" } as const;
+const whole = (output: Output | typeof REPEAT_ITEM): Plain => ({ Value: output, WFSerializationType: "WFTextTokenAttachment" });
 
 const TEXT_FIELD = 0;
 const NUMBER_FIELD = 3;
@@ -83,7 +85,7 @@ class Builder {
     );
   }
 
-  value(key: string, from: Output): Output {
+  value(key: string, from: Output | typeof REPEAT_ITEM): Output {
     return this.add("getvalueforkey", { WFInput: whole(from), WFDictionaryKey: key }, "Dictionary Value");
   }
 
@@ -98,11 +100,19 @@ class Builder {
     this.add("conditional", { ...group, WFControlFlowMode: 2 });
   }
 
+  /** Repeats the steps for each item, and gives what the last step gave each time. */
+  each(list: Output, steps: () => void): Output {
+    const group = { GroupingIdentifier: randomUUID().toUpperCase() };
+    this.add("repeat.each", { ...group, WFControlFlowMode: 0, WFInput: whole(list) });
+    steps();
+    return this.add("repeat.each", { ...group, WFControlFlowMode: 2 }, "Repeat Results");
+  }
+
   show = (output: Output) => this.add("showresult", { Text: text`${output}` });
   notify = (body: Plain) => this.add("notification", { WFNotificationActionBody: body, WFNotificationActionSound: false });
 }
 
-const HAS_NO_VALUE = { WFCondition: 101 };
+const HAS_ANY_VALUE = { WFCondition: 100 };
 const ABOVE_ZERO = { WFCondition: 2, WFNumberValue: "0" };
 
 const BUILD: Record<IphoneShortcut["file"], (to: Builder) => void> = {
@@ -118,17 +128,23 @@ const BUILD: Record<IphoneShortcut["file"], (to: Builder) => void> = {
     to.show(to.call("/today/left", { sentence: true }));
   },
   bedtime(to) {
-    // The next morning may have no wake-up time yet.
-    to.when(to.value("alarmTime", to.call("/sleep/bedtime")), HAS_NO_VALUE, () => {
-      const wake = to.add("ask", { WFAskActionPrompt: "When do you want to wake up?", WFInputType: "Time" }, "Provided Input");
-      const time = to.add("format.date", { WFDateFormatStyle: "Custom", WFDateFormat: "HH:mm", WFDate: text`${wake}` }, "Formatted Date");
-      to.call("/sleep/wake-time", { body: [{ key: "time", value: text`${time}` }] });
-    });
     const bedtime = to.call("/sleep/bedtime");
-    const [alarm, cycles, sentence] = ["alarmTime", "cycles", "sentence"].map((key) => to.value(key, bedtime));
-    to.add("com.apple.mobiletimer-framework.MobileTimerIntents.MTCreateAlarmIntent", { name: "Habit", label: "Habit", dateComponents: text`${alarm}` });
-    to.call("/sleep/alarm-set", { body: [{ key: "time", value: text`${alarm}` }, { key: "cycles", value: text`${cycles}`, type: NUMBER_FIELD }] });
-    to.notify(text`${sentence}`);
+    const [first, prompt, choices] = ["alarmTime", "prompt", "choices"].map((key) => to.value(key, bedtime));
+    to.when(
+      first,
+      HAS_ANY_VALUE,
+      () => {
+        const words = to.each(choices, () => to.value("words", REPEAT_ITEM));
+        const picked = to.add("choosefromlist", { WFInput: whole(words), WFChooseFromListActionPrompt: text`${prompt}` }, "Chosen Item");
+        // The words start with the time. A dictionary of words and times would come back in any order.
+        const alarm = to.add("text.match", { WFMatchTextPattern: "^[0-9]{2}:[0-9]{2}", text: text`${picked}` }, "Matches");
+        to.add("com.apple.mobiletimer-framework.MobileTimerIntents.MTCreateAlarmIntent", { name: "Habit", label: "Habit", dateComponents: text`${alarm}` });
+        to.call("/sleep/alarm-set", { body: [{ key: "time", value: text`${alarm}` }] });
+        to.notify(text`Alarm ${picked}`);
+      },
+      // Too early: it says when to go to bed instead.
+      () => to.show(prompt),
+    );
   },
   "send-health"(to) {
     const steps = to.add(

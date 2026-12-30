@@ -4,7 +4,7 @@ export const IPHONE_SHORTCUTS = [
   { file: "log-habit", name: "Log habit", does: "Say a habit and it’s ticked" },
   { file: "add-task", name: "Add task", does: "Say a task, with its day and time" },
   { file: "whats-left", name: "What’s left", does: "Reads out what’s still to do today" },
-  { file: "bedtime", name: "Bedtime", does: "Sets the alarm for whole sleep cycles" },
+  { file: "bedtime", name: "Bedtime", does: "Pick one of two alarms, both on whole sleep cycles" },
   { file: "send-health", name: "Send Health to Habit", does: "Ticks habits from your steps" },
 ] as const;
 export type IphoneShortcut = (typeof IPHONE_SHORTCUTS)[number];
