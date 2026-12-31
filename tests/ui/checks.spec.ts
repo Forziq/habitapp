@@ -93,14 +93,25 @@ async function overflow(page: Page) {
   }));
 }
 
+/**
+ * Waits until nothing moves: a fade still running (e.g. the compact top-bar title) would be measured at partial opacity
+ * on a slow runner. Safari's engine calls a fade finished before it has drawn the end of it, and measures the last frame
+ * it drew, so two more frames have to come.
+ */
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const moving = () => document.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity);
+    do await drawn();
+    while (moving());
+    await drawn();
+  });
+}
+
 function checkEntry(entry: ScreenEntry, { touch }: { touch: boolean }) {
   test(`checks ${entry.id}`, async ({ page }) => {
     await showEntry(page, entry);
-    // Check the settled state: a fade still running (e.g. the compact top-bar title) would
-    // be measured at partial opacity on a slow runner.
-    await page.waitForFunction(() =>
-      document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
-    );
+    await settled(page);
 
     // React swaps the title out and in again when a save refreshes the page.
     await page.waitForFunction(() => document.title !== "");
