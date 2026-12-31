@@ -236,6 +236,21 @@ for (const [what, broken, found] of BROKEN) {
   });
 }
 
+test("a design that leaves its page is caught on a slow phone too", async ({ page }) => {
+  // React does what can wait in a message to itself. Here each one comes late, after the frame has loaded.
+  await page.addInitScript(() => {
+    if (top !== window) return;
+    const post = MessagePort.prototype.postMessage as (...given: unknown[]) => void;
+    MessagePort.prototype.postMessage = function (this: MessagePort, ...given: unknown[]) {
+      setTimeout(() => post.apply(this, given), 400);
+    };
+  });
+  await save(page, { html: design(`<script>setTimeout(() => { location.href = ["", "login"].join("/"); }, 1500)</script>`), line: "Broken" });
+  await page.goto(`/brain/collections/${collection}`);
+  await expect(page.getByRole("region", { name: "Its design" })).toContainText("This design didn’t load", { timeout: 20_000 });
+  expect((await lastCheck(page)).broken).toMatch(/leave its own page/);
+});
+
 // Safari gives no details of an error in a frame without an origin, whoever's script it was.
 test("an extension that throws doesn't cost him the page, and Claude hears of it", async ({ page, context, browserName }) => {
   test.skip(browserName !== "webkit", "Chrome keeps an extension's errors away from the page.");

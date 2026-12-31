@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useAppLook } from "@/components/useAppLook";
 import { lookFor, type Looks, type PageState } from "@/lib/page-design";
 import { pageMessage, type PageMessage } from "@/lib/page-design-messages";
@@ -106,7 +106,8 @@ export function DesignFrame({ name, design, page, room, cameFrom, onPress, onBro
     if (isHere) onPress(message, frame.current!.getBoundingClientRect());
   });
 
-  useEffect(() => {
+  // Before the browser goes on: a moment later the frame may have loaded, and leaving its page would count as the first load.
+  useLayoutEffect(() => {
     linksFrom.current = Date.now();
     const inside = frame.current!.contentWindow!;
     const onMessage = ({ source, data }: MessageEvent) => {
