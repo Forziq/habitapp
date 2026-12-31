@@ -11,8 +11,10 @@ import * as tasks from "@/server/services/tasks";
 import { HARBOUR } from "../unit/firms";
 import { freshDb, mcpClient, newToken } from "./helpers";
 
-/** The whole tool list is read into every chat. */
-const LIST_LIMIT = 150_000;
+/** In characters. Claude loads the few tools a chat needs, so what counts is that each one stays small. */
+const TOOL_LIMIT = 5_000;
+/** An app that loads them all at once still has to cope: past this, look at the whole list again. */
+const LIST_LIMIT = 250_000;
 
 let client: Awaited<ReturnType<typeof mcpClient>>;
 let userId: number;
@@ -34,8 +36,9 @@ async function call(name: string, input: Record<string, unknown> = {}) {
 const lastLogged = () => getDb().select().from(activityLog).all().at(-1)?.summary;
 
 describe("the tools Claude has", () => {
-  it("fit in a chat", async () => {
+  it("are each small enough to load when they're needed", async () => {
     const { tools } = await client.listTools();
+    expect(tools.map((tool) => ({ name: tool.name, size: JSON.stringify(tool).length })).filter(({ size }) => size > TOOL_LIMIT)).toEqual([]);
     expect(JSON.stringify(tools).length).toBeLessThan(LIST_LIMIT);
   });
 
