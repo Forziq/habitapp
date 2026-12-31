@@ -79,7 +79,7 @@ Something is logged once and shows up wherever it matters: a workout ticked as a
 - The public demo is a second container from the same image. It has no keys, no share in the app's files and a network without a way out, and only Caddy can reach it. A script fills it with made-up data on every start, and it starts again every night at 04:00.
 - An in-process scheduler sends reminders and fetches the connected calendars every half hour.
 - A nightly online backup copies the database to cloud blob storage, where a lifecycle rule keeps 30 days. A restore script is included.
-- CI runs the tests on every pull request and before each deploy, builds an image to GHCR and deploys over SSH with a health check. Dependabot opens weekly update pull requests; nothing merges by itself.
+- CI runs the tests on every pull request and before each deploy (a small change skips the browser tests, until small ones add up to a big one), builds an image to GHCR and deploys over SSH with a health check. Dependabot opens weekly update pull requests; nothing merges by itself.
 - Errors go to Sentry when a DSN is set at build time. The browser sends them through the app's own server (a tunnel), and both sides leave out IP addresses, cookies, headers, bodies, query strings and anything that looks like a token or email address.
 
 ## Design
