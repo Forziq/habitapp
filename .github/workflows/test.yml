@@ -1,12 +1,16 @@
 name: Test
 
 # Runs on every pull request (Dependabot's too, which get no secrets: the tests need none)
-# and before every deploy, which calls it. It can also be started by hand, without a deploy.
+# and on every push to main, whose deploy calls it with the browser tests the change needs. It can also be started by hand, without a deploy.
 # The jobs run side by side, each on its own machine.
 # They have time limits, because a machine that hangs would hold up every deploy after it.
 on:
   pull_request:
   workflow_call:
+    inputs:
+      parts:
+        description: The browser tests to run, as JSON. Left out, all of them.
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -28,28 +32,18 @@ jobs:
       - run: npm test
 
   browser:
+    if: inputs.parts != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: e2e, run: "npm run test:e2e", browsers: chromium webkit }
-          - { name: lighthouse, run: "npm run lighthouse", browsers: chromium }
-          # The slowest part by far, so it gets the most machines.
-          - { name: ui-1, run: "npm run test:ui -- --shard=1/12", browsers: chromium webkit }
-          - { name: ui-2, run: "npm run test:ui -- --shard=2/12", browsers: chromium webkit }
-          - { name: ui-3, run: "npm run test:ui -- --shard=3/12", browsers: chromium webkit }
-          - { name: ui-4, run: "npm run test:ui -- --shard=4/12", browsers: chromium webkit }
-          - { name: ui-5, run: "npm run test:ui -- --shard=5/12", browsers: chromium webkit }
-          - { name: ui-6, run: "npm run test:ui -- --shard=6/12", browsers: chromium webkit }
-          - { name: ui-7, run: "npm run test:ui -- --shard=7/12", browsers: chromium webkit }
-          - { name: ui-8, run: "npm run test:ui -- --shard=8/12", browsers: chromium webkit }
-          - { name: ui-9, run: "npm run test:ui -- --shard=9/12", browsers: chromium webkit }
-          - { name: ui-10, run: "npm run test:ui -- --shard=10/12", browsers: chromium webkit }
-          - { name: ui-11, run: "npm run test:ui -- --shard=11/12", browsers: chromium webkit }
-          - { name: ui-12, run: "npm run test:ui -- --shard=12/12", browsers: chromium webkit }
-    name: ${{ matrix.name }}
+        # The screen checks are the slowest part by far, so they get the most machines.
+        part: ${{ fromJSON(inputs.parts || '["e2e","lighthouse","ui-1","ui-2","ui-3","ui-4","ui-5","ui-6","ui-7","ui-8","ui-9","ui-10","ui-11","ui-12"]') }}
+    name: ${{ matrix.part }}
+    env:
+      PART: ${{ matrix.part }}
+      BROWSERS: ${{ matrix.part == 'lighthouse' && 'chromium' || 'chromium webkit' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -65,8 +59,6 @@ jobs:
           mkdir -p "$HOME/packages/partial"
           printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/packages" | sudo tee /etc/apt/apt.conf.d/99packages
           echo "key=packages-$ImageOS-$(npx playwright --version | tr -dc '0-9.')-${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
-        env:
-          BROWSERS: ${{ matrix.browsers }}
       - uses: actions/cache/restore@v6
         id: kept
         with:
@@ -82,19 +74,25 @@ jobs:
           sudo dpkg --configure -a
           timeout -k 10 8m $INSTALL
         env:
-          INSTALL: npx playwright install --with-deps ${{ matrix.browsers }}
+          INSTALL: npx playwright install --with-deps ${{ env.BROWSERS }}
       # Before the tests, so a failing test doesn't lose them.
       - uses: actions/cache/save@v6
         if: steps.kept.outputs.cache-hit != 'true'
         with:
           path: ~/packages/*.deb
           key: ${{ steps.packages.outputs.key }}
-      - run: ${{ matrix.run }}
+      - name: Test
+        run: |
+          case "$PART" in
+            ui-*) npm run test:ui -- --shard="${PART#ui-}/12" ;;
+            e2e) npm run test:e2e ;;
+            lighthouse) npm run lighthouse ;;
+          esac
       - uses: actions/upload-artifact@v4
         # Lighthouse's reports are kept after a pass too, to see how close the scores are to the limits.
-        if: ${{ failure() || matrix.name == 'lighthouse' }}
+        if: ${{ failure() || matrix.part == 'lighthouse' }}
         with:
-          name: report-${{ matrix.name }}
+          name: report-${{ matrix.part }}
           include-hidden-files: true
           retention-days: 14
           path: |

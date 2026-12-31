@@ -10,14 +10,42 @@ permissions:
 
 # A newer push stops the tests and the build of an older one. A deploy that has started always finishes.
 jobs:
+  # A small change skips the browser tests, and one that isn't in the app isn't deployed (scripts/ci-scope.ts).
+  # Started by hand, everything runs.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      parts: ${{ steps.scope.outputs.parts }}
+      app: ${{ steps.scope.outputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - id: scope
+        run: node scripts/ci-scope.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   test:
+    needs: scope
     uses: ./.github/workflows/test.yml
+    with:
+      parts: ${{ needs.scope.outputs.parts }}
     concurrency:
       group: deploy-test
       cancel-in-progress: true
 
   # Built while the tests run. Only the deploy, which needs both, makes it the latest.
   image:
+    needs: scope
+    if: needs.scope.outputs.app == 'true'
     concurrency:
       group: deploy-image
       cancel-in-progress: true
@@ -60,6 +88,8 @@ jobs:
 
   deploy:
     needs: [test, image]
+    # Said in full, because GitHub may pass a skipped job on to the ones after it.
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.image.result == 'success' }}
     concurrency:
       group: deploy
       cancel-in-progress: false
@@ -150,6 +180,7 @@ jobs:
 
   cleanup:
     needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
