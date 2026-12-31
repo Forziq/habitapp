@@ -461,6 +461,12 @@ async function seedMoney(ago: (days: number) => string, ahead: (days: number) =>
   createSubscription({ name: "Netflix", amount: "12.99", currency: "EUR", cadence: "monthly", nextRenewal: ahead(15), remind: true, listId: personal.id });
   createSubscription({ name: "Data feed", amount: "14.95", currency: "USD", cadence: "monthly", nextRenewal: ahead(21), remind: false, listId: trading });
   createSubscription({ name: "Domain name", amount: "14", currency: "EUR", cadence: "yearly", nextRenewal: ahead(200), remind: true, listId: side });
+
+  const splits = await import("../src/server/services/splits");
+  const payout = splits.createSplitGroup({ name: "Trading payout", parts: [{ name: "Tax", percent: 30 }, { name: "Savings", percent: 40 }, { name: "Next evaluation", percent: 10 }] }).id;
+  const wages = splits.createSplitGroup({ name: "Wages", parts: [{ name: "Rent", amount: 200 }, { name: fits("Savings for the summer trip with friends", "Savings"), percent: 25 }, { name: "Spending", percent: 75 }] }).id;
+  splits.archiveSplitGroup(splits.createSplitGroup({ name: "Summer job", parts: [{ name: "Savings", percent: 50 }] }).id, true);
+  for (const [groupId, amount] of [[payout, 1200], [wages, 640], [payout, 385.55]] as const) splits.saveSplit({ groupId, amount });
 }
 
 /**

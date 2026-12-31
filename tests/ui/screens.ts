@@ -601,10 +601,19 @@ export const screens: ScreenEntry[] = [
 /** From the menu of the Money page. */
 const openExport = (page: Page) =>
   openDialog(page, "Export a list", async () => {
-    await click(page, "button", "Lists, subscriptions, import and export")();
+    await click(page, "button", "Lists, splits, subscriptions, import and export")();
     await click(page, "menuitem", "Export")();
     // The figures are there once they're counted.
   }).then(() => page.getByRole("dialog", { name: "Export a list" }).getByText(/^\d+ entr/).waitFor());
+
+/** With an amount too small for the fixed part, which says what is missing. */
+const openSplit = async (page: Page) => {
+  await openDialog(page, "Split an amount", click(page, "button", "Split"));
+  const sheet = page.getByRole("dialog", { name: "Split an amount" });
+  await sheet.getByText("Wages").click();
+  await sheet.getByLabel("Amount in euro").fill("150");
+  await sheet.getByText("short").waitFor();
+};
 
 /** A plan's own prices, in the sheet on top of the form. */
 /** An answer is kept, so the screens after the first find it answered already. */
@@ -652,6 +661,9 @@ export const openStates: ScreenEntry[] = [
   { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
   { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
   { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
+  { id: "money-splits", path: "/track/money/splits", signedIn: true },
+  { id: "money-split", path: "/track/money", signedIn: true, open: openSplit },
+  { id: "money-edit-split-group", path: "/track/money/splits", signedIn: true, open: (page) => openDialog(page, "Edit group", click(page, "button", /^Wages .*Rent/)) },
   { id: "money-reorder", path: "/track/money/lists", signedIn: true, open: (page) => click(page, "button", "Reorder")() },
   { id: "trading-log", path: "/track/trading", signedIn: true, open: (page) => openDialog(page, "Log a trade", click(page, "button", "Log a trade")) },
   { id: "trading-news-filter", path: "/track/trading", signedIn: true, open: async (page) => { await openNews(page); await openDialog(page, "Filter the news", click(page, "button", "Filter")); } },
@@ -1241,6 +1253,9 @@ export const desktopInventory: ScreenEntry[] = [
   { id: "money-export", path: "/track/money", signedIn: true, open: openExport },
   { id: "money-edit-list", path: "/track/money/lists", signedIn: true, open: (page) => openDialog(page, "Edit list", click(page, "button", /^Trading/)) },
   { id: "money-edit-subscription", path: "/track/money/subscriptions", signedIn: true, open: (page) => openDialog(page, "Edit subscription", click(page, "button", /^Netflix/)) },
+  { id: "money-splits", path: "/track/money/splits", signedIn: true },
+  { id: "money-split", path: "/track/money", signedIn: true, open: openSplit },
+  { id: "money-edit-split-group", path: "/track/money/splits", signedIn: true, open: (page) => openDialog(page, "Edit group", click(page, "button", /^Wages .*Rent/)) },
   { id: "habits", path: "/habits", signedIn: true },
   { id: "habit-detail", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page) },
   { id: "habit-timed", path: "/habits", signedIn: true, open: (page) => goToHabitDetail(page, /Practise guitar/) },

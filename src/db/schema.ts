@@ -53,6 +53,7 @@ import { DEFAULT_POSITION_SIZING, type DailyRates, type PositionSizing } from "@
 import type { CalmSettings } from "@/lib/trading-calm";
 import { REVIEW_KINDS, type PlannedTask } from "@/lib/reviews";
 import { CADENCES, CATEGORY_ICONS, CURRENCIES, HOME_CURRENCY, MONEY_KINDS, PROFIT_BY } from "@/lib/money";
+import type { PartAmount, SplitPart } from "@/lib/splits";
 import type { Seen } from "@/lib/class-changes";
 import type { LinkClass } from "@/lib/class-link";
 import { HEALTH_METRICS, LOG_SOURCES } from "@/lib/health";
@@ -1855,6 +1856,39 @@ export const subscriptionRefusals = sqliteTable("subscription_refusals", {
   currency: text("currency", { enum: CURRENCIES }).notNull(),
   createdAt: createdAt(),
 });
+
+/** How an amount is divided, e.g. a payout into tax, savings and spending. In euro. */
+export const splitGroups = sqliteTable("split_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  parts: text("parts", { mode: "json" }).$type<SplitPart[]>().notNull(),
+  /** When Egor last picked it: the calculator opens on the latest. */
+  usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  /** Gone from the pickers. What was split with it stays. */
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** Amounts that were split and kept. Nothing here is part of money_entries, so no total of Money changes. */
+export const savedSplits = sqliteTable(
+  "saved_splits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => splitGroups.id),
+    amountMinor: integer("amount_minor").notNull(),
+    /** The app day it was kept on. */
+    date: text("date").notNull(),
+    /** What each part got, as the group was then. */
+    parts: text("parts", { mode: "json" }).$type<PartAmount[]>().notNull(),
+    leftMinor: integer("left_minor").notNull(),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("saved_splits_date_idx").on(t.date)],
+);
 
 /** The latest copy of the economic calendar's weekly export, in one row. */
 export const newsFeed = sqliteTable("news_feed", {

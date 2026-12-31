@@ -69,6 +69,7 @@ import { openSolanaPositions } from "@/server/services/solana-positions";
 import { activeWallet, solanaStatus } from "@/server/services/solana-sync";
 import { healthOn } from "@/server/services/health";
 import { nextMorning, recentAlarms, sleepSettings, wakeWeek } from "@/server/services/sleep";
+import { listSavedSplits, listSplitGroups, splitYear, usualSplitGroup } from "@/server/services/splits";
 import { listSubscriptions, suggestedSubscriptions } from "@/server/services/subscriptions";
 import { countUpcoming, taskView, type TaskView } from "@/server/services/tasks";
 import { listTemplates } from "@/server/services/templates";
@@ -607,6 +608,7 @@ export async function getMoneyView({ month: asked, list }: { month?: string; lis
     /** Only on the whole of the current month: a list or an earlier month has its own figures. */
     profit: month === current && !chosen ? { card: profitCard(today), choices: goalChoices(), yearGoals: listGoals().filter((one) => !isMonthPeriod(one.period)).map(({ id, name, period }) => ({ id, name, period })) } : null,
     shots: waitingShots(),
+    splits: { groups: listSplitGroups(), usual: usualSplitGroup() },
     /** To pick from. */
     choices: categoryItems(),
     ...shown,
@@ -631,6 +633,11 @@ export async function getStatementView() {
 export async function getSubscriptionsView() {
   const { today } = await getAppContext();
   return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions(), suggested: suggestedSubscriptions() };
+}
+
+export async function getSplitsView() {
+  const { today } = await getAppContext();
+  return { today, groups: listSplitGroups(true), saved: listSavedSplits(), year: splitYear(today) };
 }
 
 /** The week of a date, from Monday: week numbers of a term start there, whatever the calendars start on. */

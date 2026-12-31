@@ -1,4 +1,4 @@
-import { BookMarked, CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Settings, type LucideIcon } from "lucide-react";
+import { BookMarked, CalendarClock, CreditCard, FileUp, LayoutTemplate, Link2, List, Settings, Split, type LucideIcon } from "lucide-react";
 import { journalPath, type TradingSide } from "@/lib/trading";
 import { BrainIcon, TodayIcon, TrackIcon } from "./icons";
 import { BRAIN_PLACES, GROW_PLACES, MEDIA_PLACES, placeHref, SETTINGS_PLACES, TRACK_PLACES } from "./places";
@@ -52,6 +52,7 @@ export const PAGES: AppPage[] = [
   { href: "/tasks/upcoming", label: "Upcoming", within: "Tasks", Icon: CalendarClock },
   { href: "/tasks/templates", label: "Templates", within: "Tasks", Icon: LayoutTemplate },
   { href: "/track/money/subscriptions", label: "Subscriptions", within: "Money", Icon: CreditCard, also: "renewals" },
+  { href: "/track/money/splits", label: "Splits", within: "Money", Icon: Split, also: "divide payout percentages tax savings calculator" },
   { href: "/track/money/lists", label: "Money lists", within: "Money", Icon: List, also: "categories" },
   { href: "/track/money/import", label: "Import a statement", within: "Money", Icon: FileUp, also: "bank csv" },
   { href: "/brain", label: "Brain", Icon: BrainIcon },

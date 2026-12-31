@@ -969,3 +969,20 @@ describe("0068_small_things", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0069_splits", () => {
+  it("adds two empty tables and leaves Money as it was", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0069").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO money_entries (list_id, kind, amount_minor, date, updated_at) SELECT id, 'expense', 2340, '2026-12-30', 1 FROM money_lists LIMIT 1");
+    const before = ["money_lists", "money_entries"].map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+    expect(before[1]).toHaveLength(1);
+
+    apply(db, files.find((file) => file.startsWith("0069"))!);
+
+    expect(["money_lists", "money_entries"].map((table) => db.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+    expect(db.prepare("SELECT (SELECT count(*) FROM split_groups) + (SELECT count(*) FROM saved_splits)").pluck().get()).toBe(0);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+});

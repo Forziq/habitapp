@@ -280,7 +280,7 @@ export const categoryPicks = z
       .strictObject({
         id,
         category: categoryText.optional().describe("A category's key or name, see categoryChoices in money_summary. Expenses only."),
-        profit: z.boolean().optional().describe(`${PROFIT_HELP} One Egor said himself stays as it is.`),
+        profit: z.boolean().optional().describe("See add_money_entry. One Egor said himself stays as it is."),
       })
       .refine((pick) => pick.category !== undefined || pick.profit !== undefined, "Give a category or profit."),
   )

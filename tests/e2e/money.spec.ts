@@ -95,7 +95,7 @@ test("an entry in three taps, the cockpit's ring, a list, a subscription and an 
   await expect(day.getByRole("button", { name: /^Netflix/ })).toContainText("€12.99");
 
   // The export has the list's entries, as a CSV and as a PDF.
-  await page.getByRole("button", { name: "Lists, subscriptions, import and export" }).click();
+  await page.getByRole("button", { name: "Lists, splits, subscriptions, import and export" }).click();
   await page.getByRole("menuitem", { name: "Export" }).click();
   const exporting = page.getByRole("dialog", { name: "Export a list" });
   await exporting.getByText("Personal").click();
@@ -143,7 +143,7 @@ test("a screenshot of the banking app is queued as it arrives, picked or pasted,
 
 test("a bank statement is read, checked and added, and can be taken out again", async ({ page }) => {
   await page.goto("/track/money");
-  await page.getByRole("button", { name: "Lists, subscriptions, import and export" }).click();
+  await page.getByRole("button", { name: "Lists, splits, subscriptions, import and export" }).click();
   await page.getByRole("menuitem", { name: "Import a statement" }).click();
   const file = page.getByLabel("Choose a bank statement");
   await file.setInputFiles({ name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
@@ -210,4 +210,62 @@ test("what counts as profit fills a goal for the month, and the card says when i
   await add("70", "Jacket sold", async (sheet) => void (await sheet.getByRole("radio", { name: "Came in" }).check({ force: true })));
   await expect(month).toContainText("€60.00");
   await expect(month).toContainText(/Hit on \d+ [A-Z]/);
+});
+
+test("a split group, an amount split by it, and a split that is kept", async ({ page }) => {
+  await page.goto("/track/money");
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page.getByRole("dialog", { name: "Split an amount" }).getByRole("link", { name: "Set one up" }).click();
+  await page.waitForURL("**/track/money/splits");
+
+  await page.getByRole("button", { name: "Add a group" }).click();
+  const form = page.getByRole("dialog", { name: "New group" });
+  await form.getByLabel("Name").fill("Payout");
+  await form.getByLabel("Part 1", { exact: true }).fill("Rent");
+  await form.getByText("€", { exact: true }).first().click();
+  await form.getByLabel("Amount in euro").fill("200");
+  await form.getByLabel("Part 2", { exact: true }).fill("Tax");
+  await form.getByLabel("Percentage", { exact: true }).and(form.getByRole("textbox")).fill("130");
+  await expect(form.getByText(/shared out/)).toContainText("30% too much");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toBeInViewport();
+  await form.getByLabel("Percentage", { exact: true }).and(form.getByRole("textbox")).fill("30");
+  await expect(form.getByText(/shared out/)).toContainText("70% left over");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Payout/ })).toContainText("Rent €200.00 first · Tax 30%");
+
+  // The parts change places by their handles.
+  await page.getByRole("button", { name: /^Payout/ }).click();
+  const edit = page.getByRole("dialog", { name: "Edit group" });
+  const [from, to] = [await edit.getByRole("button", { name: "Reorder Tax" }).boundingBox(), await edit.getByRole("button", { name: "Reorder Rent" }).boundingBox()];
+  await page.mouse.move(from!.x + 20, from!.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from!.x + 20, from!.y - 20, { steps: 5 });
+  await page.mouse.move(to!.x + 20, to!.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(edit.getByLabel("Part 1", { exact: true })).toHaveValue("Tax");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Payout/ })).toContainText("Tax 30% · Rent €200.00 first");
+
+  await page.goto("/track/money");
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Split an amount" });
+  await expect(sheet.getByLabel("Amount in euro")).toBeFocused();
+  await sheet.getByLabel("Amount in euro").pressSequentially("150");
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Rent" })).toContainText("€50.00 short");
+  await sheet.getByLabel("Amount in euro").fill("1200");
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Tax" })).toContainText("€300.00");
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Left over" })).toContainText("€700.00");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.goto("/track/money/splits");
+  await expect(page.getByRole("region", { name: /^Split in/ })).toContainText("€300.00");
+  await page.getByRole("region", { name: "Kept splits" }).getByRole("button", { name: /^Payout/ }).click();
+  await page.getByRole("dialog", { name: "Payout" }).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("region", { name: "Kept splits" })).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("region", { name: "Kept splits" })).toBeVisible();
 });

@@ -50,7 +50,7 @@ import * as habits from "@/server/services/habits";
 import { healthInput, syncHealth } from "@/server/services/health";
 import { addedSentence, logHabitByName, whatsLeft } from "@/server/services/shortcuts";
 import { newsFilter, NEWS_IMPACTS, NEWS_TYPES, type HeldNews } from "@/lib/news";
-import { CADENCES, CATEGORY_ICONS, formatMoney, MONEY_KINDS, PROFIT_BY } from "@/lib/money";
+import { CADENCES, CATEGORY_ICONS, formatMoney, HOME_CURRENCY, MONEY_KINDS, PROFIT_BY } from "@/lib/money";
 import { env } from "@/server/env";
 import { exportUrl } from "@/server/media-links";
 import * as money from "@/server/services/money";
@@ -61,6 +61,8 @@ import { importStatement, previewStatement, removeEntryRange, unknownCategories 
 import { addCategories, categoryPatch, newCategories, updateCategory } from "@/server/services/money-categories";
 import type { MoneyShotView } from "@/server/services/money-shots";
 import { EXPORT_FORMATS, moneyCsv, moneyExport } from "@/server/services/money-export";
+import * as splits from "@/server/services/splits";
+import type { SplitPart, SplitResult } from "@/lib/splits";
 import { listSubscriptions, namedSubscription, refusal, refuseSuggestion, saveSubscription, suggestedSubscriptions, type SubscriptionItem } from "@/server/services/subscriptions";
 import { blockerText, DRAWDOWN_KINDS, PROP_STAGES, roomToday } from "@/lib/prop-firm";
 import { RULE_KEYS, type PayoutBlocker } from "@/lib/prop-engine";
@@ -928,6 +930,31 @@ const importRow = z.object({
 const RENEWALS_AHEAD_DAYS = 30;
 const subscriptionOutput = z.object({ id, name: z.string(), amount: z.string().describe("With its currency."), cadence: z.enum(CADENCES), nextRenewal: calendarDate, remind: z.boolean(), list: z.string() });
 const toSubscription = ({ id: subscriptionId, name, amountMinor, currency, cadence, nextRenewal, remind, listName }: SubscriptionItem): z.output<typeof subscriptionOutput> => ({ id: subscriptionId, name, amount: formatMoney(amountMinor, currency), cadence, nextRenewal, remind, list: listName });
+/** Kept splits list_splits shows. */
+const SPLITS_SHOWN = 20;
+const splitGroupOutput = z.object({ id, name: z.string(), parts: z.array(z.object({ name: z.string(), percent: z.number().optional(), amount: z.number().optional() })), archived: z.boolean() });
+const toSplitGroup = ({ parts, ...group }: splits.SplitGroupItem): z.output<typeof splitGroupOutput> => ({ ...group, parts: parts.map(({ name, kind, value }: SplitPart) => ({ name, [kind === "percent" ? "percent" : "amount"]: value / 100 })) });
+/** The same input in fewer words: the tool list is read into every chat. */
+const splitListed = z.object({ group: z.string().optional().describe("Its name. Needed when there are several."), amount: z.number().describe("In euro. Nothing is converted.") });
+const splitGroupListed = z.object({
+  id: id.optional(),
+  name: z.string().optional(),
+  parts: z
+    .array(z.object({ name: z.string(), percent: z.number().optional(), amount: z.number().optional() }))
+    .optional()
+    .describe("All of them, in order, each with a percent or an amount in euro. Amounts come off first, percentages share the rest and may come to under 100."),
+  archived: z.boolean().optional(),
+});
+const euro = (minor: number) => formatMoney(minor, HOME_CURRENCY);
+const splitOutput = z.object({
+  group: z.string(),
+  amount: z.string(),
+  parts: z.array(z.object({ name: z.string(), amount: z.string(), short: z.string().optional().describe("What a fixed amount is missing, because the whole was too small.") })),
+  leftOver: z.string().describe("What no part takes."),
+});
+const toSplit = (group: string, amountMinor: number, { parts, left }: SplitResult): z.output<typeof splitOutput> => ({ group, amount: euro(amountMinor), parts: parts.map(({ name, minor, short }) => ({ name, amount: euro(minor), ...(short > 0 && { short: euro(short) }) })), leftOver: euro(left) });
+const savedSplitOutput = z.object({ id, date: calendarDate, group: z.string(), amount: z.string(), parts: z.array(z.object({ name: z.string(), amount: z.string() })), leftOver: z.string() });
+const toSavedSplit = ({ id: splitId, date, groupName, amountMinor, parts, leftMinor }: splits.SavedSplit): z.output<typeof savedSplitOutput> => ({ id: splitId, date, group: groupName, amount: euro(amountMinor), parts: parts.map(({ name, minor }) => ({ name, amount: euro(minor) })), leftOver: euro(leftMinor) });
 const moneyLine = z.object({
   id,
   line: z.string().describe("Date, amount (+ for money in), note, list and category."),
@@ -4524,6 +4551,82 @@ export const operations: Operation[] = [
     output: z.object({ category: categoryOutput }),
     run: ({ key, ...patch }) => ({ category: updateCategory(key, patch) }),
     log: ({ category }, { archived }) => ({ action: archived ? "archive" : "update", entity: "money", entityId: null, summary: `${archived ? "Archived" : "Changed"} the category ${category.name}` }),
+    module: "money",
+  }),
+  operation({
+    name: "list_splits",
+    title: "List split groups",
+    description: "How Egor divides an amount, like a payout: his split groups, what the splits he kept came to this year, and the latest.",
+    method: "GET",
+    path: "/money/splits",
+    input: z.strictObject({ archived: z.boolean().optional() }),
+    output: z.object({
+      groups: z.array(splitGroupOutput),
+      thisYear: z.object({ split: z.string(), parts: z.array(z.object({ name: z.string(), amount: z.string() })), leftOver: z.string() }),
+      kept: z.array(savedSplitOutput).describe(`The latest ${SPLITS_SHOWN}.`),
+    }),
+    run: ({ archived }) => {
+      const { amountMinor, parts, leftMinor } = splits.splitYear();
+      return {
+        groups: splits.listSplitGroups(archived).map(toSplitGroup),
+        thisYear: { split: euro(amountMinor), parts: parts.map(({ name, minor }) => ({ name, amount: euro(minor) })), leftOver: euro(leftMinor) },
+        kept: splits.listSavedSplits(SPLITS_SHOWN).map(toSavedSplit),
+      };
+    },
+    module: "money",
+  }),
+  operation({
+    name: "split_amount",
+    title: "Split an amount",
+    description: "Divide euro by one of his split groups. It only calculates. Give its figures, don't work them out yourself.",
+    method: "GET",
+    path: "/money/splits/calculate",
+    input: splits.namedAmount,
+    listed: splitListed,
+    output: splitOutput,
+    run: (input) => {
+      const { group, amountMinor, ...result } = splits.splitWith(input);
+      return toSplit(group.name, amountMinor, result);
+    },
+    module: "money",
+  }),
+  operation({
+    name: "save_split",
+    title: "Keep a split",
+    description: "split_amount, kept in his history: only when he asks. It isn't an entry.",
+    method: "POST",
+    path: "/money/splits",
+    input: splits.namedAmount,
+    listed: z.object({ group: z.string().optional(), amount: z.number() }),
+    output: z.object({ split: savedSplitOutput }),
+    run: ({ group, amount: minor }) => ({ split: toSavedSplit(splits.saveSplit({ groupId: splits.splitGroupNamed(group).id, amount: minor / 100 })) }),
+    log: ({ split }) => ({ action: "create", entity: "money", entityId: split.id, summary: `Kept a split of ${split.amount} by ${split.group}` }),
+    module: "money",
+  }),
+  operation({
+    name: "remove_split",
+    title: "Remove a kept split",
+    description: "Take one out of the history, when he asks.",
+    method: "DELETE",
+    path: "/money/splits/{id}",
+    destructive: true,
+    input: z.strictObject({ id }),
+    output: z.object({ removed: savedSplitOutput }),
+    run: ({ id: splitId }) => ({ removed: toSavedSplit(splits.deleteSavedSplit(splitId)) }),
+    log: ({ removed }) => ({ action: "delete", entity: "money", entityId: removed.id, summary: `Removed a split of ${removed.amount} by ${removed.group}` }),
+    module: "money",
+  }),
+  operation({
+    name: "save_split_group",
+    title: "Save a split group",
+    description: "Add a split group, change one (with its id; what is left out stays) or archive one.",
+    method: "POST",
+    path: "/money/splits/groups",
+    input: splits.namedGroup,
+    listed: splitGroupListed,
+    output: z.object({ group: splitGroupOutput }),
+    run: (input) => ({ group: toSplitGroup(splits.saveSplitGroup(input)) }),
+    log: ({ group }, input) => ({ action: input.id === undefined ? "create" : input.archived ? "archive" : "update", entity: "money", entityId: group.id, summary: `${input.id === undefined ? "Added" : input.archived ? "Archived" : "Changed"} the split group ${group.name}` }),
     module: "money",
   }),
   operation({

@@ -6,6 +6,7 @@ import { enqueueJob } from "@/server/services/ai-queue";
 import * as money from "@/server/services/money";
 import { moneyExport, type ExportInput } from "@/server/services/money-export";
 import { deleteMoneyShot } from "@/server/services/money-shots";
+import * as splits from "@/server/services/splits";
 import * as statements from "@/server/services/statement-import";
 import * as subscriptions from "@/server/services/subscriptions";
 import { askService, runService, runServiceFor, type ActionResult } from "./result";
@@ -69,6 +70,37 @@ export async function deleteSubscription(subscriptionId: number): Promise<Action
 
 export async function restoreSubscription(subscriptionId: number): Promise<ActionResult> {
   return runService(() => subscriptions.restoreSubscription(subscriptionId));
+}
+
+export async function createSplitGroup(input: splits.SplitGroupInput): Promise<ActionResult> {
+  return runService(() => splits.createSplitGroup(input));
+}
+
+export async function updateSplitGroup(groupId: number, input: splits.SplitGroupInput): Promise<ActionResult> {
+  return runService(() => splits.updateSplitGroup(groupId, input));
+}
+
+export async function archiveSplitGroup(groupId: number, archived: boolean): Promise<ActionResult> {
+  return runService(() => splits.archiveSplitGroup(groupId, archived));
+}
+
+/** The calculator opens on it next time. Nothing on the screen changes. */
+export async function pickSplitGroup(groupId: number): Promise<ActionResult> {
+  const result = await askService(() => splits.pickSplitGroup(groupId));
+  return result.ok ? { ok: true } : result;
+}
+
+/** The amount as it was typed. */
+export async function saveSplit(input: { groupId: number; amount: string }): Promise<ActionResult<{ id: number }>> {
+  return runServiceFor(() => ({ id: splits.saveSplit(input).id }));
+}
+
+export async function deleteSavedSplit(splitId: number): Promise<ActionResult> {
+  return runService(() => splits.deleteSavedSplit(splitId));
+}
+
+export async function restoreSavedSplit(splitId: number): Promise<ActionResult> {
+  return runService(() => splits.restoreSavedSplit(splitId));
 }
 
 /** A signed link the browser uploads a screenshot of a banking app to. Its arrival queues it for Claude. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, CalendarDays, ChevronLeft, ChevronRight, FileDown, FileUp, List, ReceiptText, Repeat } from "lucide-react";
+import { ArrowDownLeft, CalendarDays, ChevronLeft, ChevronRight, FileDown, FileUp, List, ReceiptText, Repeat, Split } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
@@ -28,6 +28,7 @@ import { PaceChart, PaceFinding, SixMonths } from "./MonthCharts";
 import { AddScreenshot, WaitingScreenshots } from "./Screenshots";
 import { ProfitCard } from "./ProfitCard";
 import { BigAmount } from "./shared";
+import { SplitSheet } from "./SplitSheet";
 
 const PATH = "/track/money";
 
@@ -42,11 +43,12 @@ function pathTo(month: string | null, list: number | null): string {
 
 /** One month of money: what went against last month, on what, and on which days. The chips narrow all of it to one list. */
 export function MoneyScreen(props: MoneyView) {
-  const { today, month, previous, lists, chosen, usualList, renewsSoon, suggested, entries, currency, categories, choices, months, shots, profit } = props;
+  const { today, month, previous, lists, chosen, usualList, renewsSoon, suggested, entries, currency, categories, choices, months, shots, profit, splits } = props;
   const router = useRouter();
   const [sheet, setSheet] = useState<{ entry?: EntryItem } | null>(null);
   const [exporting, setExporting] = useState(false);
   const exportKey = useOpenKey(exporting);
+  const [splitting, setSplitting] = useState(false);
   const asked = month === today.slice(0, 7) ? null : month;
   const open = (entry: EntryItem) => setSheet({ entry });
 
@@ -57,9 +59,10 @@ export function MoneyScreen(props: MoneyView) {
         back={{ href: "/track", label: "Track" }}
         actions={
           <Menu
-            label="Lists, subscriptions, import and export"
+            label="Lists, splits, subscriptions, import and export"
             items={[
               { label: "Lists", icon: List, onSelect: () => router.push(`${PATH}/lists`) },
+              { label: "Splits", icon: Split, onSelect: () => router.push(`${PATH}/splits`) },
               { label: "Subscriptions", icon: Repeat, onSelect: () => router.push(`${PATH}/subscriptions`) },
               { label: "Import a statement", icon: FileUp, onSelect: () => router.push(`${PATH}/import`) },
               { label: "Export", icon: FileDown, onSelect: () => setExporting(true) },
@@ -68,7 +71,7 @@ export function MoneyScreen(props: MoneyView) {
         }
       />
 
-      <Hero {...props} onAdd={() => setSheet({})} />
+      <Hero {...props} onAdd={() => setSheet({})} onSplit={() => setSplitting(true)} />
       {profit?.card && <ProfitCard today={today} card={profit.card} choices={profit.choices} yearGoals={profit.yearGoals} />}
       <WaitingScreenshots shots={shots} />
       <AskCategories entries={entries} choices={choices} onOpen={open} />
@@ -108,13 +111,14 @@ export function MoneyScreen(props: MoneyView) {
       </div>
 
       <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} today={today} lists={lists} usualList={usualList} categories={choices} entry={sheet?.entry} />
+      <SplitSheet open={splitting} onClose={() => setSplitting(false)} {...splits} />
       <ExportSheet key={exportKey} open={exporting} onClose={() => setExporting(false)} today={today} lists={lists} list={usualList} />
     </div>
   );
 }
 
-/** What was spent and how that compares, with the two ways to add to it. */
-function Hero({ today, month, previous, next, chosen, currency, total, others, pace, paceBefore, onAdd }: MoneyView & { onAdd: () => void }) {
+/** What was spent and how that compares, with the two ways to add to it and the split calculator. */
+function Hero({ today, month, previous, next, chosen, currency, total, others, pace, paceBefore, onAdd, onSplit }: MoneyView & { onAdd: () => void; onSplit: () => void }) {
   const list = chosen?.id ?? null;
   const current = month === today.slice(0, 7);
   const before = monthName(previous, today);
@@ -149,7 +153,8 @@ function Hero({ today, month, previous, next, chosen, currency, total, others, p
       </div>
       <div className="flex flex-wrap gap-2.5">
         <AddScreenshot />
-        <Button variant="quiet" onClick={onAdd} className="max-desk:w-full">Type one in</Button>
+        <Button variant="quiet" onClick={onAdd} className="max-desk:flex-1">Type one in</Button>
+        <Button variant="quiet" onClick={onSplit} className="max-desk:flex-1"><Split aria-hidden strokeWidth={1.8} className="size-4.5" />Split</Button>
       </div>
     </Card>
   );
