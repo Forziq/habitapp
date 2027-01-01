@@ -136,7 +136,7 @@ export function createGoal(input: GoalInput): GoalView {
   if (repeats) requireRepeatable(source, period);
   const db = getDb();
   const last = db.select({ value: max(goals.sortOrder) }).from(goals).get()?.value ?? 0;
-  const { id: goalId } = db.insert(goals).values({ name, period, source, target, yearGoalId, repeats, sortOrder: last + 1, updatedAt: new Date() }).returning({ id: goals.id }).get();
+  const { id: goalId } = db.insert(goals).values({ name, period, source, target, yearGoalId, repeats, sortOrder: last + 1, createdAt: new Date(), updatedAt: new Date() }).returning({ id: goals.id }).get();
   return goalView(requireGoal(goalId));
 }
 
