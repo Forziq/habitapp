@@ -33,7 +33,7 @@ class Stack {
 const read = (stack: Stack): string[] => stack.items.flatMap((item) => (item === null ? [] : item instanceof Stack ? read(item) : "text" in item ? [item.text] : [item.timer ? `timer to ${new Date(item.date).getHours()}:${String(new Date(item.date).getMinutes()).padStart(2, "0")}` : "date"]));
 
 type Answer = { status: number; body?: unknown } | "offline";
-async function run({ family = "small", parameter = null as string | null, answer, files = new Map<string, string>() }: { family?: string; parameter?: string | null; answer: Answer; files?: Map<string, string> }) {
+async function run({ family = "small", parameter = null as string | null, answer, files = new Map<string, string>(), phoneIsDark = false }: { family?: string; parameter?: string | null; answer: Answer; files?: Map<string, string>; phoneIsDark?: boolean }) {
   let shown: Stack | null = null;
   /** The points of each ring's filled part: the more there are, the fuller it is. */
   const drawn: number[] = [];
@@ -46,7 +46,9 @@ async function run({ family = "small", parameter = null as string | null, answer
   }
   const context = vm.createContext({
     ListWidget: class extends Stack {},
-    Color: class {},
+    Color: class {
+      constructor(public hex: string) {}
+    },
     Point: class {},
     Rect: class {},
     Size: class {},
@@ -68,7 +70,7 @@ async function run({ family = "small", parameter = null as string | null, answer
       strokeEllipse() {}
       getImage() {}
     },
-    Device: { isUsingDarkAppearance: () => false },
+    Device: { isUsingDarkAppearance: () => phoneIsDark },
     Font: { semiboldSystemFont: () => null, systemFont: () => null, mediumSystemFont: () => null, semiboldRoundedSystemFont: () => null },
     Request: class {
       headers: Record<string, string> = {};
@@ -88,7 +90,7 @@ async function run({ family = "small", parameter = null as string | null, answer
     Date: FakeDate,
   });
   await vm.runInContext(`(async () => {${source}\n})()`, context);
-  return { texts: read(shown!), requests, files, drawn };
+  return { texts: read(shown!), requests, files, drawn, ground: (shown as unknown as { backgroundColor: { hex: string } }).backgroundColor.hex };
 }
 
 const COUNTDOWNS = [
@@ -121,6 +123,17 @@ describe("the countdown widget", () => {
     expect(new_.drawn[0]).toBeLessThan(half.drawn[0]);
     expect(half.drawn[0]).toBeLessThan(over.drawn[0]);
     expect(over.texts).toEqual(["Today", "Trip", "Wed 23 Dec"]);
+  });
+  it("takes the app's theme over what the phone says, also offline, and only asks the phone when the app follows it", async () => {
+    const themed = (theme: string, darkStyle = "black") => ({ status: 200, body: { ...ok.body, theme, darkStyle } });
+    const { ground, files } = await run({ answer: themed("dark") });
+    expect(ground).toBe("#000000");
+    expect((await run({ answer: "offline", files })).ground).toBe("#000000");
+    expect((await run({ answer: { status: 401 }, files })).ground).toBe("#000000");
+    expect((await run({ answer: themed("dark", "graphite") })).ground).toBe("#070a12");
+    expect((await run({ answer: themed("light"), phoneIsDark: true })).ground).toBe("#edf0f6");
+    expect((await run({ answer: themed("system"), phoneIsDark: true })).ground).toBe("#000000");
+    expect((await run({ answer: themed("system") })).ground).toBe("#edf0f6");
   });
   it("gives the year of one that is more than a year away", async () => {
     expect((await run({ answer: { status: 200, body: { countdowns: [{ name: "Graduation", date: "2029-11-02", time: null, format: "days", since: "2026-12-23" }] } }, family: "medium" })).texts).toEqual(["1045", "days", "Graduation", "2 Nov 2029"]);

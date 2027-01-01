@@ -113,9 +113,10 @@ export function currentDayEndHour(): number {
   return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
 }
 
-/** The accent as it was picked. */
-export function currentAccent(): string {
-  return getDb().select({ accent: settings.accent }).from(settings).get()?.accent ?? DEFAULT_ACCENT;
+/** The theme, and the accent as it was picked. */
+export function currentLook(): Pick<Settings, "theme" | "darkStyle" | "accent"> {
+  const { theme, darkStyle, accent } = settings;
+  return getDb().select({ theme, darkStyle, accent }).from(settings).get() ?? { theme: "system", darkStyle: "graphite", accent: DEFAULT_ACCENT };
 }
 
 /** When all-day tasks are reminded. */

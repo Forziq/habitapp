@@ -2,7 +2,7 @@
 // Each one is a ring that fills up as its day comes closer, on the app's field of threads.
 // Small: the nearest one, or the one whose name is in the widget's Parameter field. Medium: up to three.
 // Copy it from Settings → Integrations → Countdown widget: the token is filled in there. It can only read
-// the names, dates and times of your countdowns, and the app's accent colour.
+// the names, dates and times of your countdowns, and the app's theme and accent colour.
 /* global ListWidget, Color, Font, Request, FileManager, Script, DrawContext, Path, Point, Rect, Size, Device, config, args */
 
 const BASE_URL = "https://habit.egorgrigorciuc.dev";
@@ -15,11 +15,22 @@ const MEDIUM_MOST = 3;
 /** Pictures are drawn this much larger than they're shown. */
 const SCALE = 3;
 
-// Drawn pictures can't follow light and dark by themselves, so nothing here does: it all changes at the next refresh.
-const DARK = Device.isUsingDarkAppearance();
-const LOOK = DARK
-  ? { ground: "#070a12", ink: "#e8eef8", ink2: "#a3aec2", glass: ["#101830", 0.9], track: ["#96acd7", 0.18], blobs: [["#4f46e5", 0.5], ["#0d9488", 0.36], ["#7650c4", 0.4]], thread: 0.2, node: 0.7 }
-  : { ground: "#edf0f6", ink: "#0b1222", ink2: "#46526a", glass: ["#ffffff", 0.86], track: ["#142046", 0.1], blobs: [["#8f88ff", 0.4], ["#5fd0c4", 0.36], ["#ffb89a", 0.34]], thread: 0.22, node: 0.5 };
+const GRAPHITE = { dark: true, ground: "#070a12", ink: "#e8eef8", ink2: "#a3aec2", glass: ["#101830", 0.9], track: ["#96acd7", 0.18], blobs: [["#4f46e5", 0.5], ["#0d9488", 0.36], ["#7650c4", 0.4]], thread: 0.2, node: 0.7 };
+/** The app's themes, by the names its settings have for them. */
+const LOOKS = {
+  light: { dark: false, ground: "#edf0f6", ink: "#0b1222", ink2: "#46526a", glass: ["#ffffff", 0.86], track: ["#142046", 0.1], blobs: [["#8f88ff", 0.4], ["#5fd0c4", 0.36], ["#ffb89a", 0.34]], thread: 0.22, node: 0.5 },
+  graphite: GRAPHITE,
+  black: { ...GRAPHITE, ground: "#000000", glass: ["#0d121d", 0.94], blobs: [["#4f46e5", 0.24], ["#0d9488", 0.18], ["#7650c4", 0.2]] },
+};
+/**
+ * The theme picked in the app. Drawn pictures can't change by themselves, and a widget is often told the wrong thing
+ * when it asks the phone, so that is only done while the app follows the device too.
+ */
+function lookOf({ theme = "system", darkStyle = "graphite" } = {}) {
+  const dark = theme === "system" ? Device.isUsingDarkAppearance() : theme === "dark";
+  return dark ? LOOKS[darkStyle] : LOOKS.light;
+}
+let LOOK = lookOf();
 /** The app's own, until the server has said which one is picked. */
 const ACCENT = { light: "#0369a1", dark: "#3cc8ff" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -189,7 +200,7 @@ function ringImage(size, progress, accent) {
   const [x, y] = at(shown);
   glow(draw, x, y, width * 1.6, accent, 0.7);
   dot(shown, width * 0.78, new Color(accent));
-  dot(shown, width * 0.34, new Color(DARK ? "#ffffff" : LOOK.glass[0]));
+  dot(shown, width * 0.34, new Color("#ffffff"));
   return draw.getImage();
 }
 
@@ -320,7 +331,7 @@ function mediumWidget(countdowns, now, accent) {
 }
 
 function messageWidget(family, title, detail) {
-  const widget = newWidget({ ...(family === "medium" ? MEDIUM : SMALL), centres: [], accent: ACCENT[DARK ? "dark" : "light"] });
+  const widget = newWidget({ ...(family === "medium" ? MEDIUM : SMALL), centres: [], accent: ACCENT[LOOK.dark ? "dark" : "light"] });
   widget.setPadding(16, 16, 16, 16);
   addLabel(widget, title, { font: Font.semiboldSystemFont(14) });
   widget.addSpacer(4);
@@ -339,19 +350,20 @@ function pick(countdowns, name) {
 async function buildWidget(family, parameter, now) {
   const kept = cache();
   const message = (detail) => messageWidget(family, "Countdowns", detail);
-  let data;
+  let data = kept.read();
+  LOOK = lookOf(data ?? undefined);
   try {
     data = await fetchData();
     kept.write(data);
   } catch (error) {
     if (error instanceof HttpError && (error.status === 401 || error.status === 403)) return message("This widget was revoked. Copy the script again from Settings → Integrations in Habit.");
-    data = kept.read();
     if (!data) return message("Couldn't reach Habit. Trying again in a few minutes.");
     // Those whose day is over by now are left out: nobody has told the phone.
     data.countdowns = data.countdowns.filter((one) => daysBetween(now, momentOf(one)) >= 0);
   }
+  LOOK = lookOf(data);
   const { countdowns, accent: picked = ACCENT } = data;
-  const accent = picked[DARK ? "dark" : "light"];
+  const accent = picked[LOOK.dark ? "dark" : "light"];
   if (countdowns.length === 0) return message("Nothing to count down to. Add one in Habit, under Grow.");
   if (family === "medium") return mediumWidget(countdowns, now, accent);
   const one = pick(countdowns, parameter);
