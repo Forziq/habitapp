@@ -88,17 +88,22 @@ describe("the widget", () => {
     return { status: response.status, body: await response.json() };
   };
 
-  it("is told names, dates, times and formats, the nearest first, and nothing else", async () => {
+  it("is told names, dates, times, formats, where each ring starts and the accent, the nearest first, and nothing else", async () => {
     add("Later", "2027-02-01", { onCockpit: true });
     add("Birthday", "2000-01-02", { yearly: true, format: "months" });
     add("Flight", "2026-12-24", { time: "06:15", format: "live" });
     const { token } = createWidgetToken();
+    const today = new Date().toISOString().slice(0, 10);
+    getDb().update(settings).set({ accent: "#0369a1" }).run();
     expect(await ask(`Bearer ${token}`)).toEqual({
       status: 200,
-      body: { countdowns: [{ name: "Flight", date: "2026-12-24", time: "06:15", format: "live" }, { name: "Birthday", date: "2027-01-02", time: null, format: "months" }, { name: "Later", date: "2027-02-01", time: null, format: "days" }] },
+      body: { countdowns: [{ name: "Flight", date: "2026-12-24", time: "06:15", format: "live", since: today }, { name: "Birthday", date: "2027-01-02", time: null, format: "months", since: today }, { name: "Later", date: "2027-02-01", time: null, format: "days", since: today }], accent: { light: "#0369a1", dark: "#3cc8ff" } },
     });
     vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
     expect(names((await ask(`Bearer ${token}`)).body.countdowns)).toEqual(["Birthday", "Later"]);
+    // Once a yearly one has been, its ring starts from there.
+    vi.setSystemTime(new Date("2027-03-01T12:00:00Z"));
+    expect((await ask(`Bearer ${token}`)).body.countdowns).toMatchObject([{ name: "Birthday", date: "2028-01-02", since: "2027-01-02" }]);
   });
 
   it("has a token that works there and nowhere else", async () => {

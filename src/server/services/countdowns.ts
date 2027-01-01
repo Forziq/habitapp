@@ -6,9 +6,10 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { countdowns, type Countdown } from "@/db/schema";
 import { COCKPIT_MAX, COUNTDOWN_FORMATS, countdownState, countsTo, DEFAULT_NEAR, isNear, NEAR_DAYS, type CountdownState } from "@/lib/countdowns";
-import { daysBetween } from "@/lib/day";
+import { accentShades } from "@/lib/accent";
+import { addMonthsTo, daysBetween, dublinParts } from "@/lib/day";
 import { invalid, notFound, parseInput } from "./errors";
-import { currentDay } from "./settings";
+import { currentAccent, currentDay } from "./settings";
 import { createWidgetToken } from "./tokens";
 import { calendarDate, defined, idList, timeOfDay } from "./validation";
 
@@ -75,7 +76,7 @@ export function createCountdown(input: CountdownInput): CountdownView {
   if (values.onCockpit) requireRoom();
   const db = getDb();
   const last = db.select({ value: max(countdowns.sortOrder) }).from(countdowns).get()?.value ?? 0;
-  return toView(db.insert(countdowns).values({ ...defined(values), sortOrder: last + 1, updatedAt: new Date() }).returning().get(), currentDay());
+  return toView(db.insert(countdowns).values({ ...defined(values), sortOrder: last + 1, createdAt: new Date(), updatedAt: new Date() }).returning().get(), currentDay());
 }
 
 /** Fields that are left out stay as they are. */
@@ -112,12 +113,24 @@ export function reorderCountdowns(ids: number[]): void {
 
 // The widget ---------------------------------------------------------------------------------
 
-/** All a widget is told: what to show and when it is, the nearest first. */
-export function widgetCountdowns(today = currentDay()): { name: string; date: string; time: string | null; format: Countdown["format"] }[] {
-  return listCountdowns(today)
+export type WidgetCountdown = Pick<Countdown, "name" | "time" | "format"> & { date: string; /** The day its ring starts from: when it was added, or the last time a yearly one was. */ since: string };
+export type WidgetData = { countdowns: WidgetCountdown[]; /** The app's accent, for a light and a dark Home Screen. */ accent: { light: string; dark: string } };
+
+/** All a widget is told: what to show and when it is, the nearest first, and the colour to do it in. */
+export function widgetData(today = currentDay()): WidgetData {
+  const shown = countdownRows()
+    .map((row) => ({ ...toView(row, today), createdAt: row.createdAt }))
     .filter((one) => one.state !== "past")
-    .sort((a, b) => a.next.localeCompare(b.next) || (a.time ?? "").localeCompare(b.time ?? ""))
-    .map(({ name, next, time, format }) => ({ name, date: next, time, format }));
+    .sort((a, b) => a.next.localeCompare(b.next) || (a.time ?? "").localeCompare(b.time ?? ""));
+  const { light, dark } = accentShades(currentAccent());
+  return {
+    countdowns: shown.map(({ name, next, time, format, yearly, createdAt }) => {
+      const added = dublinParts(createdAt).date;
+      const last = yearly ? addMonthsTo(next, -12) : added;
+      return { name, date: next, time, format, since: last > added ? last : added };
+    }),
+    accent: { light: light.accent, dark: dark.accent },
+  };
 }
 
 const SCRIPT = path.join("integrations", "scriptable", "countdown-widget.js");

@@ -16,12 +16,12 @@ class Stack {
     return stack;
   }
   addText(text: string) {
-    const item = { text };
+    const item = { text, centerAlignText() {} };
     this.items.push(item);
     return item;
   }
   addDate(date: Date) {
-    const item = { date: date.getTime(), timer: false, applyTimerStyle: () => void (item.timer = true) };
+    const item = { date: date.getTime(), timer: false, applyTimerStyle: () => void (item.timer = true), centerAlignText() {} };
     this.items.push(item);
     return item;
   }
@@ -35,6 +35,8 @@ const read = (stack: Stack): string[] => stack.items.flatMap((item) => (item ===
 type Answer = { status: number; body?: unknown } | "offline";
 async function run({ family = "small", parameter = null as string | null, answer, files = new Map<string, string>() }: { family?: string; parameter?: string | null; answer: Answer; files?: Map<string, string> }) {
   let shown: Stack | null = null;
+  /** The points of each ring's filled part: the more there are, the fuller it is. */
+  const drawn: number[] = [];
   const requests: { url: string; headers: Record<string, string> }[] = [];
   class FakeDate extends Date {
     constructor(...args: unknown[]) {
@@ -44,10 +46,30 @@ async function run({ family = "small", parameter = null as string | null, answer
   }
   const context = vm.createContext({
     ListWidget: class extends Stack {},
-    Color: class {
-      static dynamic = (light: unknown) => light;
+    Color: class {},
+    Point: class {},
+    Rect: class {},
+    Size: class {},
+    Path: class {
+      move() {}
+      addCurve() {}
+      addLines(points: unknown[]) {
+        drawn.push(points.length);
+      }
     },
-    Font: { semiboldSystemFont: () => null, systemFont: () => null },
+    DrawContext: class {
+      setFillColor() {}
+      setStrokeColor() {}
+      setLineWidth() {}
+      addPath() {}
+      strokePath() {}
+      fillRect() {}
+      fillEllipse() {}
+      strokeEllipse() {}
+      getImage() {}
+    },
+    Device: { isUsingDarkAppearance: () => false },
+    Font: { semiboldSystemFont: () => null, systemFont: () => null, mediumSystemFont: () => null, semiboldRoundedSystemFont: () => null },
     Request: class {
       headers: Record<string, string> = {};
       response: { statusCode: number } | null = null;
@@ -66,7 +88,7 @@ async function run({ family = "small", parameter = null as string | null, answer
     Date: FakeDate,
   });
   await vm.runInContext(`(async () => {${source}\n})()`, context);
-  return { texts: read(shown!), requests, files };
+  return { texts: read(shown!), requests, files, drawn };
 }
 
 const COUNTDOWNS = [
@@ -83,21 +105,31 @@ describe("the countdown widget", () => {
   });
   it("shows the nearest, which iOS counts down in its last 24 hours", async () => {
     const { texts, requests } = await run({ answer: ok });
-    expect(texts).toEqual(["Flight home", "timer to 6:15", "24 Dec, 06:15"]);
+    expect(texts).toEqual(["timer to 6:15", "Flight home", "Thu 24 Dec, 06:15"]);
     expect(requests).toEqual([{ url: "https://habit.egorgrigorciuc.dev/api/widget/countdowns", headers: { Authorization: "Bearer PASTE_TOKEN_HERE", Accept: "application/json" } }]);
   });
   it("shows the one named in its parameter", async () => {
-    expect((await run({ answer: ok, parameter: " summer " })).texts).toEqual(["Summer", "6 months, 3 days", "26 Jun"]);
+    expect((await run({ answer: ok, parameter: " summer " })).texts).toEqual(["6", "months", "3", "days", "Summer", "Sat 26 Jun"]);
     expect((await run({ answer: ok, parameter: "Easter" })).texts.join(" ")).toContain("no countdown called “Easter”");
   });
   it("has room for three on a medium one", async () => {
-    expect((await run({ answer: ok, family: "medium" })).texts).toEqual(["Flight home", "24 Dec, 06:15", "timer to 6:15", "New Year", "1 Jan", "9 days", "Summer", "26 Jun", "6 months, 3 days"]);
+    expect((await run({ answer: ok, family: "medium" })).texts).toEqual(["timer to 6:15", "Flight home", "Thu 24 Dec, 06:15", "9", "days", "New Year", "Fri 1 Jan", "6", "months", "3", "days", "Summer", "Sat 26 Jun"]);
+  });
+  it("fills the ring by how much of the wait is over, and says Today once it is", async () => {
+    const one = (since: string, date: string) => run({ answer: { status: 200, body: { countdowns: [{ name: "Trip", date, time: null, format: "days", since }] } } });
+    const [new_, half, over] = await Promise.all([one("2026-12-23", "2027-01-23"), one("2026-11-23", "2027-01-23"), one("2026-11-23", "2026-12-23")]);
+    expect(new_.drawn[0]).toBeLessThan(half.drawn[0]);
+    expect(half.drawn[0]).toBeLessThan(over.drawn[0]);
+    expect(over.texts).toEqual(["Today", "Trip", "Wed 23 Dec"]);
+  });
+  it("gives the year of one that is more than a year away", async () => {
+    expect((await run({ answer: { status: 200, body: { countdowns: [{ name: "Graduation", date: "2029-11-02", time: null, format: "days", since: "2026-12-23" }] } }, family: "medium" })).texts).toEqual(["1045", "days", "Graduation", "2 Nov 2029"]);
   });
   it("keeps the last answer for when it's offline, without what is over", async () => {
     const { files } = await run({ answer: ok });
-    expect((await run({ answer: "offline", files })).texts[0]).toBe("Flight home");
-    files.set("docs/habit-countdowns.json", JSON.stringify([{ ...COUNTDOWNS[1], date: "2026-12-22" }, COUNTDOWNS[2]]));
-    expect((await run({ answer: "offline", files })).texts[0]).toBe("Summer");
+    expect((await run({ answer: "offline", files })).texts).toContain("Flight home");
+    files.set("docs/habit-countdowns-2.json", JSON.stringify({ countdowns: [{ ...COUNTDOWNS[1], date: "2026-12-22" }, COUNTDOWNS[2]] }));
+    expect((await run({ answer: "offline", files })).texts).toContain("Summer");
     expect((await run({ answer: "offline" })).texts.join(" ")).toContain("Couldn't reach Habit");
   });
   it("says when it was revoked, or has nothing to show", async () => {
