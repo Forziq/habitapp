@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { yearToWrap } from "../../src/lib/wrapped";
 import { createToken, revokeInUi } from "./helpers";
 
 // Runs after trading.spec by its name: it wraps up today, which can't be taken back.
@@ -69,7 +70,7 @@ test("until the wrap-up no page says what futures and forex came to, and then th
   const goal = (await post("/goals", { period: today().slice(0, 7), name: "Five on paper", source: { type: "pnl", currency: "USD", kind: "paper" }, target: "5000" })).goal.id;
   await post("/goals", { period: today().slice(0, 4), name: "The year on paper", source: { type: "pnl", currency: "USD", kind: "paper" }, target: "9000" });
 
-  const pages = ["/", "/track/trading", "/track/trading?view=journal&days=all", "/track/trading?view=desk", `/track/trading/${won}`, `/track/trading/${earlier}`, `/track/trading/setup/${setup}`, `/track/trading/day/${today()}`, "/track/trading/day/2026-11-04", "/track/trading?month=2026-11&view=journal", `/track/trading/account/${account.accountId}`, "/track/trading/lists", "/track/trading/import", "/grow", `/grow/goals/${goal}`, `/grow/reviews/month/${today().slice(0, 7)}`, `/grow/reviews/month/${today().slice(0, 7)}/go`, "/grow/reviews/month/2026-11", `/grow/wrapped/${today().slice(0, 4)}`];
+  const pages = ["/", "/track/trading", "/track/trading?view=journal&days=all", "/track/trading?view=desk", `/track/trading/${won}`, `/track/trading/${earlier}`, `/track/trading/setup/${setup}`, `/track/trading/day/${today()}`, "/track/trading/day/2026-11-04", "/track/trading?month=2026-11&view=journal", `/track/trading/account/${account.accountId}`, "/track/trading/lists", "/track/trading/import", "/grow", `/grow/goals/${goal}`, `/grow/reviews/month/${today().slice(0, 7)}`, `/grow/reviews/month/${today().slice(0, 7)}/go`, "/grow/reviews/month/2026-11", `/grow/wrapped/${today().slice(0, 7)}`, `/grow/wrapped/${yearToWrap(today())}`];
 
   await setLock(page, true);
   for (const width of [1440, 390]) {

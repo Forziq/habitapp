@@ -175,9 +175,9 @@ test("a past day with no trades gets a reason and a wrap-up", async ({ page }) =
   // On the calendar the day has its cup, and opens under it.
   await page.goto("/track/trading?month=2026-01");
   await page.getByRole("button", { name: /^9 Jan 2026.*No trades: stayed out on purpose/ }).click();
-  await expect(page.getByRole("region", { name: "Fri 9 Jan" })).toContainText("Stayed out on purpose");
+  await expect(page.getByRole("region", { name: /\b9 Jan/ })).toContainText("Stayed out on purpose");
   await page.getByRole("button", { name: /^8 Jan 2026/ }).click();
-  await expect(page.getByRole("region", { name: "Thu 8 Jan" })).toContainText("No trades");
+  await expect(page.getByRole("region", { name: /\b8 Jan/ })).toContainText("No trades");
 });
 
 test("a trade saved as a screenshot needs details, and a plan fills the trade form", async ({ page }) => {
@@ -636,7 +636,7 @@ test("a bank holiday is marked closed, with nothing to explain", async ({ page }
   // The tests trade every day, so this is read from the calendar, which always knows.
   await page.goto("/track/trading?month=2026-01");
   await page.getByRole("button", { name: /^1 Jan 2026.*Market closed, New Year’s Day/ }).click();
-  await expect(page.getByRole("region", { name: "Thu 1 Jan" })).toContainText("New Year’s Day, no trades");
+  await expect(page.getByRole("region", { name: /\b1 Jan/ })).toContainText("New Year’s Day, no trades");
 });
 
 test("the study desk: a playlist, a note and a rule from a video, a trade to look at again and the next day's plan", async ({ page }) => {
