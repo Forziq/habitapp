@@ -18,7 +18,10 @@
 /* Screens driven by a mouse or trackpad, where controls can wait for a hover. */
 @custom-variant hover-device (@media (hover: hover) and (pointer: fine));
 /* A low window: a small phone, or a browser with its bars showing. */
-@custom-variant short (@media (max-height: 699px), (min-width: 1024px) and (max-height: 899px));
+@custom-variant short {
+  /* Written out with a slot: the one-line form splits at the comma, and the second half comes out as a broken selector. */
+  @media (max-height: 699px), (min-width: 1024px) and (max-height: 899px) { @slot; }
+}
 
 @utility duration-fast { --tw-duration: var(--fast); transition-duration: var(--fast); }
 @utility duration-base { --tw-duration: var(--base); transition-duration: var(--base); }
