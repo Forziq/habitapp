@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   const { file } = await params;
   const token = file.endsWith(".ics") ? file.slice(0, -4) : "";
   const db = getDb();
-  const asked = db.select({ stored: settings.calendarToken, birthdays: settings.calendarBirthdays, countdowns: settings.calendarCountdowns }).from(settings).get();
+  const asked = db.select({ stored: settings.calendarToken, birthdays: settings.calendarBirthdays, countdowns: settings.calendarCountdowns, allDayTime: settings.allDayTime }).from(settings).get();
   if (!token || !asked?.stored || !tokensMatch(token, asked.stored)) {
     return new Response("Not found", { status: 404 });
   }
@@ -47,6 +47,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
     classes.map((item) => ({ ...item, url: classUrl(item.date) })),
     [...(asked.birthdays ? birthdayMarks(today) : []), ...(asked.countdowns ? countdownMarks(today) : [])].map(({ href, ...day }) => ({ ...day, url: appLink(href) })),
     calendarHost(),
+    asked.allDayTime,
   );
   return new Response(ics, {
     headers: {

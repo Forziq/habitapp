@@ -5,6 +5,7 @@ import { brainItems, inboxItems, lists, subtasks, taskImages, taskSeries, tasks,
 import { addDays, daysBetween } from "@/lib/day";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, nextOccurrence, sameRule, type Recurrence } from "@/lib/recurrence";
 import { parseQuickAdd } from "@/lib/quick-add";
+import { REMINDER_MAX } from "@/lib/task-reminders";
 import type { BookRef } from "@/lib/media";
 import { bookRefs, requireLinkable } from "./books";
 import { dismissOpenJobs, targetsWithOpenJob } from "./ai-queue-rows";
@@ -13,7 +14,7 @@ import { inboxId, listLists, requireList } from "./lists";
 import { currentDay } from "./settings";
 import { copyTaskImages, forgetFiles, imagesOfTasks, type TaskImage } from "./task-images";
 import { noteMove } from "./task-moves";
-import { REMINDER_OFFSETS, calendarDate, defined, id, idList, timeOfDay } from "./validation";
+import { calendarDate, defined, id, idList, timeOfDay } from "./validation";
 
 /** Deleted tasks stay in the database this long before they are removed for good. */
 export const DELETED_TASK_TTL_MS = 30 * 86_400_000;
@@ -105,10 +106,12 @@ export const taskFields = z.object({
   dueTime: timeOfDay.nullable().describe("HH:MM in Dublin time, or null for an all-day task. Needs a due date."),
   reminderOffsetMin: z
     .number()
-    .refine((n) => (REMINDER_OFFSETS as readonly number[]).includes(n), "Invalid reminder.")
+    .int()
+    .min(0)
+    .max(REMINDER_MAX, "Set a reminder 30 days before at most.")
     .nullable()
     .describe(
-      "Reminder in minutes before the due time (09:00 for all-day tasks): 0, 15, 60 or 1440. null for none. Needs a due date.",
+      `Reminder in minutes before the due time, 0 to ${REMINDER_MAX} (30 days). All-day tasks count from allDayTime in the settings, 09:00 unless he changed it. null for none. Needs a due date.`,
     ),
   recurrence: recurrenceRule
     .nullable()

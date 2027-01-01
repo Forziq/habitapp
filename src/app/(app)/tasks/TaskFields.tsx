@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Chip, chipClass } from "@/components/Chip";
 import { Field } from "@/components/Field";
 import { BookField } from "@/components/Reading";
@@ -11,6 +11,7 @@ import { shortDate } from "@/lib/dates";
 import { addDays, startOfWeek, weekdayIndex } from "@/lib/day";
 import type { BookRef } from "@/lib/media";
 import { MAX_INTERVAL_DAYS, firstOccurrence, followDate, isComplete, sameRule, type Recurrence } from "@/lib/recurrence";
+import { REMINDER_MAX, REMINDER_UNITS, reminderUnit, type ReminderUnit } from "@/lib/task-reminders";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskInput, TaskItem, TaskPatch } from "@/server/services/tasks";
 
@@ -30,6 +31,9 @@ const REMINDERS = [
   { value: "60", label: "1 hour before" },
   { value: "1440", label: "1 day before" },
 ];
+const CUSTOM = "custom";
+/** What a time of his own starts from. */
+const FIRST_CUSTOM = "30";
 
 const REPEATS: { value: Recurrence["type"] | ""; label: string }[] = [
   { value: "", label: "Never" },
@@ -147,11 +151,7 @@ export function TaskFields({ draft, onChange, lists, today, isNew = false, fixed
       <SegmentedControl name="task-priority" legend="Priority" options={PRIORITY_OPTIONS} value={draft.priority} onChange={(priority) => onChange({ priority })} />
       <div className="grid grid-cols-2 gap-3">
         <RepeatFields draft={draft} today={today} disabled={fixedRule} onChange={onChange}>
-          <Field as="select" id="task-reminder" label="Reminder" disabled={!draft.dueDate} value={draft.reminder} onChange={(e) => onChange({ reminder: e.target.value })}>
-            {REMINDERS.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
-            ))}
-          </Field>
+          <ReminderFields value={draft.reminder} disabled={!draft.dueDate} onChange={(reminder) => onChange({ reminder })} />
         </RepeatFields>
       </div>
       <AssignmentFields draft={draft} modules={modules} onChange={onChange} />
@@ -247,6 +247,56 @@ function RepeatFields({ draft, today, disabled, onChange, children }: { draft: T
           onChange={(e) => choose({ ...recurrence, days: Number(e.target.value) })}
           className="col-span-2"
         />
+      )}
+    </>
+  );
+}
+
+/** The usual times, or any number of minutes, hours or days. */
+function ReminderFields({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (minutes: string) => void }) {
+  const [ownUnit, setOwnUnit] = useState<ReminderUnit | null>(null);
+  const custom = ownUnit !== null || !REMINDERS.some((one) => one.value === value);
+  const unit = ownUnit ?? reminderUnit(Number(value));
+  const most = REMINDER_MAX / REMINDER_UNITS[unit];
+  const amount = value === "" ? "" : Number(value) / REMINDER_UNITS[unit];
+
+  const save = (count: number, by: ReminderUnit) => onChange(String(Math.min(Math.round(count), REMINDER_MAX / REMINDER_UNITS[by]) * REMINDER_UNITS[by]));
+
+  function choose(next: string) {
+    if (next !== CUSTOM) {
+      setOwnUnit(null);
+      return onChange(next);
+    }
+    const from = value === "" || value === "0" ? FIRST_CUSTOM : value;
+    setOwnUnit(reminderUnit(Number(from)));
+    if (from !== value) onChange(from);
+  }
+
+  return (
+    <>
+      <Field as="select" id="task-reminder" label="Reminder" disabled={disabled} value={custom ? CUSTOM : value} onChange={(e) => choose(e.target.value)}>
+        {REMINDERS.map((r) => (
+          <option key={r.value} value={r.value}>{r.label}</option>
+        ))}
+        <option value={CUSTOM}>Custom</option>
+      </Field>
+      {!disabled && custom && (
+        <div className="col-span-2 grid grid-cols-2 gap-3">
+          <Field id="task-reminder-amount" label="Remind me" type="number" inputMode="numeric" figure min={1} max={most} required value={amount} onChange={(e) => {
+            setOwnUnit(unit);
+            if (e.target.value === "") onChange("");
+            else save(Math.max(0, Number(e.target.value)), unit);
+          }} />
+          <Field as="select" id="task-reminder-unit" label="Before it’s due" value={unit} onChange={(e) => {
+            const next = e.target.value as ReminderUnit;
+            setOwnUnit(next);
+            if (amount !== "") save(amount, next);
+          }}>
+            <option value="minutes">minutes</option>
+            <option value="hours">hours</option>
+            <option value="days">days</option>
+          </Field>
+        </div>
       )}
     </>
   );

@@ -281,8 +281,8 @@ export function birthdayPeople(): { id: number; name: string; birthday: string; 
 }
 
 /** The birthdays coming up with the gift ideas that haven't been given, for the notification. */
-export function birthdaysToPrepare(today: string): (ComingBirthday & { gifts: string[] })[] {
-  const coming = comingBirthdays(today);
+export function birthdaysToPrepare(today: string, days: number): (ComingBirthday & { gifts: string[] })[] {
+  const coming = comingBirthdays(today, days);
   if (coming.length === 0) return [];
   const ideas = getDb().select({ personId: giftIdeas.personId, text: giftIdeas.text }).from(giftIdeas).where(and(isNull(giftIdeas.deletedAt), isNull(giftIdeas.givenOn))).orderBy(asc(giftIdeas.id)).all();
   return coming.map((one) => ({ ...one, gifts: ideas.filter((idea) => idea.personId === one.id).map((idea) => idea.text) }));

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { relativeDay } from "@/lib/dates";
 import type { QuickAdd as Understood } from "@/lib/quick-add";
 import { recurrenceLabel } from "@/lib/recurrence";
+import { reminderLength } from "@/lib/task-reminders";
 import { deleteTask, quickAddTask } from "@/server/actions/tasks";
 import type { ListItem } from "@/server/services/lists";
 import type { TaskItem } from "@/server/services/tasks";
@@ -46,8 +47,6 @@ export function whenLabel({ dueDate, dueTime }: Pick<TaskItem, "dueDate" | "dueT
   return dueDate ? [relativeDay(dueDate, today), dueTime].filter(Boolean).join(" ") : "";
 }
 
-const REMINDERS: Record<number, string> = { 0: "At the time", 15: "15 min before", 60: "1 h before", 1440: "1 day before" };
-
 /** Everything that was understood, as chips. */
 export function UnderstoodChips({ understood, today, lists }: { understood: Understood; today: string; lists: ListItem[] }) {
   const { dueDate, dueTime, recurrence, listId, priority, reminderOffsetMin } = understood;
@@ -57,7 +56,7 @@ export function UnderstoodChips({ understood, today, lists }: { understood: Unde
   if (recurrence) chips.push({ Icon: Repeat, words: recurrenceLabel(recurrence) });
   if (listId !== null) chips.push({ Icon: List, words: lists.find((list) => list.id === listId)?.name });
   if (priority > 0) chips.push({ Icon: Flag, words: <PriorityMark priority={priority} /> });
-  if (reminderOffsetMin !== null) chips.push({ Icon: Bell, words: REMINDERS[reminderOffsetMin] });
+  if (reminderOffsetMin !== null) chips.push({ Icon: Bell, words: reminderOffsetMin === 0 ? "At the time" : `${reminderLength(reminderOffsetMin)} before` });
   return chips.map(({ Icon, words }, index) => (
     <Badge key={index}>
       <Icon aria-hidden strokeWidth={1.8} className="size-3.5" />

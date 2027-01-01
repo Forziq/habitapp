@@ -40,18 +40,19 @@ describe("buildTodo", () => {
 
   it("is read back as it was written", () => {
     const { uid, title, notes, priority, dueDate, dueTime } = todo;
-    expect(readTodo(build())).toEqual({
+    expect(readTodo(build(), "09:00")).toEqual({
       uid, title, notes, priority, dueDate, dueTime, completed: false, modifiedAt: todo.updatedAt, alertMinutesBefore: null,
     });
-    expect(readTodo(build({ completedAt: new Date("2026-12-03T08:00:00Z") }))?.completed).toBe(true);
+    expect(readTodo(build({ completedAt: new Date("2026-12-03T08:00:00Z") }), "09:00")?.completed).toBe(true);
     const long = "Ünïcode and emoji 🎒 ".repeat(20).trim();
-    expect(readTodo(build({ title: long }))?.title).toBe(long);
+    expect(readTodo(build({ title: long }), "09:00")?.title).toBe(long);
   });
 });
 
 describe("readTodo", () => {
-  const read = (...lines: string[]) =>
-    readTodo(["BEGIN:VCALENDAR", "BEGIN:VTODO", ...lines, "END:VTODO", "END:VCALENDAR"].join("\r\n"));
+  const at = (allDayTime: string) => (...lines: string[]) =>
+    readTodo(["BEGIN:VCALENDAR", "BEGIN:VTODO", ...lines, "END:VTODO", "END:VCALENDAR"].join("\r\n"), allDayTime);
+  const read = at("09:00");
   const due = (line: string) => {
     const found = read(line);
     return [found?.dueDate, found?.dueTime];
@@ -86,13 +87,14 @@ describe("readTodo", () => {
     expect(timed).toMatchObject({ alertMinutesBefore: 15, notes: "" });
     expect(read("DUE;TZID=Europe/Dublin:20261218T150000", ...alarm("TRIGGER:-PT1H"))?.alertMinutesBefore).toBe(60);
     expect(read("DUE;VALUE=DATE:20261218", ...alarm("TRIGGER:PT9H"))?.alertMinutesBefore).toBe(0);
+    expect(at("19:30")("DUE;VALUE=DATE:20261218", ...alarm("TRIGGER:PT9H"))?.alertMinutesBefore).toBe(630);
     const place = alarm("X-APPLE-PROXIMITY:ARRIVE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z");
     expect(read("DUE;VALUE=DATE:20261218", ...place)?.alertMinutesBefore).toBeNull();
   });
 
   it("only takes to-dos", () => {
-    expect(readTodo("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR")).toBeNull();
-    expect(readTodo("")).toBeNull();
+    expect(readTodo("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR", "09:00")).toBeNull();
+    expect(readTodo("", "09:00")).toBeNull();
   });
 });
 

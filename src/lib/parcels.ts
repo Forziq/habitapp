@@ -141,9 +141,6 @@ export function byUrgency(a: ParcelDates, b: ParcelDates): number {
 
 // Notifications ------------------------------------------------------------------------------
 
-/** Nothing about a parcel is sent at night. */
-const FROM = "08:00";
-const UNTIL = "22:00";
 /** News older than this is left alone, e.g. after the notifications were off for a while. */
 const NEWS_MS = 24 * 3_600_000;
 
@@ -162,7 +159,6 @@ export function parcelNews({ id, name, courier, status, subStatus, statusAt, eve
   const title = TITLES[status];
   if (!title || now.getTime() - statusAt.getTime() > NEWS_MS) return null;
   const clock = instantParts(now.toISOString());
-  if (clock.time < FROM || clock.time >= UNTIL) return null;
   const event = eventAt ? instantParts(eventAt) : null;
   // Checked every few hours only: by the time it's known the van may have been and gone.
   if (status === "out" && event?.date !== clock.date) return null;

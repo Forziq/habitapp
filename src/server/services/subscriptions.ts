@@ -152,7 +152,7 @@ export const namedSubscription = z.strictObject({
   currency: z.enum(CURRENCIES).optional().describe("Default: EUR."),
   cadence: z.enum(CADENCES).optional().describe("Default: monthly."),
   nextRenewal: calendarDate.optional().describe("The next day it's paid. Today or later."),
-  remind: z.boolean().optional().describe("Tell him two days before. Default: true."),
+  remind: z.boolean().optional().describe("Tell him before it renews, as many days as renewalDays in the settings. Default: true."),
   list: z.string().max(60).optional().describe("The money list its entries go to, by name. Default: the one used last."),
   ended: z.boolean().optional().describe("true: he cancelled it, so it stops renewing. Its entries stay. false: it goes on after all."),
 });

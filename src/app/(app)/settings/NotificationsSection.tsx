@@ -10,6 +10,7 @@ import { ListRow } from "@/components/ListGroup";
 import { useToast } from "@/components/Toast";
 import { Toggle } from "@/components/Toggle";
 import { dayMonth, instantParts } from "@/lib/dates";
+import { BIRTHDAY_DAYS, DAILY_LIMIT, RENEWAL_DAYS } from "@/lib/notifications";
 import { WEEKDAY_NAMES } from "@/lib/reviews";
 import { removePushSubscription, savePushSubscription, sendTestNotification } from "@/server/actions/push";
 import { updateSettings } from "@/server/actions/settings";
@@ -206,8 +207,40 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
           </Row>
         )}
         <Row>
+          <RowLabel title="Birthdays" note={summaries.birthdayDays === 0 ? "On the day, with your gift ideas" : "This many days before, with your gift ideas"} />
+          <NumberInput label="Days before a birthday" value={summaries.birthdayDays} range={BIRTHDAY_DAYS} onSave={(birthdayDays) => save({ birthdayDays })} />
+          <Toggle id="birthdays-toggle" label="Birthdays" checked={summaries.birthdaysOn} onChange={(birthdaysOn) => save({ birthdaysOn })} />
+        </Row>
+        <Row>
+          <RowLabel title="Subscriptions" note="Days before one renews. Each has its own switch in Money" />
+          <NumberInput label="Days before a subscription renews" value={summaries.renewalDays} range={RENEWAL_DAYS} onSave={(renewalDays) => save({ renewalDays })} />
+        </Row>
+        <Row>
           <RowLabel title="Parcels" note="Out for delivery, or one that needs you" />
           <Toggle id="parcels-toggle" label="Parcels" checked={summaries.parcelsOn} onChange={(parcelsOn) => save({ parcelsOn })} />
+        </Row>
+      </Section>
+
+      <Section title="When" note="Quiet hours leave a time you set yourself alone, like a habit’s or a task’s.">
+        <Row>
+          <RowLabel htmlFor="all-day-time" title="Without a time" note="All-day tasks, birthdays and subscriptions" />
+          <input id="all-day-time" type="time" value={summaries.allDayTime} onChange={(e) => e.target.value && save({ allDayTime: e.target.value })} className={timeClass} />
+        </Row>
+        <Row>
+          <RowLabel title="Quiet hours" note="Parcels and backup warnings wait until they end" />
+          <Toggle id="quiet-toggle" label="Quiet hours" checked={summaries.quietOn} onChange={(quietOn) => save({ quietOn })} />
+        </Row>
+        {summaries.quietOn && (
+          <Row>
+            <RowLabel title="Between" />
+            <input type="time" aria-label="Quiet hours from" value={summaries.quietFrom} onChange={(e) => e.target.value && save({ quietFrom: e.target.value })} className={timeClass} />
+            <input type="time" aria-label="Quiet hours until" value={summaries.quietUntil} onChange={(e) => e.target.value && save({ quietUntil: e.target.value })} className={timeClass} />
+          </Row>
+        )}
+        <Row>
+          <RowLabel title="Most in a day" note="Deadlines, streaks, reviews and birthdays always come" />
+          <NumberInput label="Most notifications in a day" value={summaries.dailyLimit} range={DAILY_LIMIT} disabled={!summaries.dailyLimitOn} onSave={(dailyLimit) => save({ dailyLimit })} />
+          <Toggle id="daily-limit-toggle" label="Most in a day" checked={summaries.dailyLimitOn} onChange={(dailyLimitOn) => save({ dailyLimitOn })} />
         </Row>
       </Section>
 
@@ -238,6 +271,35 @@ export function NotificationsSection({ settings, publicKey, devices }: Props) {
         onCancel={() => setRemoving(null)}
       />
     </>
+  );
+}
+
+/** A whole number, saved when he leaves the field. One that can't be goes back to what it was. */
+function NumberInput({ label, value, range, disabled, onSave }: { label: string; value: number; range: { min: number; max: number }; disabled?: boolean; onSave: (value: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+
+  function leave() {
+    if (typed === null) return;
+    setTyped(null);
+    const next = Number(typed);
+    if (typed.trim() === "" || !Number.isInteger(next) || next === value) return;
+    onSave(Math.min(Math.max(next, range.min), range.max));
+  }
+
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      aria-label={label}
+      min={range.min}
+      max={range.max}
+      disabled={disabled}
+      value={typed ?? value}
+      onChange={(e) => setTyped(e.target.value)}
+      onBlur={leave}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      className={`${timeClass} min-w-16 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
+    />
   );
 }
 

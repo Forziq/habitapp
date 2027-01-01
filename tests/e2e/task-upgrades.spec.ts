@@ -44,6 +44,26 @@ test("a title typed with a date fills the form, and Keep as typed puts it back",
   await expect(page.getByRole("button", { name: /^Watch Friday Night Dinner tomorrow/ })).toBeVisible();
 });
 
+test("a reminder can be any time before, and stays as it was set", async ({ page }) => {
+  await page.goto("/tasks/inbox");
+  await quickAdd(page).fill("Pack for Galway tomorrow 9am remind 45m");
+  await expect(page.locator("form", { has: quickAdd(page) }).getByText("45 min before", { exact: true })).toBeVisible();
+  await quickAdd(page).press("Enter");
+  const row = page.getByRole("button", { name: /^Pack for Galway/ });
+  await row.click();
+  await expect(panel(page).getByLabel("Reminder")).toHaveValue("custom");
+  await expect(panel(page).getByLabel("Remind me")).toHaveValue("45");
+  await panel(page).getByLabel("Before it’s due").selectOption("hours");
+  await panel(page).getByLabel("Remind me").fill("3");
+  await expect(panel(page).getByText("Saved")).toBeVisible();
+  await page.reload();
+  await row.click();
+  await expect(panel(page).getByLabel("Remind me")).toHaveValue("3");
+  await expect(panel(page).getByLabel("Before it’s due")).toHaveValue("hours");
+  await panel(page).getByLabel("Reminder").selectOption("60");
+  await expect(panel(page).getByLabel("Remind me")).toBeHidden();
+});
+
 test("a repeating task adds the next one, and edits ask which ones to change", async ({ page }) => {
   await page.goto("/tasks/inbox");
   await quickAdd(page).fill("Stretch every day");

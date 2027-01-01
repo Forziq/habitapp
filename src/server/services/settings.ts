@@ -11,12 +11,14 @@ import { DEFAULT_POSITION_SIZING, positionSizing, type PositionSizing } from "@/
 import { calmFields, calmOf, DEFAULT_CALM, type TradingCalm } from "@/lib/trading-calm";
 import { IDEA_SORTS } from "@/lib/brain";
 import { PAGE_MOTIONS } from "@/lib/motion";
+import { BIRTHDAY_DAYS, DAILY_LIMIT, RENEWAL_DAYS } from "@/lib/notifications";
 import { appDayRange, dayClock, dayFor, type DayClock } from "@/lib/day";
 import { notFound, parseInput, ServiceError } from "./errors";
 import { timeOfDay } from "./validation";
 
 const DEFAULT_DAY_END_HOUR = 4;
 const DEFAULT_REVIEW_DAY = 6;
+const DEFAULT_ALL_DAY_TIME = "09:00";
 
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, `Use a colour like ${DEFAULT_ACCENT}.`);
 
@@ -44,6 +46,15 @@ export const settingsFields = z.object({
   reviewDay: z.number().int().min(0).max(6).describe("The day the weekly review's notification is sent: 0 Monday to 6 Sunday. From Friday on in the week it looks back on that week, before that on the week before."),
   reviewTime: timeOfDay.describe("When it is sent, HH:MM in Dublin time."),
   parcelsOn: z.boolean().describe("Send a notification when a parcel is out for delivery, ready to collect or has a problem."),
+  allDayTime: timeOfDay.describe("When tasks without a time, birthdays and renewals are reminded, HH:MM in Dublin time."),
+  renewalDays: z.number().int().min(RENEWAL_DAYS.min).max(RENEWAL_DAYS.max).describe("Days before a subscription renews that its reminder comes. Each subscription has a switch of its own."),
+  birthdaysOn: z.boolean().describe("Send one notification before a birthday, with the gift ideas."),
+  birthdayDays: z.number().int().min(BIRTHDAY_DAYS.min).max(BIRTHDAY_DAYS.max).describe("Days before a birthday that it's sent. 0: on the day."),
+  dailyLimitOn: z.boolean().describe("Hold back what goes over dailyLimit. false: no limit."),
+  dailyLimit: z.number().int().min(DAILY_LIMIT.min).max(DAILY_LIMIT.max).describe("The most notifications a day. Deadlines today, streaks, reviews, birthdays and parcels that need him always come, and don't count."),
+  quietOn: z.boolean().describe("Quiet hours: news about parcels and a missed backup waits until they end. Reminders at a time he set still come."),
+  quietFrom: timeOfDay.describe("When quiet hours start, HH:MM in Dublin time."),
+  quietUntil: timeOfDay.describe("When they end, HH:MM in Dublin time. They can go past midnight."),
   tradingOpenTime: timeOfDay.describe("When New York usually opens, HH:MM in Dublin time. The cockpit shows it on weekdays once the trading journal is in use, an hour earlier in the weeks when only one side has changed its clocks."),
   tradingMode: z.enum(TRADING_MODES).describe("What the Trading tab shows, and what a new trade or plan is unless it says so: paper (a demo account) or live (real money)."),
   tradingSide: z.enum(TRADING_SIDES).describe("Which half of the trading journal the app opens on: futures_forex or solana. It follows the switch on the Trading page."),
@@ -100,6 +111,16 @@ export function currentDay(now = new Date()): string {
 /** The hour the app's day ends at. */
 export function currentDayEndHour(): number {
   return getDb().select({ dayEndHour: settings.dayEndHour }).from(settings).get()?.dayEndHour ?? DEFAULT_DAY_END_HOUR;
+}
+
+/** The accent as it was picked. */
+export function currentAccent(): string {
+  return getDb().select({ accent: settings.accent }).from(settings).get()?.accent ?? DEFAULT_ACCENT;
+}
+
+/** When all-day tasks are reminded. */
+export function currentAllDayTime(): string {
+  return getDb().select({ time: settings.allDayTime }).from(settings).get()?.time ?? DEFAULT_ALL_DAY_TIME;
 }
 
 /** The app day `now` is in, and when it started and ends. */

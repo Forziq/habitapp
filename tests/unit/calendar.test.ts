@@ -45,7 +45,7 @@ const days: CalendarDay[] = [
   { uid: "countdown-2", title: "Flight home", description: "", date: "2026-12-24", time: "06:15", url: "https://habit.example/grow/countdowns", updatedAt },
 ];
 
-const ics = buildCalendar(tasks, classes, days, "example.com");
+const ics = buildCalendar(tasks, classes, days, "example.com", "09:00");
 const eventOf = (uid: string) => ics.split("BEGIN:VEVENT").find((event) => event.includes(`UID:${uid}@`))!;
 
 describe("buildCalendar", () => {

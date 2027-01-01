@@ -27,10 +27,10 @@ import { AmountField, BigAmount, ListPicker } from "../shared";
 const FORM_ID = "subscription-form";
 const CADENCE_SHORT: Record<Cadence, string> = { weekly: "Week", monthly: "Month", quarterly: "3 months", yearly: "Year" };
 
-type Props = { today: string; lists: MoneyListItem[]; usualList: number; subscriptions: SubscriptionItem[]; suggested: Repeat[] };
+type Props = { today: string; lists: MoneyListItem[]; usualList: number; renewalDays: number; subscriptions: SubscriptionItem[]; suggested: Repeat[] };
 
 /** What comes back by itself, and what it all comes to in a month. */
-export function SubscriptionsScreen({ today, lists, usualList, subscriptions, suggested }: Props) {
+export function SubscriptionsScreen({ today, lists, usualList, renewalDays, subscriptions, suggested }: Props) {
   const toast = useToast();
   const [sheet, setSheet] = useState<{ item?: SubscriptionItem; from?: Repeat } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -134,7 +134,7 @@ export function SubscriptionsScreen({ today, lists, usualList, subscriptions, su
         primaryAction={{ label: saving ? "Saving…" : "Save", form: FORM_ID, working: saving }}
         secondaryAction={sheet?.item && { label: "Delete", onClick: () => void remove(sheet.item!.id), disabled: saving }}
       >
-        {sheet && <SubscriptionForm item={sheet.item} from={sheet.from} today={today} lists={lists} usualList={usualList} setSaving={setSaving} onDone={() => setSheet(null)} />}
+        {sheet && <SubscriptionForm item={sheet.item} from={sheet.from} today={today} lists={lists} usualList={usualList} renewalDays={renewalDays} setSaving={setSaving} onDone={() => setSheet(null)} />}
       </Sheet>
     </div>
   );
@@ -166,9 +166,9 @@ function Found({ suggested, onAdd, onRefuse }: { suggested: Repeat[]; onAdd: (on
   );
 }
 
-type FormProps = { item?: SubscriptionItem; /** What to fill a new one in with. */ from?: Repeat; today: string; lists: MoneyListItem[]; usualList: number; setSaving: (saving: boolean) => void; onDone: () => void };
+type FormProps = { item?: SubscriptionItem; /** What to fill a new one in with. */ from?: Repeat; today: string; lists: MoneyListItem[]; usualList: number; /** How many days before the reminder comes. */ renewalDays: number; setSaving: (saving: boolean) => void; onDone: () => void };
 
-function SubscriptionForm({ item, from, today, lists, usualList, setSaving, onDone }: FormProps) {
+function SubscriptionForm({ item, from, today, lists, usualList, renewalDays, setSaving, onDone }: FormProps) {
   const filled = item ?? from;
   const [name, setName] = useState(filled?.name ?? "");
   const [amount, setAmount] = useState(filled ? minorToDecimal(filled.amountMinor, filled.currency) : "");
@@ -178,6 +178,7 @@ function SubscriptionForm({ item, from, today, lists, usualList, setSaving, onDo
   const [listId, setListId] = useState(filled?.listId ?? usualList);
   const [remind, setRemind] = useState(item?.remind ?? true);
   const [error, setError] = useState<string>();
+  const remindLabel = `Remind me ${renewalDays === 1 ? "the day" : `${renewalDays} days`} before`;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -199,8 +200,8 @@ function SubscriptionForm({ item, from, today, lists, usualList, setSaving, onDo
       <SegmentedControl name="subscription-cadence" legend="Renews every" options={CADENCES.map((value) => ({ value, label: CADENCE_SHORT[value] }))} value={cadence} onChange={setCadence} />
       <Field id="subscription-next" type="date" label="Next renewal" figure min={today} value={nextRenewal} onChange={(event) => setNextRenewal(event.target.value)} />
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <span aria-hidden className="font-medium">Remind me two days before</span>
-        <Toggle id="subscription-remind" label="Remind me two days before" checked={remind} onChange={setRemind} />
+        <span aria-hidden className="font-medium">{remindLabel}</span>
+        <Toggle id="subscription-remind" label={remindLabel} checked={remind} onChange={setRemind} />
       </div>
       <ListPicker name="subscription-list" lists={lists} value={listId} onChange={setListId} />
       <SegmentedControl name="subscription-currency" legend="Currency" options={CURRENCIES.map((value) => ({ value, label: value }))} value={currency} onChange={setCurrency} />

@@ -41,7 +41,7 @@ describe("renewals", () => {
 });
 
 describe("the renewal reminder", () => {
-  const settings = { dayEndHour: 4, morningOn: false, streakAlertOn: false } as NotificationSettings;
+  const settings = { dayEndHour: 4, morningOn: false, streakAlertOn: false, allDayTime: "09:00", renewalDays: 2 } as NotificationSettings;
   const netflix = { name: "Netflix", amountMinor: 1299, currency: "EUR", nextRenewal: "2026-12-24" };
   const due = (now: string, renewals = [netflix]) => dueNotifications({ now: new Date(now), settings, habits: [], tasks: [], renewals });
 
@@ -57,6 +57,6 @@ describe("the renewal reminder", () => {
   it("is one notification for the day and counts towards the soft cap", () => {
     const both = due("2026-12-22T09:05:00Z", [netflix, { name: "Charts", amountMinor: 1495, currency: "USD", nextRenewal: "2026-12-24" }]);
     expect(both).toMatchObject([{ title: "2 subscriptions renew in 2 days", body: "Netflix €12.99, Charts $14.95, on Thu 24 Dec. You asked to know before they renew." }]);
-    expect(withinSoftCap(both, 3)).toEqual([]);
+    expect(withinSoftCap(both, 3, 3)).toEqual([]);
   });
 });

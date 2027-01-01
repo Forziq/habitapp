@@ -139,6 +139,33 @@ test("Enter in search adds a task when nothing matches", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Nothing called this/ })).toBeVisible();
 });
 
+test("when notifications come and how many can be set", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings/notifications");
+  const days = page.getByLabel("Days before a birthday");
+  await days.fill("10");
+  await days.press("Enter");
+  const renewal = page.getByLabel("Days before a subscription renews");
+  await renewal.fill("30");
+  await renewal.blur();
+  // A week at most: a weekly one is never further away.
+  await expect(renewal).toHaveValue("7");
+  await page.getByLabel("Without a time").fill("10:30");
+  await page.getByLabel("Quiet hours until").fill("09:15");
+  await page.getByRole("switch", { name: "Most in a day" }).click();
+  await expect(page.getByLabel("Most notifications in a day")).toBeDisabled();
+  await expect(async () => {
+    await page.reload();
+    await expect(days).toHaveValue("10", { timeout: 1000 });
+    await expect(renewal).toHaveValue("7", { timeout: 1000 });
+    await expect(page.getByLabel("Without a time")).toHaveValue("10:30", { timeout: 1000 });
+    await expect(page.getByLabel("Quiet hours until")).toHaveValue("09:15", { timeout: 1000 });
+    await expect(page.getByRole("switch", { name: "Most in a day" })).not.toBeChecked({ timeout: 1000 });
+  }).toPass();
+  await page.getByRole("switch", { name: "Quiet hours" }).click();
+  await expect(page.getByLabel("Quiet hours until")).toBeHidden();
+});
+
 test("every section in the settings nav opens", async ({ page }) => {
   await signIn(page);
   await page.goto("/settings");

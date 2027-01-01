@@ -3,25 +3,27 @@ import { instantParts, shortDate } from "./dates";
 import { addDays, appDayInstant, dayFor, dublinInstant, weekdayIndex } from "./day";
 import { countedToday, eitherOf } from "./habits";
 import { formatMoney } from "./money";
-import { BIRTHDAY_NOTICE_DAYS, personHref } from "./people";
+import { personHref } from "./people";
 import { parcelNews, type NewsParcel } from "./parcels";
+import { reminderLength } from "./task-reminders";
 import { lookBackWords, QUARTER_WORDS, quarterName, quarterRange, reviewHref, WEEKDAY_NAMES } from "./reviews";
 
 /** A reminder this late (server restart, slow tick) is still sent. */
 export const CATCH_UP_MS = 15 * 60_000;
 
-/** All-day tasks are reminded at this time on their due date. */
-export const ALL_DAY_REMINDER_TIME = "09:00";
-
-/** A subscription is reminded this many days before it renews, at the same time. */
-export const RENEWAL_REMINDER_DAYS = 2;
+/** What the settings can be, in days. A weekly subscription is never more than 7 days from renewing. */
+export const RENEWAL_DAYS = { min: 1, max: 7 } as const;
+export const BIRTHDAY_DAYS = { min: 0, max: 60 } as const;
 
 /**
- * About this many a day (§1.5). Essential ones (a deadline today, the streak alert,
+ * The soft limit a day (§1.5). Essential ones (a deadline today, the streak alert,
  * the weekly and quarterly review) may go over it and don't count towards it. There are no break or
  * hyperfocus nudges.
  */
-export const DAILY_SOFT_CAP = 3;
+export const DAILY_LIMIT = { min: 1, max: 20 } as const;
+
+/** With fewer days than this, a birthday's notification doesn't say there is time for a present. */
+const TIME_FOR_A_PRESENT = 3;
 
 export type NotificationSettings = {
   dayEndHour: number;
@@ -34,6 +36,16 @@ export type NotificationSettings = {
   reviewDay: number;
   reviewTime: string;
   parcelsOn: boolean;
+  /** When all-day tasks, birthdays and renewals are reminded. */
+  allDayTime: string;
+  renewalDays: number;
+  birthdaysOn: boolean;
+  birthdayDays: number;
+  dailyLimitOn: boolean;
+  dailyLimit: number;
+  quietOn: boolean;
+  quietFrom: string;
+  quietUntil: string;
 };
 
 export type ReminderHabit = {
@@ -79,7 +91,7 @@ export type DueNotification = {
   /** Always says why it was sent. */
   body: string;
   url: string;
-  /** Not held back by DAILY_SOFT_CAP. */
+  /** Not held back by the daily limit. */
   essential: boolean;
 };
 
@@ -102,6 +114,16 @@ function isDueNow(at: Date, now: Date): boolean {
   const late = now.getTime() - at.getTime();
   return late >= 0 && late < CATCH_UP_MS;
 }
+
+/** Quiet hours can go past midnight. The same time twice is none at all. */
+export function isQuiet(now: Date, { quietOn, quietFrom, quietUntil }: Pick<NotificationSettings, "quietOn" | "quietFrom" | "quietUntil">): boolean {
+  if (!quietOn) return false;
+  const { time } = instantParts(now.toISOString());
+  return quietFrom <= quietUntil ? time >= quietFrom && time < quietUntil : time >= quietFrom || time < quietUntil;
+}
+
+/** "today", "tomorrow" or "in 5 days". */
+const inDays = (days: number) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
 
 function habitLabel(h: ReminderHabit): string {
   return h.emoji ? `${h.emoji} ${h.name}` : h.name;
@@ -200,7 +222,7 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
 
   for (const t of tasks) {
     if (t.dueDate === null || t.reminderOffsetMin === null) continue;
-    const time = t.dueTime ?? ALL_DAY_REMINDER_TIME;
+    const time = t.dueTime ?? settings.allDayTime;
     const due = dublinInstant(t.dueDate, time);
     const remindAt = new Date(due.getTime() - t.reminderOffsetMin * 60_000);
     if (!isDueNow(remindAt, now)) continue;
@@ -214,27 +236,27 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
     });
   }
 
-  const renewsOn = addDays(today, RENEWAL_REMINDER_DAYS);
+  const renewsOn = addDays(today, settings.renewalDays);
   const renewing = renewals.filter((one) => one.nextRenewal === renewsOn);
-  if (renewing.length > 0 && isDueNow(at(ALL_DAY_REMINDER_TIME), now)) {
+  if (renewing.length > 0 && isDueNow(at(settings.allDayTime), now)) {
     const prices = renewing.map((one) => `${one.name} ${formatMoney(one.amountMinor, one.currency)}`);
     out.push({
       // One for the day, however many renew on it.
       key: `renewal:${renewsOn}`,
-      title: renewing.length === 1 ? `${renewing[0].name} renews in ${RENEWAL_REMINDER_DAYS} days` : `${renewing.length} subscriptions renew in ${RENEWAL_REMINDER_DAYS} days`,
+      title: `${renewing.length === 1 ? `${renewing[0].name} renews` : `${renewing.length} subscriptions renew`} ${inDays(settings.renewalDays)}`,
       body: `${listNames(prices)}, on ${shortDate(renewsOn)}. You asked to know before ${renewing.length === 1 ? "it renews" : "they renew"}.`,
       url: "/track/money/subscriptions",
       essential: false,
     });
   }
 
-  if (isDueNow(at(ALL_DAY_REMINDER_TIME), now)) {
-    for (const { id, name, date, turns, gifts } of birthdays.filter((one) => one.daysLeft === BIRTHDAY_NOTICE_DAYS)) {
+  if (settings.birthdaysOn && isDueNow(at(settings.allDayTime), now)) {
+    for (const { id, name, date, turns, gifts } of birthdays.filter((one) => one.daysLeft === settings.birthdayDays)) {
       const ideas = gifts.length > 0 ? `You thought of ${listNames(gifts)}.` : "No gift ideas saved yet.";
       out.push({
         key: `birthday:${id}:${date}`,
-        title: `${name}’s birthday is in ${BIRTHDAY_NOTICE_DAYS} days`,
-        body: `${turns === null ? "It’s" : `Turning ${turns}`} on ${shortDate(date)}, so there’s time for a present. ${ideas}`,
+        title: `${name}’s birthday is ${inDays(settings.birthdayDays)}`,
+        body: `${turns === null ? "It’s" : `Turning ${turns}`} on ${shortDate(date)}${settings.birthdayDays >= TIME_FOR_A_PRESENT ? ", so there’s time for a present" : ""}. ${ideas}`,
         url: personHref(id),
         // Once a year: dropped by the cap it would be gone until the next one.
         essential: true,
@@ -242,9 +264,10 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
     }
   }
 
-  if (settings.parcelsOn) out.push(...parcels.map((parcel) => parcelNews(parcel, now)).filter((news) => news !== null));
+  const quiet = isQuiet(now, settings);
+  if (settings.parcelsOn && !quiet) out.push(...parcels.map((parcel) => parcelNews(parcel, now)).filter((news) => news !== null));
 
-  const problem = backup && backupProblem(backup, now, at(BACKUP_CHECK_TIME));
+  const problem = !quiet && backup && backupProblem(backup, now, at(BACKUP_CHECK_TIME));
   if (problem) {
     const when = (moment: Date) => {
       const { date, time } = instantParts(moment.toISOString());
@@ -264,16 +287,15 @@ export function dueNotifications({ now, settings, habits, tasks, renewals = [], 
 
 function offsetReason(minutes: number): string {
   if (minutes === 0) return "You set a reminder for then.";
-  const before = minutes % 1440 === 0 ? plural(minutes / 1440, "day") : minutes % 60 === 0 ? plural(minutes / 60, "hour") : `${minutes} min`;
-  return `You set a reminder ${before} before.`;
+  return `You set a reminder ${reminderLength(minutes)} before.`;
 }
 
 /**
- * Leaves out what would go over the soft cap. `sentToday` is how many non-essential ones were sent
+ * Leaves out what would go over the limit, null for none. `sentToday` is how many non-essential ones were sent
  * since the app day began. Essential ones always go.
  */
-export function withinSoftCap(due: DueNotification[], sentToday: number, cap = DAILY_SOFT_CAP): DueNotification[] {
-  let left = cap - sentToday;
+export function withinSoftCap(due: DueNotification[], sentToday: number, limit: number | null): DueNotification[] {
+  let left = (limit ?? Infinity) - sentToday;
   return due.filter((n) => {
     if (n.essential) return true;
     left -= 1;

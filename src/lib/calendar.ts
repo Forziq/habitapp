@@ -1,4 +1,3 @@
-import { ALL_DAY_REMINDER_TIME } from "./notifications";
 import { addDays, TIME_ZONE } from "./day";
 import { KIND_LABELS, type ClassKind } from "./classes";
 import { VTIMEZONE, compactDate, duration, escapeText, serialise, utcStamp } from "./ical";
@@ -86,7 +85,7 @@ function minutesOf(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
-function taskEvent(task: CalendarTask, host: string): string[] {
+function taskEvent(task: CalendarTask, host: string, allDayTime: string): string[] {
   const lines = [
     "BEGIN:VEVENT",
     `UID:task-${task.id}@${host}`,
@@ -99,8 +98,8 @@ function taskEvent(task: CalendarTask, host: string): string[] {
   lines.push(`URL:${task.url}`, "TRANSP:TRANSPARENT");
 
   if (task.reminderOffsetMin !== null) {
-    // All-day tasks are reminded relative to 09:00, like the push reminders.
-    const startOffset = task.dueTime ? 0 : minutesOf(ALL_DAY_REMINDER_TIME);
+    // All-day tasks are reminded relative to the time in Settings, like the push reminders.
+    const startOffset = task.dueTime ? 0 : minutesOf(allDayTime);
     lines.push(
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
@@ -113,8 +112,8 @@ function taskEvent(task: CalendarTask, host: string): string[] {
   return lines;
 }
 
-/** The feed of open tasks, classes, birthdays and countdowns as an iCalendar document (CRLF line endings). */
-export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], days: CalendarDay[], host: string): string {
+/** The feed of open tasks, classes, birthdays and countdowns as an iCalendar document (CRLF line endings). Reminders of all-day tasks count from allDayTime. */
+export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], days: CalendarDay[], host: string, allDayTime: string): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -126,7 +125,7 @@ export function buildCalendar(tasks: CalendarTask[], classes: CalendarClass[], d
     "X-PUBLISHED-TTL:PT15M",
     "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
     ...VTIMEZONE,
-    ...tasks.flatMap((task) => taskEvent(task, host)),
+    ...tasks.flatMap((task) => taskEvent(task, host, allDayTime)),
     ...classes.flatMap((item) => classEvent(item, host)),
     ...days.flatMap((day) => dayEvent(day, host)),
     "END:VCALENDAR",

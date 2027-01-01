@@ -986,3 +986,17 @@ describe("0069_splits", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
   });
 });
+
+describe("0070_notification_settings", () => {
+  it("leaves the settings as they were, and sends what was sent before", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    files.filter((file) => file < "0070").forEach((file) => apply(db, file));
+    db.exec("INSERT INTO users (id, username, password_hash) VALUES (1, 'owner', 'x'); INSERT INTO settings (user_id, morning_time, parcels_on) VALUES (1, '10:00', 0)");
+    const before = db.prepare("SELECT * FROM settings").get() as object;
+
+    apply(db, files.find((file) => file.startsWith("0070"))!);
+
+    expect(db.prepare("SELECT * FROM settings").get()).toEqual({ ...before, all_day_time: "09:00", renewal_days: 2, birthdays_on: 1, birthday_days: 14, daily_limit_on: 1, daily_limit: 3, quiet_on: 1, quiet_from: "22:00", quiet_until: "08:00" });
+  });
+});

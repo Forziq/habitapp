@@ -8,9 +8,6 @@ export const id = z.number().int().positive();
 export const stars = z.number().min(0.5).max(5).multipleOf(0.5, "Ratings go up in halves.");
 export const idList = z.array(id).max(1000);
 
-/** Task reminder choices in minutes before the due time: at time, 15 min, 1 h, 1 day. */
-export const REMINDER_OFFSETS = [0, 15, 60, 1440] as const;
-
 /** Drops keys set to undefined, so they can't overwrite a value when spread. */
 export function defined<T extends object>(values: T): { [K in keyof T]: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined)) as {

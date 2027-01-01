@@ -105,9 +105,7 @@ describe("what is worth a notification", () => {
     for (const status of ["waiting", "label", "transit", "customs", "silent", "delivered"] as const) expect(parcelNews(parcel({ status }), noon)).toBeNull();
   });
 
-  it("waits for the morning, and lets old news go", () => {
-    expect(parcelNews(parcel({ status: "collect" }), at("2026-12-28T22:00:00Z"))).toBeNull();
-    expect(parcelNews(parcel({ status: "collect" }), at("2026-12-29T07:59:00Z"))).toBeNull();
+  it("lets old news go", () => {
     expect(parcelNews(parcel({ status: "collect" }), at("2026-12-29T08:00:00Z"))).not.toBeNull();
     expect(parcelNews(parcel({ status: "collect" }), at("2026-12-30T12:00:00Z"))).toBeNull();
   });

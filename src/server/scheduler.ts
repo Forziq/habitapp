@@ -39,6 +39,15 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   reviewDay: 6,
   reviewTime: "19:00",
   parcelsOn: true,
+  allDayTime: "09:00",
+  renewalDays: 2,
+  birthdaysOn: true,
+  birthdayDays: 14,
+  dailyLimitOn: true,
+  dailyLimit: 3,
+  quietOn: true,
+  quietFrom: "22:00",
+  quietUntil: "08:00",
 };
 
 /** One pass: work out what is due, record it in notification_log, send what is new. */
@@ -70,14 +79,14 @@ export async function runTick(now = new Date()): Promise<void> {
     habits: listHabits(today, row?.weekStart ?? "monday"),
     tasks: openTasks,
     renewals: listSubscriptions().filter((one) => one.remind),
-    birthdays: birthdaysToPrepare(today),
+    birthdays: birthdaysToPrepare(today, s.birthdayDays),
     weekToReview: dueWeek(now),
     quarterToReview: dueQuarter(now),
     parcels: newsParcels(),
     backup: row ? backupCheck(row) : null,
   });
 
-  // New ones only, then the daily soft cap over what's left.
+  // New ones only, then the daily limit over what's left.
   const logged = new Set(
     due.length === 0
       ? []
@@ -89,7 +98,7 @@ export async function runTick(now = new Date()): Promise<void> {
     .where(and(eq(notificationLog.essential, false), gte(notificationLog.sentAt, appDayRange(today, s.dayEndHour).start)))
     .get()!.value;
   const fresh = due.filter((n) => !logged.has(n.key));
-  for (const n of withinSoftCap(fresh, sentToday)) {
+  for (const n of withinSoftCap(fresh, sentToday, s.dailyLimitOn ? s.dailyLimit : null)) {
     const inserted = db
       .insert(notificationLog)
       .values({ key: n.key, sentAt: now, essential: n.essential })

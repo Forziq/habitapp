@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  DAILY_SOFT_CAP,
   dueNotifications,
+  isQuiet,
   streakRiskSentence,
   withinSoftCap,
   type DueNotification,
@@ -20,6 +20,15 @@ const settings: NotificationSettings = {
   reviewDay: 6,
   reviewTime: "19:00",
   parcelsOn: true,
+  allDayTime: "09:00",
+  renewalDays: 2,
+  birthdaysOn: true,
+  birthdayDays: 14,
+  dailyLimitOn: true,
+  dailyLimit: 3,
+  quietOn: true,
+  quietFrom: "22:00",
+  quietUntil: "08:00",
 };
 
 const habit = (over: Partial<ReminderHabit> = {}): ReminderHabit => ({
@@ -114,6 +123,9 @@ describe("task reminders", () => {
 
   it("reminds all-day tasks at 09:00, or the day before", () => {
     expect(run("2026-12-11T09:00:00Z", { tasks: [task({ reminderOffsetMin: 0 })] })).toHaveLength(1);
+    const evening = { allDayTime: "19:30" };
+    expect(run("2026-12-11T09:00:00Z", { settings: evening, tasks: [task({ reminderOffsetMin: 0 })] })).toHaveLength(0);
+    expect(run("2026-12-11T19:30:00Z", { settings: evening, tasks: [task({ reminderOffsetMin: 0 })] })).toHaveLength(1);
     const [n] = run("2026-12-10T09:00:00Z", { tasks: [task({ reminderOffsetMin: 1440 })] });
     expect(n.body).toBe("Due tomorrow. You set a reminder 1 day before.");
     expect(n.essential).toBe(false);
@@ -189,7 +201,7 @@ describe("habits that share a streak", () => {
 
 describe("a birthday", () => {
   const birthday = { id: 3, name: "Aoife", date: "2026-12-25", daysLeft: 14, turns: 21, gifts: ["Lilies", "A map of Howth"] };
-  const at = (now: string, birthdays = [birthday]) => dueNotifications({ now: new Date(now), settings, habits: [], tasks: [], birthdays }).filter((n) => n.key.startsWith("birthday"));
+  const at = (now: string, birthdays = [birthday], over: Partial<NotificationSettings> = {}) => dueNotifications({ now: new Date(now), settings: { ...settings, ...over }, habits: [], tasks: [], birthdays }).filter((n) => n.key.startsWith("birthday"));
 
   it("is said once, 14 days before, with the reason and what he thought of", () => {
     expect(at("2026-12-11T09:00:00Z")).toEqual([
@@ -199,20 +211,51 @@ describe("a birthday", () => {
     expect(at("2026-12-11T09:00:00Z", [{ ...birthday, daysLeft: 13 }])).toEqual([]);
   });
 
+  it("comes as many days before as he set, at his time, and not when it's off", () => {
+    expect(at("2026-12-11T18:30:00Z", [{ ...birthday, daysLeft: 1 }], { birthdayDays: 1, allDayTime: "18:30" })).toMatchObject([{ title: "Aoife’s birthday is tomorrow", body: "Turning 21 on Fri 25 Dec. You thought of Lilies, A map of Howth." }]);
+    expect(at("2026-12-11T09:00:00Z", [{ ...birthday, daysLeft: 0 }], { birthdayDays: 0 })[0].title).toBe("Aoife’s birthday is today");
+    expect(at("2026-12-11T09:00:00Z", [birthday], { birthdayDays: 7 })).toEqual([]);
+    expect(at("2026-12-11T09:00:00Z", [birthday], { birthdaysOn: false })).toEqual([]);
+  });
+
   it("works without a year or any ideas", () => {
     expect(at("2026-12-11T09:00:00Z", [{ ...birthday, turns: null as unknown as number, gifts: [] }])[0].body).toBe("It’s on Fri 25 Dec, so there’s time for a present. No gift ideas saved yet.");
+  });
+});
+
+describe("quiet hours", () => {
+  const quiet = (iso: string, over: Partial<NotificationSettings> = {}) => isQuiet(new Date(iso), { ...settings, ...over });
+
+  it("go past midnight, or stay within a day", () => {
+    expect(["21:59", "22:00", "03:00", "07:59", "08:00"].map((time) => quiet(`2026-12-11T${time}:00Z`))).toEqual([false, true, true, true, false]);
+    expect(["12:59", "13:00", "14:59", "15:00"].map((time) => quiet(`2026-12-11T${time}:00Z`, { quietFrom: "13:00", quietUntil: "15:00" }))).toEqual([false, true, true, false]);
+  });
+
+  it("are none when switched off, or with the same time twice", () => {
+    expect(quiet("2026-12-11T23:00:00Z", { quietOn: false })).toBe(false);
+    expect(quiet("2026-12-11T22:00:00Z", { quietUntil: "22:00" })).toBe(false);
+  });
+
+  it("hold back parcels and a missed backup, and leave a reminder he set", () => {
+    const now = new Date("2026-12-11T23:00:00Z");
+    const missed = { newestAt: new Date("2026-12-09T03:30:00Z"), checkedAt: new Date("2026-12-11T12:00:00Z") };
+    const parcels = [{ id: 7, name: "Lamp", courier: "DPD", status: "collect" as const, subStatus: null, statusAt: now, eventAt: null }];
+    const keys = (quietOn: boolean) => dueNotifications({ now, settings: { ...settings, quietOn }, habits: [habit({ reminderTime: "23:00" })], tasks: [], parcels, backup: missed }).map((n) => n.key);
+    expect(keys(true)).toEqual(["habit:1:2026-12-11"]);
+    expect(keys(false)).toEqual(["habit:1:2026-12-11", "parcel:7:collect", "backup:2026-12-11"]);
   });
 });
 
 describe("the daily soft cap", () => {
   const note = (key: string, essential = false): DueNotification => ({ key, title: key, body: "", url: "/", essential });
 
-  it("lets three a day through, essential ones always", () => {
-    expect(DAILY_SOFT_CAP).toBe(3);
+  it("lets as many a day through as he set, essential ones always", () => {
     const due = [note("a"), note("deadline", true), note("b"), note("c"), note("d")];
-    expect(withinSoftCap(due, 0).map((n) => n.key)).toEqual(["a", "deadline", "b", "c"]);
-    expect(withinSoftCap(due, 2).map((n) => n.key)).toEqual(["a", "deadline"]);
-    expect(withinSoftCap(due, 5).map((n) => n.key)).toEqual(["deadline"]);
+    expect(withinSoftCap(due, 0, 3).map((n) => n.key)).toEqual(["a", "deadline", "b", "c"]);
+    expect(withinSoftCap(due, 2, 3).map((n) => n.key)).toEqual(["a", "deadline"]);
+    expect(withinSoftCap(due, 5, 3).map((n) => n.key)).toEqual(["deadline"]);
+    expect(withinSoftCap(due, 0, 1).map((n) => n.key)).toEqual(["a", "deadline"]);
+    expect(withinSoftCap(due, 50, null)).toEqual(due);
   });
 
   it("gives every notification a reason", () => {

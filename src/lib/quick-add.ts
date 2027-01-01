@@ -4,6 +4,7 @@ import { GB, type ParsedResult } from "chrono-node/en";
 import { addDays, dublinParts, startOfWeek, weekdayIndex } from "./day";
 import { ALL_WEEKDAYS } from "./habits";
 import { firstOccurrence, nextDate, type Recurrence } from "./recurrence";
+import { REMINDER_MAX } from "./task-reminders";
 
 export type QuickAdd = {
   /** What is left once everything understood is taken out. Empty if that was all there was. */
@@ -32,7 +33,6 @@ export type QuickAddContext = {
 const TAKEN = "\uE000";
 
 const PRIORITIES: Record<string, number> = { high: 3, medium: 2, med: 2, low: 1 };
-const REMINDERS = [0, 15, 60, 1440];
 const DAY_PARTS: [RegExp, string][] = [
   [/\bmorning\b/i, "09:00"],
   [/\bafternoon\b/i, "14:00"],
@@ -168,7 +168,7 @@ export function parseQuickAdd(text: string, { now, today, lists, defaultDate = n
 
   const remind = /\bremind(?: me)?\s+(\d{1,4})\s?(m|mins?|minutes?|h|hrs?|hours?|d|days?)(?:\s+before)?\b/i.exec(rest);
   const offset = remind ? Number(remind[1]) * { m: 1, h: 60, d: 1440 }[remind[2][0].toLowerCase() as "m" | "h" | "d"] : null;
-  const reminder = remind && REMINDERS.includes(offset!) ? remind : null;
+  const reminder = remind && offset! <= REMINDER_MAX ? remind : null;
   // Out of the way for now. It goes back if there turns out to be no date to count from.
   if (remind) rest = rest.slice(0, remind.index) + TAKEN.repeat(remind[0].length) + rest.slice(remind.index + remind[0].length);
 

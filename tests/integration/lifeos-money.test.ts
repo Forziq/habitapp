@@ -335,6 +335,16 @@ describe("subscriptions", () => {
     await runTick();
     expect(sent).toMatchObject([{ tag: "renewal:2026-12-31", title: "Netflix renews in 2 days" }]);
   });
+
+  it("remind as many days before as he set", async () => {
+    subscribe();
+    await rest("PATCH", "/settings", { token: newToken("write"), body: { renewalDays: 1 } });
+    at("2026-12-29T09:00:00Z");
+    await runTick();
+    at("2026-12-30T09:00:00Z");
+    await runTick();
+    expect(sent).toMatchObject([{ tag: "renewal:2026-12-31", title: "Netflix renews tomorrow" }]);
+  });
 });
 
 describe("suggested subscriptions", () => {

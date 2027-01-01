@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { parcels, settings, users } from "@/db/schema";
 import * as habits from "@/server/services/habits";
 import { createParcel, markArrived } from "@/server/services/parcels";
+import { addPerson } from "@/server/services/people";
 import { saveQuarter } from "@/server/services/quarter-reviews";
 import { saveReview } from "@/server/services/reviews";
 import { createTask } from "@/server/services/tasks";
@@ -126,6 +127,29 @@ describe("scheduler", () => {
     at("2026-12-17T09:00:00Z");
     await runTick();
     expect(sent.map((m) => m.title).slice(4)).toEqual(["A"]);
+  });
+
+  it("goes by the limit he set, or none", async () => {
+    for (const name of ["A", "B", "C", "D", "E"]) habits.createHabit({ name, reminderTime: name < "C" ? "09:00" : "18:00" });
+    getDb().update(settings).set({ dailyLimit: 1 }).run();
+    at("2026-12-16T09:00:00Z");
+    await runTick();
+    expect(sent.map((m) => m.title)).toEqual(["A"]);
+    getDb().update(settings).set({ dailyLimitOn: false }).run();
+    at("2026-12-16T18:00:00Z");
+    await runTick();
+    expect(sent.map((m) => m.title)).toEqual(["A", "C", "D", "E"]);
+  });
+
+  it("reminds of a birthday as many days before as he set, further ahead than Today shows it", async () => {
+    addPerson({ name: "Aoife", birthday: "01-15" });
+    getDb().update(settings).set({ birthdayDays: 30, allDayTime: "10:15" }).run();
+    at("2026-12-16T09:00:00Z");
+    await runTick();
+    expect(sent).toEqual([]);
+    at("2026-12-16T10:15:00Z");
+    await runTick();
+    expect(sent.map((m) => m.title)).toEqual(["Aoife’s birthday is in 30 days"]);
   });
 
   it("reminds a weekly habit only on a must day", async () => {

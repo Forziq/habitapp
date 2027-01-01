@@ -1,7 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { TIME_ZONE, dublinInstant, dublinParts, isValidDate } from "./day";
 import { VTIMEZONE, compactDate, escapeText, serialise, utcStamp } from "./ical";
-import { ALL_DAY_REMINDER_TIME } from "./notifications";
 
 /** A reminder as an iCalendar to-do. */
 export type Todo = {
@@ -138,12 +137,12 @@ function readDuration(value: string): number | null {
   return (match[1] === "-" ? -1 : 1) * (((weeks * 7 + days) * 24 + hours) * 60 + minutes);
 }
 
-function readAlert(alarm: Property[], { dueDate, dueTime }: Pick<Todo, "dueDate" | "dueTime">): number | null {
+function readAlert(alarm: Property[], { dueDate, dueTime }: Pick<Todo, "dueDate" | "dueTime">, allDayTime: string): number | null {
   // Alerts for a place, not a time, carry a trigger long in the past.
   if (!dueDate || alarm.some(({ name }) => name === "X-APPLE-PROXIMITY")) return null;
   const trigger = alarm.find(({ name }) => name === "TRIGGER");
   if (!trigger) return null;
-  const due = dublinInstant(dueDate, dueTime ?? ALL_DAY_REMINDER_TIME).getTime();
+  const due = dublinInstant(dueDate, dueTime ?? allDayTime).getTime();
   const start = dublinInstant(dueDate, dueTime ?? "00:00").getTime();
   const offset = readDuration(trigger.value);
   const at = offset === null ? readInstant(trigger)?.getTime() : start + offset * 60_000;
@@ -151,8 +150,8 @@ function readAlert(alarm: Property[], { dueDate, dueTime }: Pick<Todo, "dueDate"
   return Math.round((due - at) / 60_000);
 }
 
-/** The to-do in an iCalendar document, or null if there isn't one in it. */
-export function readTodo(document: string): ReadTodo | null {
+/** The to-do in an iCalendar document, or null if there isn't one in it. allDayTime: when those without a time are reminded. */
+export function readTodo(document: string, allDayTime: string): ReadTodo | null {
   const lines = document.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
   const start = lines.indexOf("BEGIN:VTODO");
   const end = lines.indexOf("END:VTODO", start);
@@ -185,6 +184,6 @@ export function readTodo(document: string): ReadTodo | null {
     ...due,
     completed: status ? status === "COMPLETED" : own.has("COMPLETED"),
     modifiedAt: modified ? readInstant(modified) : null,
-    alertMinutesBefore: alarms.map((alarm) => readAlert(alarm, due)).find((minutes) => minutes !== null) ?? null,
+    alertMinutesBefore: alarms.map((alarm) => readAlert(alarm, due, allDayTime)).find((minutes) => minutes !== null) ?? null,
   };
 }

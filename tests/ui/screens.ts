@@ -920,6 +920,18 @@ export const openStates: ScreenEntry[] = [
       await dialog.getByLabel("Module").scrollIntoViewIfNeeded();
     },
   },
+  {
+    id: "tasks-own-reminder",
+    path: "/tasks/inbox",
+    signedIn: true,
+    open: async (page) => {
+      await openNewTask(page);
+      const dialog = page.getByRole("dialog", { name: "New task" });
+      await dialog.getByLabel("Title").fill("Water the garden tomorrow 7am every mon,thu remind 45m");
+      await dialog.getByLabel("Notes").focus();
+      await dialog.getByLabel("Remind me").scrollIntoViewIfNeeded();
+    },
+  },
   { id: "tasks-quick-add", path: "/tasks/upcoming", signedIn: true, open: typeQuickAdd },
   { id: "tasks-new-repeating", path: "/tasks/inbox", signedIn: true, open: fillNewTask },
   {

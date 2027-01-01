@@ -144,9 +144,15 @@ describe("priority, list and reminder", () => {
     check("Dentist remind 15m", "Dentist", { ...on("2026-12-13"), reminderOffsetMin: 15 }, { defaultDate: "2026-12-13" });
   });
 
+  it("takes any time before, up to 30 days", () => {
+    check("Dentist fri remind 20m", "Dentist", { ...on("2026-12-18"), reminderOffsetMin: 20 });
+    check("Dentist fri 3pm remind 3h", "Dentist", { ...on("2026-12-18", "15:00"), reminderOffsetMin: 180 });
+    check("Dentist fri remind 30 days", "Dentist", { ...on("2026-12-18"), reminderOffsetMin: 43_200 });
+  });
+
   it("leaves a reminder it can't set in the title", () => {
     check("Dentist remind 1h", "Dentist remind 1h", {});
-    check("Dentist fri remind 20m", "Dentist remind 20m", on("2026-12-18"));
+    check("Dentist fri remind 31d", "Dentist remind 31d", on("2026-12-18"));
   });
 });
 

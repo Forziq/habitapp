@@ -169,6 +169,20 @@ export const settings = sqliteTable("settings", {
   tradingCompareLast: integer("trading_compare_last").$type<CalmSettings["tradingCompareLast"]>().notNull().default(20),
   /** A push when a parcel is out for delivery or needs him. */
   parcelsOn: integer("parcels_on", { mode: "boolean" }).notNull().default(true),
+  /** When all-day tasks, birthdays and renewals are reminded. */
+  allDayTime: text("all_day_time").notNull().default("09:00"),
+  /** A push this many days before a subscription renews, for those with a reminder. */
+  renewalDays: integer("renewal_days").notNull().default(2),
+  /** A push this many days before a birthday. */
+  birthdaysOn: integer("birthdays_on", { mode: "boolean" }).notNull().default(true),
+  birthdayDays: integer("birthday_days").notNull().default(14),
+  /** The most a day of those that can be missed. */
+  dailyLimitOn: integer("daily_limit_on", { mode: "boolean" }).notNull().default(true),
+  dailyLimit: integer("daily_limit").notNull().default(3),
+  /** News that comes at any time (parcels, a missed backup) waits until they end. */
+  quietOn: integer("quiet_on", { mode: "boolean" }).notNull().default(true),
+  quietFrom: text("quiet_from").notNull().default("22:00"),
+  quietUntil: text("quiet_until").notNull().default("08:00"),
   /** How many more parcels 17TRACK will follow. null: it hasn't been asked yet. */
   parcelsLeft: integer("parcels_left"),
   /** When the newest backup was made, and when the app last looked (services/backups.ts). */
@@ -1839,7 +1853,7 @@ export const subscriptions = sqliteTable(
     nextRenewal: text("next_renewal").notNull(),
     /** The day of the month it was entered with: the 31st comes back after a short month. */
     anchorDay: integer("anchor_day").notNull(),
-    /** One notification two days before it renews. */
+    /** One notification before it renews: settings.renewalDays. */
     remind: integer("remind", { mode: "boolean" }).notNull().default(true),
     createdAt: createdAt(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),

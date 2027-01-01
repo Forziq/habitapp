@@ -7,6 +7,7 @@ import { davItems, settings, subtasks, tasks, type Activity, type Task } from "@
 import { shortDate } from "@/lib/dates";
 import { addDays, dublinInstant, isValidDate } from "@/lib/day";
 import { notNeededToday } from "@/lib/habits";
+import { REMINDER_MAX } from "@/lib/task-reminders";
 import { buildTodo, readTodo, withChecklist, withoutChecklist, type ReadTodo } from "@/lib/vtodo";
 import { calendarHost, taskUrl } from "@/server/calendar";
 import { env } from "@/server/env";
@@ -14,9 +15,8 @@ import { recordActivity } from "./activity";
 import { invalid, notFound, ServiceError } from "./errors";
 import { getHabit, listHabits, setHabitLog } from "./habits";
 import { listLists } from "./lists";
-import { currentDay } from "./settings";
+import { currentAllDayTime, currentDay } from "./settings";
 import { completeTask, createTask, deleteTask, MAX_NOTES, MAX_TITLE, reopenTask, restoreTask, updateTask, type TaskPatch } from "./tasks";
-import { REMINDER_OFFSETS } from "./validation";
 
 export const HABITS = "habits";
 /** Done tasks stay in Reminders this long, so the lists there don't grow for ever. */
@@ -167,7 +167,7 @@ export type Precondition = { ifMatch: string | null; ifNoneMatch: string | null 
 
 /** Saves a reminder made, edited, ticked or moved here in Reminders. */
 export function saveReminder(key: string, name: string, document: string, precondition: Precondition, tokenId: number): "created" | "updated" {
-  const todo = readTodo(document);
+  const todo = readTodo(document, currentAllDayTime());
   if (!todo) throw invalid("Only reminders can be saved here.");
   requireCollection(key);
   return getDb().transaction(() => {
@@ -276,7 +276,7 @@ function fields(todo: ReadTodo, task: Task | null) {
     reminderOffsetMin:
       alert === null
         ? (task?.reminderOffsetMin ?? null)
-        : REMINDER_OFFSETS.reduce((best, offset) => (Math.abs(offset - alert) < Math.abs(best - alert) ? offset : best)),
+        : Math.min(Math.max(alert, 0), REMINDER_MAX),
   };
 }
 

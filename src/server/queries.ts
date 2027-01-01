@@ -631,8 +631,8 @@ export async function getStatementView() {
 }
 
 export async function getSubscriptionsView() {
-  const { today } = await getAppContext();
-  return { today, lists: moneyListItems(true), usualList: usualListId(), subscriptions: listSubscriptions(), suggested: suggestedSubscriptions() };
+  const { settings: s, today } = await getAppContext();
+  return { today, lists: moneyListItems(true), usualList: usualListId(), renewalDays: s.renewalDays, subscriptions: listSubscriptions(), suggested: suggestedSubscriptions() };
 }
 
 export async function getSplitsView() {
